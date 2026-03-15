@@ -46,6 +46,7 @@ import android.app.Application;
 import android.app.LocaleConfig;
 import android.app.ResourcesManager;
 import android.compat.annotation.UnsupportedAppUsage;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ActivityInfo.Config;
@@ -248,6 +249,47 @@ public class Resources {
                 mSystem = ret;
             }
             return ret;
+        }
+    }
+
+    @Hide
+    @Nullable
+    public Drawable getIconPackOverride(
+            @NonNull String packageName, @NonNull String className, int density) {
+        try {
+            ThemeEngine themeEngine = ThemeEngine.getInstance();
+            if (themeEngine == null) return null;
+            ComponentName cn = new ComponentName(packageName, className);
+            return themeEngine.getIconPackDrawable(cn, density);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @Hide
+    @Nullable
+    public Drawable getIconPackOverride(
+            @NonNull String packageName, @NonNull String className) {
+        return getIconPackOverride(packageName, className, 0);
+    }
+
+    @Hide
+    public boolean hasActiveIconPack() {
+        try {
+            ThemeEngine themeEngine = ThemeEngine.getInstance();
+            return themeEngine != null && themeEngine.hasActiveIconPack();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @Hide
+    public String getIconPackPackage() {
+        try {
+            ThemeEngine themeEngine = ThemeEngine.getInstance();
+            return themeEngine != null ? themeEngine.getIconPackPackage() : null;
+        } catch (Exception e) {
+            return null;
         }
     }
 
@@ -1044,7 +1086,29 @@ public class Resources {
     @Nullable
     Drawable loadDrawable(@NonNull TypedValue value, int id, int density, @Nullable Theme theme)
             throws NotFoundException {
+        return loadDrawableInternal(value, id, density, theme);
+    }
+
+    @Hide
+    @NonNull
+    public Drawable loadDrawableInternal(@NonNull TypedValue value, int id, int density,
+            @Nullable Theme theme) throws NotFoundException {
         return mResourcesImpl.loadDrawable(this, value, id, density, theme);
+    }
+
+    @Hide
+    @Nullable
+    public Drawable getDrawableInternal(@DrawableRes int id) {
+        final TypedValue value = obtainTempTypedValue();
+        try {
+            final ResourcesImpl impl = mResourcesImpl;
+            impl.getValueForDensity(id, 0, value, true);
+            return loadDrawableInternal(value, id, 0, null);
+        } catch (Exception e) {
+            return null;
+        } finally {
+            releaseTempTypedValue(value);
+        }
     }
 
     /**

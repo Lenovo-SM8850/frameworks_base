@@ -6692,6 +6692,9 @@ public abstract class Context {
     @Hide
     public static final String RESOURCES_SERVICE = "resources";
 
+    @Hide
+    public static final String THEME_ENGINE_SERVICE = "theme_engine";
+
     /**
      * Use with {@link #getSystemService(String)} to retrieve a
      * {android.os.IIdmap2} for managing idmap files (used by overlay
