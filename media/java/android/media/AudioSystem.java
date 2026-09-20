@@ -392,6 +392,9 @@ public class AudioSystem
     //TODO b/396350294 : remove when BluetoothLeCodecConfig.SOURCE_CODEC_TYPE_OPUS_HI_RES is public
     private static final int BLUETOOTH_LE_AUDIO_CODEC_CONFIG_SOURCE_CODEC_TYPE_OPUS_HI_RES = 2;
 
+    // BluetoothCodecType.CODEC_ID_LHDCV3, which is not part of the module's API surface
+    private static final long CODEC_ID_LHDCV3 = 0x4c33_053a_ffL;
+
     /**
      * @param audioFormat the audio format to convert to codec ID.
      * @return the codec ID, or -1 if unknown
@@ -461,7 +464,7 @@ public class AudioSystem
         if (codecId == BluetoothCodecType.CODEC_ID_OPUS) {
             return AudioSystem.AUDIO_FORMAT_OPUS;
         }
-        if (codecId == BluetoothCodecType.CODEC_ID_LHDCV5) {
+        if (codecId == BluetoothCodecType.CODEC_ID_LHDCV5 || codecId == CODEC_ID_LHDCV3) {
             return AudioSystem.AUDIO_FORMAT_LHDC;
         }
         Log.e(TAG, "Unknown A2DP BT codec: " + codecId + " for conversion to audio format");
