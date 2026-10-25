@@ -179,8 +179,6 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
     protected int mMainWallpaperColor = Color.TRANSPARENT;
     // UI contrast as reported by UiModeManager
     private double mContrast = 0.0;
-    // Contrast from the system setting, used when no custom contrast is set
-    private double mSystemContrast = 0.0;
     private double mChromaBoost = 0.0;
     private boolean mIsFidelityEnabled = true;
     private double mChromaAccent1 = 0.0;
@@ -298,8 +296,7 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
                 UserHandle.of(mCurrentUser));
         uiModeManager.removeContrastChangeListener(mContrastChangeListener);
         uiModeManager.addContrastChangeListener(mMainExecutor, mContrastChangeListener);
-        mSystemContrast = uiModeManager.getContrast();
-        mContrast = mSystemContrast;
+        mContrast = uiModeManager.getContrast();
 
         boolean isManagedProfile = mUserManager.isManagedProfile(mCurrentUser);
         if (!mDeviceProvisionedController.isCurrentUserSetup() && isManagedProfile) {
@@ -347,7 +344,6 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
     }
 
     private final UiModeManager.ContrastChangeListener mContrastChangeListener = contrast -> {
-        mSystemContrast = contrast;
         mContrast = contrast;
         // Force reload so that we update even when the main color has not changed
         reevaluateSystemTheme(true /* forceReload */);
@@ -620,8 +616,7 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
         int userId = mCurrentUser;
         UiModeManager uiModeManager = mUiModeManagerProvider.forUser(UserHandle.of(userId));
         uiModeManager.addContrastChangeListener(mMainExecutor, mContrastChangeListener);
-        mSystemContrast = uiModeManager.getContrast();
-        mContrast = mSystemContrast;
+        mContrast = uiModeManager.getContrast();
 
         mSecureSettings.registerContentObserverForUserSync(
                 LineageSettings.Secure.getUriFor(LineageSettings.Secure.BERRY_BLACK_THEME),
@@ -800,8 +795,6 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
         if (!TextUtils.isEmpty(overlayPackageJson)) {
             try {
                 JSONObject object = new JSONObject(overlayPackageJson);
-                mContrast = object.has("_contrast_level")
-                        ? object.optDouble("_contrast_level", 0.0) : mSystemContrast;
                 mChromaBoost = object.optDouble("_chroma_boost", 0.0);
                 mIsFidelityEnabled = object.optBoolean("_fidelity_enabled", false);
                 mChromaAccent1 = object.optDouble("_chroma_accent1", 0.0);
@@ -1122,8 +1115,6 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
             try {
                 JSONObject object = new JSONObject(overlayPackageJson);
                 
-                mContrast = object.has("_contrast_level")
-                        ? object.optDouble("_contrast_level", 0.0) : mSystemContrast;
                 mChromaBoost = object.optDouble("_chroma_boost", 0.0);
 
                 for (String category : ThemeOverlayApplier.THEME_CATEGORIES) {
