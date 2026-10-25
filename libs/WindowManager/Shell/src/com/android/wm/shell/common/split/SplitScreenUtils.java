@@ -249,11 +249,10 @@ public class SplitScreenUtils {
     }
 
     /**
-     * Returns whether we should allow split ratios to go offscreen or not. If the device is a phone
-     * or a foldable (either screen), we allow it.
+     * Offscreen split ratios are supported on all screen sizes.
      */
     public static boolean allowOffscreenRatios(Resources res) {
-        return !isLargeScreen(res) || isFoldable(res);
+        return true;
     }
 
     /**
