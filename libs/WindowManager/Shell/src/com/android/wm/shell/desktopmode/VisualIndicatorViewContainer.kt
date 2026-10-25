@@ -80,7 +80,7 @@ constructor(
     // be accessed from shell main thread. Everything else should be used exclusively
     // from the desktop thread.
     private var indicatorLeash: SurfaceControl? = null
-    private var isReleased = false
+    @Volatile private var isReleased = false
 
     /** Create a fullscreen indicator with no animation */
     @ShellMainThread
@@ -94,6 +94,7 @@ constructor(
     ) {
         if (isReleased) return
         desktopExecutor.execute {
+            if (isReleased) return@execute
             val resources = context.resources
             val metrics = resources.displayMetrics
             val screenWidth: Int
@@ -167,6 +168,10 @@ constructor(
         shouldShowIndicatorAtStart: Boolean,
     ) {
         mainExecutor.execute {
+            if (isReleased) {
+                releaseIndicator(leash)
+                return@execute
+            }
             indicatorLeash = leash
             val t = SurfaceControl.Transaction()
             if (shouldShowIndicatorAtStart) {
@@ -364,20 +369,31 @@ constructor(
     @ShellMainThread
     fun releaseVisualIndicator() {
         if (isReleased) return
+        isReleased = true
+        val leash = indicatorLeash
+        indicatorLeash = null
+        releaseIndicator(leash)
+    }
+
+    private fun releaseIndicator(leash: SurfaceControl?) {
         desktopExecutor.execute {
-            indicatorViewHost?.release()
+            indicatorView?.animate()?.cancel()
+            val host = indicatorViewHost
             indicatorViewHost = null
-        }
-        indicatorLeash?.let {
-            val tx = SurfaceControl.Transaction()
-            tx.remove(it)
-            indicatorLeash = null
-            syncQueue.runInSync { transaction: SurfaceControl.Transaction ->
-                transaction.merge(tx)
-                tx.close()
+            indicatorView = null
+            host?.release()
+            mainExecutor.execute {
+                leash?.let {
+                    val tx = SurfaceControl.Transaction()
+                    tx.remove(it)
+                    syncQueue.runInSync { transaction: SurfaceControl.Transaction ->
+                        transaction.merge(tx)
+                        tx.close()
+                        it.release()
+                    }
+                }
             }
         }
-        isReleased = true
     }
 
     private fun getOrCreateBubbleBarIndicator(type: IndicatorType): View? {
