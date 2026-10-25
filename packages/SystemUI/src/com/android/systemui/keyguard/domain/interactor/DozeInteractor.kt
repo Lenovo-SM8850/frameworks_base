@@ -35,7 +35,10 @@ import com.android.systemui.util.settings.SettingsProxyExt.observerFlow
 import dagger.Lazy
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -106,8 +109,26 @@ constructor(
             }
     }
 
+    private var isAodRequested = false
+    private val _isAodSessionExpired = MutableStateFlow(false)
+
+    /**
+     * Whether an expired AOD session turned the display off. While set, the keyguard treats AOD
+     * as unavailable, as it does with always-on disabled.
+     */
+    val isAodSessionExpired: StateFlow<Boolean> = _isAodSessionExpired.asStateFlow()
+
     fun setAodAvailable(value: Boolean) {
-        keyguardRepository.setAodAvailable(value)
+        isAodRequested = value
+        keyguardRepository.setAodAvailable(value && !_isAodSessionExpired.value)
+    }
+
+    fun setAodSessionExpired(expired: Boolean) {
+        if (_isAodSessionExpired.value == expired) {
+            return
+        }
+        _isAodSessionExpired.value = expired
+        keyguardRepository.setAodAvailable(isAodRequested && !expired)
     }
 
     fun setIsDozing(isDozing: Boolean) {

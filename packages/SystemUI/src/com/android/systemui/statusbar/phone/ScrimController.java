@@ -287,6 +287,9 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
     private boolean mBlankScreen;
     private boolean mScreenBlankingCallbackCalled;
     private Callback mCallback;
+    private Runnable mAodScrimReadyListener;
+    private boolean mAodScrimReady;
+    private boolean mAodSessionExpired;
     private boolean mScreenOn;
     private boolean mTransparentScrimBackground;
 
@@ -683,6 +686,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             throw new IllegalArgumentException("Cannot change to UNINITIALIZED.");
         }
 
+        mAodScrimReady = false;
         final ScrimState oldState = mState;
         mState = state;
         TrackTracer.instantForGroup("scrim", "state", mState.ordinal());
@@ -751,7 +755,8 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             mAnimationDelay = CentralSurfaces.FADE_KEYGUARD_START_DELAY;
             scheduleUpdate();
         } else if (((oldState == ScrimState.AOD || oldState == ScrimState.PULSING)  // leaving doze
-                && (!mDozeParameters.getAlwaysOn() || mState == ScrimState.UNLOCKED))
+                && (!mDozeParameters.getAlwaysOn() || mAodSessionExpired
+                        || mState == ScrimState.UNLOCKED))
                 || (mState == ScrimState.AOD && !mDozeParameters.getDisplayNeedsBlanking())) {
             // Scheduling a frame isn't enough when:
             //  • Leaving doze and we need to modify scrim color immediately
@@ -1312,7 +1317,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
     }
 
     private boolean shouldUpdateFrontScrimAlpha() {
-        if (mState == ScrimState.AOD
+        if (mState == ScrimState.AOD && !mAodSessionExpired
                 && (mDozeParameters.getAlwaysOn() || mDockManager.isDocked())) {
             return true;
         }
@@ -1592,6 +1597,33 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         return true;
     }
 
+    /** Registers the opt-in AOD session readiness listener. */
+    public void setAodScrimReadyListener(Runnable listener) {
+        mAodScrimReadyListener = listener;
+    }
+
+    public boolean isAodScrimReady() {
+        return mAodScrimReady;
+    }
+
+    /**
+     * Keeps the AOD scrim opaque, as with always-on disabled, after the AOD session has expired.
+     * Setting it covers the AOD content at once. Clearing it only applies from the next AOD
+     * transition or dimming update, so that a wake-up still in progress starts from black.
+     */
+    public void setAodSessionExpired(boolean expired) {
+        if (mAodSessionExpired == expired) {
+            return;
+        }
+        mAodSessionExpired = expired;
+        ScrimState.AOD.setAodSessionExpired(expired);
+        if (expired && mState == ScrimState.AOD && mInFrontAlpha != 1f) {
+            mInFrontAlpha = 1f;
+            mAnimateChange = false;
+            updateScrims();
+        }
+    }
+
     /**
      * @param state that finished
      */
@@ -1625,6 +1657,13 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
 
             if (callback == mCallback) {
                 mCallback = null;
+            }
+        }
+
+        if (state == ScrimState.AOD && mState == state && !mAodScrimReady) {
+            mAodScrimReady = true;
+            if (mAodScrimReadyListener != null) {
+                mAodScrimReadyListener.run();
             }
         }
 

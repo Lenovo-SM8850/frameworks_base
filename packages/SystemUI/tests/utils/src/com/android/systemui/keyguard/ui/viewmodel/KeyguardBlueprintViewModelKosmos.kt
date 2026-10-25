@@ -17,6 +17,7 @@
 package com.android.systemui.keyguard.ui.viewmodel
 
 import android.os.fakeExecutorHandler
+import com.android.systemui.keyguard.domain.interactor.dozeInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardBlueprintInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardTransitionInteractor
 import com.android.systemui.kosmos.Kosmos
@@ -28,6 +29,7 @@ val Kosmos.keyguardBlueprintViewModel by
             fakeExecutorHandler,
             keyguardBlueprintInteractor,
             keyguardTransitionInteractor,
+            dozeInteractor,
             blueprintLog = logcatLogBuffer("blueprints"),
         )
     }

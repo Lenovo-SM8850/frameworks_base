@@ -37,5 +37,6 @@ val Kosmos.fromAodTransitionInteractor by
             keyguardOcclusionInteractor = keyguardOcclusionInteractor,
             deviceEntryRepository = deviceEntryRepository,
             wakeToGoneInteractor = keyguardWakeDirectlyToGoneInteractor,
+            dozeInteractor = dozeInteractor,
         )
     }

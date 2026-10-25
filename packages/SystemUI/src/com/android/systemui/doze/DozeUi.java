@@ -184,7 +184,8 @@ public class DozeUi implements DozeMachine.Part {
                 // Keep current state.
                 break;
             default:
-                mHost.setAnimateWakeup(mCanAnimateTransition && mDozeParameters.getAlwaysOn());
+                mHost.setAnimateWakeup(mCanAnimateTransition && mDozeParameters.getAlwaysOn()
+                        && !mHost.isAodSessionExpired());
                 break;
         }
     }

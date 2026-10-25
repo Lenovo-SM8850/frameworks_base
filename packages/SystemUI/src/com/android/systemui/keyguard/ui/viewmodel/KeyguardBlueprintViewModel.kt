@@ -22,6 +22,7 @@ import android.transition.Transition
 import android.transition.TransitionManager
 import androidx.constraintlayout.widget.ConstraintLayout
 import com.android.systemui.dagger.qualifiers.Main
+import com.android.systemui.keyguard.domain.interactor.DozeInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardBlueprintInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor
 import com.android.systemui.keyguard.shared.model.KeyguardState
@@ -43,6 +44,7 @@ constructor(
     @Main private val handler: Handler,
     private val keyguardBlueprintInteractor: KeyguardBlueprintInteractor,
     private val keyguardTransitionInteractor: KeyguardTransitionInteractor,
+    private val dozeInteractor: DozeInteractor,
     @KeyguardBlueprintLog private val blueprintLog: LogBuffer,
 ) {
     private val logger = Logger(blueprintLog, "KeyguardBlueprintViewModel")
@@ -92,6 +94,14 @@ constructor(
         else if (data != null) _currentTransition.value = data
     }
 
+    /**
+     * Whether layout changes may animate. Not in OFF, nor after an expired AOD session has turned
+     * the display off: no frames are drawn then, so the animation would only play on wake-up.
+     */
+    private fun canAnimate(): Boolean =
+        keyguardTransitionInteractor.getCurrentState() != KeyguardState.OFF &&
+            !dozeInteractor.isAodSessionExpired.value
+
     fun runTransition(
         constraintLayout: ConstraintLayout,
         clockViewModel: KeyguardClockViewModel,
@@ -100,7 +110,7 @@ constructor(
         apply: () -> Unit,
     ) {
         val newConfig =
-            if (keyguardTransitionInteractor.getCurrentState() == KeyguardState.OFF) {
+            if (!canAnimate()) {
                 config.copy(type = Type.Init)
             } else {
                 config
@@ -133,7 +143,7 @@ constructor(
 
         // Don't allow transitions with animations while in OFF state
         val newConfig =
-            if (keyguardTransitionInteractor.getCurrentState() == KeyguardState.OFF) {
+            if (!canAnimate()) {
                 config.copy(type = Type.Init)
             } else {
                 config
