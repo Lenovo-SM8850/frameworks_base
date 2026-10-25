@@ -52,7 +52,7 @@ object CaptionRegionHelper {
             return null
         }
 
-        val taskBounds = taskInfo.configuration.windowConfiguration.bounds
+        val taskBounds = taskInfo.presentationBounds
         val taskPositionInDisplay = Point(taskBounds.left, taskBounds.top)
         val captionBoundsInDisplay =
             localCaptionBoundsToDisplay(localCaptionBounds, taskPositionInDisplay)
@@ -116,7 +116,7 @@ object CaptionRegionHelper {
             // empty.
             return Region.obtain()
         }
-        val taskBounds = taskInfo.configuration.windowConfiguration.bounds
+        val taskBounds = taskInfo.presentationBounds
         val taskPositionInDisplay = Point(taskBounds.left, taskBounds.top)
         val captionBoundsInDisplay =
             localCaptionBoundsToDisplay(localCaptionBounds, taskPositionInDisplay)

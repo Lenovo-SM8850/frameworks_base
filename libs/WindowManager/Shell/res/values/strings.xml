@@ -301,6 +301,8 @@
     <string name="more_button_text">More</string>
     <!-- Accessibility text for the handle bubble window button [CHAR LIMIT=NONE] -->
     <string name="float_button_text">Bubble</string>
+    <!-- Accessibility text for the handle floating window button [CHAR LIMIT=NONE] -->
+    <string name="floating_window_button_text">Floating window</string>
     <!-- Accessibility text for the handle menu select button [CHAR LIMIT=NONE] -->
     <string name="select_text">Select</string>
     <!-- Accessibility text for the handle menu screenshot button [CHAR LIMIT=NONE] -->
@@ -437,5 +439,8 @@
     <string name="enter_tablet_mode_text">Switched to tablet mode</string>
     <!-- Announce for talkback when device exits tablet mode -->
     <string name="exit_tablet_mode_text">Switched to desktop mode</string>
+    <string name="floating_window_restore">Restore %1$s floating window</string>
     <string name="floating_window_handle">Floating window handle</string>
+    <!-- Action to close the floating window from its handle menu. -->
+    <string name="floating_window_close">Close floating window</string>
 </resources>

@@ -45,6 +45,7 @@ object PinnedLayerUtils {
             .setAlwaysOnTop(windowContainerToken, true)
             .setTaskForceExcludedFromRecents(windowContainerToken, true)
             .setDisablePip(windowContainerToken, true)
+            .setFloatingWindow(windowContainerToken, true)
     }
 
     /**
@@ -65,6 +66,7 @@ object PinnedLayerUtils {
             .setTaskForceExcludedFromRecents(windowContainerToken, false)
             .apply {
                 if (isMinimizing) {
+                    setHidden(windowContainerToken, true)
                     reorder(windowContainerToken, /* onTop= */ false)
                 } else {
                     removeTask(windowContainerToken)
@@ -89,5 +91,7 @@ object PinnedLayerUtils {
             .setAlwaysOnTop(windowContainerToken, false)
             .setTaskForceExcludedFromRecents(windowContainerToken, false)
             .setDisablePip(windowContainerToken, false)
+            .setFloatingWindow(windowContainerToken, false)
+            .setHidden(windowContainerToken, false)
     }
 }

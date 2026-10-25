@@ -2722,6 +2722,11 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
         }
 
         @Override
+        public boolean canMoveDeskToFloating(@NonNull RunningTaskInfo taskInfo) {
+            return mDesktopTasksController.canMoveDeskToFloating(taskInfo);
+        }
+
+        @Override
         public void onToFloat(int taskId) {
             ProtoLog.d(
                     WM_SHELL_WINDOW_DECORATION,

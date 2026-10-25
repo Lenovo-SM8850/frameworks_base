@@ -2474,8 +2474,10 @@ public abstract class WMShellModule {
             DesktopState desktopState,
             BubbleFeatureConfig bubbleFeatureConfig,
             Optional<ContainerHierarchyDependency> containerHierarchyDependency,
-            ActivityTaskManager activityTaskManager) {
-        return new DragAndDropController(
+            ActivityTaskManager activityTaskManager,
+            Lazy<Optional<PinnedLayerController>> pinnedLayerController,
+            TaskStackListenerImpl taskStackListener) {
+        DragAndDropController controller = new DragAndDropController(
                 context,
                 shellInit,
                 shellController,
@@ -2491,6 +2493,9 @@ public abstract class WMShellModule {
                 desktopState,
                 bubbleFeatureConfig,
                 activityTaskManager);
+        controller.setSidebarFloatingController(pinnedLayerController);
+        controller.setSidebarTaskStackListener(taskStackListener);
+        return controller;
     }
 
     @WMSingleton

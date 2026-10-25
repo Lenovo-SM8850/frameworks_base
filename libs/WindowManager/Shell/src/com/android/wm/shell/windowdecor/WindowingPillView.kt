@@ -239,7 +239,7 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
                 AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
                 getString(
                     R.string.app_handle_menu_accessibility_announce,
-                    getString(R.string.float_button_text),
+                    getString(R.string.floating_window_button_text),
                 ),
                 null,
             )

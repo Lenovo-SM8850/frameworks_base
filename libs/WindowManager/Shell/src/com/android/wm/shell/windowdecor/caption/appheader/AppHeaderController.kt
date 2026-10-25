@@ -334,9 +334,9 @@ class AppHeaderController(
         val maximizeButtonLocation = viewHolder.getMaximizeButtonPosition()
 
         var menuLeft =
-            taskPositionInParent.x + maximizeButtonLocation[0] -
+            taskInfo.presentationBounds.left + maximizeButtonLocation[0] -
                 (menuWidth - viewHolder.maximizeButtonWidth) / 2
-        var menuTop = taskPositionInParent.y + captionHeight
+        var menuTop = taskInfo.presentationBounds.top + captionHeight
         val menuRight = menuLeft + menuWidth
         val menuBottom = menuTop + menuHeight
 
