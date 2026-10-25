@@ -512,6 +512,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     SensorPrivacyManager mSensorPrivacyManager;
     DisplayManager mDisplayManager;
     DisplayManagerInternal mDisplayManagerInternal;
+    private long mBlankExitPowerDownTime = -1;
     UserManagerInternal mUserManagerInternal;
     DockObserverInternal mDockObserverInternal;
 
@@ -5522,6 +5523,21 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                     || keyCode == KeyEvent.KEYCODE_STEM_CROWN;
         final int targetDisplayId = isPowerKeyCode || eventDisplayId != INVALID_DISPLAY
                 ? eventDisplayId : mTopFocusedDisplayId;
+
+        if (mSystemBooted && keyCode == KEYCODE_POWER) {
+            if (down && event.getRepeatCount() == 0
+                    && mDisplayManagerInternal.isBuiltInDisplayBlanked()) {
+                mBlankExitPowerDownTime = event.getDownTime();
+                mSingleKeyGestureDetector.reset();
+                mDisplayManagerInternal.unblankBuiltInDisplay();
+                mPowerManager.userActivity(SystemClock.uptimeMillis(),
+                        PowerManager.USER_ACTIVITY_EVENT_BUTTON, 0);
+            }
+            if (mBlankExitPowerDownTime == event.getDownTime()) {
+                if (!down) mBlankExitPowerDownTime = -1;
+                return 0;
+            }
+        }
 
         // There are key events that perform the operation as the current user,
         // and these should be ignored for visible background users.
