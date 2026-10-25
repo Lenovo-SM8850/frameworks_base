@@ -16,9 +16,6 @@
 
 package android.hardware.display;
 
-import android.os.IBinder;
-import android.view.Surface;
-import com.libremobileos.freeform.ILMOFreeformDisplayCallback;
 import android.annotation.FloatRange;
 import android.annotation.IntDef;
 import android.annotation.Nullable;
@@ -531,17 +528,6 @@ public abstract class DisplayManagerInternal {
      * Get all available display ids.
      */
     public abstract int[] getDisplayIds(boolean includeDisabled);
-
-    // LMOFreeform
-    public abstract void createFreeformLocked(String name, ILMOFreeformDisplayCallback callback,
-            int width, int height, int densityDpi, boolean secure, boolean ownContentOnly,
-            boolean shouldShowSystemDecorations, Surface surface, float refreshRate,
-            long presentationDeadlineNanos);
-
-    public abstract void resizeFreeform(IBinder appToken, int width, int height,
-            int densityDpi);
-
-    public abstract void releaseFreeform(IBinder appToken);
 
     /**
      * Get group id for given display id
