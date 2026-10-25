@@ -216,4 +216,5 @@
 
     <!-- Base intent packages allowed to override app header resources using TaskDescription. -->
     <string-array name="config_windowDecorTaskDescriptionAllowlist"/>
+    <bool name="config_enableMultiAppSplit">false</bool>
 </resources>
