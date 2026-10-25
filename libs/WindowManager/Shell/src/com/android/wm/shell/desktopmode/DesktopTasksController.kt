@@ -3279,6 +3279,9 @@ class DesktopTasksController(
             taskInfo.taskId,
             deskId?.toString(),
         )
+        if (taskInfo.isFloatingWindow &&
+            pinnedLayerController.getOrNull()?.prepareMinimizedTaskRestore(taskInfo, wct) == true
+        ) return false
         // TODO(b/524089998): Move transition logic out of this builder method to align with the
         //  convention of returning void or a runnable.
         // If a task is tiled, another task should be brought to foreground with it so let
