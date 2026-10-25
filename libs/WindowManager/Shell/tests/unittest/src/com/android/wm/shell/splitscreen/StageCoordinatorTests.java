@@ -16,6 +16,8 @@
 
 package com.android.wm.shell.splitscreen;
 
+import static org.junit.Assert.assertTrue;
+import android.window.TransitionRequestInfo;
 import static android.app.ActivityTaskManager.INVALID_TASK_ID;
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_RECENTS;
 import static android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM;
@@ -1706,6 +1708,32 @@ public class StageCoordinatorTests extends ShellTestCase {
     }
 
     @Test
+    public void testGetTaskIdAt_threeApps() throws Exception {
+        MultiSplitCoordinator multi = installMultiForLaunchTest();
+        when(mStageCoordinator.isSplitScreenVisible()).thenReturn(true);
+        StageTaskListener bottom = mock(StageTaskListener.class);
+        when(multi.getActiveStages()).thenReturn(java.util.List.of(mMainStage, bottom, mSideStage));
+        when(mMainStage.getTopVisibleChildTaskId()).thenReturn(10);
+        when(bottom.getTopVisibleChildTaskId()).thenReturn(20);
+        when(mSideStage.getTopVisibleChildTaskId()).thenReturn(30);
+        doAnswer(invocation -> {
+            int id = invocation.getArgument(0);
+            Rect bounds = invocation.getArgument(1);
+            if (id == 30) {
+                bounds.set(510, 0, 1000, 1000);
+            } else {
+                bounds.set(0, id == 10 ? 0 : 510, 500, id == 10 ? 500 : 1000);
+            }
+            return true;
+        }).when(multi).getTaskBounds(anyInt(), any());
+        when(bottom.isFocused()).thenReturn(true, false);
+        assertEquals(20, mStageCoordinator.getTaskIdAt(250, DEFAULT_DISPLAY));
+        assertEquals(10, mStageCoordinator.getTaskIdAt(250, DEFAULT_DISPLAY));
+        assertEquals(-1, mStageCoordinator.getTaskIdAt(500, DEFAULT_DISPLAY));
+        assertEquals(30, mStageCoordinator.getTaskIdAt(510, DEFAULT_DISPLAY));
+    }
+
+    @Test
     public void testGetTaskIdAt_horizontalSplit() {
         when(mStageCoordinator.isSplitScreenVisible()).thenReturn(true);
         // Horizontal split (Top/Bottom)
@@ -2181,5 +2209,320 @@ public class StageCoordinatorTests extends ShellTestCase {
                 mRootTDAOrganizer,
                 mRootDisplayAreaOrganizer, mDesktopState, mIActivityTaskManager, mMSDLPlayer,
                 Optional.of(mBubbleHelper), Optional.empty());
+    }
+
+    private MultiSplitCoordinator installMultiForLaunchTest() throws Exception {
+        MultiSplitCoordinator multi = mock(MultiSplitCoordinator.class);
+        java.lang.reflect.Field field = StageCoordinator.class.getDeclaredField("mMultiSplit");
+        field.setAccessible(true);
+        field.set(mStageCoordinator, multi);
+        when(multi.isActive()).thenReturn(true);
+        when(multi.taskAtPosition(anyInt())).thenReturn(41);
+        doAnswer(invocation -> {
+            when(multi.isActive()).thenReturn(false);
+            WindowContainerTransaction wct = invocation.getArgument(1);
+            wct.reorder(mRunningTaskInfo.token, false);
+            return null;
+        }).when(multi).exit(anyInt(), any());
+        return multi;
+    }
+
+    @Test
+    public void keyguard_unlockAfterRollbackToPairReachesMultiSplit() throws Exception {
+        MultiSplitCoordinator multi = installMultiForLaunchTest();
+        mStageCoordinator.onKeyguardStateChanged(true, false);
+        verify(multi).setKeyguard(true);
+        when(multi.isActive()).thenReturn(false);
+        mStageCoordinator.onKeyguardStateChanged(false, false);
+        verify(multi).setKeyguard(false);
+        verify(multi, never()).setDividerVisible(anyBoolean(), any());
+    }
+
+    @Test
+    public void multiLaunch_mainCompanionSurvivesInfoOnlyRelaunch() throws Exception {
+        final MultiSplitCoordinator multi = installMultiForLaunchTest();
+        final StageTaskListener main = new StageTaskListener(mContext, mTaskOrganizer,
+                DEFAULT_DISPLAY, mock(StageTaskListener.StageListenerCallbacks.class), mSyncQueue,
+                mock(com.android.launcher3.icons.IconProvider.class), Optional.empty(),
+                STAGE_TYPE_MAIN, Optional.of(mBubbleHelper));
+        final java.lang.reflect.Field field = StageCoordinator.class.getDeclaredField("mMainStage");
+        field.setAccessible(true);
+        field.set(mStageCoordinator, main);
+        main.onTaskAppeared(mMainStage.mRootTaskInfo, mMainStage.mRootLeash);
+        main.activate(mWct, false);
+        final ActivityManager.RunningTaskInfo companion = new TestRunningTaskInfoBuilder()
+                .setTaskId(41).setParentTaskId(main.mRootTaskInfo.taskId).build();
+        main.onTaskAppeared(companion, mock(SurfaceControl.class));
+        // Another child is still awaiting its vanish callback and must stay evicted.
+        main.onTaskAppeared(new TestRunningTaskInfoBuilder().setTaskId(44)
+                .setParentTaskId(main.mRootTaskInfo.taskId).build(), mock(SurfaceControl.class));
+        main.evictChild(mWct, 44, "previous launch");
+        final ActivityManager.RunningTaskInfo side = new TestRunningTaskInfoBuilder()
+                .setTaskId(42).setParentTaskId(mSideStage.mRootTaskInfo.taskId).build();
+        final ActivityManager.RunningTaskInfo third = new TestRunningTaskInfoBuilder()
+                .setTaskId(43).setParentTaskId(45).build();
+        doAnswer(invocation -> {
+            final WindowContainerTransaction exit = invocation.getArgument(1);
+            exit.reparent(side.token, null, false);
+            exit.reparent(third.token, null, false);
+            exit.reparent(companion.token, null, true);
+            mStageCoordinator.onMultiSplitEnded(exit);
+            assertThat(main.getChildCount()).isEqualTo(0);
+            when(multi.isActive()).thenReturn(false);
+            return null;
+        }).when(multi).exit(eq(41), any());
+
+        mStageCoordinator.startTask(mTaskId, SPLIT_POSITION_BOTTOM_OR_RIGHT, null, null);
+        verify(multi).exit(eq(41), any());
+        main.onTaskInfoChanged(companion);
+        assertThat(main.getChildCount()).isEqualTo(1);
+        assertThat(main.containsTask(41)).isTrue();
+        assertThat(main.isEvicted(44)).isTrue();
+    }
+
+    @Test
+    public void multiLaunch_taskExitsAndStartsOrdinarySplitInSameWct() throws Exception {
+        MultiSplitCoordinator multi = installMultiForLaunchTest();
+        mStageCoordinator.startTask(mTaskId, SPLIT_POSITION_TOP_OR_LEFT, null, null);
+        verify(multi).exit(eq(41), mWctCaptor.capture());
+        WindowContainerTransaction wct = mWctCaptor.getValue();
+        verify(mSplitScreenTransitions).startEnterTransition(anyInt(), eq(wct), any(),
+                any(), anyInt(), anyBoolean(), anyInt());
+        assertThat(getHierarchyOpForType(wct, HIERARCHY_OP_TYPE_LAUNCH_TASK)).isNotNull();
+    }
+
+    @Test
+    public void multiLaunch_intentExitsAndPreservesTransactionAndTarget() throws Exception {
+        MultiSplitCoordinator multi = installMultiForLaunchTest();
+        PendingIntent intent = mock(PendingIntent.class);
+        when(intent.getIntent()).thenReturn(new Intent());
+        WindowContainerTransaction supplied = new WindowContainerTransaction();
+        supplied.setBounds(mRunningTaskInfo.token, new Rect(1, 2, 300, 400));
+        mStageCoordinator.startIntent(intent, null, SPLIT_POSITION_BOTTOM_OR_RIGHT, null, null,
+                supplied, DEFAULT_DISPLAY);
+        verify(multi).exit(eq(41), mWctCaptor.capture());
+        WindowContainerTransaction wct = mWctCaptor.getValue();
+        verify(mSplitScreenTransitions).startEnterTransition(anyInt(), eq(wct), any(),
+                any(), anyInt(), anyBoolean(), anyInt());
+        assertThat(getHierarchyOpForType(wct, HIERARCHY_OP_TYPE_PENDING_INTENT)).isNotNull();
+        assertThat(wct.getChanges()).containsKey(mRunningTaskInfo.token.asBinder());
+    }
+
+    @Test
+    public void multiLaunch_shortcutExitsBeforeLegacyLauncherCall() throws Exception {
+        MultiSplitCoordinator multi = installMultiForLaunchTest();
+        android.content.pm.LauncherApps launcher = mock(android.content.pm.LauncherApps.class);
+        mContext.addMockSystemService(android.content.Context.LAUNCHER_APPS_SERVICE, launcher);
+        mStageCoordinator.startShortcut("test.pkg", "shortcut", SPLIT_POSITION_TOP_OR_LEFT,
+                null, android.os.UserHandle.of(0));
+        verify(multi).exit(eq(41), mWctCaptor.capture());
+        verify(mTaskOrganizer).applyTransaction(mWctCaptor.getValue());
+        verify(launcher).startShortcut(eq("test.pkg"), eq("shortcut"), isNull(), any(),
+                eq(android.os.UserHandle.of(0)));
+    }
+
+    @Test
+    public void multiLaunch_combinedIntentTaskPassesRemoteToOrdinarySplit() throws Exception {
+        MultiSplitCoordinator multi = installMultiForLaunchTest();
+        mStageCoordinator.setMixedHandler(mDefaultMixedHandler);
+        PendingIntent intent = mock(PendingIntent.class);
+        when(intent.getIntent()).thenReturn(new Intent());
+        mStageCoordinator.startIntentAndTask(intent, null, null, mTaskId, null,
+                SPLIT_POSITION_BOTTOM_OR_RIGHT, SNAP_TO_2_50_50, mRemoteTransition, null);
+        verify(multi).exit(eq(INVALID_TASK_ID), mWctCaptor.capture());
+        verify(mSplitScreenTransitions).startEnterTransition(anyInt(), eq(mWctCaptor.getValue()),
+                eq(mRemoteTransition), any(), anyInt(), anyBoolean(), eq(SNAP_TO_2_50_50));
+    }
+
+    @Test
+    public void multiLaunch_combinedShortcutTaskPassesRemoteToOrdinarySplit() throws Exception {
+        MultiSplitCoordinator multi = installMultiForLaunchTest();
+        ShortcutInfo shortcut = new ShortcutInfo.Builder(mContext, "test").build();
+        mStageCoordinator.startShortcutAndTask(shortcut, null, mTaskId, null,
+                SPLIT_POSITION_TOP_OR_LEFT, SNAP_TO_2_50_50, mRemoteTransition, null);
+        verify(multi).exit(eq(INVALID_TASK_ID), mWctCaptor.capture());
+        verify(mSplitScreenTransitions).startEnterTransition(anyInt(), eq(mWctCaptor.getValue()),
+                eq(mRemoteTransition), any(), anyInt(), anyBoolean(), eq(SNAP_TO_2_50_50));
+    }
+
+    @Test
+    public void multiLaunch_combinedIntentsPassRemoteToOrdinarySplit() throws Exception {
+        MultiSplitCoordinator multi = installMultiForLaunchTest();
+        mStageCoordinator.setMixedHandler(mDefaultMixedHandler);
+        PendingIntent first = mock(PendingIntent.class);
+        PendingIntent second = mock(PendingIntent.class);
+        when(first.getIntent()).thenReturn(new Intent());
+        when(second.getIntent()).thenReturn(new Intent());
+        mStageCoordinator.startIntents(first, null, null, null, second, null, null, null,
+                SPLIT_POSITION_BOTTOM_OR_RIGHT, SNAP_TO_2_50_50, mRemoteTransition, null);
+        verify(multi).exit(eq(INVALID_TASK_ID), mWctCaptor.capture());
+        verify(mSplitScreenTransitions).startEnterTransition(anyInt(), eq(mWctCaptor.getValue()),
+                eq(mRemoteTransition), any(), anyInt(), anyBoolean(), eq(SNAP_TO_2_50_50));
+    }
+
+    @Test
+    public void multiLaunch_existingTransitionExitsIntoOrdinaryPair() throws Exception {
+        MultiSplitCoordinator multi = installMultiForLaunchTest();
+        IBinder transition = new Binder();
+        WindowContainerTransaction wct = new WindowContainerTransaction();
+        mStageCoordinator.startTasksWithExistingTransition(transition, wct, 1, null, 2, null,
+                SPLIT_POSITION_BOTTOM_OR_RIGHT, SNAP_TO_2_50_50);
+        verify(multi).exit(INVALID_TASK_ID, wct);
+        verify(mSplitScreenTransitions).setEnterTransition(eq(transition), isNull(), anyInt(),
+                eq(false), eq(SNAP_TO_2_50_50));
+        assertEquals(2, wct.getHierarchyOps().stream().filter(op ->
+                op.getType() == HIERARCHY_OP_TYPE_LAUNCH_TASK).count());
+    }
+
+    @Test
+    public void multiLaunch_busyCombinedRequestConsumesRemote() throws Exception {
+        MultiSplitCoordinator multi = installMultiForLaunchTest();
+        when(multi.isBusy()).thenReturn(true);
+        android.window.IRemoteTransition client = mock(android.window.IRemoteTransition.class);
+        RemoteTransition remote = new RemoteTransition(client);
+        PendingIntent intent = mock(PendingIntent.class);
+        when(intent.getIntent()).thenReturn(new Intent());
+        mStageCoordinator.startIntentAndTask(intent, null, null, 1, null,
+                SPLIT_POSITION_TOP_OR_LEFT, SNAP_TO_2_50_50, remote, null);
+        verify(client).onTransitionConsumed(any(), eq(true));
+        verify(multi, never()).exit(anyInt(), any());
+        verify(mSplitScreenTransitions, never()).startEnterTransition(anyInt(), any(), any(),
+                any(), anyInt(), anyBoolean(), anyInt());
+    }
+
+    @Test
+    @DisableFlags(com.android.wm.shell.Flags.FLAG_ENABLE_SHELL_MODES)
+    public void multiExit_restoresLaunchAdjacentOnlyAfterTheExitWctApplies() throws Exception {
+        final MultiSplitCoordinator multi = installMultiForLaunchTest();
+        doAnswer(invocation -> {
+            mStageCoordinator.onMultiSplitEnded(invocation.getArgument(1));
+            when(multi.isActive()).thenReturn(false);
+            return null;
+        }).when(multi).exit(anyInt(), any());
+        final ArgumentCaptor<Runnable> idle = ArgumentCaptor.forClass(Runnable.class);
+        doAnswer(invocation -> null).when(mTransitions).runOnIdle(idle.capture());
+        clearInvocations(mLaunchAdjacentController, mSyncQueue);
+        // A background sidebar/startIntent drop reuses a recent task through startTask.
+        mStageCoordinator.startTask(mTaskId, SPLIT_POSITION_BOTTOM_OR_RIGHT, null, null);
+        verify(multi).exit(eq(41), mWctCaptor.capture());
+        final WindowContainerTransaction wct = mWctCaptor.getValue();
+        verify(mSplitScreenTransitions).startEnterTransition(anyInt(), eq(wct), any(), any(),
+                anyInt(), anyBoolean(), anyInt());
+        assertThat(getHierarchyOpForType(wct, HIERARCHY_OP_TYPE_LAUNCH_TASK)).isNotNull();
+        assertThat(wct.getHierarchyOps().stream().anyMatch(op -> op.getType()
+                == HierarchyOp.HIERARCHY_OP_TYPE_SET_ADJACENT_ROOTS)).isTrue();
+        verify(mLaunchAdjacentController, never()).setLaunchAdjacentRoot(any());
+        verify(mSyncQueue, never()).queue(any(WindowContainerTransaction.class));
+        // Posting alone must not send the legacy sync while the exit is still collecting.
+        mMainExecutor.flushAll();
+        verify(mLaunchAdjacentController, never()).setLaunchAdjacentRoot(any());
+        idle.getValue().run();
+        verify(mLaunchAdjacentController).setLaunchAdjacentRoot(mSideStage.mRootTaskInfo.token);
+    }
+
+    @Test
+    @DisableFlags(com.android.wm.shell.Flags.FLAG_ENABLE_SHELL_MODES)
+    public void multiExit_newSessionCancelsDeferredLaunchAdjacentRestoration() throws Exception {
+        final ArgumentCaptor<Runnable> idle = ArgumentCaptor.forClass(Runnable.class);
+        doAnswer(invocation -> null).when(mTransitions).runOnIdle(idle.capture());
+        mStageCoordinator.onMultiSplitEnded(new WindowContainerTransaction());
+        mMainExecutor.flushAll();
+        installMultiSplitForRestoreTest();
+        clearInvocations(mLaunchAdjacentController);
+        idle.getValue().run();
+        verify(mLaunchAdjacentController, never()).setLaunchAdjacentRoot(any());
+    }
+
+    @Test
+    @DisableFlags(com.android.wm.shell.Flags.FLAG_ENABLE_SHELL_MODES)
+    public void multiExit_vanishedSideRootCancelsDeferredLaunchAdjacentRestoration() {
+        final ArgumentCaptor<Runnable> idle = ArgumentCaptor.forClass(Runnable.class);
+        doAnswer(invocation -> null).when(mTransitions).runOnIdle(idle.capture());
+        mStageCoordinator.onMultiSplitEnded(new WindowContainerTransaction());
+        mMainExecutor.flushAll();
+        mSideStage.mRootTaskInfo = null;
+        clearInvocations(mLaunchAdjacentController);
+        idle.getValue().run();
+        verify(mLaunchAdjacentController, never()).setLaunchAdjacentRoot(any());
+    }
+
+    @Test
+    @DisableFlags(com.android.wm.shell.Flags.FLAG_ENABLE_SHELL_MODES)
+    @UiThreadTest
+    public void captionCollapse_defersPairInputAndLaunchAdjacencyUntilCallerWctSettles() {
+        doReturn(true).when(mStageCoordinator).isSplitActive();
+        mStageCoordinator.mSplitRootTaskInfo.isVisible = true;
+        // This test checks handoff ordering before the divider surface becomes ready.
+        doReturn(null).when(mSplitLayout).getDividerLeash();
+        final ArgumentCaptor<Runnable> idle = ArgumentCaptor.forClass(Runnable.class);
+        doAnswer(invocation -> null).when(mTransitions).runOnIdle(idle.capture());
+        final WindowContainerTransaction wct = new WindowContainerTransaction();
+        clearInvocations(mLaunchAdjacentController, mSyncQueue, mSplitLayout);
+        assertTrue(mStageCoordinator.returnMultiSplitToPair(
+                java.util.Arrays.asList(mMainStage, mSideStage), 0.5f, wct));
+        assertThat(wct.getHierarchyOps().stream().anyMatch(op -> op.getType()
+                == HierarchyOp.HIERARCHY_OP_TYPE_SET_ADJACENT_ROOTS)).isTrue();
+        verify(mSplitLayout).setDivideRatio(SNAP_TO_2_50_50);
+        verify(mSplitLayout, never()).init();
+        verify(mLaunchAdjacentController, never()).setLaunchAdjacentRoot(any());
+        verify(mSyncQueue, never()).queue(any(WindowContainerTransaction.class));
+        mMainExecutor.flushAll();
+        verify(mSplitLayout, never()).init();
+        verify(mLaunchAdjacentController, never()).setLaunchAdjacentRoot(any());
+        idle.getValue().run();
+        verify(mSplitLayout).init();
+        verify(mSplitLayout).populateTouchZones();
+        verify(mLaunchAdjacentController).setLaunchAdjacentRoot(mSideStage.mRootTaskInfo.token);
+        verify(mSyncQueue, never()).queue(any(WindowContainerTransaction.class));
+    }
+
+    @Test
+    @DisableFlags(com.android.wm.shell.Flags.FLAG_ENABLE_SHELL_MODES)
+    public void captionCollapse_newSessionCancelsDeferredPairRestoration() throws Exception {
+        doReturn(true).when(mStageCoordinator).isSplitActive();
+        final ArgumentCaptor<Runnable> idle = ArgumentCaptor.forClass(Runnable.class);
+        doAnswer(invocation -> null).when(mTransitions).runOnIdle(idle.capture());
+        assertTrue(mStageCoordinator.returnMultiSplitToPair(
+                java.util.Arrays.asList(mMainStage, mSideStage), 0.5f,
+                new WindowContainerTransaction()));
+        mMainExecutor.flushAll();
+        installMultiSplitForRestoreTest();
+        clearInvocations(mLaunchAdjacentController, mSplitLayout);
+        idle.getValue().run();
+        verify(mSplitLayout, never()).init();
+        verify(mLaunchAdjacentController, never()).setLaunchAdjacentRoot(any());
+    }
+
+    @Test
+    public void sidebarRepeatTaskDropDuringPendingEnterDoesNotMutatePairLayout() {
+        mSplitScreenTransitions.mPendingEnter = mock(SplitScreenTransitions.EnterSession.class);
+        mStageCoordinator.startTask(mTaskId, SPLIT_POSITION_BOTTOM_OR_RIGHT, null, null);
+        verify(mStageCoordinator, never()).prepareEnterSplitScreen(any(), any(), anyInt(),
+                anyBoolean());
+        verify(mSplitLayout, never()).setDividerAtBorder(anyBoolean());
+        verify(mSplitScreenTransitions, never()).startEnterTransition(anyInt(), any(), any(),
+                any(), anyInt(), anyBoolean(), anyInt());
+    }
+
+    @Test
+    public void sidebarRepeatIntentDropDuringPendingEnterDoesNotMutatePairLayout() {
+        mSplitScreenTransitions.mPendingEnter = mock(SplitScreenTransitions.EnterSession.class);
+        mStageCoordinator.startIntent(mock(PendingIntent.class), null,
+                SPLIT_POSITION_BOTTOM_OR_RIGHT, null, null, null, DEFAULT_DISPLAY);
+        verify(mStageCoordinator, never()).prepareEnterSplitScreen(any(), any(), anyInt(),
+                anyBoolean());
+        verify(mSplitLayout, never()).setDividerAtBorder(anyBoolean());
+        verify(mSplitScreenTransitions, never()).startEnterTransition(anyInt(), any(), any(),
+                any(), anyInt(), anyBoolean(), anyInt());
+    }
+
+
+    private MultiSplitCoordinator installMultiSplitForRestoreTest() throws Exception {
+        MultiSplitCoordinator multi = mock(MultiSplitCoordinator.class);
+        java.lang.reflect.Field field = StageCoordinator.class.getDeclaredField("mMultiSplit");
+        field.setAccessible(true);
+        field.set(mStageCoordinator, multi);
+        when(multi.isActive()).thenReturn(true);
+        return multi;
     }
 }

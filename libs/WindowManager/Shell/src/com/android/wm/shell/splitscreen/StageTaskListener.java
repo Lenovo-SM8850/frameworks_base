@@ -172,6 +172,11 @@ public class StageTaskListener implements ShellTaskOrganizer.TaskListener {
         return mChildrenTaskInfo.contains(taskId) && !isEvicted(taskId);
     }
 
+    // A launch back into this stage in the exit WCT may only produce onTaskInfoChanged.
+    void unmarkEvicted(int taskId) {
+        if (taskId >= 0) mEvictedTaskIds.remove(taskId);
+    }
+
     boolean isEvicted(int taskId) {
         return mEvictedTaskIds.contains(taskId);
     }
@@ -358,6 +363,7 @@ public class StageTaskListener implements ShellTaskOrganizer.TaskListener {
         }
         if (mRootTaskInfo.taskId == taskInfo.taskId) {
             mRootTaskInfo = taskInfo;
+            mCallbacks.onRootTaskInfoChanged(this);
         } else if (taskInfo.parentTaskId == mRootTaskInfo.taskId) {
             if (!taskInfo.supportsMultiWindowWithoutConstraints
                     || !ArrayUtils.contains(CONTROLLED_ACTIVITY_TYPES, taskInfo.getActivityType())

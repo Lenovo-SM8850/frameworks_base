@@ -2427,8 +2427,15 @@ class DesktopTasksController(
         dragToDesktopTransitionHandler.finishDragToDesktopTransition(wct)
     }
 
-    fun prepareDragToFloating(taskInfo: RunningTaskInfo, wct: WindowContainerTransaction): Boolean =
-        pinnedLayerController.getOrNull()?.prepareFloatingTask(taskInfo, wct) == true
+    fun prepareDragToFloating(taskInfo: RunningTaskInfo, wct: WindowContainerTransaction): Boolean {
+        val floating = WindowContainerTransaction()
+        if (pinnedLayerController.getOrNull()?.prepareFloatingTask(taskInfo, floating) != true) {
+            return false
+        }
+        addExitSplitForFloating(wct, taskInfo)
+        wct.merge(floating, true)
+        return true
+    }
 
     /**
      * Perform needed cleanup transaction once animation is complete. Bounds need to be set here

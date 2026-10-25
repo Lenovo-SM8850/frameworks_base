@@ -289,6 +289,43 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
     }
 
     /** Gets the bounds of the top/left app in screen-based coordinates. */
+    boolean canRotateThreeAppShape() {
+        return mSplitLayoutHandler.canRotateThreeAppShape();
+    }
+
+    void onRotateThreeAppShape() {
+        if (!isCurrentlySwapping()) mSplitLayoutHandler.onRotateThreeAppShape();
+    }
+
+    int getDividerHandleMenuWidth() {
+        return mContext.getResources().getDimensionPixelSize(R.dimen.split_divider_handle_menu_size)
+                * (canRotateThreeAppShape() ? 2 : 1);
+    }
+
+    public float getFirstNonDismissRatio() {
+        return (float) mDividerSnapAlgorithm.getFirstSplitTarget().position
+                / Math.max(1, (mIsLeftRightSplit ? mRootBounds.width() : mRootBounds.height()) - mDividerSize);
+    }
+
+    public float getLastNonDismissRatio() {
+        return (float) mDividerSnapAlgorithm.getLastSplitTarget().position
+                / Math.max(1, (mIsLeftRightSplit ? mRootBounds.width() : mRootBounds.height()) - mDividerSize);
+    }
+
+    /** Returns the visible divider thickness used by geometry and drag previews. */
+    public int getDividerSize() {
+        return mDividerSize;
+    }
+
+    /** Returns the fraction of usable branch space before this divider. */
+    public float getBranchRatio() {
+        final int length = mIsLeftRightSplit ? mRootBounds.width() : mRootBounds.height();
+        final int before = mIsLeftRightSplit ? getTopLeftBounds().width()
+                : getTopLeftBounds().height();
+        return (float) before / Math.max(1, length - mDividerSize);
+    }
+
+    /** Gets the bounds of the top/left app in screen-based coordinates. */
     public Rect getTopLeftBounds() {
         return mStageBounds.getFirst();
     }
@@ -450,6 +487,7 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
      * Returns the divider position as a fraction from 0 to 1.
      */
     public float getDividerPositionAsFraction() {
+        if (mIsMultiSplitDivider) return getBranchRatio();
         // Subtract mRootBounds offsets to translate absolute screen bounds to container-relative bounds.
         return Math.min(1f, Math.max(0f, mIsLeftRightSplit
                 ? ((getTopLeftBounds().right + getBottomRightBounds().left) / 2f - mRootBounds.left)
@@ -471,6 +509,10 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
      * offscreen apps.
      */
     public void populateTouchZones() {
+        if (mIsMultiSplitDivider) {
+            return;
+        }
+
         if (!mOffscreenTouchZones.isEmpty()) {
             removeTouchZones();
         }
@@ -614,12 +656,14 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
                 (float) (mIsLeftRightSplit ? mRootBounds.width() : mRootBounds.height());
         int estimatedPosition = (int) (length * snapRatio);
 
-        // If we are able to find an exact match for the previous snapPosition (before
-        // rotation), use it. If not, just rely on the position estimate.
-        int previousState = mSplitState.get();
-        Integer exactPosition = mDividerSnapAlgorithm.getPositionBySnapPosition(previousState);
-        if (exactPosition != null) {
-            estimatedPosition = exactPosition;
+        if (!mIsMultiSplitDivider) {
+            // If we are able to find an exact match for the previous snapPosition (before
+            // rotation), use it. If not, just rely on the position estimate.
+            int previousState = mSplitState.get();
+            Integer exactPosition = mDividerSnapAlgorithm.getPositionBySnapPosition(previousState);
+            if (exactPosition != null) {
+                estimatedPosition = exactPosition;
+            }
         }
 
         // Init divider position by estimated position using current bounds snap algorithm.
@@ -643,10 +687,18 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
      */
     private void updateBounds(int position, Rect bounds1, Rect bounds2, Rect dividerBounds,
             boolean setEffectBounds) {
+        DividerView dividerView = mSplitWindowManager.getDividerView();
+        // Only a dragged divider is kept between the split targets, widened to where the drag
+        // started. Positions set by the layout already respect its leaf sizes, and the root of
+        // three equal columns sits before the first two-app target.
+        if (mIsMultiSplitDivider && dividerView != null && dividerView.isMoving()) {
+            position = Math.max(Math.min(mDividerSnapAlgorithm.getFirstSplitTarget().position,
+                    mDividerPosition), Math.min(position, Math.max(
+                    mDividerSnapAlgorithm.getLastSplitTarget().position, mDividerPosition)));
+        }
         dividerBounds.set(mRootBounds);
         bounds1.set(mRootBounds);
         bounds2.set(mRootBounds);
-        DividerView dividerView = mSplitWindowManager.getDividerView();
         boolean allowExtendedBounds = (dividerView != null && dividerView.isMoving()) ||
                 mSplitState.currentOrAnimatingToStateWithOffscreenApps();
         if (mIsLeftRightSplit) {
@@ -706,7 +758,9 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
         mInitialized = true;
         mSplitWindowManager.init(this, mInsetsState, false /* isRestoring */, mDesktopState);
         populateTouchZones();
-        mDisplayImeController.addPositionProcessor(mImePositionProcessor);
+        if (!mIsMultiSplitDivider) {
+            mDisplayImeController.addPositionProcessor(mImePositionProcessor);
+        }
     }
 
     /** Releases the surface holding the current {@link DividerView}. */
@@ -752,6 +806,10 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
             return;
         }
 
+        if (mIsMultiSplitDivider) {
+            mSplitWindowManager.onInsetsChanged(insetsState);
+            return;
+        }
         mStatusBarHider.onInsetsChanged(insetsState, mRootBounds);
 
         if (mFreezeDividerWindow) {
@@ -887,6 +945,13 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
      */
     public void snapToTarget(int currentPosition, SnapTarget snapTarget, int duration,
             Interpolator interpolator) {
+        if (mIsMultiSplitDivider && (snapTarget.snapPosition == SNAP_TO_START_AND_DISMISS
+                || snapTarget.snapPosition == SNAP_TO_END_AND_DISMISS)) {
+            snapToTarget(currentPosition, snapTarget.snapPosition == SNAP_TO_START_AND_DISMISS
+                    ? mDividerSnapAlgorithm.getFirstSplitTarget()
+                    : mDividerSnapAlgorithm.getLastSplitTarget(), duration, interpolator);
+            return;
+        }
         mSplitState.setAnimatingToState(snapTarget.snapPosition);
         switch (snapTarget.snapPosition) {
             case SNAP_TO_START_AND_DISMISS:
@@ -943,7 +1008,15 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
      */
     public SnapTarget findSnapTarget(int position, float velocity,
             boolean hardDismiss) {
-        return mDividerSnapAlgorithm.calculateSnapTarget(position, velocity, hardDismiss);
+        final SnapTarget target = mDividerSnapAlgorithm.calculateSnapTarget(position, velocity,
+                hardDismiss);
+        if (target == mDividerSnapAlgorithm.getDismissStartTarget()) {
+            return mDividerSnapAlgorithm.getFirstSplitTarget();
+        }
+        if (target == mDividerSnapAlgorithm.getDismissEndTarget()) {
+            return mDividerSnapAlgorithm.getLastSplitTarget();
+        }
+        return target;
     }
 
     /**
@@ -954,12 +1027,15 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
     private void updateLayouts() {
         // Update SplitState map
 
-        mSplitState.populateLayouts(
-                mRootBounds, mDividerSize, mIsLeftRightSplit, mPinnedTaskbarInsets.toRect());
+        if (!mIsMultiSplitDivider) {
+            mSplitState.populateLayouts(
+                    mRootBounds, mDividerSize, mIsLeftRightSplit, mPinnedTaskbarInsets.toRect());
+        }
 
         // Get new DividerSnapAlgorithm
 
-        final Rect insets = getDisplayStableInsets(mContext);
+        final Rect insets = mIsMultiSplitDivider ? new Rect()
+                : getDisplayStableInsets(mContext);
 
         // Make split axis insets value same as the larger one to avoid bounds1 and bounds2
         // have difference for avoiding size-compat mode when switching unresizable apps in
@@ -978,7 +1054,7 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
                 insets,
                 mPinnedTaskbarInsets.toRect(),
                 mIsLeftRightSplit ? DOCKED_LEFT : DOCKED_TOP /* dockSide */,
-                mContext.getDisplay().getDisplayId());
+                mContext.getDisplay().getDisplayId(), false, true, mIsMultiSplitDivider, mFlexibleBranchSide);
     }
 
     /** Fling divider from current position to end or start position then exit */
@@ -1883,18 +1959,9 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
         updateBounds(mDividerPosition);
     }
 
-    /** Returns the visible divider thickness used by geometry and drag previews. */
-    public int getDividerSize() {
-        return mDividerSize;
-    }
+    private boolean mIsMultiSplitDivider;
 
-    /** Returns the fraction of usable branch space before this divider. */
-    public float getBranchRatio() {
-        final int length = mIsLeftRightSplit ? mRootBounds.width() : mRootBounds.height();
-        final int before = mIsLeftRightSplit ? getTopLeftBounds().width()
-                : getTopLeftBounds().height();
-        return (float) before / Math.max(1, length - mDividerSize);
-    }
+    private int mFlexibleBranchSide = -1;
 
     /** Returns the branch clip in divider-window coordinates, including decorative expansion. */
     public Rect getMultiSplitDividerCrop() {
@@ -1906,16 +1973,6 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
         return crop;
     }
 
-    public float getFirstNonDismissRatio() {
-        return (float) mDividerSnapAlgorithm.getFirstSplitTarget().position
-                / Math.max(1, (mIsLeftRightSplit ? mRootBounds.width() : mRootBounds.height()) - mDividerSize);
-    }
-
-    public float getLastNonDismissRatio() {
-        return (float) mDividerSnapAlgorithm.getLastSplitTarget().position
-                / Math.max(1, (mIsLeftRightSplit ? mRootBounds.width() : mRootBounds.height()) - mDividerSize);
-    }
-
     /** Sets handle centers along the divider, relative to the branch content bounds. */
     public void setDividerHandlePositions(int[] positions) {
         if (java.util.Arrays.equals(mDividerHandlePositions, positions)) return;
@@ -1924,22 +1981,10 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
         if (view != null) view.updateHandlePositions();
     }
 
-    private boolean mIsMultiSplitDivider;
-
     private int[] mDividerHandlePositions;
-
-    private int mFlexibleBranchSide = -1;
 
     void onDividerHandleTapped(int index) {
         if (!isCurrentlySwapping()) mSplitLayoutHandler.onDividerHandleTapped(index);
-    }
-
-    boolean canRotateThreeAppShape() {
-        return mSplitLayoutHandler.canRotateThreeAppShape();
-    }
-
-    void onRotateThreeAppShape() {
-        if (!isCurrentlySwapping()) mSplitLayoutHandler.onRotateThreeAppShape();
     }
 
     void onDividerHandleMenuChanged(boolean showing) {

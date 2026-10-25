@@ -446,4 +446,14 @@ public final class StageTaskListenerTests extends ShellTestCase {
         // Verify all child tasks are marked as evicted (childCount is immediately 0)
         assertThat(mStageTaskListener.getChildCount()).isEqualTo(0);
     }
+
+    @Test
+    public void testInvisibleRootInfoChangeNotifiesColdInsertionObserver() {
+        mRootTask.isVisible = false;
+        mRootTask.baseActivity = new android.content.ComponentName("test", "TranslucentActivity");
+        mStageTaskListener.onTaskInfoChanged(mRootTask);
+        verify(mCallbacks).onRootTaskInfoChanged(mStageTaskListener);
+        verify(mCallbacks, never()).onStageVisibilityChanged(mStageTaskListener);
+    }
+
 }

@@ -58,10 +58,15 @@ public interface SplitScreen {
      */
     int STAGE_TYPE_SIDE = 1;
 
+    /** Extra sibling roots for multi-app split. */
+    int STAGE_TYPE_C = 4;
+    int STAGE_TYPE_D = 5;
     @IntDef(prefix = { "STAGE_TYPE_" }, value = {
             STAGE_TYPE_UNDEFINED,
             STAGE_TYPE_MAIN,
-            STAGE_TYPE_SIDE
+            STAGE_TYPE_SIDE,
+            STAGE_TYPE_C,
+            STAGE_TYPE_D
     })
     @interface StageType {}
 
@@ -158,6 +163,8 @@ public interface SplitScreen {
             case STAGE_TYPE_UNDEFINED: return "UNDEFINED";
             case STAGE_TYPE_MAIN: return "MAIN";
             case STAGE_TYPE_SIDE: return "SIDE";
+            case STAGE_TYPE_D: return "STAGE_D";
+            case STAGE_TYPE_C: return "STAGE_C";
             default: return "UNKNOWN(" + stage + ")";
         }
     }
