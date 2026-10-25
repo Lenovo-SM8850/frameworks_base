@@ -3,7 +3,7 @@ package com.android.wm.shell.pinnedlayer.phone
 
 import android.content.pm.ActivityInfo
 import android.graphics.Rect
-import com.android.wm.shell.windowdecor.DragPositioningCallback.*
+import com.android.wm.shell.windowdecor.dragresize.DragPositioningCallback.*
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.ln
