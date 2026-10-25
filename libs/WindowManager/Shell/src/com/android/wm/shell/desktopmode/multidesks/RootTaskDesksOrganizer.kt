@@ -375,8 +375,13 @@ class RootTaskDesksOrganizer(
         if (task is RecentTaskInfo) {
             wct.startTask(task.taskId, createActivityOptionsForStartTask(deskId, this).toBundle())
         }
+        if (task.isFloatingWindow) {
+            wct.merge(PinnedLayerUtils.getRemovedFromLayerWct(task.token), true)
+            wct.setBounds(task.token, task.presentationBounds)
+        }
         wct.setWindowingMode(task.token, WINDOWING_MODE_UNDEFINED)
         if (!minimized) {
+            wct.setHidden(task.token, false)
             wct.reparent(task.token, root.taskInfo.token, /* onTop= */ true)
         } else {
             minimizeTaskInner(
@@ -397,6 +402,7 @@ class RootTaskDesksOrganizer(
         logV("reorderTaskToFront task=%d desk=%d", task.taskId, deskId)
         val root = deskRootsByDeskId[deskId] ?: error("Root not found for desk: $deskId")
         if (task.taskId in root.children) {
+            wct.setHidden(task.token, false)
             wct.reorder(task.token, /* onTop= */ true, /* includingParents= */ true)
             return
         }
@@ -476,6 +482,7 @@ class RootTaskDesksOrganizer(
             )
             return
         }
+        wct.setHidden(task.token, false)
         wct.reparent(task.token, deskRoot.token, /* onTop= */ true)
     }
 
