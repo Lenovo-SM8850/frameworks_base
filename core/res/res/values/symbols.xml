@@ -2448,6 +2448,7 @@
   <java-symbol type="bool" name="config_isLiveWallpaperSupportedInDesktopExperience" />
   <java-symbol type="bool" name="config_optimizeDefaultWallpaper" />
   <java-symbol type="integer" name="config_maxNumOptimizedDefaultWallpapers" />
+  <java-symbol type="integer" name="config_maximumDelayTimeToDeactivateDataCall" id="0x010e00fe" />
   <java-symbol type="string" name="input_method_binding_label" />
   <java-symbol type="string" name="input_method_ime_switch_long_click_action_desc" />
   <java-symbol type="string" name="launch_warning_original" />
