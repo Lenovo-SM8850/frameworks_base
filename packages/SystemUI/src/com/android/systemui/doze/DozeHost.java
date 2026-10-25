@@ -114,7 +114,29 @@ public interface DozeHost {
      * wake-up gestures. */
     boolean isAlwaysOnSuppressed();
 
+    /** Whether the incoming AOD scrim animation has completed. */
+    default boolean isAodScrimReady() { return false; }
+
+    /**
+     * Called with true when the AOD session expires, before the display is turned off, so that
+     * the doze scrim turns and stays black as with always-on disabled. Called with false when a
+     * new doze session starts; finishing waking up or going to sleep also clears it.
+     */
+    default void setAodSessionTimedOut(boolean timedOut) {}
+
+    /** Called after an expired AOD session has turned the display off. */
+    default void onAodSessionExpired() {}
+
+    /**
+     * Whether an expired AOD session turned the display off in this sleep. Stays set until the
+     * device finishes waking up.
+     */
+    default boolean isAodSessionExpired() { return false; }
+
     interface Callback {
+        /** Called after the incoming AOD scrim animation completes. */
+        default void onAodScrimReady() {}
+
         /**
          * Called when a high priority notification is added.
          * @param onPulseSuppressedListener A listener that is invoked if the pulse is being

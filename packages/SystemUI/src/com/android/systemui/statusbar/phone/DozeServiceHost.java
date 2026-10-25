@@ -108,6 +108,7 @@ public final class DozeServiceHost implements DozeHost {
     private final HeadsUpManager mHeadsUpManager;
     private final BatteryController mBatteryController;
     private final ScrimController mScrimController;
+    private final ScrimController mAodScrimController;
     private final Lazy<BiometricUnlockController> mBiometricUnlockControllerLazy;
     private final Lazy<AssistManager> mAssistManagerLazy;
     private final DozeScrimController mDozeScrimController;
@@ -122,6 +123,22 @@ public final class DozeServiceHost implements DozeHost {
     private View mAmbientIndicationContainer;
     private CentralSurfaces mCentralSurfaces;
     private boolean mAlwaysOnSuppressed;
+    private boolean mAodSessionExpired;
+    private boolean mAodSessionObserverAdded;
+    // The keyguard reads the expired session while the device wakes up, after the doze
+    // service has finished, so clear it only once waking up completes.
+    private final WakefulnessLifecycle.Observer mAodSessionWakefulnessObserver =
+            new WakefulnessLifecycle.Observer() {
+                @Override
+                public void onFinishedWakingUp() {
+                    clearAodSessionExpired();
+                }
+
+                @Override
+                public void onStartedGoingToSleep() {
+                    clearAodSessionExpired();
+                }
+            };
     private boolean mPulsePending;
     private final DozeInteractor mDozeInteractor;
     private final DeviceEntryFingerprintAuthInteractor mDeviceEntryFingerprintAuthInteractor;
@@ -163,6 +180,16 @@ public final class DozeServiceHost implements DozeHost {
         mHeadsUpManager = headsUpManager;
         mBatteryController = batteryController;
         mScrimController = SceneContainerFlag.isEnabled() ? null : scrimController.get();
+        mAodScrimController = context.getResources().getInteger(
+                com.android.systemui.res.R.integer.config_dozeAodTimeoutMillis) > 0
+                ? mScrimController : null;
+        if (mAodScrimController != null) {
+            mAodScrimController.setAodScrimReadyListener(() -> {
+                for (Callback callback : mCallbacks) {
+                    callback.onAodScrimReady();
+                }
+            });
+        }
         mBiometricUnlockControllerLazy = biometricUnlockControllerLazy;
         mAssistManagerLazy = assistManagerLazy;
         mDozeScrimController = dozeScrimController;
@@ -252,6 +279,59 @@ public final class DozeServiceHost implements DozeHost {
         return mPulsing;
     }
 
+
+    @Override
+    public boolean isAodScrimReady() {
+        return mAodScrimController != null && mAodScrimController.isAodScrimReady();
+    }
+
+    @Override
+    public void setAodSessionTimedOut(boolean timedOut) {
+        Assert.isMainThread();
+        if (mAodScrimController == null) {
+            return;
+        }
+        if (timedOut) {
+            addAodSessionObserver();
+        }
+        mAodScrimController.setAodSessionExpired(timedOut);
+    }
+
+    @Override
+    public void onAodSessionExpired() {
+        Assert.isMainThread();
+        if (mAodSessionExpired) {
+            return;
+        }
+        mAodSessionExpired = true;
+        addAodSessionObserver();
+        // Wake up as from DOZE with always-on disabled.
+        setAnimateWakeup(false);
+        mDozeInteractor.setAodSessionExpired(true);
+    }
+
+    @Override
+    public boolean isAodSessionExpired() {
+        return mAodSessionExpired;
+    }
+
+    private void addAodSessionObserver() {
+        if (!mAodSessionObserverAdded) {
+            mWakefulnessLifecycle.addObserver(mAodSessionWakefulnessObserver);
+            mAodSessionObserverAdded = true;
+        }
+    }
+
+    private void clearAodSessionExpired() {
+        if (mAodScrimController != null) {
+            mAodScrimController.setAodSessionExpired(false);
+        }
+        if (!mAodSessionExpired) {
+            return;
+        }
+        mAodSessionExpired = false;
+        mDozeInteractor.setAodSessionExpired(false);
+    }
 
     @Override
     public void addCallback(@NonNull Callback callback) {

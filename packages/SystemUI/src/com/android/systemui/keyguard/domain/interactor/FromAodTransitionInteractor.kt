@@ -34,6 +34,7 @@ import com.android.systemui.keyguard.data.repository.KeyguardTransitionRepositor
 import com.android.systemui.keyguard.shared.model.BiometricUnlockMode.Companion.isWakeAndDismiss
 import com.android.systemui.keyguard.shared.model.KeyguardState
 import com.android.systemui.keyguard.shared.model.TransitionModeOnCanceled
+import com.android.systemui.keyguard.shared.model.TransitionState
 import com.android.systemui.power.domain.interactor.PowerInteractor
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.util.kotlin.sample
@@ -62,6 +63,7 @@ constructor(
     private val wakeToGoneInteractor: KeyguardWakeDirectlyToGoneInteractor,
     private val communalSettingsInteractor: CommunalSettingsInteractor,
     private val communalSceneInteractor: CommunalSceneInteractor,
+    private val dozeInteractor: DozeInteractor,
 ) :
     TransitionInteractor(
         fromState = KeyguardState.AOD,
@@ -77,7 +79,39 @@ constructor(
         listenForAodToAwake()
         listenForAodToOccluded()
         listenForAodToPrimaryBouncer()
+        listenForAodToDozing()
         listenForTransitionToCamera(scope, keyguardInteractor)
+    }
+
+    /**
+     * Once an expired AOD session has turned the display off, settle in DOZING, the state used
+     * with always-on disabled, so that waking up runs DOZING->LOCKSCREEN.
+     */
+    private fun listenForAodToDozing() {
+        scope.launch("$TAG#listenForAodToDozing") {
+            dozeInteractor.isAodSessionExpired
+                .filterRelevantKeyguardStateAnd { expired -> expired }
+                .collect {
+                    if (powerInteractor.detailedWakefulness.value.isAwake()) {
+                        return@collect
+                    }
+                    // The display is off and an animator may get no frame to end on, so run the
+                    // transition manually and finish it at once.
+                    val transitionId =
+                        startTransitionTo(
+                            toState = KeyguardState.DOZING,
+                            animator = null,
+                            ownerReason = "AOD session expired",
+                        )
+                    if (transitionId != null) {
+                        transitionRepository.updateTransition(
+                            transitionId,
+                            1f,
+                            TransitionState.FINISHED,
+                        )
+                    }
+                }
+        }
     }
 
     private fun canDismissLockscreen(): Boolean {

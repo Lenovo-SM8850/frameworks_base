@@ -41,5 +41,6 @@ val Kosmos.fromAodTransitionInteractor by
             wakeToGoneInteractor = keyguardWakeDirectlyToGoneInteractor,
             communalSettingsInteractor = communalSettingsInteractor,
             communalSceneInteractor = communalSceneInteractor,
+            dozeInteractor = dozeInteractor,
         )
     }

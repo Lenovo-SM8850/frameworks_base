@@ -22,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.systemui.SysuiTestCase
 import com.android.systemui.keyguard.domain.interactor.KeyguardBlueprintInteractor
+import com.android.systemui.keyguard.domain.interactor.dozeInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardTransitionInteractor
 import com.android.systemui.log.logcatLogBuffer
 import com.android.systemui.testKosmos
@@ -47,6 +48,7 @@ class KeyguardBlueprintViewModelTest : SysuiTestCase() {
                 handler = kosmos.fakeExecutorHandler,
                 keyguardBlueprintInteractor = keyguardBlueprintInteractor,
                 keyguardTransitionInteractor = kosmos.keyguardTransitionInteractor,
+                dozeInteractor = kosmos.dozeInteractor,
                 blueprintLog = logcatLogBuffer("blueprints"),
             )
     }

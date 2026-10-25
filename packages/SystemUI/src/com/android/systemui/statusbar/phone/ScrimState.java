@@ -262,7 +262,9 @@ public enum ScrimState {
             mBlankScreen = mDisplayRequiresBlanking;
 
             mFrontTint = mBackgroundColor;
-            mFrontAlpha = (alwaysOnEnabled || isDocked || quickPickupEnabled)
+            // An expired AOD session dozes as with always-on disabled: opaque until waking up.
+            mFrontAlpha = !mAodSessionExpired
+                    && (alwaysOnEnabled || isDocked || quickPickupEnabled)
                     ? mAodFrontScrimAlpha : 1f;
 
             mBehindTint = mBackgroundColor;
@@ -275,7 +277,8 @@ public enum ScrimState {
                 // DisplayPowerManager may blank the screen for us, or we might blank it by
                 // animating the screen off via the LightRevelScrim. In either case we just need to
                 // set our state.
-                mAnimateChange = mDozeParameters.shouldControlScreenOff()
+                mAnimateChange = !mAodSessionExpired
+                        && mDozeParameters.shouldControlScreenOff()
                         && !mDozeParameters.shouldShowLightRevealScrim();
             }
         }
@@ -515,6 +518,7 @@ public enum ScrimState {
     int mNotificationScrimColor = Color.TRANSPARENT;
 
     boolean mAnimateChange = true;
+    boolean mAodSessionExpired;
     float mAodFrontScrimAlpha;
     float mFrontAlpha;
     float mBehindAlpha;
@@ -608,6 +612,10 @@ public enum ScrimState {
 
     public void setAodFrontScrimAlpha(float aodFrontScrimAlpha) {
         mAodFrontScrimAlpha = aodFrontScrimAlpha;
+    }
+
+    public void setAodSessionExpired(boolean aodSessionExpired) {
+        mAodSessionExpired = aodSessionExpired;
     }
 
     public void setScrimBehindAlphaKeyguard(float scrimBehindAlphaKeyguard) {

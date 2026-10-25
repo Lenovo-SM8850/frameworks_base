@@ -27,6 +27,9 @@ import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.scene.shared.model.Scenes
 import dagger.Lazy
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 @SysUISingleton
 class DozeInteractor
@@ -59,8 +62,26 @@ constructor(
             }
     }
 
+    private var aodEnabled = false
+    private val _isAodSessionExpired = MutableStateFlow(false)
+
+    /**
+     * Whether an expired AOD session turned the display off. While set, the keyguard treats AOD
+     * as unavailable, as it does with always-on disabled.
+     */
+    val isAodSessionExpired: StateFlow<Boolean> = _isAodSessionExpired.asStateFlow()
+
     fun setAodAvailable(value: Boolean) {
-        keyguardRepository.setAodAvailable(value)
+        aodEnabled = value
+        keyguardRepository.setAodAvailable(value && !_isAodSessionExpired.value)
+    }
+
+    fun setAodSessionExpired(expired: Boolean) {
+        if (_isAodSessionExpired.value == expired) {
+            return
+        }
+        _isAodSessionExpired.value = expired
+        keyguardRepository.setAodAvailable(aodEnabled && !expired)
     }
 
     fun setIsDozing(isDozing: Boolean) {

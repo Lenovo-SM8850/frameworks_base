@@ -2471,7 +2471,8 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
                 // TODO(b/301913237): can't delay transition if config_displayBlanksAfterDoze=true,
                 // otherwise, the clock will flicker during KEYGUARD_TRANSITION_AOD_TO_LOCKSCREEN
                 mShouldDelayLockscreenTransitionFromAod = mDozeParameters.getAlwaysOn()
-                        && !mDozeParameters.getDisplayNeedsBlanking();
+                        && !mDozeParameters.getDisplayNeedsBlanking()
+                        && !mDozeServiceHost.isAodSessionExpired();
                 if (!mShouldDelayLockscreenTransitionFromAod) {
                     startLockscreenTransitionFromAod();
                 }

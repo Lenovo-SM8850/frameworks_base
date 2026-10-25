@@ -1168,6 +1168,9 @@ public final class NotificationPanelViewController implements
         );
         collectFlow(mView, mDynamicBarKeyguardExpansion.get().isExpanded(),
                 expanded -> updateClockAppearance(), mMainDispatcher);
+        // An expired AOD session sets the lock screen layout while the display is off.
+        collectFlow(mView, mKeyguardInteractor.isAodAvailable(),
+                available -> updateClockAppearance(), mMainDispatcher);
     }
 
     private void onBrightnessMirrorShowingChanged(boolean isShowing) {
@@ -1471,7 +1474,9 @@ public final class NotificationPanelViewController implements
     }
 
     private boolean isOnAod() {
-        return mDozing && mDozeParameters.getAlwaysOn();
+        // AOD is unavailable once an expired AOD session has turned the display off.
+        return mDozing && mDozeParameters.getAlwaysOn()
+                && mKeyguardInteractor.isAodAvailable().getValue();
     }
 
     private boolean hasVisibleNotifications() {
