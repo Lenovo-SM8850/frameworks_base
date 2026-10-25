@@ -76,6 +76,7 @@ android_ravenwood_test {
     },
 
     srcs: [
+        "src/android/media/AudioPlaybackConfigurationTest.java",
         "src/com/android/server/audio/ActivityDebouncerTest.java",
         "src/com/android/server/audio/AudioModeSessionTest.kt",
         "src/com/android/server/audio/AudioServerPermissionProviderTest.java",
