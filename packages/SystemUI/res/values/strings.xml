@@ -5476,4 +5476,8 @@
 
     <string name="game_gesture_lock_swipe_again">Swipe again</string>
     <string name="game_gesture_lock_turn_off">Turn off</string>
+    <!-- Notification long-press action to launch the app beside another app. -->
+    <string name="notification_open_split_screen">Open in split screen</string>
+    <!-- Notification guts action to open the app in a floating window. -->
+    <string name="notification_open_floating">Open in floating window</string>
 </resources>

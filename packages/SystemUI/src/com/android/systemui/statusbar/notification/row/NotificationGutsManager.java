@@ -21,10 +21,12 @@ import static android.app.AppOpsManager.OP_SYSTEM_ALERT_WINDOW;
 import static android.app.Flags.nmContextualDisplayLaunch;
 import static com.android.systemui.util.kotlin.JavaAdapterKt.combineFlows;
 
+import android.app.ActivityTaskManager;
 import android.app.INotificationManager;
 import android.app.NotificationChannel;
 import android.app.NotificationRule;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.LauncherApps;
@@ -44,6 +46,7 @@ import android.service.notification.StatusBarNotification;
 import android.util.ArraySet;
 import android.util.IconDrawableFactory;
 import android.util.Log;
+import android.view.Display;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.accessibility.AccessibilityManager;
@@ -67,6 +70,7 @@ import com.android.systemui.plugins.ActivityStarter;
 import com.android.systemui.plugins.statusbar.NotificationMenuRowPlugin;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.power.domain.interactor.PowerInteractor;
+import com.android.systemui.res.R;
 import com.android.systemui.scene.domain.interactor.WindowRootViewVisibilityInteractor;
 import com.android.systemui.settings.UserContextProvider;
 import com.android.systemui.shade.ShadeController;
@@ -354,11 +358,58 @@ public class NotificationGutsManager implements NotifGutsViewManager, CoreStarta
                 // BundledNotificationInfo inherit from NotificationInfo.
                 initializeNotificationInfo(row, sbn, ranking, ni);
             }
+            bindFloatingWindowButton(row, sbn, item);
             return true;
         } catch (Exception e) {
             Log.e(TAG, "error binding guts", e);
             return false;
         }
+    }
+
+    @VisibleForTesting
+    void bindFloatingWindowButton(ExpandableNotificationRow row, StatusBarNotification sbn,
+            NotificationMenuRowPlugin.MenuItem item) {
+        if (!(item.getGutsContent() instanceof NotificationGuts.GutsContent content)) {
+            return;
+        }
+        PendingIntent intent = sbn != null ? sbn.getNotification().contentIntent : null;
+        boolean opensActivity = intent != null && intent.isActivity()
+                && mContext.getDisplayId() == Display.DEFAULT_DISPLAY;
+        View splitButton = content.getContentView().findViewById(R.id.notification_open_split_screen);
+        if (splitButton != null) {
+            boolean splitAvailable = opensActivity && supportsSplitScreen();
+            splitButton.setVisibility(splitAvailable ? View.VISIBLE : View.GONE);
+            splitButton.setOnClickListener(splitAvailable ? v -> {
+                row.getGuts().resetFalsingCheck();
+                closeAndSaveGuts(false /* removeLeavebehind */, false /* force */,
+                        true /* removeControls */, -1 /* x */, -1 /* y */, true /* resetMenu */);
+                row.getEntryAdapter().onEntrySplitScreenClicked(row);
+            } : null);
+        }
+        View button = content.getContentView().findViewById(R.id.notification_open_floating);
+        if (button == null) {
+            return;
+        }
+        boolean available = opensActivity && supportsFloatingWindows();
+        button.setVisibility(available ? View.VISIBLE : View.GONE);
+        button.setOnClickListener(available ? v -> {
+            row.getGuts().resetFalsingCheck();
+            closeAndSaveGuts(false /* removeLeavebehind */, false /* force */,
+                    true /* removeControls */, -1 /* x */, -1 /* y */, true /* resetMenu */);
+            row.getEntryAdapter().onEntryFloatingWindowClicked(row);
+        } : null);
+    }
+
+    @VisibleForTesting
+    boolean supportsSplitScreen() {
+        return mNotificationActivityStarter != null
+                && mNotificationActivityStarter.isSplitScreenSupported();
+    }
+
+    @VisibleForTesting
+    boolean supportsFloatingWindows() {
+        return ActivityTaskManager.supportsMultiWindow(mContext)
+                && com.android.window.flags.Flags.enableInteractivePictureInPicture();
     }
 
     /**
