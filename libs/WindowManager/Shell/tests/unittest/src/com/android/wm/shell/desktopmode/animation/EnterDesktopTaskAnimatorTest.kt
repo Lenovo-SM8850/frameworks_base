@@ -272,4 +272,44 @@ class EnterDesktopTaskAnimatorTest : ShellTestCase() {
     companion object {
         @JvmStatic val TO_DESKTOP_ANIMATION_DURATION_MS = 300L
     }
+
+    @Test fun floatingHandoff_veilCropRemainsLogicalThroughFirstAndLastFrame() {
+        val leash = mock<SurfaceControl>()
+        val t = mock<SurfaceControl.Transaction>()
+        whenever(t.setPosition(any(), any(), any())).thenReturn(t)
+        whenever(t.setWindowCrop(any(), any<Int>(), any<Int>())).thenReturn(t)
+        whenever(t.setMatrix(any(), any(), any(), any(), any())).thenReturn(t)
+        var crop = 0
+        var scale = 1f
+        whenever(t.setWindowCrop(any(), any<Int>(), any<Int>())).thenAnswer {
+            crop = it.getArgument(1); t
+        }
+        whenever(t.setMatrix(any(), any(), any(), any(), any())).thenAnswer {
+            scale = it.getArgument(1); t
+        }
+        val visibleWidths = mutableListOf<Float>()
+        val listener = object : OnTaskResizeAnimationListener {
+            fun relayout(bounds: Rect): Boolean {
+                t.setWindowCrop(leash, bounds.width(), bounds.height())
+                visibleWidths += crop * scale
+                return true
+            }
+            override fun onAnimationStart(change: TransitionInfo.Change, t: SurfaceControl.Transaction, bounds: Rect) { relayout(bounds) }
+            override fun onBoundsChange(taskId: Int, t: SurfaceControl.Transaction, bounds: Rect) { relayout(bounds) }
+            override fun onAnimationEnd(taskId: Int) {}
+        }
+        val task = com.android.wm.shell.TestRunningTaskInfoBuilder().setTaskId(42).build()
+        val change = TransitionInfo.Change(task.token, leash).apply {
+            taskInfo = task
+            mode = TRANSIT_CHANGE
+            setStartAbsBounds(Rect(0, 0, 800, 1200))
+            setStartFloatingWindowBounds(Rect(100, 200, 700, 1100))
+            setEndAbsBounds(Rect(0, 0, 800, 1200))
+        }
+        EnterDesktopTaskAnimator(mContext, DesktopModeAnimationConfig(mContext, mockDisplayController), desktopConfig, { t }, listener).animate(change, t, t, mock())
+        animatorTestRule.advanceTimeBy(300)
+        com.google.common.truth.Truth.assertThat(visibleWidths.first()).isEqualTo(600f)
+        com.google.common.truth.Truth.assertThat(visibleWidths.last()).isEqualTo(800f)
+        com.google.common.truth.Truth.assertThat(crop * scale).isEqualTo(800f)
+    }
 }

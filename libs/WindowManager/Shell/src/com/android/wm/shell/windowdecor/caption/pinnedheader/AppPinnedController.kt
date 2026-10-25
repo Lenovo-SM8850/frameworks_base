@@ -159,10 +159,10 @@ class AppPinnedController(
         ) + getCaptionTopPadding()
 
     override fun getCaptionWidth(): Int =
-        taskInfo.getConfiguration().windowConfiguration.bounds.width()
+        taskInfo.presentationBounds.width()
 
     override fun calculateValidDragArea(displayId: Int): Rect? {
-        val taskBounds = taskInfo.configuration.windowConfiguration.bounds
+        val taskBounds = taskInfo.presentationBounds
         val displayLayout = displayController.getDisplayLayout(displayId) ?: return Rect()
         val stableBounds = Rect().also { displayLayout.getStableBounds(it) }
 

@@ -802,15 +802,17 @@ public class DesktopModeTouchEventListener
 
                 final boolean inDesktopModeDisplay = mShellDesktopState
                         .isEligibleWindowDropTarget(e.getDisplayId(), taskInfo.taskId);
+                // Floating windows move on their own display without a desktop session.
+                final boolean canMoveOnDisplay = taskInfo.isFloatingWindow
+                        ? e.getDisplayId() == taskInfo.displayId : inDesktopModeDisplay;
                 // TODO: b/418651425 - Use a more specific pointer icon when available.
                 final IBinder inputToken = v.getViewRootImpl() != null
                         ? v.getViewRootImpl().getInputToken() : null;
                 updatePointerIcon(e, dragPointerIdx, inputToken,
-                        inDesktopModeDisplay ? PointerIcon.TYPE_ARROW
+                        canMoveOnDisplay ? PointerIcon.TYPE_ARROW
                                 : PointerIcon.TYPE_NO_DROP);
-                // Allow bounds update only when cursor is on desktop-mode displays.
-                // Otherwise, ignore the MOVE event and the window holds its current bounds.
-                if (inDesktopModeDisplay) {
+                // Desktop windows still require an eligible desktop drop target.
+                if (canMoveOnDisplay) {
                     mLastIneligibleDisplayLogged = android.view.Display.INVALID_DISPLAY;
                     mCurrentBounds.set(mDragPositioningCallback.onDragPositioningMove(
                             e.getDisplayId(),
@@ -869,6 +871,12 @@ public class DesktopModeTouchEventListener
             }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL: {
+                if (taskInfo.isFloatingWindow
+                        && (!dragAllowed || e.getActionMasked() == ACTION_CANCEL)) {
+                    mDragPositioningCallback.onDragPositioningCancel();
+                    setIsDragging(decoration, false);
+                    return false;
+                }
                 final boolean wasDragging = mIsDragging;
                 if (wasDragging) {
                     mDesktopModeUiEventLogger.log(taskInfo,
@@ -892,6 +900,11 @@ public class DesktopModeTouchEventListener
                 final Rect newTaskBounds = mDragPositioningCallback.onDragPositioningEnd(
                         e.getDisplayId(),
                         e.getRawX(dragPointerIdx), e.getRawY(dragPointerIdx));
+                if (taskInfo.isFloatingWindow
+                        && mDragPositioningCallback.isDragPositioningCancelled()) {
+                    setIsDragging(decoration, false);
+                    return wasDragging;
+                }
                 ProtoLog.d(
                         WM_SHELL_WINDOW_DECORATION,
                         "(taskId=%d) handleAppHeaderOrAppPinnedMotionEvent(%s) action=%s "

@@ -15,7 +15,6 @@
  */
 package com.android.wm.shell.windowdecor.dragresize
 
-import com.android.wm.shell.common.SurfaceFrameRate
 import android.app.ActivityManager.RunningTaskInfo
 import android.graphics.PointF
 import com.android.wm.shell.pinnedlayer.phone.FloatingWindowGeometry
@@ -42,6 +41,7 @@ import com.android.internal.protolog.ProtoLog
 import com.android.window.flags.Flags
 import com.android.wm.shell.ShellTaskOrganizer
 import com.android.wm.shell.common.DisplayController
+import com.android.wm.shell.common.SurfaceFrameRate
 import com.android.wm.shell.common.MultiDisplayDragMoveBoundsCalculator
 import com.android.wm.shell.common.MultiDisplayDragMoveIndicatorController
 import com.android.wm.shell.desktopmode.DesktopModeEventLogger.Companion.InputMethod
@@ -868,6 +868,27 @@ class MultiDisplayVeiledResizeTaskPositioner(
         }
     }
 
+    override fun isDragPositioningCancelled() = floatingDragCancelled
+
+    override fun onDragPositioningCancel() {
+        if (!floatingDragActive) return
+        cancelFloatingDragForTransition()
+        floatingDragActive = false
+        SurfaceFrameRate.setInteracting(this, false)
+    }
+
+    private fun stopFloatingObserver() {
+        allowFloatingFeedback = false
+        resizeFeedback.reset()
+        floatingDragActive = false
+        SurfaceFrameRate.setInteracting(this, false)
+        if (floatingObserverRegistered) {
+            transitions.unregisterObserver(this)
+            floatingObserverRegistered = false
+        }
+        windowDecoration.floatingWindowTransitionListener = null
+    }
+
     private fun cancelFloatingDragForTransition() {
         allowFloatingFeedback = false
         resizeFeedback.reset()
@@ -1101,6 +1122,23 @@ class MultiDisplayVeiledResizeTaskPositioner(
         }
     }
 
+    private fun isFloatingFocusOnlyChange(info: TransitionInfo,
+        change: TransitionInfo.Change): Boolean {
+        val task = change.taskInfo ?: return false
+        return !isResizing && info.type == WindowManager.TRANSIT_CHANGE &&
+            (change.mode == WindowManager.TRANSIT_CHANGE ||
+                change.mode == WindowManager.TRANSIT_TO_FRONT) &&
+            task.isFloatingWindow && task.isVisible && task.isFocused &&
+            task.displayId == startDisplayId &&
+            change.startDisplayId == startDisplayId && change.endDisplayId == startDisplayId &&
+            change.startAbsBounds == change.endAbsBounds &&
+            task.configuration.windowConfiguration.bounds == floatingLogicalBounds &&
+            task.configuration.windowConfiguration.displayRotation == rotation &&
+            task.presentationBounds == taskBoundsAtDragStart &&
+            task.floatingWindowScale == floatingStartScale &&
+            info.changes.none { it.hasFlags(TransitionInfo.FLAG_IS_DISPLAY) }
+    }
+
     override fun onTransitionConsumed(
         transition: IBinder,
         aborted: Boolean,
@@ -1211,41 +1249,5 @@ class MultiDisplayVeiledResizeTaskPositioner(
 
         private val ALPHA_FOR_WINDOW_ON_DISPLAY_WITH_CURSOR = 1.0f
         private val ALPHA_FOR_WINDOW_ON_NON_CURSOR_DISPLAY = 0.7f
-    }
-
-    private fun isFloatingFocusOnlyChange(info: TransitionInfo,
-        change: TransitionInfo.Change): Boolean {
-        val task = change.taskInfo ?: return false
-        return !isResizing && info.type == WindowManager.TRANSIT_CHANGE &&
-            (change.mode == WindowManager.TRANSIT_CHANGE ||
-                change.mode == WindowManager.TRANSIT_TO_FRONT) &&
-            task.isFloatingWindow && task.isVisible && task.isFocused &&
-            task.displayId == startDisplayId &&
-            change.startDisplayId == startDisplayId && change.endDisplayId == startDisplayId &&
-            change.startAbsBounds == change.endAbsBounds &&
-            task.configuration.windowConfiguration.bounds == floatingLogicalBounds &&
-            task.configuration.windowConfiguration.displayRotation == rotation &&
-            task.presentationBounds == taskBoundsAtDragStart &&
-            task.floatingWindowScale == floatingStartScale &&
-            info.changes.none { it.hasFlags(TransitionInfo.FLAG_IS_DISPLAY) }
-    }
-
-    override fun onDragPositioningCancel() {
-        if (!floatingDragActive) return
-        cancelFloatingDragForTransition()
-        floatingDragActive = false
-        SurfaceFrameRate.setInteracting(this, false)
-    }
-
-    private fun stopFloatingObserver() {
-        allowFloatingFeedback = false
-        resizeFeedback.reset()
-        floatingDragActive = false
-        SurfaceFrameRate.setInteracting(this, false)
-        if (floatingObserverRegistered) {
-            transitions.unregisterObserver(this)
-            floatingObserverRegistered = false
-        }
-        windowDecoration.floatingWindowTransitionListener = null
     }
 }
