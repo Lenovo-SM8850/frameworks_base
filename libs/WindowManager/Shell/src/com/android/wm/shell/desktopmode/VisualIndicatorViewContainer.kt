@@ -81,6 +81,8 @@ constructor(
     // from the desktop thread.
     private var indicatorLeash: SurfaceControl? = null
     @Volatile private var isReleased = false
+    private var miniPreview = false
+    private var miniOutline: WindowPreviewOutline? = null
 
     /** Create a fullscreen indicator with no animation */
     @ShellMainThread
@@ -179,7 +181,7 @@ constructor(
             }
             if (!crossDisplay) {
                 // We want this indicator to be behind the dragged task, but in front of all others.
-                t.setRelativeLayer(leash, taskSurface, -1)
+                t.setRelativeLayer(leash, taskSurface, if (miniPreview) 1 else -1)
             } else {
                 // Cross-display scenario: taskSurface is on a different display tree.
                 // Just set a high layer on the target display.
@@ -361,6 +363,24 @@ constructor(
                     }
                 )
                 animator.start()
+            }
+        }
+    }
+
+    /** Shows an exact mini destination using the existing indicator's stroke without its fill. */
+    fun updateMiniPreview(bounds: Rect?, radius: Float) {
+        if (isReleased) return
+        miniPreview = true
+        val target = bounds?.let(::Rect)
+        desktopExecutor.execute {
+            if (isReleased) return@execute
+            val view = indicatorView ?: return@execute
+            if (target != null || miniOutline != null) {
+                val outline = miniOutline ?: WindowPreviewOutline(view).also { miniOutline = it }
+                outline.update(target, radius)
+            } else {
+                view.animate().cancel()
+                view.animate().alpha(0f).setDuration(120).start()
             }
         }
     }
@@ -616,16 +636,17 @@ constructor(
                         return desktopStableBounds
                     }
                     IndicatorType.TO_DESKTOP_INDICATOR -> {
-                        val adjustmentPercentage = (1f - DESKTOP_MODE_INITIAL_BOUNDS_SCALE)
+                        val landscape = layout.width() > layout.height()
+                        val shortEdge = (maxOf(layout.width(), layout.height()) * .30f).toInt()
+                        val longEdge = maxOf(shortEdge,
+                            (minOf(layout.width(), layout.height()) * .72f).toInt())
+                        val width = if (landscape) longEdge else shortEdge
+                        val height = if (landscape) shortEdge else longEdge
                         return Rect(
-                            (adjustmentPercentage * desktopStableBounds.width() / 2).toInt(),
-                            (adjustmentPercentage * desktopStableBounds.height() / 2).toInt(),
-                            (desktopStableBounds.width() -
-                                    (adjustmentPercentage * desktopStableBounds.width() / 2))
-                                .toInt(),
-                            (desktopStableBounds.height() -
-                                    (adjustmentPercentage * desktopStableBounds.height() / 2))
-                                .toInt(),
+                            desktopStableBounds.centerX() - width / 2,
+                            desktopStableBounds.centerY() - height / 2,
+                            desktopStableBounds.centerX() + (width + 1) / 2,
+                            desktopStableBounds.centerY() + (height + 1) / 2,
                         )
                     }
                     IndicatorType.TO_SPLIT_LEFT_INDICATOR -> {
@@ -713,26 +734,4 @@ constructor(
     companion object {
         private const val TAG = "VisualIndicatorViewContainer"
     }
-
-    /** Shows an exact mini destination using the existing indicator's stroke without its fill. */
-    fun updateMiniPreview(bounds: Rect?, radius: Float) {
-        if (isReleased) return
-        miniPreview = true
-        val target = bounds?.let(::Rect)
-        desktopExecutor.execute {
-            if (isReleased) return@execute
-            val view = indicatorView ?: return@execute
-            if (target != null || miniOutline != null) {
-                val outline = miniOutline ?: WindowPreviewOutline(view).also { miniOutline = it }
-                outline.update(target, radius)
-            } else {
-                view.animate().cancel()
-                view.animate().alpha(0f).setDuration(120).start()
-            }
-        }
-    }
-
-    private var miniPreview = false
-
-    private var miniOutline: WindowPreviewOutline? = null
 }

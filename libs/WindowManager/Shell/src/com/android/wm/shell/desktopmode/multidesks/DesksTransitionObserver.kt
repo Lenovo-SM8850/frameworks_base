@@ -370,6 +370,11 @@ class DesksTransitionObserver(
             ProtoLog.d(WM_SHELL_DESKTOP_MODE, "Desk changes in a recents transition, ignoring")
             return
         }
+        val initiallyInactiveDisplays =
+            deskChanges.map { it.endDisplayId }.filter { displayId ->
+                desktopUserRepositories.getProfile(shellController.currentUserId)
+                    .getActiveDeskId(displayId) == null
+            }.toMutableSet()
         val wct = WindowContainerTransaction()
         var hasSeenDesk = false
 
@@ -379,6 +384,7 @@ class DesksTransitionObserver(
         // capturing user ids of showing tasks (such as Home) to detect user switches.
         for (change in info.taskChanges()) {
             val taskInfo = checkNotNull(change.taskInfo) { "Expected non-null task info" }
+            if (taskInfo.isFloatingWindow) continue
             val taskId = taskInfo.taskId
             ProtoLog.d(WM_SHELL_DESKTOP_MODE, "Handle change for taskId=%d:", taskId)
             if (change in deskChanges) {
@@ -422,7 +428,7 @@ class DesksTransitionObserver(
                 handleHomeChange(info, fullImmersiveDesktopTaskChanges, change, wct)
                 continue
             }
-            handleDeskChange(desksToActivate, change, hasSeenOpeningTask, wct)
+            handleDeskChange(desksToActivate, change, hasSeenOpeningTask, wct, initiallyInactiveDisplays)
         }
         if (wct.isEmpty) {
             ProtoLog.d(WM_SHELL_DESKTOP_MODE, "No changes, ignoring")
@@ -585,6 +591,7 @@ class DesksTransitionObserver(
         change: TransitionInfo.Change,
         hasSeenOpeningTask: Boolean,
         wct: WindowContainerTransaction,
+        initiallyInactiveDisplays: MutableSet<Int>,
     ) {
         val deskId = desksOrganizer.getDeskIdFromChange(change)
         if (deskId == null) {
@@ -679,6 +686,9 @@ class DesksTransitionObserver(
                     deskId,
                     userId,
                 )
+                if (initiallyInactiveDisplays.remove(displayId)) {
+                    desksOrganizer.prepareFloatingTasksForDesk(wct, deskId, userId)
+                }
                 desksOrganizer.activateDesk(wct, deskId, skipReorder = true)
                 repository.setActiveDesk(displayId, deskId)
                 desktopModeEventLogger.logSessionEnter(deskId, EnterReason.UNKNOWN_ENTER)

@@ -1853,7 +1853,7 @@ class DesktopTasksController(
             return null
         }
         desksOrganizer.moveTaskToDesk(wct, deskId, task, minimized = minimized)
-        taskBounds?.let { wct.setBounds(task.token, it) }
+        taskBounds?.takeUnless { task.isFloatingWindow }?.let { wct.setBounds(task.token, it) }
 
         return RunOnTransitStart { transition ->
             desksTransitionObserver.addPendingTransition(
@@ -2419,50 +2419,16 @@ class DesktopTasksController(
      * [startDragToDesktop].
      */
     private fun finalizeDragToDesktop(taskInfo: RunningTaskInfo) {
-        if (useMixpatcher()) {
-            throw IllegalStateException("Mixpatcher should use DragAppHandleTransition")
-        }
-        val deskId =
-            getOrCreateDefaultDeskId(taskInfo.displayId, taskInfo.userId)
-                ?: return.also {
-                    ProtoLog.e(
-                        WM_SHELL_DESKTOP_MODE,
-                        "finalizeDragToDesktop: default desk not found for " +
-                            "taskId=%d in displayId=%d of userId=%d",
-                        taskInfo.taskId,
-                        taskInfo.displayId,
-                        taskInfo.userId,
-                    )
-                }
-        ProtoLog.v(
-            WM_SHELL_DESKTOP_MODE,
-            "finalizeDragToDesktop taskId=%d deskId=%d userId=%d",
-            taskInfo.taskId,
-            deskId,
-            taskInfo.userId,
-        )
         val wct = WindowContainerTransaction()
-        exitSplitIfApplicable(wct, taskInfo)
-        val runOnTransitStart =
-            moveRunningTaskToDeskAndActivate(
-                task = taskInfo,
-                deskId = deskId,
-                wct = wct,
-                transitionSource = DesktopModeTransitionSource.TASK_DRAG,
-            )
-        val transition = dragToDesktopTransitionHandler.finishDragToDesktopTransition(wct)
-        // Replaced by |IDesktopTaskListener#onActiveDeskChanged|.
-        if (!desktopState.enableMultipleDesktops) {
-            desktopRemoteListener.onEnterDesktopModeTransitionStarted(
-                DRAG_TO_DESKTOP_FINISH_ANIM_DURATION_MS.toInt()
-            )
+        if (!prepareDragToFloating(taskInfo, wct)) {
+            cancelDragToDesktop(taskInfo)
+            return
         }
-        if (transition != null) {
-            runOnTransitStart.invoke(transition)
-        } else {
-            latencyTracker.onActionCancel(LatencyTracker.ACTION_DESKTOP_MODE_ENTER_APP_HANDLE_DRAG)
-        }
+        dragToDesktopTransitionHandler.finishDragToDesktopTransition(wct)
     }
+
+    fun prepareDragToFloating(taskInfo: RunningTaskInfo, wct: WindowContainerTransaction): Boolean =
+        pinnedLayerController.getOrNull()?.prepareFloatingTask(taskInfo, wct) == true
 
     /**
      * Perform needed cleanup transaction once animation is complete. Bounds need to be set here
@@ -2618,6 +2584,7 @@ class DesktopTasksController(
     }
 
     fun minimizeTask(taskInfo: RunningTaskInfo, minimizeReason: MinimizeReason) {
+        if (pinnedLayerController.getOrNull()?.minimizeTask(taskInfo) == true) return
         val wct = WindowContainerTransaction()
         val taskId = taskInfo.taskId
         val displayId = taskInfo.displayId
@@ -4013,7 +3980,7 @@ class DesktopTasksController(
             }
             snapController.removeTaskIfTiled(task.displayId, task.taskId)
             // TODO: b/393977830 and b/397437641 - do not assume that freeform==desktop.
-            if (!task.isFreeform) {
+            if (!task.isFreeform || task.isFloatingWindow) {
                 if (desktopModeCompatPolicy.shouldDisableDesktopEntryPoints(task)) {
                     ProtoLog.w(
                         WM_SHELL_DESKTOP_MODE,
@@ -4709,6 +4676,20 @@ class DesktopTasksController(
         }
     }
 
+    fun createFloatingMiniPreview(task: RunningTaskInfo,
+        taskSurface: SurfaceControl): VisualIndicatorViewContainer? {
+        val display = displayController.getDisplay(task.displayId) ?: return null
+        val layout = displayController.getDisplayLayout(task.displayId) ?: return null
+        val displayContext = displayController.getDisplayContext(task.displayId) ?: return null
+        val builder = SurfaceControl.Builder()
+        rootTaskDisplayAreaOrganizer.attachToDisplayArea(task.displayId, builder)
+        return VisualIndicatorViewContainer(desktopExecutor, mainExecutor, builder, syncQueue,
+            bubbleBoundsProvider = null, snapEventHandler = snapController,
+            inputFlags = android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE).also {
+            it.createView(displayContext, display, layout, task, taskSurface, shouldShowIndicatorAtStart = true)
+        }
+    }
+
     fun releaseVisualIndicator() {
         visualIndicator?.releaseVisualIndicator()
         visualIndicator = null
@@ -5271,6 +5252,7 @@ class DesktopTasksController(
         enterReason: EnterReason,
         forceBringTaskToFront: Boolean = false,
     ): WindowContainerTransaction? {
+        if (task.isFloatingWindow || pinnedLayerController.getOrNull()?.isPinned(task.taskId) == true) return null
         val userId = task.userId
         val repository = userRepositories.getProfile(userId)
         val anyDeskActive = repository.isAnyDeskActive(targetDisplayId)
@@ -5529,7 +5511,7 @@ class DesktopTasksController(
             wct.setDensityDpi(task.token, desktopConfig.desktopDensityOverride)
         }
 
-        if (bounds != null) {
+        if (bounds != null && !task.isFloatingWindow) {
             ProtoLog.v(
                 WM_SHELL_DESKTOP_MODE,
                 "handleFreeformTaskPlacement decided placement bounds to be %s",
@@ -6174,7 +6156,9 @@ class DesktopTasksController(
         if (desktopConfig.useDesktopOverrideDensity) {
             wct.setDensityDpi(task.token, desktopConfig.desktopDensityOverride)
         }
-        return taskBounds
+        return if (task.isFloatingWindow) {
+            wct.changes[task.token.asBinder()]?.configuration?.windowConfiguration?.bounds
+        } else taskBounds
     }
 
     /**
@@ -6661,6 +6645,9 @@ class DesktopTasksController(
             displayId = displayId,
             userId = userId,
         )
+        if (repository.getActiveDeskId(displayId) == null) {
+            desksOrganizer.prepareFloatingTasksForDesk(wct, deskId, userId)
+        }
         desksOrganizer.activateDesk(wct, deskId)
         if (Flags.desktopScrimPassPendingTaskBoundsOnDeskActivation()) {
             desktopScrimController.updateDesktopScrimIfNeeded(
@@ -9098,17 +9085,4 @@ class DesktopTasksController(
         return true
     }
 
-    fun createFloatingMiniPreview(task: RunningTaskInfo,
-        taskSurface: SurfaceControl): VisualIndicatorViewContainer? {
-        val display = displayController.getDisplay(task.displayId) ?: return null
-        val layout = displayController.getDisplayLayout(task.displayId) ?: return null
-        val displayContext = displayController.getDisplayContext(task.displayId) ?: return null
-        val builder = SurfaceControl.Builder()
-        rootTaskDisplayAreaOrganizer.attachToDisplayArea(task.displayId, builder)
-        return VisualIndicatorViewContainer(desktopExecutor, mainExecutor, builder, syncQueue,
-            bubbleBoundsProvider = null, snapEventHandler = snapController,
-            inputFlags = android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE).also {
-            it.createView(displayContext, display, layout, task, taskSurface, shouldShowIndicatorAtStart = true)
-        }
-    }
 }

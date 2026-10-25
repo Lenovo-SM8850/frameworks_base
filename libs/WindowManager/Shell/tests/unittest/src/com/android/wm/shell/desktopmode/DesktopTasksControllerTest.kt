@@ -3546,6 +3546,24 @@ class DesktopTasksControllerTest : ShellTestCase() {
     }
 
     @Test
+    fun startFloatingIntent_usesWmRequestPathForResolvedTaskPreparation() {
+        val pendingIntent = mock(PendingIntent::class.java)
+        whenever(pendingIntent.isActivity).thenReturn(true)
+        whenever(pendingIntent.creatorUserHandle).thenReturn(UserHandle.of(10))
+        whenever(pendingIntent.intent).thenReturn(Intent())
+        val options = argumentCaptor<Bundle>()
+
+        controller.startFloatingIntent(pendingIntent)
+
+        verify(pendingIntent).send(
+            eq(context), eq(0), anyOrNull(), anyOrNull(), eq(mockHandler), anyOrNull(),
+            options.capture(),
+        )
+        assertThat(ActivityOptions.fromBundle(options.firstValue).launchFloatingWindow).isTrue()
+        verify(transitions, never()).startTransition(anyInt(), any(), anyOrNull())
+    }
+
+    @Test
     fun handleRequest_floatingTask_doesNotActivateOrPopulateDesk() {
         val task = setUpFreeformTask()
         taskRepository.removeTask(task.taskId)
@@ -7990,8 +8008,10 @@ class DesktopTasksControllerTest : ShellTestCase() {
     }
 
     @Test
-    fun dragToDesktop_multipleDesks_addsPendingTransition() {
+    fun dragToFloating_multipleDesks_doesNotAddDeskTransition() {
         val transition = Binder()
+        val floatingController = pinnedLayerController
+        whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
         val spyController = spy(controller)
         whenever(dragToDesktopTransitionHandler.finishDragToDesktopTransition(any()))
             .thenReturn(transition)
@@ -8002,15 +8022,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
 
         spyController.onDragPositioningEndThroughStatusBar(PointF(200f, 200f), task, mockSurface)
 
-        verify(desksTransitionsObserver)
-            .addPendingTransition(
-                argThat {
-                    this is DeskTransition.ActivateDeskWithTask &&
-                        this.token == transition &&
-                        this.deskId == 0 &&
-                        this.enterTaskId == task.taskId
-                }
-            )
+        verify(desksTransitionsObserver, never()).addPendingTransition(any())
     }
 
     @Test

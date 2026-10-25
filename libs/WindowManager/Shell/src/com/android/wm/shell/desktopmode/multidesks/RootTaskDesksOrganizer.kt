@@ -30,7 +30,10 @@ import android.app.WindowConfiguration.windowingModeToString
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.Trace
+import android.os.UserHandle
+import android.os.UserManager
 import android.util.SparseArray
+import android.view.Display.DEFAULT_DISPLAY
 import android.view.SurfaceControl
 import android.view.WindowManager.TRANSIT_TO_FRONT
 import android.window.DesktopExperienceFlags
@@ -44,12 +47,15 @@ import androidx.core.util.valueIterator
 import com.android.internal.annotations.VisibleForTesting
 import com.android.internal.protolog.ProtoLog
 import com.android.window.flags.Flags
+import com.android.wm.shell.R
 import com.android.wm.shell.RootTaskDisplayAreaOrganizer
 import com.android.wm.shell.ShellTaskOrganizer
+import com.android.wm.shell.common.DisplayController
 import com.android.wm.shell.common.LaunchAdjacentController
 import com.android.wm.shell.desktopmode.createActivityOptionsForStartTask
 import com.android.wm.shell.desktopmode.desktopfirst.isDisplayDesktopFirst
 import com.android.wm.shell.desktopmode.multidesks.DesksOrganizer.OnCreateCallback
+import com.android.wm.shell.pinnedlayer.phone.PinnedLayerUtils
 import com.android.wm.shell.protolog.ShellProtoLogGroup.WM_SHELL_DESKTOP_MODE
 import com.android.wm.shell.sysui.ShellCommandHandler
 import com.android.wm.shell.sysui.ShellInit
@@ -68,6 +74,9 @@ class RootTaskDesksOrganizer(
     private val shellTaskOrganizer: ShellTaskOrganizer,
     private val launchAdjacentController: LaunchAdjacentController,
     private val rootTaskDisplayAreaOrganizer: RootTaskDisplayAreaOrganizer,
+    private val userManager: UserManager? = null,
+    private val displayController: DisplayController? = null,
+    private val expandedFloatingBounds: ((TaskInfo) -> Rect)? = null,
 ) : DesksOrganizer, ShellTaskOrganizer.TaskListener {
 
     private val createDeskRootRequests = mutableListOf<CreateDeskRequest>()
@@ -377,6 +386,41 @@ class RootTaskDesksOrganizer(
         wct.setReparentLeafTaskIfRelaunch(root.token, /* reparentLeafTaskIfRelaunch */ false)
     }
 
+    override fun prepareFloatingTasksForDesk(
+        wct: WindowContainerTransaction, deskId: Int, userId: Int,
+    ) {
+        val root = checkNotNull(deskRootsByDeskId[deskId]) { "Root not found for desk: $deskId" }
+        if (root.taskInfo.displayId == DEFAULT_DISPLAY) {
+            shellTaskOrganizer.getRunningTasks(DEFAULT_DISPLAY)
+                .filter { task ->
+                    task.isFloatingWindow && (task.userId == userId ||
+                        userManager?.getProfileParent(UserHandle.of(task.userId))?.identifier ==
+                            userId)
+                }
+                .forEach { task ->
+                    val minimized = !task.configuration.windowConfiguration.isAlwaysOnTop
+                    moveTaskToDesk(wct, deskId, task, minimized)
+                }
+        }
+    }
+
+    private fun desktopBoundsForFloatingTask(task: TaskInfo, displayId: Int): Rect {
+        val bounds = Rect(expandedFloatingBounds?.invoke(task) ?: task.floatingWindowRestoreBounds)
+        val layout = displayController?.getDisplayLayout(displayId) ?: return bounds
+        val context = rootTaskDisplayAreaOrganizer.getContext(displayId) ?: return bounds
+        val stable = Rect().also { layout.getStableBounds(it) }
+        if (stable.isEmpty) return bounds
+        val minWidth = maxOf(task.minWidth, context.resources.getDimensionPixelSize(
+            R.dimen.desktop_mode_minimum_window_width))
+        val minHeight = maxOf(task.minHeight, context.resources.getDimensionPixelSize(
+            R.dimen.desktop_mode_minimum_window_height))
+        val width = maxOf(bounds.width(), minWidth).coerceAtMost(stable.width())
+        val height = maxOf(bounds.height(), minHeight).coerceAtMost(stable.height())
+        val left = bounds.left.coerceIn(stable.left, stable.right - width)
+        val top = bounds.top.coerceIn(stable.top, stable.bottom - height)
+        return Rect(left, top, left + width, top + height)
+    }
+
     override fun deactivateDesk(
         wct: WindowContainerTransaction,
         deskId: Int,
@@ -522,8 +566,14 @@ class RootTaskDesksOrganizer(
         if (task is RecentTaskInfo) {
             wct.startTask(task.taskId, createActivityOptionsForStartTask(deskId, this).toBundle())
         }
+        if (task.isFloatingWindow) {
+            val bounds = desktopBoundsForFloatingTask(task, root.taskInfo.displayId)
+            wct.merge(PinnedLayerUtils.getRemovedFromLayerWct(task.token), true)
+            wct.setBounds(task.token, bounds)
+        }
         wct.setWindowingMode(task.token, WINDOWING_MODE_UNDEFINED)
         if (!minimized) {
+            wct.setHidden(task.token, false)
             wct.reparent(task.token, root.taskInfo.token, toTop)
         } else {
             minimizeTaskInner(
@@ -544,6 +594,7 @@ class RootTaskDesksOrganizer(
         ProtoLog.v(WM_SHELL_DESKTOP_MODE, "reorderTaskToFront task=%d desk=%d", task.taskId, deskId)
         val root = deskRootsByDeskId[deskId] ?: error("Root not found for desk: $deskId")
         if (task.taskId in root.children) {
+            wct.setHidden(task.token, false)
             wct.reorder(task.token, /* onTop= */ true, /* includingParents= */ true)
             return
         }
@@ -641,6 +692,7 @@ class RootTaskDesksOrganizer(
             )
             return
         }
+        wct.setHidden(task.token, false)
         wct.reparent(task.token, deskRoot.token, /* onTop= */ true)
     }
 

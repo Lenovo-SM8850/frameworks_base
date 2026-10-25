@@ -108,10 +108,7 @@ class DragAppHandleTransitionTest : ShellTestCase() {
     fun setUp() {
         desktopState = FakeDesktopState()
         desktopState.canEnterDesktopMode = true
-        whenever(
-                desktopTasksController.moveRunningTaskToDeskAndActivate(any(), any(), any(), any())
-            )
-            .thenReturn { _ -> }
+        whenever(desktopTasksController.prepareDragToFloating(any(), any())).thenReturn(true)
         mDragAppHandleTransition =
             DragAppHandleTransition(
                     context,

@@ -310,28 +310,11 @@ constructor(
         }
         latencyTracker.onActionStart(LatencyTracker.ACTION_DESKTOP_MODE_ENTER_APP_HANDLE_DRAG)
         requestEnd { _ ->
-            val deskId =
-                desktopTasksController.getOrCreateDefaultDeskId(taskInfo.displayId, taskInfo.userId)
-            if (deskId == null) {
-                ProtoLog.e(
-                    WM_SHELL_DESKTOP_MODE,
-                    "finishDragToDesktop: default desk not found for " +
-                        "taskId=%d in displayId=%d of userId=%d",
-                    taskInfo.taskId,
-                    taskInfo.displayId,
-                    taskInfo.userId,
-                )
+            val wct = WindowContainerTransaction()
+            if (!desktopTasksController.prepareDragToFloating(taskInfo, wct)) {
+                cancelDrag()
                 return@requestEnd
             }
-            val wct = WindowContainerTransaction()
-            exitSplitIfApplicable(wct, taskInfo)
-            val runOnTransitStart =
-                desktopTasksController.moveRunningTaskToDeskAndActivate(
-                    taskInfo,
-                    deskId,
-                    wct,
-                    DesktopModeTransitionSource.TASK_DRAG,
-                )
             val transition =
                 transitions.startMixpatcherTransition(
                     DesktopModeTransitionTypes.TRANSIT_DESKTOP_MODE_END_DRAG_TO_DESKTOP,
@@ -342,7 +325,6 @@ constructor(
                 transition,
                 LatencyTracker.ACTION_DESKTOP_MODE_ENTER_APP_HANDLE_DRAG,
             )
-            runOnTransitStart.invoke(transition)
         }
     }
 
