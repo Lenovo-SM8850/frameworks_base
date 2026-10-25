@@ -75,6 +75,18 @@ class SplitAnimationStatusNotifierTest : ShellTestCase() {
     }
 
     @Test
+    fun testTimeoutDelegatesToOwner() {
+        var timeouts = 0
+        val owned = SplitAnimationStatusNotifier(mainExecutor, Runnable { timeouts++ })
+        owned.registerSplitAnimationListener(listener, executor)
+        owned.notifySplitAnimationStatus(true)
+        testLooper.moveTimeForward(3000)
+        testLooper.dispatchAll()
+        verify(listener, never()).onSplitAnimationInvoked(false)
+        org.junit.Assert.assertEquals(1, timeouts)
+    }
+
+    @Test
     fun testNotifyTrueThenTimeout_resetsStatusToFalse() {
         notifier.notifySplitAnimationStatus(true)
         verify(listener).onSplitAnimationInvoked(true)

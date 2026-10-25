@@ -26,7 +26,10 @@ import java.util.concurrent.Executor
  *
  * @param mainExecutor the main thread executor used to post the failsafe timeout runnable.
  */
-class SplitAnimationStatusNotifier(private val mainExecutor: ShellExecutor) {
+class SplitAnimationStatusNotifier @JvmOverloads constructor(
+    private val mainExecutor: ShellExecutor,
+    private val onTimeout: Runnable? = null,
+) {
     private var listener: SplitInvocationListener? = null
     private var executor: Executor? = null
 
@@ -35,7 +38,7 @@ class SplitAnimationStatusNotifier(private val mainExecutor: ShellExecutor) {
             ShellProtoLogGroup.WM_SHELL_SPLIT_SCREEN,
             "splitAnimationStatus: failsafe triggered",
         )
-        notifySplitAnimationStatus(false /* animationRunning */)
+        onTimeout?.run() ?: notifySplitAnimationStatus(false /* animationRunning */)
     }
 
     /**
@@ -60,9 +63,6 @@ class SplitAnimationStatusNotifier(private val mainExecutor: ShellExecutor) {
      *   completes or is aborted.
      */
     fun notifySplitAnimationStatus(animationRunning: Boolean) {
-        if (listener == null || executor == null) {
-            return
-        }
         mainExecutor.removeCallbacks(resetAnimationFinishedRunnable)
         if (animationRunning) {
             ProtoLog.d(
@@ -81,7 +81,7 @@ class SplitAnimationStatusNotifier(private val mainExecutor: ShellExecutor) {
                     "Canceled pending timeout.",
             )
         }
-        executor!!.execute { listener!!.onSplitAnimationInvoked(animationRunning) }
+        executor?.execute { listener!!.onSplitAnimationInvoked(animationRunning) }
     }
 
     companion object {
