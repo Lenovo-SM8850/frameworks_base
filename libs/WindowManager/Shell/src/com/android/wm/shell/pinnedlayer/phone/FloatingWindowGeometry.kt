@@ -26,6 +26,12 @@ object FloatingWindowGeometry {
         return Rect(base).apply { offset(dx, dy) }
     }
 
+    fun entryScale(visible: Rect, stable: Rect): Float {
+        if (visible.isEmpty || stable.isEmpty) return 1f
+        return max(DEFAULT_SCALE, max(visible.width().toFloat() / stable.width(),
+            visible.height().toFloat() / stable.height())).coerceAtMost(1f)
+    }
+
     /** Fits logical geometry while preserving presentation size and aspect. */
     fun logicalBounds(visible: Rect, stable: Rect, scale: Float, out: Rect = Rect()): Rect {
         val width = (visible.width() / scale).roundToInt().coerceIn(1, stable.width())
