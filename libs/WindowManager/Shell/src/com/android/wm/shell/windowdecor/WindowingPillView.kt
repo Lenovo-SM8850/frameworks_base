@@ -34,12 +34,13 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.isGone
+import com.android.internal.annotations.VisibleForTesting
+import com.android.internal.policy.DesktopModeCompatPolicy
 import com.android.window.flags.Flags
 import com.android.wm.shell.R
 import com.android.wm.shell.common.split.SplitScreenUtils
 import com.android.wm.shell.desktopmode.DesktopModeUiEventLogger
 import com.android.wm.shell.shared.bubbles.BubbleFeatureConfig
-import com.android.wm.shell.shared.bubbles.BubbleFlagHelper
 import com.android.wm.shell.shared.desktopmode.DesktopModeTransitionSource
 import com.android.wm.shell.windowdecor.common.DecorThemeUtil
 import com.android.wm.shell.windowdecor.common.DrawableInsets
@@ -103,10 +104,16 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
     private lateinit var bubbleFeatureConfig: BubbleFeatureConfig
     private lateinit var style: MenuStyle
 
+    private val rotateBtn: ImageButton
+    private val rotateDescriptionId = context.resources.getIdentifier(
+        "accessibility_rotate_button", "string", "com.android.systemui")
+    private var showFloatingButton = true
     private val fullscreenBtn: ImageButton
     private val splitscreenBtn: ImageButton
     private val bubbleBtn: ImageButton
     private val desktopBtn: ImageButton
+
+    @VisibleForTesting var desktopModeCompatPolicy = DesktopModeCompatPolicy(context)
 
     private lateinit var taskInfo: RunningTaskInfo
     private lateinit var windowDecorationActions: WindowDecorationActions
@@ -119,10 +126,22 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
         LayoutInflater.from(context)
             .inflate(R.layout.desktop_mode_window_decor_windowing_pill, this, true)
 
-        fullscreenBtn = requireViewById(R.id.fullscreen_button)
-        splitscreenBtn = requireViewById(R.id.split_screen_button)
-        bubbleBtn = requireViewById(R.id.floating_button)
-        desktopBtn = requireViewById(R.id.desktop_button)
+        rotateBtn = requireViewById(R.id.rotate_window_button)
+        if (rotateDescriptionId != 0) {
+            rotateBtn.contentDescription = context.getString(rotateDescriptionId)
+            rotateBtn.tooltipText = rotateBtn.contentDescription
+        }
+        fullscreenBtn = requireViewById<ImageButton>(R.id.fullscreen_button)
+        splitscreenBtn = requireViewById<ImageButton>(R.id.split_screen_button)
+        bubbleBtn = requireViewById<ImageButton>(R.id.floating_button)
+        bubbleBtn.contentDescription = context.getString(R.string.floating_window_button_text)
+        ViewCompat.replaceAccessibilityAction(
+            bubbleBtn,
+            AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
+            context.getString(R.string.floating_window_button_text),
+            null,
+        )
+        desktopBtn = requireViewById<ImageButton>(R.id.desktop_button)
     }
 
     /** Initializes the view. This method must be called unless the view is invisible */
@@ -141,7 +160,7 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
         this.decorThemeUtil = decorThemeUtilFactory.create(context)
         this.bubbleFeatureConfig = bubbleFeatureConfig
 
-        listOf(fullscreenBtn, splitscreenBtn, desktopBtn, bubbleBtn).forEach {
+        listOf(rotateBtn, fullscreenBtn, splitscreenBtn, desktopBtn, bubbleBtn).forEach {
             it.setOnClickListener(this)
         }
 
@@ -248,6 +267,7 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
 
     override fun onClick(v: View) {
         when (v.id) {
+            R.id.rotate_window_button -> windowDecorationActions.onRotate(taskInfo)
             R.id.fullscreen_button -> {
                 windowDecorationActions.onToFullscreen(taskInfo.taskId)
             }
@@ -268,26 +288,37 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
     }
 
     /** Binds the menu views to the new data. */
-    fun bind(taskInfo: RunningTaskInfo, isInSplitScreen: Boolean) {
+    @JvmOverloads
+    fun bind(
+        taskInfo: RunningTaskInfo,
+        isInSplitScreen: Boolean,
+        canEnterSplitScreen: Boolean = true,
+    ) {
         this.taskInfo = taskInfo
         this.style = calculateMenuStyle(taskInfo)
 
         background.setTint(style.backgroundColor)
-
-        val isBubbleFeatureSupported =
-            BubbleFlagHelper.enableBubbleToFullscreen() &&
-                bubbleFeatureConfig.areAppBubblesSupported()
-        if (!isBubbleFeatureSupported || taskInfo.isFreeform || isInSplitScreen) {
-            bubbleBtn.visibility = View.GONE
+        rotateBtn.isGone = !taskInfo.isFloatingWindow || taskInfo.displayId != DEFAULT_DISPLAY ||
+            rotateDescriptionId == 0
+        rotateBtn.apply {
+            imageTintList = style.buttonColor
+            background = createFocusableBackgroundDrawable(color = style.hoverAndFocusColor, strokeWidth = focusStrokeWidth,
+                cornerRadius = iconButtonRippleRadius, drawableInsets = iconButtonDrawableInsetsBase)
         }
+        val floatDesk = windowDecorationActions.canMoveDeskToFloating(taskInfo)
+        bubbleBtn.isGone = !showFloatingButton || taskInfo.displayId != DEFAULT_DISPLAY ||
+            (!taskInfo.supportsMultiWindow && !floatDesk) || taskInfo.isFloatingWindow ||
+            (!floatDesk && desktopModeCompatPolicy.shouldDisableDesktopEntryPoints(taskInfo)) ||
+            taskInfo.activityType != android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD ||
+            (!taskInfo.isFullscreen && !isInSplitScreen && !floatDesk)
 
-        if (!Flags.enableNonDefaultDisplaySplitBugfix() && taskInfo.displayId != DEFAULT_DISPLAY) {
-            splitscreenBtn.visibility = View.GONE
-        }
+        splitscreenBtn.isGone = !canEnterSplitScreen ||
+            (!Flags.enableNonDefaultDisplaySplitBugfix() && taskInfo.displayId != DEFAULT_DISPLAY)
 
         // Currently split screen doesn't override task windowing mode when it's entering split.
         // So a split task can have WINDOWING_MODE_FULLSCREEN. Use `isInSplitScreen` to check if
         // the task is in split screen.
+        fullscreenBtn.isGone = false
         fullscreenBtn.isSelected = taskInfo.isFullscreen && !isInSplitScreen
         fullscreenBtn.isEnabled = !taskInfo.isFullscreen || isInSplitScreen
         fullscreenBtn.imageTintList = style.buttonColor
@@ -306,7 +337,7 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
         bubbleBtn.imageAlpha =
             if (bubbleBtn.isEnabled) style.enabledOpacity else style.disabledOpacity
 
-        desktopBtn.isGone = !shouldShowDesktopModeButton
+        desktopBtn.isGone = true
         desktopBtn.isSelected = taskInfo.isFreeform
         desktopBtn.isEnabled = !taskInfo.isFreeform
         desktopBtn.imageTintList = style.buttonColor

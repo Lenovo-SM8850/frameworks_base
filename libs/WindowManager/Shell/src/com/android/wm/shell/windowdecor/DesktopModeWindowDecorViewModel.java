@@ -2648,6 +2648,13 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
         }
 
         @Override
+        public void onRotate(@NonNull RunningTaskInfo taskInfo) {
+            if (taskInfo.isFloatingWindow && mViewModel.mPinnedLayerController != null) {
+                mViewModel.mPinnedLayerController.rotateTask(taskInfo);
+            }
+        }
+
+        @Override
         public void onMinimize(@NonNull RunningTaskInfo taskInfo) {
             ProtoLog.d(
                     WM_SHELL_WINDOW_DECORATION,
