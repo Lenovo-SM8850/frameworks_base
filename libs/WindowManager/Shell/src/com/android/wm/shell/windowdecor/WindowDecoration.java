@@ -113,6 +113,7 @@ public abstract class WindowDecoration<T extends View & TaskFocusStateConsumer>
      * repositioning.
      */
     static final int CAPTION_LAYER_Z_ORDER = -1;
+    boolean mFloatingWindowPreview;
 
     /**
      * Invalid corner radius that signifies that corner radius should not be set.
@@ -578,6 +579,7 @@ public abstract class WindowDecoration<T extends View & TaskFocusStateConsumer>
 
     private void updateTaskSurface(RelayoutParams params, SurfaceControl.Transaction startT,
             SurfaceControl.Transaction finishT, RelayoutResult<T> outResult) {
+        if (!mTaskSurface.isValid()) return;
         if (params.mSetTaskVisibilityPositionAndCrop) {
             final Point taskPosition = mTaskInfo.positionInParent;
             startT.setWindowCrop(mTaskSurface, outResult.mWidth, outResult.mHeight);

@@ -77,6 +77,8 @@ class PinnedLayerController(
     // Stores ids of pinned TaskInfo.
     private val pinnedTasks = mutableSetOf<Int>()
     private var currentPinnedTaskId: Int? = null
+    fun originalFloatingAspect(task: TaskInfo): Float = presentationController.originalAspect(task)
+
 
     private val pinnedTasksListeners = mutableSetOf<PinnedTasksListener>()
 
@@ -612,6 +614,16 @@ class PinnedLayerController(
 
         fun onPinnedTasksRemoved(taskInfo: TaskInfo)
     }
+
+    fun getMiniDragTarget(task: TaskInfo, start: Rect, end: Rect) =
+        miniInteractions?.getDragTarget(task, start, end)
+
+    fun enterMiniAfterResize(task: TaskInfo, restore: Rect, logical: Rect, restoreScale: Float,
+        bounds: Rect, scale: Float) {
+        miniInteractions?.enterAfterResize(task, restore, logical, restoreScale, bounds, scale)
+    }
+
+    private var miniInteractions: FloatingMiniController? = null
     fun isMini(task: TaskInfo): Boolean =
         presentationController.miniState.get(task.userId, task.taskId) != null
 

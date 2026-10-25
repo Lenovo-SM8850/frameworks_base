@@ -25,6 +25,7 @@ import static com.android.wm.shell.windowdecor.dragresize.DragPositioningCallbac
 import static com.android.wm.shell.windowdecor.dragresize.DragPositioningCallback.CTRL_TYPE_LEFT;
 import static com.android.wm.shell.windowdecor.dragresize.DragPositioningCallback.CTRL_TYPE_RIGHT;
 import static com.android.wm.shell.windowdecor.dragresize.DragPositioningCallback.CTRL_TYPE_TOP;
+import static com.android.wm.shell.windowdecor.dragresize.DragPositioningCallback.CTRL_TYPE_UNDEFINED;
 import static com.android.wm.shell.windowdecor.dragresize.DragPositioningCallbackUtility.getInputMethodFromMotionEvent;
 import static com.android.wm.shell.windowdecor.dragresize.DragResizeWindowGeometry.isEdgeResizePermitted;
 import static com.android.wm.shell.windowdecor.dragresize.DragResizeWindowGeometry.isEventFromTouchscreen;
@@ -558,6 +559,9 @@ public class DragResizeInputListener implements AutoCloseable {
                                     TAG, e.getActionMasked());
                             break;
                         }
+                        if (e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                            mCallback.onDragPositioningCancel();
+                        }
                         final Rect taskBounds = mCallback.onDragPositioningEnd(e.getDisplayId(),
                                 e.getRawX(dragPointerIndex), e.getRawY(dragPointerIndex));
                     }
@@ -607,6 +611,7 @@ public class DragResizeInputListener implements AutoCloseable {
                     mDragResizeWindowGeometry.calculateCtrlType(/* isTouchscreen= */ false,
                             /* isEdgeResizePermitted= */ true, x, y);
 
+            if (mDragResizeWindowGeometry.isEdgeMove(ctrlType)) ctrlType = CTRL_TYPE_UNDEFINED;
             int cursorType = PointerIcon.TYPE_DEFAULT;
             switch (ctrlType) {
                 case CTRL_TYPE_LEFT:

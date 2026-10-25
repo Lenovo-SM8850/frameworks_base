@@ -15,15 +15,22 @@
  */
 package com.android.wm.shell.windowdecor.dragresize
 
+import com.android.wm.shell.common.SurfaceFrameRate
+import android.app.ActivityManager.RunningTaskInfo
 import android.graphics.PointF
+import com.android.wm.shell.pinnedlayer.phone.FloatingWindowGeometry
+import kotlin.math.max
+import kotlin.math.roundToInt
 import android.graphics.Rect
 import android.hardware.display.DisplayTopology
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.Choreographer
+import android.view.DisplayInfo
 import android.view.Surface
 import android.view.SurfaceControl
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.window.TransitionInfo
 import android.window.TransitionRequestInfo
@@ -50,6 +57,8 @@ import com.android.wm.shell.protolog.ShellProtoLogGroup.WM_SHELL_WINDOW_DECORATI
 import com.android.wm.shell.shared.annotations.ShellMainThread
 import com.android.wm.shell.shared.desktopmode.DesktopState
 import com.android.wm.shell.transition.Transitions
+import com.android.wm.shell.windowdecor.FloatingMiniPreview
+import com.android.wm.shell.windowdecor.FloatingTargetFeedback
 import com.android.wm.shell.windowdecor.WindowDecorationWrapper
 import com.android.wm.shell.windowdecor.dragresize.DragPositioningCallback.CTRL_TYPE_BOTTOM
 import com.android.wm.shell.windowdecor.dragresize.DragPositioningCallback.CTRL_TYPE_LEFT
@@ -101,6 +110,45 @@ class MultiDisplayVeiledResizeTaskPositioner(
     @Surface.Rotation private var rotation = 0
     private var startDisplayId = 0
     private var hasMoved = false
+    private val repositionTaskBounds get() = onDragPositioningResult.repositionTaskBounds
+    private val floatingLogicalBounds = Rect()
+    private var floatingAspectSnap = FloatingWindowGeometry.AspectSnapState(1f, 1f)
+    private var floatingNaturalWidth = 1
+    private var floatingNaturalHeight = 1
+    private var floatingStartScale = 1f
+    private var floatingMinimumScale = .5f
+    private var floatingMinimumVisibleSize = 0
+    private var floatingMinWidth = 1
+    private var floatingMinHeight = 1
+    private val floatingBaseBounds = Rect()
+    private var floatingPreviewActive = false
+    private var floatingDragActive = false
+    private var floatingDragCancelled = false
+    private var floatingObserverRegistered = false
+    private var pendingFloatingTransition: IBinder? = null
+    private var pendingFloatingChange: TransitionInfo.Change? = null
+    private val floatingResizeScratch = FloatingWindowGeometry.ScaledResize(Rect(), Rect(), 1f, false)
+    private val floatingPreviewBounds = Rect()
+    private var floatingPreviewScale = 1f
+    private var floatingPreviewVeiled = false
+    private val floatingAppliedBounds = Rect()
+    private var floatingAppliedScale = Float.NaN
+    private var floatingAppliedVeiled = false
+    private var floatingFramePending = false
+    private var floatingPreviewTransaction: SurfaceControl.Transaction? = null
+    private var lastFloatingX = Float.NaN
+    private var lastFloatingY = Float.NaN
+    private var floatingMovePending = false
+    private var floatingEdgeMove = false
+    private val miniPreview = FloatingMiniPreview(desktopTasksController::createFloatingMiniPreview)
+    private var miniPreviewCancelled = false
+    private val resizeFeedback = FloatingTargetFeedback()
+    private var allowFloatingFeedback = false
+    private val floatingFrameCallback = Choreographer.FrameCallback {
+        if (floatingMovePending) flushFloatingMove() else flushFloatingResizePreview()
+    }
+    private var closing = false
+    private var floatingResize: FloatingWindowGeometry.ScaledResize? = null
     private val displayIds = mutableSetOf<Int>()
     private var hasMovedTaskSurfaceOffScreen = false
     private var resizeTrigger = ResizeTrigger.UNKNOWN_RESIZE_TRIGGER
@@ -145,12 +193,59 @@ class MultiDisplayVeiledResizeTaskPositioner(
         y: Float,
         inputMethodType: Int,
     ): Rect {
-        this.ctrlType = ctrlType
+        miniPreview.close()
+        miniPreviewCancelled = false
+        resizeFeedback.reset()
+        allowFloatingFeedback = true
+        windowDecoration.floatingMiniPreviewCancellation = ::onDragPositioningCancel
+        floatingEdgeMove = windowDecoration.taskInfo.isFloatingWindow &&
+            Integer.bitCount(ctrlType) == 1
+        this.ctrlType = if (floatingEdgeMove) DragPositioningCallback.CTRL_TYPE_UNDEFINED else ctrlType
         startDisplayId = displayId
         hasMovedTaskSurfaceOffScreen = false
-        taskBoundsAtDragStart.set(
-            windowDecoration.taskInfo.configuration.windowConfiguration.bounds
-        )
+        val task = windowDecoration.taskInfo
+        floatingDragActive = task.isFloatingWindow
+        if (floatingDragActive) SurfaceFrameRate.setInteracting(this, true)
+        floatingLogicalBounds.set(task.configuration.windowConfiguration.bounds)
+        floatingStartScale = task.floatingWindowScale
+        if (task.isFloatingWindow) {
+            val current = floatingLogicalBounds.width().toFloat() /
+                floatingLogicalBounds.height().coerceAtLeast(1)
+            val original = desktopTasksController.originalFloatingAspect(task).takeIf { it > 0f }
+                ?: current
+            floatingAspectSnap = FloatingWindowGeometry.AspectSnapState(original, current)
+            val info = DisplayInfo()
+            val display = displayController.getDisplay(task.displayId)
+            val layout = displayController.getDisplayLayout(task.displayId)
+            if (display?.getDisplayInfo(info) == true) {
+                floatingNaturalWidth = info.naturalWidth
+                floatingNaturalHeight = info.naturalHeight
+            } else {
+                floatingNaturalWidth = layout?.width() ?: 1
+                floatingNaturalHeight = layout?.height() ?: 1
+            }
+        }
+        floatingBaseBounds.set(task.floatingWindowRestoreBounds)
+        floatingResize = null
+        pendingFloatingChange = null
+        floatingDragCancelled = false
+        lastFloatingX = Float.NaN
+        lastFloatingY = Float.NaN
+        floatingAppliedScale = Float.NaN
+        taskBoundsAtDragStart.set(task.presentationBounds)
+        if (task.isFloatingWindow) {
+            if (!floatingObserverRegistered) {
+                transitions.registerObserver(this)
+                floatingObserverRegistered = true
+            }
+            windowDecoration.floatingWindowTransitionListener = ::cancelFloatingDragForTransition
+            if (isResizing) {
+                val (minWidth, minHeight) = floatingMinimums()
+                floatingMinWidth = minWidth
+                floatingMinHeight = minHeight
+                taskOrganizer.applyTransaction(WindowContainerTransaction().setDragResizing(task.token, true))
+            }
+        }
         ProtoLog.d(
             WM_SHELL_WINDOW_DECORATION,
             "(taskId=%d) onDragPositioningStart: taskId=%d, ctrlType=%d, displayId=%d, " +
@@ -171,8 +266,8 @@ class MultiDisplayVeiledResizeTaskPositioner(
                 ?: false
 
         shouldRestoreBoundsOnMove =
-            desktopRepository.hasBoundsBeforeSnapOrMaximize(windowDecoration.taskInfo) ||
-                isMaximized
+            !task.isFloatingWindow && (desktopRepository.hasBoundsBeforeSnapOrMaximize(windowDecoration.taskInfo) ||
+                isMaximized)
         if (shouldRestoreBoundsOnMove) {
             ProtoLog.d(
                 WM_SHELL_WINDOW_DECORATION,
@@ -275,7 +370,9 @@ class MultiDisplayVeiledResizeTaskPositioner(
             } else {
                 windowDecoration.updateResizeVeil(repositionTaskBounds)
                 // Remove the stored previous bounds if user manually resizes the window.
-                desktopRepository.removeBoundsBeforeSnapOrMaximize(windowDecoration.taskInfo.taskId)
+                if (!windowDecoration.taskInfo.isFloatingWindow) {
+                    desktopRepository.removeBoundsBeforeSnapOrMaximize(windowDecoration.taskInfo.taskId)
+                }
             }
         } else if (ctrlType == DragPositioningCallback.CTRL_TYPE_UNDEFINED) {
             // Begin window drag CUJ instrumentation only when drag position moves.
@@ -439,6 +536,27 @@ class MultiDisplayVeiledResizeTaskPositioner(
         onDragPositioningResult.violatingSizeConstraints = false
 
         val repositionTaskBounds = onDragPositioningResult.repositionTaskBounds
+        if (floatingDragCancelled) {
+            ctrlType = DragPositioningCallback.CTRL_TYPE_UNDEFINED
+            taskBoundsAtDragStart.setEmpty()
+            return Rect(repositionTaskBounds)
+        }
+        if (windowDecoration.taskInfo.isFloatingWindow) {
+            if (isResizing) return endFloatingResize(x, y)
+            cancelFloatingFrame()
+            DragPositioningCallbackUtility.updateTaskBounds(repositionTaskBounds,
+                taskBoundsAtDragStart, repositionStartPoint, x, y)
+            if (floatingEdgeMove) {
+                windowDecoration.pinnedLayerController?.onDragEnded(windowDecoration.taskSurface,
+                    windowDecoration.taskInfo, Rect(taskBoundsAtDragStart), repositionTaskBounds, displayId)
+                floatingEdgeMove = false
+            }
+            taskBoundsAtDragStart.setEmpty()
+            ctrlType = DragPositioningCallback.CTRL_TYPE_UNDEFINED
+            stopFloatingObserver()
+            interactionJankMonitor.end(Cuj.CUJ_DESKTOP_MODE_DRAG_WINDOW)
+            return Rect(repositionTaskBounds)
+        }
         val delta = DragPositioningCallbackUtility.calculateDelta(x, y, repositionStartPoint)
         if (isResizing) {
             val boundsChanged = taskBoundsAtDragStart != repositionTaskBounds
@@ -562,6 +680,10 @@ class MultiDisplayVeiledResizeTaskPositioner(
     }
 
     override fun onDragCancelled() {
+        if (floatingDragActive) {
+            onDragPositioningCancel()
+            return
+        }
         ProtoLog.d(
             WM_SHELL_WINDOW_DECORATION,
             "(taskId=%d) onDragCancelled",
@@ -599,6 +721,210 @@ class MultiDisplayVeiledResizeTaskPositioner(
 
     override fun close() {
         displayController.removeDisplayWindowListener(this)
+    }
+
+    private fun floatingMinimums(): Pair<Int, Int> {
+        val task = windowDecoration.taskInfo
+        val density = windowDecoration.decorWindowContext.resources.displayMetrics.density
+        val defaultMin = (max(1, task.defaultMinSize) * density).roundToInt()
+        return Pair(if (task.minWidth > 0) task.minWidth else defaultMin,
+            if (task.minHeight > 0) task.minHeight else defaultMin)
+    }
+
+    private fun moveFloatingResize(x: Float, y: Float): Rect {
+        if (x == lastFloatingX && y == lastFloatingY) return Rect(repositionTaskBounds)
+        lastFloatingX = x
+        lastFloatingY = y
+        val dx = x - repositionStartPoint.x
+        val dy = y - repositionStartPoint.y
+        val result = FloatingWindowGeometry.presetCorner(taskBoundsAtDragStart,
+            floatingLogicalBounds, stableBounds, ctrlType, dx, dy,
+            floatingMinWidth, floatingMinHeight, floatingMinimumScale, floatingMinimumVisibleSize,
+            windowDecoration.taskInfo.topActivityInfo?.minAspectRatio ?: 0f,
+            windowDecoration.taskInfo.topActivityInfo?.maxAspectRatio ?: 0f,
+            kotlin.math.ceil(windowDecoration.decorWindowContext.resources.displayMetrics.density)
+                .toInt(), floatingResizeScratch, floatingNaturalWidth, floatingNaturalHeight,
+            floatingAspectSnap,
+            ViewConfiguration.get(windowDecoration.decorWindowContext).scaledTouchSlop.toFloat())
+        floatingResize = result
+        val entersMini = result.atMinimum && (result.visible != taskBoundsAtDragStart ||
+            result.scale < floatingStartScale - .001f || result.commitsBounds)
+        resizeFeedback.update(if (entersMini) true else null,
+            allowFloatingFeedback && inputMethod == InputMethod.TOUCH,
+            windowDecoration::performFloatingTargetHapticFeedback)
+        previewFloatingResize(result.visible, if (result.commitsBounds) 1f else result.scale,
+            result.commitsBounds)
+        repositionTaskBounds.set(result.visible)
+        return Rect(repositionTaskBounds)
+    }
+
+    private fun previewFloatingResize(bounds: Rect, scale: Float, veiled: Boolean = false) {
+        if (floatingDragCancelled || closing) return
+        if (floatingPreviewActive && floatingPreviewBounds == bounds &&
+            floatingPreviewScale == scale && floatingPreviewVeiled == veiled) return
+        floatingPreviewBounds.set(bounds)
+        floatingPreviewScale = scale
+        floatingPreviewVeiled = veiled
+        floatingPreviewActive = true
+        if (!floatingFramePending) {
+            floatingFramePending = true
+            Choreographer.getInstance().postFrameCallback(floatingFrameCallback)
+        }
+    }
+
+    @VisibleForTesting
+    fun flushFloatingResizePreview() {
+        if (!floatingFramePending) return
+        Choreographer.getInstance().removeFrameCallback(floatingFrameCallback)
+        floatingFramePending = false
+        if (floatingDragCancelled || closing || !windowDecoration.taskSurface.isValid) return
+        if (floatingAppliedBounds == floatingPreviewBounds &&
+            floatingAppliedScale == floatingPreviewScale &&
+            floatingAppliedVeiled == floatingPreviewVeiled) return
+        floatingAppliedBounds.set(floatingPreviewBounds)
+        floatingAppliedScale = floatingPreviewScale
+        floatingAppliedVeiled = floatingPreviewVeiled
+        val t = floatingPreviewTransaction ?: transactionSupplier().also {
+            floatingPreviewTransaction = it
+        }
+        windowDecoration.updateFloatingWindowPreview(floatingPreviewBounds, floatingPreviewScale, t)
+        t.setFrameTimeline(Choreographer.getInstance().vsyncId).apply()
+        if (floatingPreviewVeiled) {
+            if (!isResizingOrAnimatingResize) {
+                dragEventListeners.forEach { it.onDragMove(windowDecoration.taskInfo.taskId) }
+                windowDecoration.showResizeVeil(floatingPreviewBounds)
+                isResizingOrAnimatingResize = true
+            } else windowDecoration.updateResizeVeil(floatingPreviewBounds)
+        } else resetVeilIfVisible()
+    }
+
+    private fun flushFloatingMove() {
+        if (!floatingMovePending) return
+        floatingMovePending = false
+        if (!miniPreviewCancelled) {
+            miniPreview.update(windowDecoration.taskInfo, windowDecoration.taskSurface,
+                windowDecoration.pinnedLayerController?.getMiniDragTarget(windowDecoration.taskInfo,
+                    taskBoundsAtDragStart, repositionTaskBounds))
+        }
+        val t = floatingPreviewTransaction ?: transactionSupplier().also { floatingPreviewTransaction = it }
+        t.setPosition(windowDecoration.taskSurface, repositionTaskBounds.left.toFloat(),
+            repositionTaskBounds.top.toFloat())
+            .setFrameTimeline(Choreographer.getInstance().vsyncId).apply()
+    }
+
+    private fun cancelFloatingDragForTransition() {
+        allowFloatingFeedback = false
+        resizeFeedback.reset()
+        miniPreview.close()
+        miniPreviewCancelled = true
+        cancelFloatingFrame()
+        floatingPreviewActive = false
+        windowDecoration.finishFloatingWindowPreview()
+        resetVeilIfVisible()
+        if (pendingFloatingTransition == null) {
+            floatingDragCancelled = true
+            repositionTaskBounds.set(windowDecoration.taskInfo.presentationBounds)
+            if (!isResizing && windowDecoration.taskSurface.isValid) {
+                transactionSupplier().use { t ->
+                    t.setPosition(windowDecoration.taskSurface, repositionTaskBounds.left.toFloat(),
+                        repositionTaskBounds.top.toFloat()).apply()
+                }
+            }
+            floatingResize = null
+            taskOrganizer.applyTransaction(WindowContainerTransaction()
+                .setDragResizing(windowDecoration.taskInfo.token, false))
+            stopFloatingObserver()
+            interactionJankMonitor.end(Cuj.CUJ_DESKTOP_MODE_RESIZE_WINDOW)
+            interactionJankMonitor.end(Cuj.CUJ_DESKTOP_MODE_DRAG_WINDOW)
+        }
+    }
+
+    private fun restoreFloatingDecorations(task: RunningTaskInfo,
+        startT: SurfaceControl.Transaction, finishT: SurfaceControl.Transaction) {
+        cancelFloatingFrame()
+        windowDecoration.finishFloatingWindowPreview()
+        floatingPreviewActive = false
+        windowDecoration.relayout(task, startT, finishT, false, false,
+            windowDecoration.hasGlobalFocus, windowDecoration.exclusionRegion, true, null)
+        windowDecoration.updateFloatingWindowChildScale(startT, task.floatingWindowScale)
+        windowDecoration.updateFloatingWindowChildScale(finishT, task.floatingWindowScale)
+    }
+
+    private fun baseResizeBounds(visible: Rect): Rect = Rect(visible).apply {
+        offset(floatingBaseBounds.left - taskBoundsAtDragStart.left,
+            floatingBaseBounds.top - taskBoundsAtDragStart.top)
+        offsetTo(left.coerceIn(stableBounds.left, stableBounds.right - width()),
+            top.coerceIn(stableBounds.top, stableBounds.bottom - height()))
+    }
+
+    private fun endFloatingResize(x: Float, y: Float): Rect {
+        if (x != lastFloatingX || y != lastFloatingY) moveFloatingResize(x, y)
+        flushFloatingResizePreview()
+        val task = windowDecoration.taskInfo
+        floatingResize?.let { result ->
+            val base = baseResizeBounds(result.visible)
+            if (result.atMinimum && (result.visible != taskBoundsAtDragStart ||
+                result.scale < floatingStartScale - .001f || result.commitsBounds)) {
+                val ratioChanged = kotlin.math.abs(result.logical.width().toFloat() /
+                    result.logical.height() - floatingLogicalBounds.width().toFloat() /
+                    floatingLogicalBounds.height()) > .001f
+                val restoreLogical = if (ratioChanged) result.logical else floatingLogicalBounds
+                val restore = Rect(floatingBaseBounds.left, floatingBaseBounds.top,
+                    floatingBaseBounds.left + (restoreLogical.width() * floatingStartScale).roundToInt(),
+                    floatingBaseBounds.top + (restoreLogical.height() * floatingStartScale).roundToInt())
+                restore.offsetTo(restore.left.coerceIn(stableBounds.left, stableBounds.right - restore.width()),
+                    restore.top.coerceIn(stableBounds.top, stableBounds.bottom - restore.height()))
+                windowDecoration.pinnedLayerController?.enterMiniAfterResize(task,
+                    restore, Rect(restoreLogical), floatingStartScale, base, result.scale)
+            }
+            val wct = WindowContainerTransaction().setDragResizing(task.token, false)
+                .setFloatingWindowPresentation(task.token,
+                    android.graphics.Point(base.left, base.top), result.scale)
+            if (result.commitsBounds) {
+                val logical = Rect(result.logical).apply {
+                    offsetTo(base.left.coerceIn(stableBounds.left, stableBounds.right - width()),
+                        base.top.coerceIn(stableBounds.top, stableBounds.bottom - height()))
+                }
+                wct.setBounds(task.token, logical)
+                pendingFloatingTransition =
+                    transitions.startTransition(WindowManager.TRANSIT_CHANGE, wct, this)
+            } else {
+                windowDecoration.finishFloatingWindowPreview()
+                floatingPreviewActive = false
+                taskOrganizer.applyTransaction(wct)
+                stopFloatingObserver()
+                interactionJankMonitor.end(Cuj.CUJ_DESKTOP_MODE_RESIZE_WINDOW)
+            }
+            dragEventListeners.forEach { it.onDragResizeEnded(task.taskId, resizeTrigger, inputMethod, result.visible) }
+            repositionTaskBounds.set(result.visible)
+            ctrlType = DragPositioningCallback.CTRL_TYPE_UNDEFINED
+            taskBoundsAtDragStart.setEmpty()
+            floatingResize = null
+            return Rect(repositionTaskBounds)
+        }
+        taskOrganizer.applyTransaction(WindowContainerTransaction().setDragResizing(task.token, false))
+        stopFloatingObserver()
+        taskBoundsAtDragStart.setEmpty()
+        ctrlType = DragPositioningCallback.CTRL_TYPE_UNDEFINED
+        return Rect(repositionTaskBounds)
+    }
+
+    private fun restoreFloatingPresentation() {
+        cancelFloatingFrame()
+        stopFloatingObserver()
+        val task = windowDecoration.taskInfo
+        if (!task.isFloatingWindow) return
+        if (floatingPreviewActive) {
+            transactionSupplier().use {
+                if (closing) windowDecoration.cancelFloatingWindowPreview(it)
+                else windowDecoration.updateFloatingWindowPreview(task.presentationBounds,
+                    task.floatingWindowScale, it)
+                it.apply()
+            }
+            windowDecoration.finishFloatingWindowPreview()
+            floatingPreviewActive = false
+        }
+        taskOrganizer.applyTransaction(WindowContainerTransaction().setDragResizing(task.token, false))
     }
 
     private fun resetVeilIfVisible() {
@@ -644,6 +970,14 @@ class MultiDisplayVeiledResizeTaskPositioner(
                 // Ignore non-task (e.g., display, activity) changes.
                 continue
             }
+            if (change.taskInfo!!.isFloatingWindow) {
+                if (change.taskInfo!!.taskId == windowDecoration.taskInfo.taskId) {
+                    restoreFloatingDecorations(change.taskInfo!!, startTransaction, finishTransaction)
+                }
+                Transitions.applyFloatingWindowTransform(change, startTransaction)
+                Transitions.applyFloatingWindowTransform(change, finishTransaction)
+                continue
+            }
             val sc = change.leash
             val endBounds = change.endAbsBounds
             val endPosition = change.endRelOffset
@@ -655,6 +989,9 @@ class MultiDisplayVeiledResizeTaskPositioner(
                 .setPosition(sc, endPosition.x.toFloat(), endPosition.y.toFloat())
         }
 
+        pendingFloatingTransition = null
+        pendingFloatingChange = null
+        stopFloatingObserver()
         startTransaction.apply()
         resetVeilIfVisible()
         ctrlType = DragPositioningCallback.CTRL_TYPE_UNDEFINED
@@ -672,6 +1009,36 @@ class MultiDisplayVeiledResizeTaskPositioner(
         startTransaction: SurfaceControl.Transaction,
         finishTransaction: SurfaceControl.Transaction,
     ) {
+        if (floatingObserverRegistered) {
+            val floatingChange = info.changes.firstOrNull {
+                it.taskInfo?.taskId == windowDecoration.taskInfo.taskId
+            }
+            if (transition == pendingFloatingTransition) {
+                pendingFloatingChange = floatingChange
+                if (floatingChange?.taskInfo != null) {
+                    restoreFloatingDecorations(floatingChange.taskInfo!!,
+                        startTransaction, finishTransaction)
+                }
+            } else if (floatingChange != null &&
+                (floatingDragActive || floatingPreviewActive || floatingFramePending)) {
+                if (isFloatingFocusOnlyChange(info, floatingChange)) {
+                    // Handle DOWN may focus the task after the drag has already started.
+                    finishTransaction.addTransactionCommittedListener({ command ->
+                        handler.post(command)
+                    }) {
+                        if (!closing && floatingDragActive && !floatingDragCancelled &&
+                            !floatingMovePending) {
+                            floatingMovePending = true
+                            Choreographer.getInstance().postFrameCallback(floatingFrameCallback)
+                        }
+                    }
+                    return
+                }
+                cancelFloatingDragForTransition()
+                restoreFloatingDecorations(floatingChange.taskInfo!!,
+                    startTransaction, finishTransaction)
+            }
+        }
         if (transition == pendingResizeTransition) {
             pendingResizeTransition = null
             transitions.unregisterObserver(this)
@@ -687,6 +1054,47 @@ class MultiDisplayVeiledResizeTaskPositioner(
             pendingResizeTransition = null
             transitions.unregisterObserver(this)
         }
+        if (transition != pendingFloatingTransition) return
+        val change = pendingFloatingChange
+        val task = change?.taskInfo ?: windowDecoration.taskInfo
+        if (windowDecoration.taskSurface.isValid) {
+            transactionSupplier().use { t ->
+                restoreFloatingDecorations(task, t, finishTransaction ?: t)
+                // Only restore task position in the finish transaction, after remote reparenting.
+                if (finishTransaction != null) {
+                    if (change != null) {
+                        if (change.leash.isValid) {
+                            Transitions.applyFloatingWindowTransform(change, finishTransaction)
+                        }
+                    } else {
+                        val bounds = task.presentationBounds
+                        val logical = task.configuration.windowConfiguration.bounds
+                        finishTransaction.setMatrix(windowDecoration.taskSurface,
+                            task.floatingWindowScale, 0f, 0f, task.floatingWindowScale)
+                            .setPosition(windowDecoration.taskSurface,
+                                bounds.left.toFloat(), bounds.top.toFloat())
+                            .setWindowCrop(windowDecoration.taskSurface, logical.width(), logical.height())
+                    }
+                }
+                if (task.isFloatingWindow) {
+                    val logical = task.configuration.windowConfiguration.bounds
+                    t.setMatrix(windowDecoration.taskSurface,
+                        task.floatingWindowScale, 0f, 0f, task.floatingWindowScale)
+                        .setWindowCrop(windowDecoration.taskSurface, logical.width(), logical.height())
+                }
+                t.apply()
+            }
+        } else {
+            cancelFloatingFrame()
+            windowDecoration.finishFloatingWindowPreview()
+            floatingPreviewActive = false
+        }
+        pendingFloatingTransition = null
+        pendingFloatingChange = null
+        stopFloatingObserver()
+        resetVeilIfVisible()
+        ctrlType = DragPositioningCallback.CTRL_TYPE_UNDEFINED
+        interactionJankMonitor.end(Cuj.CUJ_DESKTOP_MODE_RESIZE_WINDOW)
     }
 
     /**
@@ -700,7 +1108,8 @@ class MultiDisplayVeiledResizeTaskPositioner(
         return null
     }
 
-    override fun isResizingOrAnimating() = isResizingOrAnimatingResize
+    override fun isResizingOrAnimating() = isResizingOrAnimatingResize || floatingPreviewActive ||
+        floatingFramePending || pendingFloatingTransition != null
 
     override fun addDragEventListener(
         dragEventListener: DragPositioningCallbackUtility.DragEventListener
@@ -735,5 +1144,49 @@ class MultiDisplayVeiledResizeTaskPositioner(
 
         private val ALPHA_FOR_WINDOW_ON_DISPLAY_WITH_CURSOR = 1.0f
         private val ALPHA_FOR_WINDOW_ON_NON_CURSOR_DISPLAY = 0.7f
+    }
+
+    private fun cancelFloatingFrame() {
+        if (floatingFramePending || floatingMovePending) {
+            floatingMovePending = false
+            Choreographer.getInstance().removeFrameCallback(floatingFrameCallback)
+            floatingFramePending = false
+        }
+    }
+
+    private fun isFloatingFocusOnlyChange(info: TransitionInfo,
+        change: TransitionInfo.Change): Boolean {
+        val task = change.taskInfo ?: return false
+        return !isResizing && info.type == WindowManager.TRANSIT_CHANGE &&
+            (change.mode == WindowManager.TRANSIT_CHANGE ||
+                change.mode == WindowManager.TRANSIT_TO_FRONT) &&
+            task.isFloatingWindow && task.isVisible && task.isFocused &&
+            task.displayId == startDisplayId &&
+            change.startDisplayId == startDisplayId && change.endDisplayId == startDisplayId &&
+            change.startAbsBounds == change.endAbsBounds &&
+            task.configuration.windowConfiguration.bounds == floatingLogicalBounds &&
+            task.configuration.windowConfiguration.displayRotation == rotation &&
+            task.presentationBounds == taskBoundsAtDragStart &&
+            task.floatingWindowScale == floatingStartScale &&
+            info.changes.none { it.hasFlags(TransitionInfo.FLAG_IS_DISPLAY) }
+    }
+
+    override fun onDragPositioningCancel() {
+        if (!floatingDragActive) return
+        cancelFloatingDragForTransition()
+        floatingDragActive = false
+        SurfaceFrameRate.setInteracting(this, false)
+    }
+
+    private fun stopFloatingObserver() {
+        allowFloatingFeedback = false
+        resizeFeedback.reset()
+        floatingDragActive = false
+        SurfaceFrameRate.setInteracting(this, false)
+        if (floatingObserverRegistered) {
+            transitions.unregisterObserver(this)
+            floatingObserverRegistered = false
+        }
+        windowDecoration.floatingWindowTransitionListener = null
     }
 }

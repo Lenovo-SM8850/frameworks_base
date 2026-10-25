@@ -101,6 +101,7 @@ abstract class WindowDecoration2<T>(
     },
 ) : TaskLayerPropertyHandoverTarget, AutoCloseable where T : View, T : TaskFocusStateConsumer {
 
+    var floatingWindowPreview = false
     /** The controller responsible for managing the caption view and its interactions. */
     var captionController: CaptionController<T>? = null
     /** The binder that owns the caption insets for this task. */

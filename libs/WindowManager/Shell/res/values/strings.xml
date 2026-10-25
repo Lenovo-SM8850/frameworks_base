@@ -437,4 +437,5 @@
     <string name="enter_tablet_mode_text">Switched to tablet mode</string>
     <!-- Announce for talkback when device exits tablet mode -->
     <string name="exit_tablet_mode_text">Switched to desktop mode</string>
+    <string name="floating_window_handle">Floating window handle</string>
 </resources>

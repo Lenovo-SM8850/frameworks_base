@@ -125,4 +125,7 @@ public interface DragPositioningCallback {
             this.violatingSizeConstraints = violatingSizeConstraints;
         }
     }
+    /** Cancels an active drag without committing a release action. */
+    default void onDragPositioningCancel() {}
+
 }
