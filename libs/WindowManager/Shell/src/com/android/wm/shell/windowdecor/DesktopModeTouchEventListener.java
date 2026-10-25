@@ -910,7 +910,8 @@ public class DesktopModeTouchEventListener
                 // resizing or transforming to fullscreen) before setting new task bounds.
                 final Rect validDragArea = decoration.getValidDragArea(e.getDisplayId());
                 final boolean needDragIndicatorCleanup;
-                if (isPinned(taskInfo)) {
+                if (mPinnedLayerController != null
+                        && (taskInfo.isFloatingWindow || isPinned(taskInfo))) {
                     needDragIndicatorCleanup =
                             mPinnedLayerController.onDragEnded(
                                     decoration.getTaskSurface(),

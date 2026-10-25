@@ -92,7 +92,8 @@ object PinnedLayerModule {
         deskExitPolicy: Optional<DeskExitPolicy>,
     ): Optional<PinnedLayerHandler> {
         if (PinnedLayerFlags.isPinnedLayerEnabled()) {
-            pinnedLayerController.get().configureVisibility(shellController, recentsTransitionHandler)
+            pinnedLayerController.get().configureVisibility(
+                shellController, recentsTransitionHandler)
             val powerManager = context.getSystemService(PowerManager::class.java)
             val keyguardManager = context.getSystemService(KeyguardManager::class.java)
             val pinned = pinnedLayerController.get()
