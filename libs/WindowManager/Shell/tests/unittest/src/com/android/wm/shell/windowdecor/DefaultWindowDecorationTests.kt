@@ -463,6 +463,37 @@ class DefaultWindowDecorationTests : ShellTestCase() {
     }
 
     @Test
+    fun recentsRunning_floatingAndMiniKeepOutlineResources() {
+        for (scale in listOf(.75f, .25f)) {
+            val task = WindowDecorationTestHelper.createAppHeaderTask().apply {
+                isFloatingWindow = true
+                floatingWindowScale = scale
+            }
+            val decoration = setUpWindowDecoration(task)
+            val normal = decoration.getRelayoutParams(task)
+            setUpRecentsRunningOnDisplay(task.displayId, true)
+            val recents = decoration.getRelayoutParams(task)
+
+            assertEquals(com.android.wm.shell.shared.R.dimen
+                .desktop_windowing_freeform_rounded_corner_radius, recents.cornerRadiusId)
+            assertEquals(normal.cornerRadiusId, recents.cornerRadiusId)
+            assertEquals(normal.shadowRadiusId, recents.shadowRadiusId)
+            assertEquals(normal.boxShadowSettingsIds?.toList(), recents.boxShadowSettingsIds?.toList())
+        }
+    }
+
+    @Test
+    fun recentsRunning_regularFreeformStillDefersCornerRadius() {
+        val task = WindowDecorationTestHelper.createAppHeaderTask()
+        val decoration = setUpWindowDecoration(task)
+
+        setUpRecentsRunningOnDisplay(task.displayId, true)
+        val recents = decoration.getRelayoutParams(task)
+
+        assertEquals(android.content.res.Resources.ID_NULL, recents.cornerRadiusId)
+    }
+
+    @Test
     @EnableFlags(Flags.FLAG_ENABLE_FULLSCREEN_WINDOW_CONTROLS)
     fun getRelayoutParams_fullscreenImmersive_statusBarHidden_captionInvisible() {
         val task = createImmersiveFullscreenTask()
@@ -733,6 +764,40 @@ class DefaultWindowDecorationTests : ShellTestCase() {
         )
         assertNotNull(holder?.propertyValuesHolder)
         assertNotNull(holder?.propertyUpdater)
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_RECT_MAXIMIZED_WINDOWS)
+    fun commitTaskCornerRadius_floatingWithStableBounds_keepsFreeformRadius() {
+        val task = WindowDecorationTestHelper.createAppHeaderTask()
+        task.isFloatingWindow = true
+        task.isResizeable = true
+        val stableBounds = Rect(0, 0, 1000, 1000)
+        task.configuration.windowConfiguration.bounds.set(stableBounds)
+        val decoration = setUpWindowDecoration(task)
+        val displayLayout = mock<DisplayLayout>()
+        whenever(displayLayout.getStableBounds(any())).thenAnswer {
+            (it.arguments[0] as Rect).set(stableBounds)
+            null
+        }
+        whenever(displayLayout.getStableBoundsForDesktopMode(any())).thenAnswer {
+            (it.arguments[0] as Rect).set(stableBounds)
+            null
+        }
+        whenever(mockDisplayController.getDisplayLayout(task.displayId)).thenReturn(displayLayout)
+        val transaction = mock<SurfaceControl.Transaction>()
+        decoration.commitTaskCornerRadius(
+            transaction,
+            onlyCommitWhenChanged = false,
+            displayId = task.displayId,
+            taskBounds = stableBounds,
+            cornerRadius = null,
+        )
+
+        val radius = context.resources.getDimensionPixelSize(
+            com.android.wm.shell.shared.R.dimen.desktop_windowing_freeform_rounded_corner_radius
+        )
+        verify(transaction).setCornerRadius(any(), eq(radius.toFloat()))
     }
 
     @Test

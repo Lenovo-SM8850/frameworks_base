@@ -211,8 +211,8 @@ constructor(
     private val inFullImmersive
         get() = desktopUserRepositories.current.isTaskInFullImmersiveState(taskInfo.taskId)
 
-    private val taskBounds: Rect
-        get() = taskInfo.getConfiguration().windowConfiguration.bounds
+    private val taskBounds
+        get() = taskInfo.presentationBounds
 
     private val taskWidth
         get() = taskBounds.width()
@@ -340,6 +340,10 @@ constructor(
      * To be called when exclusion region is changed to allow [relayout] to be called if necessary.
      */
     override fun onExclusionRegionChanged(exclusionRegion: Region) {
+        if (taskInfo.isFloatingWindow) {
+            this.exclusionRegion.set(exclusionRegion)
+            return
+        }
         if (
             captionType == CaptionController.CaptionType.APP_HANDLE ||
                 (DesktopExperienceFlags.ENABLE_ADD_WINDOW_DECORATION_TO_ALL_TASKS.isTrue &&
@@ -362,6 +366,7 @@ constructor(
     }
 
     private fun isFluidResizingApp(): Boolean {
+        if (taskInfo.isFloatingWindow) return false
         if (!desktopConfig.isVeiledResizeEnabled) {
             return true
         }
@@ -454,14 +459,14 @@ constructor(
                     desktopModeCompatPolicy.shouldExcludeCaptionFromAppBounds(targetTaskInfo),
                     desktopConfig,
                     inSyncWithTransition,
-                )
+                ).let { if (floatingWindowPreview) it.copy(floatingWindowPreview = true) else it }
 
             val wct = windowContainerTransactionSupplier.invoke()
             val oldDecorationSurface = decorationContainerSurface
             relayout(relayoutParams, startT, finishT, wct, taskSurface)
 
             // Apply window container transactions if needed
-            if (!wct.isEmpty) {
+            if (!floatingWindowPreview && !wct.isEmpty) {
                 if (relayoutParams.shouldSetAppBounds) {
                     // When expanding from PiP to freeform, we need to start a Transition for
                     // applying
@@ -558,7 +563,7 @@ constructor(
         val captionType =
             when {
                 !shouldCreateCaption -> CaptionController.CaptionType.NO_CAPTION
-                isPinnedLayer -> CaptionController.CaptionType.APP_PINNED
+                isPinnedLayer -> CaptionController.CaptionType.APP_HEADER
                 taskInfo.isFreeform -> CaptionController.CaptionType.APP_HEADER
                 shouldUseFullscreenHeader(taskInfo, splitScreenController) ->
                     CaptionController.CaptionType.FULLSCREEN_HEADER
@@ -700,10 +705,13 @@ constructor(
             runningTaskInfo = taskInfo,
             captionType = captionType,
             inputFeatures = inputFeatures,
-            isInsetSource = isInsetSource,
+            isInsetSource = isInsetSource && !taskInfo.isFloatingWindow,
             insetSourceFlags = insetSourceFlags,
             displayExclusionRegion = Region.obtain(displayExclusionRegion),
-            shadowRadiusId = getShadowRadiusId(captionType, hasGlobalFocus),
+            shadowRadiusId = if (floatingFocusEnabled)
+                FloatingFocusIndicator.shadowRadiusId(taskInfo.isFocused)
+                else getShadowRadiusId(captionType, hasGlobalFocus),
+            // Floating tasks are not Recents targets, so decoration still owns their outline.
             cornerRadiusId =
                 getCornerRadiusId(
                     captionType,
@@ -711,7 +719,8 @@ constructor(
                     taskInfo.configuration.windowConfiguration.bounds,
                 ),
             borderSettingsId = getBorderSettingsId(captionType, taskInfo, hasGlobalFocus),
-            boxShadowSettingsIds = getShadowSettingsIds(captionType, hasGlobalFocus),
+            boxShadowSettingsIds = if (floatingFocusEnabled) null
+                else getShadowSettingsIds(captionType, hasGlobalFocus),
             isCaptionVisible = isCaptionVisible,
             windowDecorConfig = windowDecorConfig,
             asyncViewHost = asyncViewHost,
@@ -787,7 +796,7 @@ constructor(
         displayId: Int,
         taskBounds: Rect,
     ): Int {
-        if (!desktopConfig.useRoundedCorners || isRealRecentsTransitionRunning) {
+        if (!desktopConfig.useRoundedCorners || (isRealRecentsTransitionRunning && !taskInfo.isFloatingWindow)) {
             return ID_NULL
         }
 
@@ -797,7 +806,7 @@ constructor(
 
         val displayLayout = displayController.getDisplayLayout(displayId)
         if (
-            Flags.enableRectMaximizedWindows() &&
+            !taskInfo.isFloatingWindow && Flags.enableRectMaximizedWindows() &&
                 areTaskBoundsStableBounds(displayId, taskBounds, displayLayout)
         ) {
             return com.android.wm.shell.shared.R.dimen.desktop_windowing_zero_rounded_corner_radius
@@ -954,7 +963,9 @@ constructor(
         prevContainerSurface: SurfaceControl?,
     ) {
         val taskPositionChanged = !taskInfo.positionInParent.equals(taskPositionInParent)
-        if (!taskInfo.isDragResizable(inFullImmersive)) {
+        taskPositionInParent.set(taskInfo.positionInParent.x, taskInfo.positionInParent.y)
+        if (!taskInfo.isDragResizable(inFullImmersive) ||
+            pinnedLayerController?.isMini(taskInfo) == true) {
             closeDragResizeListener()
             if (taskPositionChanged) {
                 // We still want to track caption bar's exclusion region on a non-resizeable task.
@@ -1006,6 +1017,7 @@ constructor(
                 getFineResizeCornerSize(res),
                 getLargeResizeCornerSize(res),
                 disabledResizingEdge,
+                taskInfo.isFloatingWindow,
             )
         listener.addInitializedCallback {
             onUpdateFinished.invoke(listener.setGeometry(newGeometry, touchSlop))
@@ -1069,8 +1081,11 @@ constructor(
             // Task can't be moved in full immersive, so skip excluding the caption region.
             return exclusionRegion
         }
-        exclusionRegion.union(Rect(0, 0, taskWidth, captionController?.getCaptionHeight() ?: 0))
-        exclusionRegion.translate(positionInParent.x, positionInParent.y)
+        if (!taskInfo.isFloatingWindow) {
+            exclusionRegion.union(Rect(0, 0, taskWidth, captionController?.getCaptionHeight() ?: 0))
+        }
+        val taskBounds = taskInfo.presentationBounds
+        exclusionRegion.translate(taskBounds.left, taskBounds.top)
         return exclusionRegion
     }
 
@@ -1144,6 +1159,12 @@ constructor(
     }
 
     /** Fade the resize veil out. */
+    fun updateFloatingWindowChildScale(t: SurfaceControl.Transaction, scale: Float) {
+        val inverse = 1f / scale
+        decorationContainerSurface?.let { t.setMatrix(it, inverse, 0f, 0f, inverse) }
+        resizeVeil?.updateParentScale(t, scale)
+    }
+
     fun hideResizeVeil() {
         resizeVeil?.hideVeil()
     }
@@ -1404,12 +1425,6 @@ constructor(
 
             CaptionController.CaptionType.NO_CAPTION -> null
         }
-
-    fun updateFloatingWindowChildScale(t: SurfaceControl.Transaction, scale: Float) {
-        val inverse = 1f / scale
-        decorationContainerSurface?.let { t.setMatrix(it, inverse, 0f, 0f, inverse) }
-        resizeVeil?.updateParentScale(t, scale)
-    }
 
     private fun calculateDefaultFullscreenHeaderVisibility(
         targetTaskInfo: RunningTaskInfo

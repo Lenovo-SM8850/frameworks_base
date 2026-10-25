@@ -229,6 +229,7 @@ public class DesktopModeTouchEventListener
             if (decoration.getHandleMenuController() != null
                     && !decoration.getHandleMenuController().isHandleMenuActive()) {
                 mWindowDecorationActions.onCaptionViewReceivedInteraction(decoration.getTaskInfo());
+                decoration.getHandleMenuController().setFloatingMenuAnchor(v);
                 mWindowDecorationActions.onOpenHandleMenu(mTaskId);
             }
         } else if (id == R.id.maximize_window) {
@@ -342,15 +343,19 @@ public class DesktopModeTouchEventListener
             // to offset position relative to caption as a whole.
             int[] viewLocation = new int[2];
             v.getLocationInWindow(viewLocation);
-            mIsResizeGesture = decoration.shouldResizeListenerHandleEvent(e,
-                    new Point(viewLocation[0], viewLocation[1]));
+            mIsResizeGesture = !decoration.getTaskInfo().isFloatingWindow
+                    && id != R.id.floating_bottom_handle
+                    && decoration.shouldResizeListenerHandleEvent(e,
+                            new Point(viewLocation[0], viewLocation[1]));
             // The caption window may be a spy window when the caption background is
             // transparent, which means events will fall through to the app window. Make
             // sure to cancel these events if they do not happen in the intersection of the
             // customizable region and what the app reported as exclusion areas, because
             // the drag-move or other caption gestures should take priority outside those
             // regions.
-            mIsCustomHeaderGesture = downInCustomizableCaptionRegion
+            mIsCustomHeaderGesture = !decoration.getTaskInfo().isFloatingWindow
+                    && id != R.id.floating_bottom_handle
+                    && downInCustomizableCaptionRegion
                     && downInExclusionRegion && isTransparentCaption;
 
             ProtoLog.d(
@@ -718,7 +723,7 @@ public class DesktopModeTouchEventListener
                 viewName);
         updateTouchStatus(e);
         final int id = v.getId();
-        if (mGestureDetector.onTouchEvent(e)) {
+        if (!taskInfo.isFloatingWindow && mGestureDetector.onTouchEvent(e)) {
             ProtoLog.d(
                     WM_SHELL_WINDOW_DECORATION_NOISY,
                     "(taskId=%d) handleAppHeaderOrAppPinnedMotionEvent(%s) handled by "

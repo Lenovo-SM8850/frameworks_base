@@ -67,7 +67,7 @@ public final class DragResizeWindowGeometry {
                 fineCornerSize, largeCornerSize, disabledEdge, false);
     }
 
-    DragResizeWindowGeometry(int taskCornerRadius, @NonNull Size taskSize,
+    public DragResizeWindowGeometry(int taskCornerRadius, @NonNull Size taskSize,
             int resizeHandleEdgeOutset, int resizeHandleEdgeInset, int fineCornerSize,
             int largeCornerSize, DisabledEdge disabledEdge, boolean allowTouchEdgeResize) {
         mAllowTouchEdgeResize = allowTouchEdgeResize;

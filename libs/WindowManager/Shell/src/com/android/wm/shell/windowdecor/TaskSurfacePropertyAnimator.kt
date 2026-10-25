@@ -99,7 +99,8 @@ private constructor(
      *   target value, or `null` if they are the same or this animator is not initialized
      */
     fun createPropertyValuesHolder(): SurfaceControlPropertyValuesHolder? {
-        if (currentValue == targetValue) {
+        // Floating windows set their corners themselves and never give this a value.
+        if (!::currentValue.isInitialized || currentValue == targetValue) {
             return null
         }
 

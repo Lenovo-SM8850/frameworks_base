@@ -217,6 +217,23 @@ class HandleMenuTest : ShellTestCase() {
     }
 
     @Test
+    @EnableFlags(Flags.FLAG_ENABLE_HANDLE_INPUT_FIX)
+    fun multiSplitBottomRightMenu_usesOwningLeafInBothAxes() = runTest {
+        createTaskInfo(WINDOWING_MODE_MULTI_WINDOW, SPLIT_POSITION_BOTTOM_OR_RIGHT)
+        val leaf = Rect(SPLIT_RIGHT_BOUNDS.left, DISPLAY_BOUNDS.centerY(),
+            DISPLAY_BOUNDS.right, DISPLAY_BOUNDS.bottom)
+        whenever(splitScreenController.getMultiSplitTaskBounds(anyInt(), any())).thenAnswer {
+            (it.arguments[1] as Rect).set(leaf)
+            true
+        }
+        handleMenu = createAndShowHandleMenu(SPLIT_POSITION_BOTTOM_OR_RIGHT,
+            captionXOverride = leaf.width() / 2 - HANDLE_WIDTH / 2)
+        assertTrue(handleMenu.handleMenuViewContainer is AdditionalSystemViewContainer)
+        assertEquals(Point(leaf.centerX() - MENU_WIDTH / 2, leaf.top + MENU_TOP_MARGIN).toPointF(),
+            handleMenu.handleMenuPosition)
+    }
+
+    @Test
     fun testCreate_forceShowSystemBars_usesSystemViewContainer() = runTest {
         createTaskInfo(WINDOWING_MODE_FREEFORM)
 
@@ -538,6 +555,7 @@ class HandleMenuTest : ShellTestCase() {
         shouldOffsetMenuBelowHeader: Boolean = false,
         layoutResId: Int? = null,
         captionY: Int = 0,
+        captionXOverride: Int? = null,
     ): HandleMenu {
         val layoutId =
             layoutResId
@@ -547,7 +565,7 @@ class HandleMenuTest : ShellTestCase() {
                     R.layout.desktop_mode_app_handle
                 }
         val captionX =
-            when (mockDesktopWindowDecoration.mTaskInfo.windowingMode) {
+            captionXOverride ?: when (mockDesktopWindowDecoration.mTaskInfo.windowingMode) {
                 WINDOWING_MODE_FULLSCREEN -> (DISPLAY_BOUNDS.width() / 2) - (HANDLE_WIDTH / 2)
                 WINDOWING_MODE_FREEFORM -> 0
                 WINDOWING_MODE_MULTI_WINDOW -> {
@@ -653,6 +671,34 @@ class HandleMenuTest : ShellTestCase() {
         private const val FLAG_ENABLE_NON_DEFAULT_DISPLAY_SPLIT_BUGFIX =
             "com.android.window.flags.enable_non_default_display_split_bugfix"
     }
+
+    @Test
+    fun windowingPill_remainingDescriptionsHaveNoFormatPlaceholder() {
+        val task = TestRunningTaskInfoBuilder().setWindowingMode(WINDOWING_MODE_FULLSCREEN).build()
+        task.taskDescription = android.app.ActivityManager.TaskDescription.Builder()
+            .setLabel("Test app").build()
+        val pill = WindowingPillView(mContext, mock())
+        pill.initialize(mock(), mock(), false, decorThemeUtilFactory, bubbleFeatureConfig) {}
+        listOf(false, true).forEach { floating ->
+            task.isFloatingWindow = floating
+            pill.bind(task, false)
+            listOf(R.id.rotate_window_button, R.id.fullscreen_button, R.id.split_screen_button,
+                R.id.floating_button)
+                .forEach { id ->
+                    val button = pill.requireViewById<View>(id)
+                    assertThat(button.contentDescription?.toString().orEmpty()).doesNotContain("%")
+                    assertThat(button.tooltipText?.toString().orEmpty()).doesNotContain("%")
+                }
+        }
+    }
+
+    @Test fun fullscreenHasNoCloseRow() = runTest {
+        createTaskInfo(windowingMode = WINDOWING_MODE_FULLSCREEN, displayId = DEFAULT_DISPLAY)
+        handleMenu = createAndShowHandleMenu()
+        assertEquals(View.GONE, (handleMenu.handleMenuView!!.windowingPillView.parent as View)
+            .requireViewById<View>(R.id.floating_close_pill).visibility)
+    }
+
     @Test fun desktopFloat_requiresActiveDeskAndNeverShowsForFloatingTask() {
         val actions = mock<WindowDecorationActions>()
         val task = TestRunningTaskInfoBuilder().setWindowingMode(

@@ -145,6 +145,22 @@ class DesktopModeWindowDecorViewModelTests : DesktopModeWindowDecorViewModelTest
     }
 
     @Test
+    fun floatingFocus_usesLiveOrganizerFocusInsteadOfTransitionHistory() {
+        val task = createTask(windowingMode = WINDOWING_MODE_FREEFORM).apply {
+            isFloatingWindow = true
+            isFocused = false
+        }
+        val decoration = mock<WindowDecorationWrapper>()
+        whenever(decoration.taskInfo).thenReturn(task)
+        val region = android.graphics.Region()
+        whenever(decoration.exclusionRegion).thenReturn(region)
+        windowDecorByTaskIdSpy.put(task.taskId, decoration)
+        whenever(mockTaskOrganizer.getRunningTaskInfo(task.taskId)).thenReturn(task)
+        desktopModeWindowDecorViewModel.onFocusedTaskChanged(task, true, true)
+        verify(decoration).relayout(task, false, region)
+    }
+
+    @Test
     @DisableFlags(Flags.FLAG_ENABLE_ADD_WINDOW_DECORATION_TO_ALL_TASKS)
     fun testDeleteCaptionOnChangeTransitionWhenNecessary() {
         val task = createTask(windowingMode = WINDOWING_MODE_FREEFORM)
@@ -2502,4 +2518,13 @@ class DesktopModeWindowDecorViewModelTests : DesktopModeWindowDecorViewModelTest
         private val BOUNDS_IGNORED_ON_NON_DESKTOP = Rect(20, 20, 120, 120)
         private val BOUNDS_ON_DRAG_END_DESKTOP_ACCEPTED = Rect(50, 50, 150, 150)
     }
+
+    @Test
+    fun fullscreenCaptionMinimize_keepsDesktopAction() {
+        val task = createTask(windowingMode = WINDOWING_MODE_FULLSCREEN)
+        createDefaultWindowActions().onMinimize(task)
+        verify(mockDesktopTasksController).minimizeTask(task, MinimizeReason.MINIMIZE_BUTTON)
+        verify(mockPinnedLayerController, never()).minimizeTask(any(), anyOrNull())
+    }
+
 }

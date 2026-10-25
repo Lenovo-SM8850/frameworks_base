@@ -86,9 +86,8 @@ import kotlinx.coroutines.launch
 /**
  * Handle menu opened when the appropriate button is clicked on.
  *
- * Displays up to 3 pills that show the following: App Info: App name, app icon, and collapse button
- * to close the menu. Windowing Options(Proto 2 only): Buttons to change windowing modes. Additional
- * Options: Miscellaneous functions including screenshot and closing task.
+ * Displays windowing options and additional actions, with separate close and app-to-web pills
+ * when available. Tapping outside dismisses the menu.
  */
 class HandleMenu
 private constructor(
@@ -115,7 +114,7 @@ private constructor(
     private val shouldOffsetMenuBelowCaption: Boolean,
     private val appToWebData: AppToWebData?,
     private val desktopModeUiEventLogger: DesktopModeUiEventLogger,
-    private val captionView: View,
+    private var captionView: View,
     private val captionWidth: Int,
     private val captionHeight: Int,
     captionX: Int,
@@ -127,7 +126,8 @@ private constructor(
     private val bubbleFeatureConfig: BubbleFeatureConfig,
 ) {
     private val isViewAboveStatusBar: Boolean
-        get() = (DesktopModeFlags.ENABLE_HANDLE_INPUT_FIX.isTrue() && !taskInfo.isFreeform)
+        get() = taskInfo.isFloatingWindow ||
+            (DesktopModeFlags.ENABLE_HANDLE_INPUT_FIX.isTrue() && !taskInfo.isFreeform)
 
     private val pillTopMargin: Int =
         loadDimensionPixelSize(R.dimen.desktop_mode_handle_menu_pill_spacing_margin)
@@ -165,8 +165,16 @@ private constructor(
 
     private var loadAppInfoJob: Job? = null
 
+    private var floatingBottomAnchor = false
+
     init {
         updateHandleMenuPillPositions(captionX, captionY)
+    }
+
+    fun setFloatingMenuAnchor(view: View) {
+        captionView = view
+        floatingBottomAnchor = view.id == R.id.floating_bottom_handle
+        updateHandleMenuPillPositions(0, 0)
     }
 
     fun show(
@@ -227,7 +235,7 @@ private constructor(
                     shouldShowManageWindowsButton = shouldShowManageWindowsButton,
                     shouldShowChangeAspectRatioButton = shouldShowChangeAspectRatioButton,
                     shouldShowGameControlsButton = shouldShowGameControlsButton,
-                    shouldShowDesktopModeButton = shouldShowDesktopModeButton,
+                    shouldShowDesktopModeButton = false,
                     shouldShowRestartButton = shouldShowRestartButton,
                     appToWebData = appToWebData,
                     splitScreenController = splitScreenController,
@@ -269,7 +277,8 @@ private constructor(
         val lpFlags = LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or LayoutParams.FLAG_NOT_TOUCH_MODAL
         handleMenuViewContainer =
             if (
-                (!taskInfo.isFreeform && DesktopModeFlags.ENABLE_HANDLE_INPUT_FIX.isTrue()) ||
+                taskInfo.isFloatingWindow ||
+                    (!taskInfo.isFreeform && DesktopModeFlags.ENABLE_HANDLE_INPUT_FIX.isTrue()) ||
                     forceShowSystemBars
             ) {
                 AdditionalSystemViewContainer(
@@ -373,7 +382,25 @@ private constructor(
     private fun updateHandleMenuPillPositions(captionX: Int, captionY: Int) {
         val menuX: Int
         val menuY: Int
-        val taskBounds = taskInfo.getConfiguration().windowConfiguration.bounds
+        val taskBounds = taskInfo.presentationBounds
+        if (taskInfo.isFloatingWindow) {
+            val metrics = context.getSystemService(android.view.WindowManager::class.java)
+                .maximumWindowMetrics
+            val stable = Rect(metrics.bounds)
+            val insets = metrics.windowInsets.getInsetsIgnoringVisibility(systemBars())
+            stable.inset(insets)
+            val width = menuWidth + 2 * marginMenuPadding
+            val height = menuHeight + marginMenuPadding
+            val handleHeight = minOf(taskBounds.height(), (24 * context.resources.displayMetrics.density).toInt())
+            val x = (taskBounds.centerX() - width / 2)
+                .coerceIn(stable.left, maxOf(stable.left, stable.right - width))
+            val y = (if (floatingBottomAnchor) taskBounds.bottom - handleHeight - height
+                else taskBounds.top + handleHeight)
+                .coerceIn(stable.top, maxOf(stable.top, stable.bottom - height))
+            globalMenuPosition.set(x, y)
+            handleMenuPosition.set(x.toFloat(), y.toFloat())
+            return
+        }
         val alignToStart =
             layoutResId == R.layout.desktop_mode_app_header ||
                 layoutResId == R.layout.desktop_mode_fullscreen_header
@@ -485,7 +512,10 @@ private constructor(
             // stage position, not relative to the display as a whole.
             val inputRelativeToMenu =
                 PointF(inputPoint.x - globalMenuPosition.x, inputPoint.y - globalMenuPosition.y)
-            if (
+            val leafBounds = Rect()
+            if (splitScreenController.getMultiSplitTaskBounds(taskInfo.taskId, leafBounds)) {
+                inputRelativeToMenu.offset(leafBounds.left.toFloat(), leafBounds.top.toFloat())
+            } else if (
                 splitScreenController.getSplitPosition(taskInfo.taskId) ==
                     SplitScreenConstants.SPLIT_POSITION_BOTTOM_OR_RIGHT
             ) {
@@ -511,7 +541,7 @@ private constructor(
     /** Determines handle menu height based the max size and the visibility of pills. */
     private fun getHandleMenuHeight(): Int {
         var menuHeight = loadDimensionPixelSize(R.dimen.desktop_mode_handle_menu_height)
-        if (Flags.enableHandleMenuBelowHeader() && !shouldShowAppPill) {
+        run {
             menuHeight -= loadDimensionPixelSize(R.dimen.desktop_mode_handle_menu_app_pill_height)
             menuHeight -= pillTopMargin
         }
@@ -637,7 +667,7 @@ private constructor(
                 if (context.isRtl) iconButtonDrawableInsetsLeft else iconButtonDrawableInsetsRight
 
         // App Info Pill.
-        private val shouldHideAppPill = Flags.enableHandleMenuBelowHeader() && !shouldShowAppPill
+        private val shouldHideAppPill = true
         @VisibleForTesting val appPill = rootView.requireViewById<View>(R.id.app_pill)
         private val collapseMenuImage = appPill.requireViewById<ImageView>(R.id.collapse_menu_image)
 
@@ -697,7 +727,7 @@ private constructor(
 
         private val decorThemeUtil = decorThemeUtilFactory.create(context)
         private val animator =
-            HandleMenuAnimator(context, rootView, menuWidth, captionHeight.toFloat())
+            HandleMenuAnimator(rootView, menuWidth, captionHeight.toFloat())
 
         private lateinit var style: MenuStyle
 

@@ -443,6 +443,7 @@ open class DesktopModeWindowDecorViewModelTestsBase : ShellTestCase() {
             if (DesktopExperienceFlags.ENABLE_WINDOW_DECORATION_REFACTOR.isTrue) {
                 val mockDefaultDecor = Mockito.mock(DefaultWindowDecoration::class.java)
                 whenever(mockDefaultDecor.taskInfo).thenReturn(task)
+                whenever(mockDefaultDecor.taskSurface).thenReturn(SurfaceControl())
                 whenever(mockDefaultDecor.user).thenReturn(mockUserHandle)
                 whenever(mockDefaultDecor.exclusionRegion).thenReturn(Region())
                 whenever(mockDefaultDecor.getValidDragArea(anyInt())).thenReturn(validDragArea)
