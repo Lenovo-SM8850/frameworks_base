@@ -427,6 +427,24 @@ public class DisplayModeDirectorTest {
     }
 
     @Test
+    public void testPhysicalRefreshRateFloorAppliesToDefaultDisplay() {
+        mContext.getOrCreateTestableResources().addOverride(R.integer.config_minPhysicalRefreshRate,
+                60);
+        DisplayModeDirector director = createDirectorFromRefreshRateArray(
+                new float[]{30f, 60f, 120f}, 1, 30f, new int[]{DISPLAY_ID, DISPLAY_ID_2});
+
+        DesiredDisplayModeSpecs primarySpecs = director.getDesiredDisplayModeSpecs(DISPLAY_ID);
+        assertThat(primarySpecs.baseModeId).isEqualTo(2);
+        assertThat(primarySpecs.primary.physical.min).isEqualTo(60f);
+        assertThat(primarySpecs.appRequest.physical.min).isEqualTo(60f);
+
+        DesiredDisplayModeSpecs secondarySpecs = director.getDesiredDisplayModeSpecs(DISPLAY_ID_2);
+        assertThat(secondarySpecs.baseModeId).isEqualTo(1);
+        assertThat(secondarySpecs.primary.physical.min).isEqualTo(0f);
+        assertThat(secondarySpecs.appRequest.physical.min).isEqualTo(0f);
+    }
+
+    @Test
     public void testDisplayModeVoting() {
         // With no votes present, DisplayModeDirector should allow any refresh rate.
         DisplayModeDirector director = createDirectorFromFpsRange(60, 90);
