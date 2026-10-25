@@ -28,7 +28,6 @@ class ForegroundAppTracker @Inject constructor() {
     private val listener =
         object : TaskStackChangeListener {
             override fun onTaskMovedToFront(taskInfo: ActivityManager.RunningTaskInfo) {
-                // Floating windows such as LMOFreeform live on their own displays.
                 if (listening && taskInfo.displayId == Display.DEFAULT_DISPLAY) update(taskInfo)
             }
 

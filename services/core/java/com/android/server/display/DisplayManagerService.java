@@ -251,8 +251,6 @@ import com.android.server.wm.DesktopModeHelper;
 import com.android.server.wm.SurfaceAnimationThread;
 import com.android.server.wm.WindowManagerInternal;
 
-import com.libremobileos.freeform.ILMOFreeformDisplayCallback;
-
 import java.io.FileDescriptor;
 import java.io.PrintWriter;
 import java.util.ArrayList;
@@ -662,8 +660,6 @@ public final class DisplayManagerService extends SystemService {
     // Whether default display should be included in the display topology. Note that this should
     // only be used for the devices in projected mode.
     private boolean mIncludeDefaultDisplayInTopology = true;
-
-    private LMOFreeformDisplayAdapter mFreeformDisplayAdapter;
 
     private final BroadcastReceiver mIdleModeReceiver = new BroadcastReceiver() {
         @Override
@@ -2971,7 +2967,6 @@ public final class DisplayManagerService extends SystemService {
             if (shouldRegisterNonEssentialDisplayAdaptersLocked()) {
                 registerOverlayDisplayAdapterLocked();
                 registerWifiDisplayAdapterLocked();
-                registerFreeformDisplayAdapterLocked();
             }
         }
     }
@@ -2991,12 +2986,6 @@ public final class DisplayManagerService extends SystemService {
                     mPersistentDataStore);
             registerDisplayAdapterLocked(mWifiDisplayAdapter);
         }
-    }
-
-    private void registerFreeformDisplayAdapterLocked() {
-        mFreeformDisplayAdapter = new LMOFreeformDisplayAdapter(
-                mSyncRoot, mContext, mHandler, mDisplayDeviceRepo);
-        registerDisplayAdapterLocked(mFreeformDisplayAdapter);
     }
 
     private boolean shouldRegisterNonEssentialDisplayAdaptersLocked() {
@@ -3136,10 +3125,6 @@ public final class DisplayManagerService extends SystemService {
         mExternalDisplayPolicy.handleLogicalDisplayContentModeChange(display);
 
         applyDisplayChangedLocked(display);
-
-        if (mFreeformDisplayAdapter != null) {
-            mFreeformDisplayAdapter.onLogicalDisplayAddedLocked(display);
-        }
 
         // The default display should always be added to the topology. Other displays will be added
         // upon calling onDisplayBelongToTopologyChanged().
@@ -8093,23 +8078,6 @@ public final class DisplayManagerService extends SystemService {
             if (userId == mCurrentUserId) {
                 scheduleUserTopologiesReload(mCurrentUserId, /* isUserSwitching= */ false);
             }
-        }
-
-        public void createFreeformLocked(String name, ILMOFreeformDisplayCallback callback,
-                int width, int height, int densityDpi, boolean secure, boolean ownContentOnly,
-                boolean shouldShowSystemDecorations, Surface surface, float refreshRate,
-                long presentationDeadlineNanos) {
-            mFreeformDisplayAdapter.createFreeformLocked(name, callback, width, height, densityDpi,
-                    secure, ownContentOnly, shouldShowSystemDecorations, surface, refreshRate,
-                    presentationDeadlineNanos);
-        }
-
-        public void resizeFreeform(IBinder appToken, int width, int height, int densityDpi) {
-            mFreeformDisplayAdapter.resizeFreeform(appToken, width, height, densityDpi);
-        }
-
-        public void releaseFreeform(IBinder appToken) {
-            mFreeformDisplayAdapter.releaseFreeform(appToken);
         }
     }
 
