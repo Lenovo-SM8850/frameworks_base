@@ -364,9 +364,12 @@ class AppHandleViewHolder(
                 WM_SHELL_WINDOW_DECORATION,
                 "color calculation: using light color, reason: null description",
             )
-            return false
+            return decorThemeUtil.getAppTheme(taskInfo) == Theme.DARK
         }
-        if (description.systemBarsAppearance == 0) {
+        // Only a task occupying the status bar area can describe the background there.
+        // Zero appearance is valid: it requests light icons on a dark background.
+        if (taskInfo.configuration.windowConfiguration.bounds.top >=
+            SystemBarUtils.getStatusBarHeight(context)) {
             val bgColor =
                 if (Flags.useTopOpaqueBackgroundColorForCaption()) {
                     description.topOpaqueBackgroundColor
