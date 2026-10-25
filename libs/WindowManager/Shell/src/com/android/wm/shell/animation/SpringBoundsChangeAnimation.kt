@@ -46,7 +46,11 @@ class SpringBoundsChangeAnimation(
     private val liveBounds = Rect().also { startState.bounds!!.round(it) }
     private lateinit var onFrame: PhysicsAnimator.UpdateListener<Rect>
     private lateinit var anim: PhysicsAnimator<Rect>
-    private val endBounds = change.endAbsBounds
+    private val floatingTask = change.taskInfo?.takeIf { it.isFloatingWindow }
+    private val endScale = floatingTask?.floatingWindowScale ?: 1f
+    private val endBounds = Rect(change.endAbsBounds).apply {
+        floatingTask?.let { offsetTo(it.positionInParent.x, it.positionInParent.y) }
+    }
     private val taskId: Int = change.taskInfo!!.taskId
 
     /** Starts playing this animation. If [startTransaction] is provided, it will be applied. */
@@ -86,7 +90,7 @@ class SpringBoundsChangeAnimation(
                         endBounds = endBounds,
                         animBounds = animBounds,
                     )
-                val animScale = startScale + animFraction * (1 - startScale)
+                val animScale = startScale + animFraction * (endScale - startScale)
                 val animAlpha = startAlpha + animFraction * (1 - startAlpha)
                 animState.scale = animScale
                 animState.bounds.set(animBounds)

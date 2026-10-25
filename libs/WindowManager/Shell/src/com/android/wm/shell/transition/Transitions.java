@@ -16,7 +16,6 @@
 
 package com.android.wm.shell.transition;
 
-import android.graphics.Rect;
 import static android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM;
 import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
 import static android.os.Trace.TRACE_TAG_WINDOW_MANAGER;
@@ -726,6 +725,17 @@ public class Transitions implements RemoteCallable<Transitions>,
         }
     }
 
+    /** Supplies decoration-owned resize veils for floating rotation transitions. */
+    public interface FloatingRotationVeilProvider {
+        @Nullable com.android.wm.shell.windowdecor.ResizeVeil createVeil(
+                int taskId, SurfaceControl parent);
+        boolean isContentReady(int taskId);
+    }
+
+    public void setFloatingRotationVeilProvider(FloatingRotationVeilProvider provider) {
+        mDefaultTransitionHandler.setFloatingRotationVeilProvider(provider);
+    }
+
     /**
      * Runs the given {@code runnable} when the last active transition has finished, or immediately
      * if there are currently no active transitions.
@@ -768,6 +778,21 @@ public class Transitions implements RemoteCallable<Transitions>,
                 continue;
             }
             final SurfaceControl leash = change.getLeash();
+            if (change.getTaskInfo() != null && change.getTaskInfo().isFloatingWindow) {
+                applyFloatingWindowTransform(change, t);
+                applyFloatingWindowTransform(change, finishT);
+                if (com.android.wm.shell.shared.TransitionUtil.isClosingType(mode)) finishT.hide(leash);
+                else {
+                    t.show(leash).setAlpha(leash,
+                            isOpeningType(mode) && animateOpening ? 0f : 1f);
+                    if (mode == TRANSIT_OPEN || mode == TRANSIT_TO_FRONT
+                            || mode == TRANSIT_CHANGE
+                            && (animateOpening || change.hasAnyFlag(FLAG_MOVED_TO_TOP))) {
+                        finishT.show(leash);
+                    }
+                }
+                continue;
+            }
 
             if (mode == TRANSIT_TO_FRONT) {
                 // When the window is moved to front, make sure the crop is updated to prevent it
@@ -843,6 +868,17 @@ public class Transitions implements RemoteCallable<Transitions>,
         for (int i = info.getChanges().size() - 1; i >= 0; --i) {
             setUpSurface(info.getChanges().get(i), info, i, t);
         }
+    }
+
+    /** Restores floating presentation after a transition resets its task leash. */
+    public static void applyFloatingWindowTransform(TransitionInfo.Change change,
+            SurfaceControl.Transaction t) {
+        final android.app.TaskInfo task = change.getTaskInfo();
+        if (task == null || !task.isFloatingWindow) return;
+        final Rect logical = task.configuration.windowConfiguration.getBounds();
+        t.setMatrix(change.getLeash(), task.floatingWindowScale, 0, 0, task.floatingWindowScale);
+        t.setPosition(change.getLeash(), task.positionInParent.x, task.positionInParent.y);
+        t.setWindowCrop(change.getLeash(), logical.width(), logical.height());
     }
 
     private static int findByToken(ArrayList<ActiveTransition> list, IBinder token) {
@@ -2738,16 +2774,5 @@ public class Transitions implements RemoteCallable<Transitions>,
             typeStr = DesktopModeTransitionTypes.transitTypeToString(transitType);
         }
         return typeStr + "(FIRST_CUSTOM+" + (transitType - TRANSIT_FIRST_CUSTOM) + ")";
-    }
-
-    /** Restores floating presentation after a transition resets its task leash. */
-    public static void applyFloatingWindowTransform(TransitionInfo.Change change,
-            SurfaceControl.Transaction t) {
-        final android.app.TaskInfo task = change.getTaskInfo();
-        if (task == null || !task.isFloatingWindow) return;
-        final Rect logical = task.configuration.windowConfiguration.getBounds();
-        t.setMatrix(change.getLeash(), task.floatingWindowScale, 0, 0, task.floatingWindowScale);
-        t.setPosition(change.getLeash(), task.positionInParent.x, task.positionInParent.y);
-        t.setWindowCrop(change.getLeash(), logical.width(), logical.height());
     }
 }

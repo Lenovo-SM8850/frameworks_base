@@ -180,6 +180,9 @@ class WindowAnimation {
                     mAnimation, Objects.requireNonNull(mLeash),
                     mPosition, mClipRect, mCornerRadius, mRoundedBounds,
                     Objects.requireNonNull(mTransactionPool));
+            if (mChange.getTaskInfo() != null && mChange.getTaskInfo().isFloatingWindow) {
+                mAdapter.mPresentationScale = mChange.getTaskInfo().floatingWindowScale;
+            }
             final ValueAnimator va = DefaultSurfaceAnimator.buildSurfaceAnimation(mAnimation,
                     null, mTransactionPool, null, mAdapter);
             return va;

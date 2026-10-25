@@ -66,6 +66,21 @@ class EnterDesktopTaskAnimator(
         val leash = change.leash
         val endBounds = change.endAbsBounds
 
+        val fromFloating = !change.startFloatingWindowBounds.isEmpty
+        val veilBounds = Rect()
+        fun listenerBounds(visible: Rect): Rect {
+            if (!fromFloating) return visible
+            veilBounds.set(visible.left, visible.top,
+                visible.left + endBounds.width(), visible.top + endBounds.height())
+            return veilBounds
+        }
+        fun applyScale(tx: SurfaceControl.Transaction, bounds: Rect) {
+            if (!fromFloating) return
+            tx.setMatrix(leash, bounds.width().toFloat() / endBounds.width(), 0f, 0f,
+                bounds.height().toFloat() / endBounds.height())
+                .setWindowCrop(leash, endBounds.width(), endBounds.height())
+        }
+        applyScale(startTransaction ?: updateTransaction, startBounds)
         val surfaceControlPropertyValuesHolder =
             onTaskResizeAnimationListener?.onAnimationCreate(taskId, startBounds, endBounds)
 
@@ -73,7 +88,7 @@ class EnterDesktopTaskAnimator(
             onTaskResizeAnimationListener.onAnimationStart(
                 change = change,
                 t = startTransaction ?: updateTransaction,
-                bounds = startBounds,
+                bounds = listenerBounds(startBounds),
             )
             (startTransaction ?: updateTransaction).apply()
         } else {
@@ -88,7 +103,7 @@ class EnterDesktopTaskAnimator(
                         // Note: Keyframe interpolators are compounded with the base animator
                         // interpolator. The base animator must be set to LINEAR for this to
                         // behave as pure enterDesktopTaskAnimatorInterpolator.
-                        interpolator = enterDesktopTaskAnimatorInterpolator
+                        interpolator = if (fromFloating) Interpolators.FAST_OUT_SLOW_IN else enterDesktopTaskAnimatorInterpolator
                     },
                 )
                 .apply { setEvaluator(rectEvaluator) }
@@ -101,7 +116,7 @@ class EnterDesktopTaskAnimator(
             // Use a linear interpolator as the base so that keyframe-level interpolators do not
             // get compounded with the default AccelerateDecelerateInterpolator of ValueAnimator.
             interpolator = Interpolators.LINEAR
-            duration = animationConfig.getToDesktopDuration(displayId)
+            duration = if (fromFloating) 300L else animationConfig.getToDesktopDuration(displayId)
             addListener(
                 onEnd = {
                     if (!cancelled) {
@@ -121,6 +136,7 @@ class EnterDesktopTaskAnimator(
                 updateTransaction
                     .setPosition(leash, rect.left.toFloat(), rect.top.toFloat())
                     .setWindowCrop(leash, rect.width(), rect.height())
+                applyScale(updateTransaction, rect)
                 surfaceControlPropertyValuesHolder?.let {
                     val propertyName = it.propertyValuesHolder.propertyName
                     val value = animation.getAnimatedValue(propertyName)
@@ -135,7 +151,7 @@ class EnterDesktopTaskAnimator(
                 onTaskResizeAnimationListener?.onBoundsChange(
                     taskId = taskId,
                     t = updateTransaction,
-                    bounds = rect,
+                    bounds = listenerBounds(rect),
                 )
                 updateTransaction.apply()
             }
@@ -171,7 +187,8 @@ class EnterDesktopTaskAnimator(
         onEnd: (() -> Unit)? = null,
     ) {
         val leash = change.leash
-        val startBounds = change.startAbsBounds
+        val floatingStart = change.startFloatingWindowBounds.takeUnless { it.isEmpty }
+        val startBounds = floatingStart ?: change.startAbsBounds
         val endBounds = change.endAbsBounds
         val endOffset = change.endRelOffset
         animState.bounds = RectF(startBounds)
@@ -206,6 +223,7 @@ class EnterDesktopTaskAnimator(
             { progress, bounds, tx -> veilLessHelper?.update(tx, progress, bounds) },
         ) {
             veilLessHelper?.cleanUp(finishTransaction)
+            if (floatingStart != null) finishTransaction.setMatrix(leash, 1f, 0f, 0f, 1f)
             finishTransaction
                 .setPosition(leash, endOffset.x.toFloat(), endOffset.y.toFloat())
                 .setWindowCrop(leash, endBounds.width(), endBounds.height())

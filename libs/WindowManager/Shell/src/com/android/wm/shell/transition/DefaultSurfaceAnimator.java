@@ -167,6 +167,7 @@ public class DefaultSurfaceAnimator implements Runnable {
         @Nullable final Rect mClipRect;
         @Nullable private final Rect mAnimClipRect;
         final float mCornerRadius;
+        float mPresentationScale = 1f;
         final int mWindowBottom;
 
         /**
@@ -199,6 +200,9 @@ public class DefaultSurfaceAnimator implements Runnable {
             final SurfaceControl leash = mLeash;
             transformation.clear();
             mAnim.getTransformation(currentPlayTime, transformation);
+            if (mPresentationScale != 1f) {
+                transformation.getMatrix().postScale(mPresentationScale, mPresentationScale);
+            }
             if (mPosition != null) {
                 transformation.getMatrix().postTranslate(mPosition.x, mPosition.y);
             }
@@ -225,7 +229,7 @@ public class DefaultSurfaceAnimator implements Runnable {
                 }
                 if (mCornerRadius > 0 && mAnim.hasRoundedCorners()) {
                     // Rounded corner can only be applied if a crop is set.
-                    t.setCornerRadius(leash, mCornerRadius);
+                    t.setCornerRadius(leash, mCornerRadius / mPresentationScale);
                     needCrop = true;
                 }
                 if (needCrop) {

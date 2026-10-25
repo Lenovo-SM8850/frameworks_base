@@ -2112,6 +2112,22 @@ public class ShellTransitionTests extends ShellTestCase {
 
     @Test
     @RequiresFlagsEnabled(com.android.window.flags.Flags.FLAG_CROSS_DISPLAY_TRANSITION_V2)
+    public void testSetupStartState_floatingChangeMovedToTop_shownAtFinish() {
+        final RunningTaskInfo task = createTaskInfo(1);
+        task.isFloatingWindow = true;
+        task.positionInParent = new android.graphics.Point();
+        final TransitionInfo info = new TransitionInfoBuilder(TRANSIT_OPEN)
+                .addChange(TRANSIT_CHANGE, FLAG_MOVED_TO_TOP, task)
+                .build();
+        final SurfaceControl.Transaction finish = mock(StubTransaction.class);
+
+        Transitions.setupStartState(info, new StubTransaction(), finish);
+
+        verify(finish).show(info.getChanges().get(0).getLeash());
+    }
+
+    @Test
+    @RequiresFlagsEnabled(com.android.window.flags.Flags.FLAG_CROSS_DISPLAY_TRANSITION_V2)
     @RequiresFlagsDisabled(com.android.window.flags.Flags.FLAG_REMOVE_OPENING_INFO_TYPE_ALPHA_CASE)
     public void testSetupStartState_openingCoveredByOpaque() {
         final RunningTaskInfo coveringTask = createTaskInfo(1);

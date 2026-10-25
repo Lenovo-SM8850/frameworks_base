@@ -1492,7 +1492,10 @@ constructor(
         val draggedTaskChange =
             state.draggedTaskChange ?: error("Expected non-null change of dragged task")
         val freeformTaskChanges = state.freeformTaskChanges
-        val endBounds = draggedTaskChange.endAbsBounds
+        val floatingTask = draggedTaskChange.taskInfo?.takeIf { it.isFloatingWindow }
+        val endBounds = Rect(draggedTaskChange.endAbsBounds).apply {
+            floatingTask?.let { offsetTo(it.positionInParent.x, it.positionInParent.y) }
+        }
         val currentVelocity = state.dragAnimator.computeCurrentVelocity()
 
         // Cancel any animation that may be currently playing; we will use the relevant
