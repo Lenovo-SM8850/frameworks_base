@@ -46,6 +46,7 @@ object PinnedLayerUtils {
             .setTaskForceExcludedFromRecents(windowContainerToken, true)
             .setDisablePip(windowContainerToken, true)
             .setFloatingWindow(windowContainerToken, true)
+            .setInterceptBackPressedOnTaskRoot(windowContainerToken, true)
     }
 
     /**
@@ -93,5 +94,6 @@ object PinnedLayerUtils {
             .setDisablePip(windowContainerToken, false)
             .setFloatingWindow(windowContainerToken, false)
             .setHidden(windowContainerToken, false)
+            .setInterceptBackPressedOnTaskRoot(windowContainerToken, false)
     }
 }
