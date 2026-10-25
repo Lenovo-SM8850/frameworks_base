@@ -78,7 +78,9 @@ constructor(
     // be accessed from shell main thread. Everything else should be used exclusively
     // from the desktop thread.
     private var indicatorLeash: SurfaceControl? = null
-    private var isReleased = false
+    @Volatile private var isReleased = false
+    private var miniPreview = false
+    private var miniOutline: WindowPreviewOutline? = null
 
     /** Create a fullscreen indicator with no animation */
     @ShellMainThread
@@ -91,6 +93,7 @@ constructor(
     ) {
         if (isReleased) return
         desktopExecutor.execute {
+            if (isReleased) return@execute
             val resources = context.resources
             val metrics = resources.displayMetrics
             val screenWidth: Int
@@ -152,13 +155,17 @@ constructor(
 
     private fun showIndicator(taskSurface: SurfaceControl, leash: SurfaceControl) {
         mainExecutor.execute {
+            if (isReleased) {
+                releaseIndicator(leash)
+                return@execute
+            }
             indicatorLeash = leash
             val t = SurfaceControl.Transaction()
             t.show(indicatorLeash)
             // We want this indicator to be behind the dragged task, but in front of all others.
             // TODO(411292927): If the indicator is on a different display, this relative layer
             // might not work as expected, but we'll address that in the functional CL.
-            t.setRelativeLayer(indicatorLeash, taskSurface, -1)
+            t.setRelativeLayer(indicatorLeash, taskSurface, if (miniPreview) 1 else -1)
             syncQueue.runInSync { transaction: SurfaceControl.Transaction ->
                 transaction.merge(t)
                 t.close()
@@ -339,24 +346,53 @@ constructor(
         }
     }
 
+    /** Shows an exact mini destination using the existing indicator's stroke without its fill. */
+    fun updateMiniPreview(bounds: Rect?, radius: Float) {
+        if (isReleased) return
+        miniPreview = true
+        val target = bounds?.let(::Rect)
+        desktopExecutor.execute {
+            if (isReleased) return@execute
+            val view = indicatorView ?: return@execute
+            if (target != null || miniOutline != null) {
+                val outline = miniOutline ?: WindowPreviewOutline(view).also { miniOutline = it }
+                outline.update(target, radius)
+            } else {
+                view.animate().cancel()
+                view.animate().alpha(0f).setDuration(120).start()
+            }
+        }
+    }
+
     /** Release the indicator and its components when it is no longer needed. */
     @ShellMainThread
     fun releaseVisualIndicator() {
         if (isReleased) return
+        isReleased = true
+        val leash = indicatorLeash
+        indicatorLeash = null
+        releaseIndicator(leash)
+    }
+
+    private fun releaseIndicator(leash: SurfaceControl?) {
         desktopExecutor.execute {
-            indicatorViewHost?.release()
+            indicatorView?.animate()?.cancel()
+            val host = indicatorViewHost
             indicatorViewHost = null
-        }
-        indicatorLeash?.let {
-            val tx = SurfaceControl.Transaction()
-            tx.remove(it)
-            indicatorLeash = null
-            syncQueue.runInSync { transaction: SurfaceControl.Transaction ->
-                transaction.merge(tx)
-                tx.close()
+            indicatorView = null
+            host?.release()
+            mainExecutor.execute {
+                leash?.let {
+                    val tx = SurfaceControl.Transaction()
+                    tx.remove(it)
+                    syncQueue.runInSync { transaction: SurfaceControl.Transaction ->
+                        transaction.merge(tx)
+                        tx.close()
+                        it.release()
+                    }
+                }
             }
         }
-        isReleased = true
     }
 
     private fun getOrCreateBubbleBarIndicator(type: IndicatorType): View? {
@@ -579,16 +615,17 @@ constructor(
                         return desktopStableBounds
                     }
                     IndicatorType.TO_DESKTOP_INDICATOR -> {
-                        val adjustmentPercentage = (1f - DESKTOP_MODE_INITIAL_BOUNDS_SCALE)
+                        val landscape = layout.width() > layout.height()
+                        val shortEdge = (maxOf(layout.width(), layout.height()) * .30f).toInt()
+                        val longEdge = maxOf(shortEdge,
+                            (minOf(layout.width(), layout.height()) * .72f).toInt())
+                        val width = if (landscape) longEdge else shortEdge
+                        val height = if (landscape) shortEdge else longEdge
                         return Rect(
-                            (adjustmentPercentage * desktopStableBounds.width() / 2).toInt(),
-                            (adjustmentPercentage * desktopStableBounds.height() / 2).toInt(),
-                            (desktopStableBounds.width() -
-                                    (adjustmentPercentage * desktopStableBounds.width() / 2))
-                                .toInt(),
-                            (desktopStableBounds.height() -
-                                    (adjustmentPercentage * desktopStableBounds.height() / 2))
-                                .toInt(),
+                            desktopStableBounds.centerX() - width / 2,
+                            desktopStableBounds.centerY() - height / 2,
+                            desktopStableBounds.centerX() + (width + 1) / 2,
+                            desktopStableBounds.centerY() + (height + 1) / 2,
                         )
                     }
                     IndicatorType.TO_SPLIT_LEFT_INDICATOR -> {
@@ -676,26 +713,4 @@ constructor(
     companion object {
         private const val TAG = "VisualIndicatorViewContainer"
     }
-
-    /** Shows an exact mini destination using the existing indicator's stroke without its fill. */
-    fun updateMiniPreview(bounds: Rect?, radius: Float) {
-        if (isReleased) return
-        miniPreview = true
-        val target = bounds?.let(::Rect)
-        desktopExecutor.execute {
-            if (isReleased) return@execute
-            val view = indicatorView ?: return@execute
-            if (target != null || miniOutline != null) {
-                val outline = miniOutline ?: WindowPreviewOutline(view).also { miniOutline = it }
-                outline.update(target, radius)
-            } else {
-                view.animate().cancel()
-                view.animate().alpha(0f).setDuration(120).start()
-            }
-        }
-    }
-
-    private var miniPreview = false
-
-    private var miniOutline: WindowPreviewOutline? = null
 }
