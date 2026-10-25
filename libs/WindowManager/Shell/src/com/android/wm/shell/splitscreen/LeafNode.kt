@@ -16,6 +16,7 @@
 
 package com.android.wm.shell.splitscreen
 
+import android.app.ActivityTaskManager.INVALID_TASK_ID
 import android.graphics.Rect
 
 /**
@@ -24,21 +25,34 @@ import android.graphics.Rect
  * @param stageTaskListener The stage task listener for the application in this node.
  * @param weight The proportional weight of this node within its parent.
  */
-class LeafNode(
-    val stageTaskListener: StageTaskListener,
-    override var weight: Float = 1.0f,
-    override val debugName: String? = null,
+class LeafNode private constructor(
+    private val stage: StageTaskListener?,
+    private val taskId: Int,
+    override var weight: Float,
+    override val debugName: String?,
 ) : LayoutNode {
+
+    constructor(
+        stageTaskListener: StageTaskListener,
+        weight: Float = 1.0f,
+        debugName: String? = null,
+    ) : this(stageTaskListener, INVALID_TASK_ID, weight, debugName)
+
+    /** A leaf that only takes part in bounds calculation, without a stage. */
+    constructor(taskId: Int, weight: Float) : this(null, taskId, weight, null)
+
+    val stageTaskListener: StageTaskListener
+        get() = requireNotNull(stage)
 
     override val bounds = Rect()
     override var parent: BranchNode? = null
 
     override fun toString(): String {
         return "LeafNode(${debugName ?: ""}, w=$weight, " +
-                "taskId=${stageTaskListener.runningTaskInfo.taskId})"
+                "taskId=${getNodeRootId()})"
     }
 
     fun getNodeRootId() : Int {
-        return stageTaskListener.runningTaskInfo.taskId
+        return stage?.runningTaskInfo?.taskId ?: taskId
     }
 }
