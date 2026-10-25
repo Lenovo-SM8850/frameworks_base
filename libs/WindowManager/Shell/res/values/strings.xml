@@ -417,4 +417,17 @@
     <string name="floating_window_handle">Floating window handle</string>
     <!-- Action to close the floating window from its handle menu. -->
     <string name="floating_window_close">Close floating window</string>
+    <!-- Shell-owned destination app picker. -->
+    <string name="split_picker_title">Choose an app</string>
+    <string name="split_picker_search">Search apps</string>
+    <string name="split_picker_recent">Recent</string>
+    <string name="split_picker_all_apps">All apps</string>
+    <string name="split_picker_close">Close</string>
+    <string name="split_picker_already_open">Already open in this split</string>
+    <string name="split_picker_unavailable">Unavailable for this split</string>
+    <string name="split_picker_disabled_app">%1$s, %2$s</string>
+    <string name="split_picker_empty">No matching apps</string>
+    <string name="split_picker_loading">Loading apps…</string>
+    <string name="split_picker_launching">Opening app in split</string>
+    <string name="split_picker_no_results">No apps found</string>
 </resources>
