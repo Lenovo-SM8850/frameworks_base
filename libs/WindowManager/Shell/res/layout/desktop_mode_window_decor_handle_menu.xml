@@ -30,6 +30,8 @@
 
     <LinearLayout
         android:id="@+id/app_info_pill"
+        android:visibility="gone"
+        android:importantForAccessibility="noHideDescendants"
         android:layout_width="@dimen/desktop_mode_handle_menu_width"
         android:layout_height="@dimen/desktop_mode_handle_menu_app_info_pill_height"
         android:layout_marginTop="@dimen/desktop_mode_handle_menu_margin_top"
@@ -119,6 +121,40 @@
     </FrameLayout>
 
     <LinearLayout
+        android:id="@+id/split_actions_pill"
+        android:layout_width="@dimen/desktop_mode_handle_menu_width"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/desktop_mode_handle_menu_pill_spacing_margin"
+        android:layout_marginStart="1dp"
+        android:orientation="vertical"
+        android:elevation="@dimen/desktop_mode_handle_menu_pill_elevation"
+        android:background="@drawable/desktop_mode_decor_handle_menu_background"
+        android:visibility="gone">
+
+        <com.android.wm.shell.windowdecor.HandleMenuActionButton
+            android:id="@+id/split_add_button"
+            android:contentDescription="@string/split_picker_add_below"
+            android:text="@string/split_picker_add_below"
+            android:src="@drawable/desktop_mode_ic_handle_menu_splitscreen"
+            android:visibility="gone"
+            style="@style/DesktopModeHandleMenuActionButton"/>
+
+        <com.android.wm.shell.windowdecor.HandleMenuActionButton
+            android:id="@+id/split_replace_button"
+            android:contentDescription="@string/handle_menu_replace_app"
+            android:text="@string/handle_menu_replace_app"
+            android:src="@drawable/desktop_mode_ic_handle_menu_splitscreen"
+            style="@style/DesktopModeHandleMenuActionButton"/>
+
+        <com.android.wm.shell.windowdecor.HandleMenuActionButton
+            android:id="@+id/split_close_button"
+            android:contentDescription="@string/handle_menu_close_app"
+            android:text="@string/handle_menu_close_app"
+            android:src="@drawable/ic_remove_no_shadow"
+            style="@style/DesktopModeHandleMenuActionButton"/>
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/more_actions_pill"
         android:layout_width="@dimen/desktop_mode_handle_menu_width"
         android:layout_height="wrap_content"
@@ -191,6 +227,7 @@
                 android:focusable="false"
                 android:scaleType="centerCrop"/>
         </LinearLayout>
+
     </LinearLayout>
 
     <LinearLayout
