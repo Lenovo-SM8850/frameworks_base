@@ -92,5 +92,6 @@ val Kosmos.statusBarNotificationActivityStarter by
             powerInteractor,
             userTracker,
             frameworkStatsLogWrapper,
+            org.mockito.Mockito.mock(com.android.systemui.applocker.AppLockerHelper::class.java),
         )
     }

@@ -287,7 +287,8 @@ public class StatusBarNotificationActivityStarterTest extends SysuiTestCase {
                         mock(LaunchFullScreenIntentProvider.class),
                         mPowerInteractor,
                         mUserTracker,
-                        mFrameworkStatsLogWrapper
+                        mFrameworkStatsLogWrapper,
+                        mock(com.android.systemui.applocker.AppLockerHelper.class)
                 );
 
         // set up dismissKeyguardThenExecute to synchronously invoke the OnDismissAction arg

@@ -1135,7 +1135,8 @@ public class NotificationLockscreenUserManagerTest extends SysuiTestCase {
                     mDeviceUnlockedInteractorLazy,
                     mKeyguardInteractorLazy,
                     mWifiRepositoryLazy,
-                    null //CoroutineScope
+                    null, // CoroutineScope
+                    mock(com.android.systemui.applocker.AppLockerHelper.class)
             );
         }
 
