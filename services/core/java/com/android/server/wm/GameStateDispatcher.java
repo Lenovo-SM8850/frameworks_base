@@ -20,16 +20,24 @@ import android.app.IActivityManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ServiceConnection;
+import android.database.ContentObserver;
+import android.os.Handler;
+import android.os.IBinder;
 import android.os.RemoteException;
 import android.os.SystemProperties;
 import android.os.UserHandle;
 import android.provider.Settings;
 import android.util.Slog;
 
+import java.util.function.Supplier;
+
 import lineageos.health.HealthInterface;
 
 class GameStateDispatcher {
     private static final String TAG = "GameStateDispatcher";
+    static final long GAME_VISIBILITY_GRACE_MS = 1500;
+    static final long SESSION_RETRY_DELAY_MS = 1000;
     private static final String GAME_SPACE_PACKAGE = "io.chaldeaprjkt.gamespace";
     private static final String GAME_SPACE_SESSION_SERVICE =
             "io.chaldeaprjkt.gamespace.gamebar.SessionService";
@@ -41,22 +49,100 @@ class GameStateDispatcher {
     private static final String KEY_BYPASS_CHARGE_ENABLED = "bypass_charge_enabled";
     private static final String KEY_POWER_MODE_PERF_BY_USER = "power_mode_perf_by_user";
     private static final String KEY_POWER_MODE_PERF = "persist.sys.power_mode_perf";
+    private static final String EXTRA_BYPASS_CHARGE_ACTIVE = "bypass_charge_active";
 
     private final Context mContext;
     private final IActivityManager mActivityManager;
 
+    private final Handler mHandler;
+    private final Supplier<HealthInterface> mHealth;
+    private ServiceConnection mSessionConnection;
+    private String mGamePackage;
+    private int mGameUserId = UserHandle.USER_SYSTEM;
+    private boolean mGameVisible;
+    private boolean mSessionReady;
     private boolean mBypassChargeActive;
+    private boolean mInitialized;
+    private Runnable mPendingGameHidden;
+    private boolean mSessionRetryPending;
+    private final Runnable mRetryGameSession = () -> {
+        mSessionRetryPending = false;
+        startGameSession();
+    };
 
-    GameStateDispatcher(Context context) {
+    GameStateDispatcher(Context context, Handler handler) {
+        this(context, handler, ActivityManager.getService(),
+                () -> HealthInterface.getInstance(context));
+    }
+
+    GameStateDispatcher(Context context, Handler handler, IActivityManager activityManager,
+            Supplier<HealthInterface> health) {
         mContext = context;
-        mActivityManager = ActivityManager.getService();
+        mHandler = handler;
+        mActivityManager = activityManager;
+        mHealth = health;
+    }
+
+    void initialize() {
+        if (mInitialized || !mHealth.get().isBypassChargingSupported()) {
+            return;
+        }
+        // Release any bypass left by an interrupted session before accepting new requests.
+        if (!setGameBypass(false)) {
+            mHandler.postDelayed(this::initialize, 1000);
+            return;
+        }
+        mInitialized = true;
+        mContext.getContentResolver().registerContentObserver(
+                Settings.System.getUriFor(KEY_BYPASS_CHARGE_ENABLED), false,
+                new ContentObserver(mHandler) {
+                    @Override
+                    public void onChange(boolean selfChange) {
+                        updateBypassCharge();
+                    }
+                }, UserHandle.USER_ALL);
+        updateBypassCharge();
     }
 
     void dispatchGameState(boolean active, String packageName) {
+        cancelPendingGameHidden();
         Settings.Secure.putIntForUser(mContext.getContentResolver(), KEY_GAMING_MODE_ACTIVE,
                 active ? 1 : 0, UserHandle.USER_CURRENT);
-        updateGameSession(active, packageName);
-        updateBypassCharge(active);
+        mGameVisible = active;
+        if (active) {
+            mGamePackage = packageName;
+            mGameUserId = ActivityManager.getCurrentUser();
+            startGameSession();
+        } else {
+            updateBypassCharge();
+            stopGameSession();
+            mGamePackage = null;
+        }
+    }
+
+    void setGameVisible(boolean visible, Runnable onHidden) {
+        if (visible) {
+            cancelPendingGameHidden();
+            mGameVisible = true;
+            updateBypassCharge();
+        } else if (mGameVisible && mPendingGameHidden == null) {
+            // Keep the session and its bypass state through short transitions.
+            // Repeated hidden notifications must not extend the deadline.
+            mPendingGameHidden = () -> {
+                mPendingGameHidden = null;
+                mGameVisible = false;
+                updateBypassCharge();
+                onHidden.run();
+            };
+            mHandler.postDelayed(mPendingGameHidden, GAME_VISIBILITY_GRACE_MS);
+        }
+    }
+
+    private void cancelPendingGameHidden() {
+        if (mPendingGameHidden != null) {
+            mHandler.removeCallbacks(mPendingGameHidden);
+            mPendingGameHidden = null;
+        }
     }
 
     void boostGame(boolean enable) {
@@ -71,63 +157,136 @@ class GameStateDispatcher {
         SystemProperties.set(KEY_POWER_MODE_PERF, enable ? "1" : "0");
     }
 
-    private void updateGameSession(boolean active, String packageName) {
-        if (active) {
-            startGameSession(packageName);
-            return;
-        }
-        stopGameSession();
-    }
-
-    private void startGameSession(String packageName) {
-        startGameSession(packageName, UserHandle.USER_CURRENT);
-    }
-
-    void startGameSession(String packageName, int userId) {
-        if (packageName == null) {
-            return;
-        }
-        final Intent intent = new Intent(ACTION_GAME_START)
+    private Intent gameSessionIntent() {
+        return new Intent(ACTION_GAME_START)
                 .setComponent(GAME_SPACE_SESSION_COMPONENT)
-                .putExtra(EXTRA_PACKAGE_NAME, packageName);
+                .putExtra(EXTRA_PACKAGE_NAME, mGamePackage)
+                .putExtra(EXTRA_BYPASS_CHARGE_ACTIVE, mBypassChargeActive);
+    }
+
+    void ensureGameSession(String packageName, int userId, boolean restart) {
+        if (!mGameVisible || mGamePackage == null || !mGamePackage.equals(packageName)
+                || mGameUserId != userId || userId != ActivityManager.getCurrentUser()) {
+            return;
+        }
+        if (restart) {
+            // A stale record in AMS can hold a new start request indefinitely.
+            // Clear its session binding, leaving the separate query service bound.
+            final boolean stopped = stopGameSession();
+            updateBypassCharge();
+            if (!stopped) {
+                return;
+            }
+        }
+        startGameSession();
+    }
+
+    private void startGameSession() {
+        if (mGamePackage == null || !mGameVisible
+                || mGameUserId != ActivityManager.getCurrentUser()) {
+            return;
+        }
         try {
-            final ComponentName result = mActivityManager.startService(null, intent, null, false,
-                    mContext.getOpPackageName(), mContext.getAttributionTag(), userId);
+            final ComponentName result = mActivityManager.startService(null,
+                    gameSessionIntent(), null, false, mContext.getOpPackageName(),
+                    mContext.getAttributionTag(), mGameUserId);
             if (!GAME_SPACE_SESSION_COMPONENT.equals(result)) {
                 Slog.w(TAG, "GameSpace session start was not accepted: " + result);
+                scheduleGameSessionRetry();
+                return;
             }
+            if (mSessionConnection != null) {
+                scheduleGameSessionRetry();
+                updateBypassCharge();
+                return;
+            }
+            final ServiceConnection connection = new ServiceConnection() {
+                @Override
+                public void onServiceConnected(ComponentName name, IBinder service) {
+                    if (mSessionConnection != this) {
+                        return;
+                    }
+                    cancelGameSessionRetry();
+                    mSessionReady = true;
+                    updateBypassCharge();
+                }
+
+                @Override
+                public void onServiceDisconnected(ComponentName name) {
+                    if (mSessionConnection != this) {
+                        return;
+                    }
+                    mSessionReady = false;
+                    updateBypassCharge();
+                    // Keep a reconnectable binding; START_NOT_STICKY still needs a start request.
+                    scheduleGameSessionRetry();
+                }
+
+                @Override
+                public void onBindingDied(ComponentName name) {
+                    if (mSessionConnection != this) {
+                        return;
+                    }
+                    clearSessionConnection();
+                    updateBypassCharge();
+                    scheduleGameSessionRetry();
+                }
+
+                @Override
+                public void onNullBinding(ComponentName name) {
+                    onBindingDied(name);
+                }
+            };
+            mSessionConnection = connection;
+            if (!mContext.bindServiceAsUser(gameSessionIntent(), connection, 0,
+                    mHandler, UserHandle.of(mGameUserId))) {
+                mSessionConnection = null;
+            }
+            scheduleGameSessionRetry();
         } catch (RemoteException | RuntimeException e) {
+            clearSessionConnection();
+            updateBypassCharge();
+            scheduleGameSessionRetry();
             Slog.w(TAG, "Failed to start GameSpace session", e);
         }
     }
 
-    private void stopGameSession() {
-        stopGameSession(UserHandle.USER_CURRENT);
-    }
-
-    void restartGameSession(String packageName, int userId) {
-        if (packageName == null) {
-            return;
-        }
-        // A persistent process's START_NOT_STICKY session can remain in AMS's restart
-        // list with restartDelay == 0. A normal start then only queues an intent.
-        // Stopping this unbound session tears down that record and forcibly unschedules
-        // its restarter before we start a fresh session for the still-active game.
-        // The separate read-only query service remains bound throughout.
-        if (stopGameSession(userId)) {
-            startGameSession(packageName, userId);
+    private void scheduleGameSessionRetry() {
+        if (!mSessionReady && !mSessionRetryPending && mGameVisible && mGamePackage != null
+                && mGameUserId == ActivityManager.getCurrentUser()) {
+            mSessionRetryPending = true;
+            mHandler.postDelayed(mRetryGameSession, SESSION_RETRY_DELAY_MS);
         }
     }
 
-    private boolean stopGameSession(int userId) {
+    private void cancelGameSessionRetry() {
+        mHandler.removeCallbacks(mRetryGameSession);
+        mSessionRetryPending = false;
+    }
+
+    private void clearSessionConnection() {
+        mSessionReady = false;
+        final ServiceConnection connection = mSessionConnection;
+        mSessionConnection = null;
+        if (connection != null) {
+            try {
+                mContext.unbindService(connection);
+            } catch (IllegalArgumentException e) {
+                Slog.w(TAG, "Failed to unbind GameSpace session", e);
+            }
+        }
+    }
+
+    private boolean stopGameSession() {
+        cancelGameSessionRetry();
+        clearSessionConnection();
         final Intent intent = new Intent().setComponent(GAME_SPACE_SESSION_COMPONENT);
         try {
-            final int result = mActivityManager.stopService(null, intent, null, userId);
+            final int result = mActivityManager.stopService(null, intent, null, mGameUserId);
             if (result < 0) {
-                Slog.w(TAG, "GameSpace session stop was denied for user " + userId);
+                Slog.w(TAG, "GameSpace session stop was denied for user " + mGameUserId);
                 return false;
             }
-            // Zero means there is no existing session record; a fresh start is still valid.
             return true;
         } catch (RemoteException | RuntimeException e) {
             Slog.w(TAG, "Failed to stop GameSpace session", e);
@@ -135,21 +294,38 @@ class GameStateDispatcher {
         }
     }
 
-    private void updateBypassCharge(boolean active) {
-        if (active ? !bypassChargeEnabled() : !mBypassChargeActive) {
+    private void updateBypassCharge() {
+        if (!mInitialized) {
             return;
         }
-        try {
-            // Leaves the user's charging control settings alone
-            HealthInterface.getInstance(mContext).setGameBypassChargingEnabled(active);
-            mBypassChargeActive = active;
-        } catch (Exception e) {
-            Slog.w(TAG, "Failed to set charging bypass", e);
+        final boolean active = mGameVisible && mSessionReady
+                && mGameUserId == ActivityManager.getCurrentUser() && bypassChargeEnabled();
+        if (active == mBypassChargeActive) {
+            return;
+        }
+        if (!setGameBypass(active)) {
+            mHandler.postDelayed(this::updateBypassCharge, 1000);
+            return;
+        }
+        mBypassChargeActive = active;
+        if (mSessionReady && mGamePackage != null) {
+            // Reuse the session command to acknowledge a successfully applied request.
+            startGameSession();
         }
     }
 
     private boolean bypassChargeEnabled() {
         return Settings.System.getIntForUser(mContext.getContentResolver(),
-                KEY_BYPASS_CHARGE_ENABLED, 0, UserHandle.USER_CURRENT) == 1;
+                KEY_BYPASS_CHARGE_ENABLED, 0, mGameUserId) == 1;
+    }
+
+    private boolean setGameBypass(boolean active) {
+        try {
+            // The health service leaves the user's charging control settings alone.
+            return mHealth.get().setGameBypassChargingEnabled(active);
+        } catch (Exception e) {
+            Slog.w(TAG, "Failed to set charging bypass", e);
+            return false;
+        }
     }
 }
