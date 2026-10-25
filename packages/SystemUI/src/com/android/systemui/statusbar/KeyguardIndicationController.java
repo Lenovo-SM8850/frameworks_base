@@ -251,6 +251,9 @@ public class KeyguardIndicationController {
     private long mLastChargeTimeComputeMs;
     private float mChargingCurrent;
     private float mChargingVoltage;
+    private int mChargingMeasurementsGeneration;
+    private boolean mHasChargingMeasurements;
+    private boolean mChargingMeasurementsPending;
     private BatteryStatus mBatteryStatus;
     private float mTemperature;
     private Pair<String, BiometricSourceType> mBiometricErrorMessageToShowOnScreenOn;
@@ -1604,29 +1607,54 @@ public class KeyguardIndicationController {
         mRotateTextViewController.dump(pw, args);
     }
 
-    private void updateChargingMeasurements(BatteryStatus status, boolean isChargingOrFull) {
+    private void updateChargingMeasurements(BatteryStatus status, boolean pluggedIn) {
+        if (mBatteryManager == null || !pluggedIn || mCurrentDivider <= 0) {
+            mChargingMeasurementsGeneration++;
+            mChargingMeasurementsPending = false;
+            useChargerRatings(status);
+            return;
+        }
+
+        // Keep the last measurement on screen until the next one is read.
+        if (!mHasChargingMeasurements) {
+            useChargerRatings(status);
+        }
+        final int voltageMillivolts = status.batteryVoltageMillivolts;
+        if (mChargingMeasurementsPending || voltageMillivolts <= 0) {
+            return;
+        }
+        mChargingMeasurementsPending = true;
+        final int generation = mChargingMeasurementsGeneration;
+        final int currentDivider = mCurrentDivider;
+        mBackgroundExecutor.execute(() -> {
+            final int rawCurrent = mBatteryManager.getIntProperty(
+                    BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+            mExecutor.execute(() -> {
+                if (generation != mChargingMeasurementsGeneration) {
+                    return;
+                }
+                mChargingMeasurementsPending = false;
+                if (rawCurrent == Integer.MIN_VALUE) {
+                    return;
+                }
+                mHasChargingMeasurements = true;
+                // Convert the gauge current to uA, then apply the device's current multiplier.
+                mChargingCurrent = Math.abs((float) rawCurrent) * (1000f / currentDivider)
+                        * mChargingCurrentMultiplier;
+                mChargingVoltage = voltageMillivolts * 1000f * Math.max(mChargingCellCount, 1);
+                mChargingWattage = mChargingCurrent * mChargingVoltage / 1_000_000f;
+                if (mVisible) {
+                    updateLockScreenBatteryMsg(false);
+                }
+            });
+        });
+    }
+
+    private void useChargerRatings(BatteryStatus status) {
+        mHasChargingMeasurements = false;
         mChargingCurrent = status.maxChargingCurrent;
         mChargingVoltage = status.maxChargingVoltage;
         mChargingWattage = status.maxChargingWattage;
-        if (mBatteryManager == null || !isChargingOrFull || mCurrentDivider <= 0) {
-            return;
-        }
-
-        final int rawCurrent = mBatteryManager.getIntProperty(
-                BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
-        if (rawCurrent == Integer.MIN_VALUE) {
-            return;
-        }
-        final int voltageMillivolts = status.batteryVoltageMillivolts;
-        if (voltageMillivolts <= 0) {
-            return;
-        }
-
-        // Convert the gauge current to uA, then apply the device's current multiplier.
-        mChargingCurrent = Math.abs((float) rawCurrent) * (1000f / mCurrentDivider)
-                * mChargingCurrentMultiplier;
-        mChargingVoltage = voltageMillivolts * 1000f * Math.max(mChargingCellCount, 1);
-        mChargingWattage = mChargingCurrent * mChargingVoltage / 1_000_000f;
     }
 
     private final Runnable mUpdateInfo = new Runnable() {
@@ -1680,7 +1708,7 @@ public class KeyguardIndicationController {
             mPowerPluggedInDock = status.isPluggedInDock() && isChargingOrFull;
             mPowerPluggedIn = isPowerPluggedIn(status, isChargingOrFull);
             mPowerCharged = status.isCharged();
-            updateChargingMeasurements(status, isChargingOrFull);
+            updateChargingMeasurements(status, mPowerPluggedIn);
             mChargingSpeed = status.getChargingSpeed(mContext);
             mChargingStatus = status.chargingStatus;
             mBatteryLevel = status.level;
