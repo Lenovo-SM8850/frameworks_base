@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -356,6 +357,60 @@ public class SplitLayoutTests extends ShellTestCase {
 
         verify(mDisplayController, times(2)) // init * 1 + rotateTo * 1
                 .getDisplayLayout(anyInt());
+    }
+
+    @Test
+    public void testMultiSplitDivider_isClippedToItsBranchAcrossAxesAndResize() {
+        final Rect branch = new Rect(0, 0, 1080, 1000);
+        mSplitLayout.setMultiSplitDivider(branch, true, 0.5f);
+        assertThat(mSplitLayout.getDividerBounds().top).isEqualTo(branch.top);
+        assertThat(mSplitLayout.getDividerBounds().bottom).isEqualTo(branch.bottom);
+        assertThat(mSplitLayout.getMultiSplitDividerCrop().height()).isEqualTo(branch.height());
+        final Rect resized = new Rect(0, 1100, 1080, 2160);
+        mSplitLayout.setMultiSplitDivider(resized, true, 0.7f);
+        assertThat(mSplitLayout.getDividerBounds().top).isEqualTo(resized.top);
+        assertThat(mSplitLayout.getDividerBounds().bottom).isEqualTo(resized.bottom);
+        assertThat(mSplitLayout.getMultiSplitDividerCrop().height()).isEqualTo(resized.height());
+        mSplitLayout.setMultiSplitDivider(resized, false, 0.5f);
+        assertThat(mSplitLayout.getDividerBounds().left).isEqualTo(resized.left);
+        assertThat(mSplitLayout.getDividerBounds().right).isEqualTo(resized.right);
+        assertThat(mSplitLayout.getMultiSplitDividerCrop().width()).isEqualTo(resized.width());
+    }
+
+    @Test
+    @UiThreadTest
+    public void testBranchDivider_expandedWindowAndCropMatchAcrossAxes() {
+        for (boolean leftRight : new boolean[]{true, false}) {
+            // Force an odd expansion to check both edges of the leash and input crop.
+            final int inputThickness = mContext.getResources().getDimensionPixelSize(
+                    com.android.wm.shell.R.dimen.split_divider_handle_region_height);
+            final int menuThickness = mContext.getResources().getDimensionPixelSize(
+                    com.android.wm.shell.R.dimen.split_divider_handle_menu_size);
+            final int expectedThickness = Math.max(inputThickness, menuThickness);
+            final Rect branch = new Rect(0, 0, 1080, 1000);
+            mSplitLayout.setMultiSplitDivider(branch, leftRight, 0.5f);
+            final Rect divider = leftRight
+                    ? new Rect(500, 0, 500 + inputThickness - 3, branch.height())
+                    : new Rect(0, 500, branch.width(), 500 + inputThickness - 3);
+            doReturn(divider).when(mSplitLayout).getDividerBounds();
+            doAnswer(invocation -> {
+                ((Rect) invocation.getArgument(0)).set(divider);
+                return null;
+            }).when(mSplitLayout).getDividerBounds(any(Rect.class));
+            mSplitLayout.init();
+            try {
+                final Rect leash = new Rect();
+                mSplitLayout.getDividerLeashBounds(leash);
+                final Rect crop = mSplitLayout.getMultiSplitDividerCrop();
+                assertThat(leftRight ? leash.width() : leash.height())
+                        .isEqualTo(expectedThickness);
+                assertThat(crop).isEqualTo(new Rect(0, 0, leash.width(), leash.height()));
+                assertThat(leftRight ? leash.height() : leash.width())
+                        .isEqualTo(leftRight ? branch.height() : branch.width());
+            } finally {
+                mSplitLayout.release();
+            }
+        }
     }
 
     private void waitDividerFlingFinished() {

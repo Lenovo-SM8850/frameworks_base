@@ -505,7 +505,8 @@ class AppHandleController(
                     layoutResId = R.layout.desktop_mode_app_handle,
                     splitScreenController = splitScreenController,
                     shouldShowAppPill = true,
-                    shouldShowWindowingPill = desktopState.canEnterDesktopModeOrShowAppHandle,
+                    shouldShowWindowingPill = desktopState.canEnterDesktopModeOrShowAppHandle ||
+                        splitScreenController.isTaskInSplitScreenForeground(taskInfo.taskId),
                     shouldShowNewWindowButton = shouldShowNewWindowButton,
                     shouldShowManageWindowsButton = shouldShowManageWindowsButton,
                     shouldShowChangeAspectRatioButton = shouldShowChangeAspectRatioButton,
