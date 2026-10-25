@@ -56,6 +56,7 @@ import static android.view.WindowManager.TRANSIT_TO_BACK;
 import static android.view.WindowManager.TRANSIT_TO_FRONT;
 import static android.window.DisplayAreaOrganizer.FEATURE_UNDEFINED;
 
+import static com.android.graphics.surfaceflinger.flags.Flags.setClientDrawnCornerRadii;
 import static com.android.internal.protolog.WmProtoLogGroups.WM_DEBUG_ADD_REMOVE;
 import static com.android.internal.protolog.WmProtoLogGroups.WM_DEBUG_LOCKTASK;
 import static com.android.internal.protolog.WmProtoLogGroups.WM_DEBUG_PACKAGE_UPDATE;
@@ -144,6 +145,7 @@ import android.content.res.Configuration;
 import android.graphics.Matrix;
 import android.graphics.Point;
 import android.graphics.Rect;
+import android.graphics.Region;
 import android.os.Binder;
 import android.os.Debug;
 import android.os.Handler;
@@ -163,10 +165,13 @@ import android.util.DisplayMetrics;
 import android.util.Slog;
 import android.util.proto.ProtoOutputStream;
 import android.view.DisplayInfo;
+import android.view.InsetsSource;
 import android.view.InsetsState;
 import android.view.SurfaceControl;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.animation.Interpolator;
+import android.view.animation.PathInterpolator;
 import android.window.DesktopExperienceFlags;
 import android.window.ITaskOrganizer;
 import android.window.StartingWindowInfo;
@@ -685,6 +690,15 @@ class Task extends TaskFragment {
 
     /** @see #isDisablePip() */
     private boolean mDisablePip;
+    private boolean mFloatingWindow;
+    private float mFloatingWindowScale = 1f;
+    private final Point mFloatingWindowPosition = new Point();
+    /** Offset that keeps the task above the keyboard. The surface glides to it. */
+    private int mFloatingWindowImeOffset;
+    @VisibleForTesting
+    final FloatingImeGlide mFloatingWindowImeGlide = new FloatingImeGlide();
+    private boolean mFloatingWindowTransformDirty;
+    private SurfaceControl mFloatingWindowRoundedCornersSurface;
 
     /** @see #isForceOpaque() */
     private final boolean mIsForceOpaque;
@@ -1280,6 +1294,10 @@ class Task extends TaskFragment {
         // (happens when the task is first inserted into the hierarchy). It's a no-op if it
         // already ran fully within super.onParentChanged
         updateTaskOrganizerState();
+
+        if (mFloatingWindow && newParent != null && newParent.asTask() != null) {
+            setFloatingWindow(false, false);
+        }
 
         if (oldParent != null) {
             final Task oldParentTask = oldParent.asTask();
@@ -2591,6 +2609,7 @@ class Task extends TaskFragment {
         super.migrateToNewSurfaceControl(t);
         mLastSurfaceSize.x = 0;
         mLastSurfaceSize.y = 0;
+        mFloatingWindowTransformDirty = true;
         updateSurfaceSize(t);
     }
 
@@ -3310,6 +3329,12 @@ class Task extends TaskFragment {
                 Slog.e(TAG, "Drag resize isn't allowed for root task id=" + getRootTaskId());
                 return;
             }
+            if (dragResizing && finishFloatingWindowImeGlide()) {
+                // Shell moves the surface from here on, so this must land before its first move.
+                final SurfaceControl.Transaction t = mWmService.mTransactionFactory.get();
+                updateFloatingWindowSurface(t);
+                t.apply();
+            }
             mDragResizing = dragResizing;
             resetDragResizingChangeReported();
         }
@@ -3639,6 +3664,9 @@ class Task extends TaskFragment {
         if (mTaskInputSink != null && isVisible() && mSyncState == SYNC_STATE_NONE) {
             mTaskInputSink.applyChangesToSurfaceIfChanged(getPendingTransaction());
         }
+        updateFloatingWindowImeOffset();
+        stepFloatingWindowImeGlide();
+        updateFloatingWindowSurface(getSyncTransaction());
         super.prepareSurfaces();
     }
 
@@ -3667,6 +3695,9 @@ class Task extends TaskFragment {
 
         info.userId = getUserId();
         info.taskId = mTaskId;
+        info.isFloatingWindow = hasFloatingWindowIdentity();
+        info.floatingWindowScale = info.isFloatingWindow ? mFloatingWindowScale : 1f;
+        info.floatingWindowPosition.set(mFloatingWindowPosition);
         info.effectiveUid = effectiveUid;
         info.seqId = 0;
         info.displayId = getDisplayId();
@@ -3713,6 +3744,8 @@ class Task extends TaskFragment {
         info.positionInParent = getRelativePosition();
 
         info.topActivityInfo = top != null ? top.info : null;
+        info.topActivityRequestedOrientation = top != null ? top.getRequestedOrientation()
+                : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
         info.pictureInPictureParams = getPictureInPictureParams(top);
         info.launchIntoPipHostTaskId = (info.pictureInPictureParams != null
                 && info.pictureInPictureParams.isLaunchIntoPip()
@@ -4709,7 +4742,7 @@ class Task extends TaskFragment {
          * Avoid reparenting SurfaceControl of the organized tasks that are always on top, since
          * the surfaces should be controlled by the organizer itself, like bubbles.
          */
-        if (isOrganized() && isAlwaysOnTop()) {
+        if (isOrganized() && isAlwaysOnTop() && !isFloatingWindow()) {
             return;
         }
         super.reparentSurfaceControl(t, newParent);
@@ -5057,6 +5090,282 @@ class Task extends TaskFragment {
         return false;
     }
 
+    /** Keeps owned floating identity while a recent task is detached from its display. */
+    boolean hasFloatingWindowIdentity() {
+        return mFloatingWindow && !mCreatedByOrganizer && (getParent() == null || isRootTask());
+    }
+
+    /** Identifies floating tasks currently attached to the default display. */
+    boolean isFloatingWindow() {
+        return hasFloatingWindowIdentity() && inFreeformWindowingMode() && isRootTask()
+                && getDisplayId() == android.view.Display.DEFAULT_DISPLAY;
+    }
+
+    void setFloatingWindow(boolean floating) {
+        setFloatingWindow(floating, true);
+    }
+
+    void setFloatingWindow(boolean floating, boolean initialize) {
+        final boolean entering = floating && !mFloatingWindow;
+        final boolean leaving = !floating && mFloatingWindow;
+        mFloatingWindow = floating;
+        mFloatingWindowTransformDirty = true;
+        if (isFloatingWindow()) {
+            disableFloatingWindowClientRounding(getSyncTransaction());
+        } else if (leaving) {
+            restoreFloatingWindowClientRounding(getSyncTransaction());
+        }
+        if (entering && initialize && getDisplayContent() != null) {
+            final Rect visible = new Rect(getBounds());
+            final Rect stable = new Rect();
+            getDisplayContent().getStableRect(stable);
+            if (!visible.isEmpty() && !stable.isEmpty()) {
+                setFloatingWindowBounds(visible, defaultFloatingWindowScale(visible, stable));
+            }
+        } else if (leaving) {
+            setAlwaysOnTop(false);
+            setDisablePip(false);
+            mFloatingWindowScale = 1f;
+            mFloatingWindowImeOffset = 0;
+            mFloatingWindowImeGlide.finish(0);
+            if (mSurfaceControl != null) {
+                getSyncTransaction().setMatrix(mSurfaceControl, 1, 0, 0, 1);
+            }
+        }
+        dispatchTaskInfoChangedIfNeeded(true);
+    }
+
+    void setFloatingWindowBounds(Rect visible, float scale) {
+        final Rect stable = new Rect();
+        getDisplayContent().getStableRect(stable);
+        if (stable.isEmpty() || visible.isEmpty()) return;
+        mFloatingWindowScale = Math.max(scale, Math.max((float) visible.width() / stable.width(),
+                (float) visible.height() / stable.height()));
+        mFloatingWindowScale = Math.min(1f, mFloatingWindowScale);
+        mFloatingWindowPosition.set(visible.left, visible.top);
+        final int width = Math.min(stable.width(), Math.round(visible.width() / mFloatingWindowScale));
+        final int height = Math.min(stable.height(), Math.round(visible.height() / mFloatingWindowScale));
+        final int left = Math.max(stable.left, Math.min(visible.left, stable.right - width));
+        final int top = Math.max(stable.top, Math.min(visible.top, stable.bottom - height));
+        setBounds(new Rect(left, top, left + width, top + height));
+        mFloatingWindowTransformDirty = true;
+    }
+
+    @VisibleForTesting
+    static float defaultFloatingWindowScale(Rect visible, Rect stable) {
+        if (visible.isEmpty() || stable.isEmpty()) return 1f;
+        final float factor = Math.max(1f, Math.min(1.3f,
+                Math.min((float) stable.width() / visible.width(),
+                        (float) stable.height() / visible.height())));
+        return 1f / factor;
+    }
+
+    void setFloatingWindowPresentation(Point position, float scale) {
+        if (!mFloatingWindow || mCreatedByOrganizer) return;
+        if (!Float.isFinite(scale) || scale <= 0f || scale > 1f) {
+            throw new IllegalArgumentException("Invalid floating window scale " + scale);
+        }
+        mFloatingWindowScale = scale;
+        mFloatingWindowPosition.set(position);
+        finishFloatingWindowImeGlide();
+        mFloatingWindowTransformDirty = true;
+        updateFloatingWindowSurface(getSyncTransaction());
+        // The next frame applies the keyboard offset of the new geometry, without a glide.
+        mFloatingWindowTransformDirty = true;
+        dispatchTaskInfoChangedIfNeeded(true);
+        if (getDisplayContent() != null) {
+            getDisplayContent().getInputMonitor().setUpdateInputWindowsNeededLw();
+        }
+        mWmService.scheduleAnimationLocked();
+    }
+
+    @Override
+    void getRelativePosition(Point outPos) {
+        if (isFloatingWindow()) {
+            outPos.set(mFloatingWindowPosition.x,
+                    mFloatingWindowPosition.y + mFloatingWindowImeOffset);
+        } else {
+            super.getRelativePosition(outPos);
+        }
+    }
+
+    /** Applies the final transform, where a transition leaves the task. */
+    void applyFloatingWindowTransform(SurfaceControl.Transaction t, SurfaceControl leash) {
+        if (!isFloatingWindow()) return;
+        mFloatingWindowImeGlide.finish(mFloatingWindowImeOffset);
+        applyShownFloatingWindowTransform(t, leash);
+    }
+
+    private void applyShownFloatingWindowTransform(SurfaceControl.Transaction t,
+            SurfaceControl leash) {
+        disableFloatingWindowClientRounding(t);
+        t.setMatrix(leash, mFloatingWindowScale, 0, 0, mFloatingWindowScale);
+        t.setPosition(leash, mFloatingWindowPosition.x,
+                mFloatingWindowPosition.y + mFloatingWindowImeGlide.getOffset());
+        t.setWindowCrop(leash, getBounds().width(), getBounds().height());
+    }
+
+    float getFloatingWindowScale() {
+        return isFloatingWindow() ? mFloatingWindowScale : 1f;
+    }
+
+    void getFloatingWindowBounds(Rect out) {
+        out.set(mFloatingWindowPosition.x, mFloatingWindowPosition.y + mFloatingWindowImeOffset,
+                mFloatingWindowPosition.x + Math.round(getBounds().width() * mFloatingWindowScale),
+                mFloatingWindowPosition.y + mFloatingWindowImeOffset
+                        + Math.round(getBounds().height() * mFloatingWindowScale));
+    }
+
+    void mapFloatingWindowRegion(Region region) {
+        region.translate(-getBounds().left, -getBounds().top);
+        region.scale(mFloatingWindowScale);
+        region.translate(mFloatingWindowPosition.x,
+                mFloatingWindowPosition.y + mFloatingWindowImeOffset);
+    }
+
+    @VisibleForTesting
+    void updateFloatingWindowImeOffset() {
+        if (!isFloatingWindow()) return;
+        final DisplayContent dc = getDisplayContent();
+        final InsetsSource imeSource = dc.getInsetsStateController()
+                .getImeSourceProvider().getSource();
+        final InputTarget target = dc.getImeInputTarget();
+        int offset = 0;
+        if (imeSource.isVisible() && !imeSource.getFrame().isEmpty() && target != null
+                && target.getWindowState() != null && target.getWindowState().getTask() == this) {
+            final Rect stable = mTmpRect;
+            dc.getStableRect(stable);
+            final int bottom = mFloatingWindowPosition.y
+                    + Math.round(getBounds().height() * mFloatingWindowScale);
+            final Rect keyboard = imeSource.getVisibleFrame() != null
+                    ? imeSource.getVisibleFrame() : imeSource.getFrame();
+            final int right = mFloatingWindowPosition.x
+                    + Math.round(getBounds().width() * mFloatingWindowScale);
+            if (!keyboard.isEmpty() && right > keyboard.left
+                    && mFloatingWindowPosition.x < keyboard.right) {
+                offset = Math.min(0, Math.max(stable.top - mFloatingWindowPosition.y,
+                        Math.min(0, keyboard.top - bottom)));
+            }
+        }
+        if (mFloatingWindowImeOffset != offset) {
+            mFloatingWindowImeOffset = offset;
+            dispatchTaskInfoChangedIfNeeded(true);
+            forAllWindows(WindowState::notifyInsetsChanged, true);
+            dc.getInputMonitor().setUpdateInputWindowsNeededLw();
+        }
+    }
+
+    /** Moves the surface one frame closer to the keyboard offset, or there if it cannot glide. */
+    private void stepFloatingWindowImeGlide() {
+        if (!isFloatingWindow()) return;
+        final FloatingImeGlide glide = mFloatingWindowImeGlide;
+        final int shown = glide.getOffset();
+        if (shown == mFloatingWindowImeOffset) {
+            glide.finish(shown);
+            return;
+        }
+        final float durationScale = mWmService.getCurrentAnimatorScale();
+        final boolean inTransition = inTransition() || mTransitionController.isPlayingTarget(this);
+        // A dirty transform means that the geometry changed too or that the surface is not ours.
+        if (durationScale <= 0f || mFloatingWindowTransformDirty || mDragResizing || !isVisible()
+                || mSurfaceAnimator.hasLeash() || (inTransition && glide.isRunning())) {
+            finishFloatingWindowImeGlide();
+            return;
+        }
+        // The transition puts the surface back at the shown offset, so glide after it.
+        if (inTransition) return;
+        glide.step(mFloatingWindowImeOffset, mWmService.mAnimator.mCurrentTime, durationScale);
+        if (glide.getOffset() != shown) mFloatingWindowTransformDirty = true;
+        if (glide.isRunning()) mWmService.mAnimator.requestNextFrame();
+    }
+
+    /** @return whether the surface still has to move to the keyboard offset. */
+    private boolean finishFloatingWindowImeGlide() {
+        if (!isFloatingWindow()
+                || mFloatingWindowImeGlide.getOffset() == mFloatingWindowImeOffset) return false;
+        mFloatingWindowImeGlide.finish(mFloatingWindowImeOffset);
+        mFloatingWindowTransformDirty = true;
+        return true;
+    }
+
+    InsetsState adjustFloatingWindowInsets(InsetsState original) {
+        if (!isFloatingWindow()) return original;
+        final InsetsSource source = original.peekSource(InsetsSource.ID_IME);
+        if (source == null) return original;
+        final InsetsState state = new InsetsState(original);
+        final InsetsSource mapped = new InsetsSource(source);
+        mapped.setFrame(floatingWindowInsetFrame(source.getFrame()));
+        if (source.getVisibleFrame() != null) {
+            mapped.setVisibleFrame(floatingWindowInsetFrame(source.getVisibleFrame()));
+        }
+        state.addSource(mapped);
+        return state;
+    }
+
+    private Rect floatingWindowInsetFrame(Rect frame) {
+        final Rect result = new Rect(frame);
+        result.offset(-mFloatingWindowPosition.x,
+                -mFloatingWindowPosition.y - mFloatingWindowImeOffset);
+        result.scale(1f / mFloatingWindowScale);
+        result.offset(getBounds().left, getBounds().top);
+        return result;
+    }
+
+    private void disableFloatingWindowClientRounding(SurfaceControl.Transaction t) {
+        if (!setClientDrawnCornerRadii() || mSurfaceControl == null
+                || !mSurfaceControl.isValid()) return;
+        final SurfaceControl surface = mSurfaceControl;
+        // Mini animations change the inherited radius without submitting app buffers. Keep
+        // clipping in SurfaceFlinger so those radii cannot be baked into a static app buffer.
+        t.toggleClientDrawnRoundedCornersOpt(surface, false /* enable */);
+        if (mFloatingWindowRoundedCornersSurface == surface) return;
+        mFloatingWindowRoundedCornersSurface = surface;
+        t.addTransactionCommittedListener(mWmService.mH::post, () -> {
+            synchronized (mWmService.mGlobalLock) {
+                if (!isFloatingWindow() || mSurfaceControl != surface
+                        || mFloatingWindowRoundedCornersSurface != surface) return;
+                // The first buffer after disabling delivers zero radii to HWUI, which then
+                // invalidates its root node and replaces any previously rounded buffer.
+                forAllWindows(w -> {
+                    if (w.mActivityRecord != null && w.mHasSurface && w.isVisibleRequested()) {
+                        w.applyWithNextDraw(drawTransaction -> { });
+                    }
+                }, true);
+                mWmService.mWindowPlacerLocked.requestTraversal();
+            }
+        });
+    }
+
+    private void restoreFloatingWindowClientRounding(SurfaceControl.Transaction t) {
+        final SurfaceControl surface = mFloatingWindowRoundedCornersSurface;
+        mFloatingWindowRoundedCornersSurface = null;
+        if (surface == null || !surface.isValid()) return;
+        if (mTransitionController.inTransition(this)
+                || getActivity(mTransitionController::inTransition) != null) {
+            // Activity-only transitions can also disable this task's optimization.
+            // Their cleanup must restore the flag after the last owner finishes.
+            mTransitionController.onRoundedCornerOptDisabled(this);
+        } else {
+            t.toggleClientDrawnRoundedCornersOpt(surface, true /* enable */);
+        }
+    }
+
+    private void updateFloatingWindowSurface(SurfaceControl.Transaction t) {
+        if (!isFloatingWindow()) {
+            restoreFloatingWindowClientRounding(t);
+            return;
+        }
+        // Recover clipping ownership even when a transition or leash defers the transform.
+        if (mFloatingWindowRoundedCornersSurface != mSurfaceControl) {
+            disableFloatingWindowClientRounding(t);
+        }
+        if (!mFloatingWindowTransformDirty || mSurfaceControl == null
+                || inTransition() || mTransitionController.isPlayingTarget(this)
+                || mSurfaceAnimator.hasLeash() || mDragResizing) return;
+        applyShownFloatingWindowTransform(t, mSurfaceControl);
+        mFloatingWindowTransformDirty = false;
+    }
+
     void setDisablePip(boolean disablePip) {
         mDisablePip = disablePip;
     }
@@ -5160,6 +5469,12 @@ class Task extends TaskFragment {
                     topTask)) {
                 windowingMode = WINDOWING_MODE_UNDEFINED;
             }
+        }
+
+        if (mFloatingWindow && windowingMode != WINDOWING_MODE_FREEFORM) {
+            setFloatingWindow(false, false);
+            setDisablePip(false);
+            setAlwaysOnTop(false);
         }
 
         if (currentMode == windowingMode) {
@@ -7783,6 +8098,57 @@ class Task extends TaskFragment {
             getSyncTransaction()
                     .remove(mDecorSurface)
                     .remove(mContainerSurface);
+        }
+    }
+
+    /** Keyboard offset shown by a floating task, moving with the timing of the keyboard itself. */
+    @VisibleForTesting
+    static final class FloatingImeGlide {
+        // Same as the keyboard animation in Shell's DisplayImeController.
+        static final int SHOW_DURATION_MS = 275;
+        static final int HIDE_DURATION_MS = 340;
+        private static final Interpolator INTERPOLATOR = new PathInterpolator(0.4f, 0f, 0.2f, 1f);
+
+        private int mOffset;
+        private int mFrom;
+        private int mTo;
+        private boolean mRunning;
+        private long mStartTime;
+        private float mDuration;
+
+        int getOffset() {
+            return mOffset;
+        }
+
+        boolean isRunning() {
+            return mRunning;
+        }
+
+        void finish(int offset) {
+            mOffset = offset;
+            mRunning = false;
+        }
+
+        void step(int target, long time, float durationScale) {
+            if (!mRunning || target != mTo) {
+                // A keyboard that turns back only takes the time for the way it has to return.
+                final float share = mRunning
+                        ? Math.min(1f, (float) Math.abs(target - mOffset) / Math.abs(mTo - mFrom))
+                        : 1f;
+                mDuration = (target < mOffset ? SHOW_DURATION_MS : HIDE_DURATION_MS)
+                        * durationScale * share;
+                mFrom = mOffset;
+                mTo = target;
+                mStartTime = time;
+                mRunning = true;
+            }
+            final long elapsed = Math.max(0, time - mStartTime);
+            if (mFrom == mTo || elapsed >= mDuration) {
+                finish(mTo);
+                return;
+            }
+            mOffset = mFrom + Math.round(
+                    (mTo - mFrom) * INTERPOLATOR.getInterpolation(elapsed / mDuration));
         }
     }
 }

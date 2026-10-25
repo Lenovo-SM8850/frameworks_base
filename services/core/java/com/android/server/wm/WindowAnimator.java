@@ -72,6 +72,9 @@ public class WindowAnimator {
     private boolean mAnimationFrameCallbackScheduled;
     boolean mNotifyWhenNoAnimation = false;
 
+    /** Whether a container asked to be prepared again on the next frame. */
+    private boolean mNextFrameRequested;
+
     private final ArrayList<WindowContainer<?>> mPendingVisibilityUpdates = new ArrayList<>();
 
     /**
@@ -188,7 +191,11 @@ public class WindowAnimator {
                 mTransaction.merge(dc.getPendingTransaction());
             }
 
-            cancelAnimation();
+            if (mNextFrameRequested) {
+                mNextFrameRequested = false;
+            } else {
+                cancelAnimation();
+            }
 
             if (mService.mWatermark != null) {
                 mService.mWatermark.drawIfNeeded();
@@ -270,6 +277,11 @@ public class WindowAnimator {
             mAnimationFrameCallbackScheduled = false;
             mChoreographer.removeVsyncCallback(mAnimationVsyncCallback);
         }
+    }
+
+    /** Keeps the next frame scheduled. Only for use in {@link WindowContainer#prepareSurfaces}. */
+    void requestNextFrame() {
+        mNextFrameRequested = true;
     }
 
     boolean isAnimationScheduled() {

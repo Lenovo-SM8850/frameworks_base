@@ -323,7 +323,8 @@ class TransitionController {
 
         for (Iterator<Task> iterator = mRoundedCornerOptTasks.iterator(); iterator.hasNext();) {
             final Task task = iterator.next();
-            if (task == null) {
+            if (task == null || task.isFloatingWindow()) {
+                // Floating presentation owns the disable independently of transitions.
                 iterator.remove();
                 continue;
             }

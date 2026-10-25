@@ -152,6 +152,227 @@ public class TaskTests extends WindowTestsBase {
     @Rule
     public TestRule compatChangeRule = new PlatformCompatChangeRule();
 
+    @Test
+    public void floatingScale_defaultsToLargerLogicalLayout() {
+        assertEquals(1f / 1.3f, Task.defaultFloatingWindowScale(new Rect(100, 100, 500, 900),
+                new Rect(0, 0, 1200, 1920)), .0001f);
+    }
+
+    @Test
+    public void floatingScale_clampsLogicalSizeToStableDisplay() {
+        assertEquals(1f / 1.2f, Task.defaultFloatingWindowScale(new Rect(0, 0, 1000, 1000),
+                new Rect(0, 0, 1200, 1920)), .0001f);
+        assertEquals(1f, Task.defaultFloatingWindowScale(new Rect(0, 0, 1200, 1920),
+                new Rect(0, 0, 1200, 1920)), .0001f);
+    }
+
+    @Test
+    public void floatingPresentation_preservesConfigurationBeforeReparent() {
+        mAtm.mSupportsFreeformWindowManagement = true;
+        final Task parent = createTask(mDisplayContent);
+        final Task task = new TaskBuilder(mSupervisor).setParentTask(parent).build();
+        task.setBounds(new Rect(100, 100, 900, 1300));
+        task.setFloatingWindow(true, false);
+        final Configuration before = new Configuration(task.getConfiguration());
+        task.setFloatingWindowPresentation(new Point(200, 300), .75f);
+        assertEquals(0, before.diff(task.getConfiguration()));
+        task.reparent(parent.getDisplayArea(), true);
+        task.setWindowingMode(WINDOWING_MODE_FREEFORM);
+        final TaskInfo info = task.getTaskInfo();
+        assertEquals(.75f, info.floatingWindowScale, .0001f);
+        assertEquals(new Point(200, 300), info.floatingWindowPosition);
+        task.setFloatingWindow(false);
+        assertEquals(1f, task.getTaskInfo().floatingWindowScale, .0001f);
+    }
+
+    private Task createFloatingImeTask() {
+        mAtm.mSupportsFreeformWindowManagement = true;
+        final Task task = createTask(mDisplayContent);
+        task.setWindowingMode(WINDOWING_MODE_FREEFORM);
+        task.setBounds(new Rect(100, 100, 900, 1300));
+        task.setFloatingWindow(true, false);
+        task.setFloatingWindowPresentation(new Point(200, 200), .75f);
+        final WindowState targetWindow = mock(WindowState.class);
+        doReturn(task).when(targetWindow).getTask();
+        final InputTarget target = mock(InputTarget.class);
+        doReturn(targetWindow).when(target).getWindowState();
+        doReturn(target).when(mDisplayContent).getImeInputTarget();
+        Mockito.doAnswer(invocation -> {
+            ((Rect) invocation.getArgument(0)).set(0, 50, 2400, 1600);
+            return null;
+        }).when(mDisplayContent).getStableRect(any(Rect.class));
+        final android.view.InsetsSource imeSource = mDisplayContent.getInsetsStateController()
+                .getImeSourceProvider().getSource();
+        imeSource.setFrame(0, 54, 2400, 1600);
+        imeSource.setVisibleFrame(new Rect(0, 900, 2400, 1600));
+        imeSource.setVisible(true);
+        return task;
+    }
+
+    private void assertFloatingImeTop(Task task, int expected) {
+        task.updateFloatingWindowImeOffset();
+        final Rect visible = new Rect();
+        task.getFloatingWindowBounds(visible);
+        assertEquals(expected, visible.top);
+        assertEquals(new Point(200, 200), task.getTaskInfo().floatingWindowPosition);
+    }
+
+    @Test
+    public void floatingIme_nonOverlappingKeyboardKeepsPosition() {
+        final Task task = createFloatingImeTask();
+        mDisplayContent.getInsetsStateController().getImeSourceProvider().getSource()
+                .setVisibleFrame(new Rect(0, 1200, 2400, 1600));
+        assertFloatingImeTop(task, 200);
+    }
+
+    @Test
+    public void floatingIme_overlapMovesByExactVisibleOverlap() {
+        final Task task = createFloatingImeTask();
+        mDisplayContent.getInsetsStateController().getImeSourceProvider().getSource()
+                .setVisibleFrame(null).setFrame(0, 1000, 2400, 1600);
+        assertFloatingImeTop(task, 100);
+    }
+
+    @Test
+    public void floatingIme_tallWindowClampsToStableTop() {
+        final Task task = createFloatingImeTask();
+        task.setBounds(new Rect(100, 100, 900, 2500));
+        assertFloatingImeTop(task, 50);
+    }
+
+    @Test
+    public void floatingIme_hiddenKeyboardRestoresPosition() {
+        final Task task = createFloatingImeTask();
+        assertFloatingImeTop(task, 50);
+        mDisplayContent.getInsetsStateController().getImeSourceProvider().getSource()
+                .setVisible(false);
+        assertFloatingImeTop(task, 200);
+    }
+
+    @Test
+    public void floatingIme_focusChangeRestoresPosition() {
+        final Task task = createFloatingImeTask();
+        assertFloatingImeTop(task, 50);
+        doReturn(null).when(mDisplayContent).getImeInputTarget();
+        assertFloatingImeTop(task, 200);
+    }
+
+    private Task createShownFloatingImeTask() {
+        final Task task = createFloatingImeTask();
+        doReturn(true).when(task).isVisible();
+        doReturn(1f).when(mWm).getCurrentAnimatorScale();
+        mWm.mAnimator.mCurrentTime = 1000;
+        task.prepareSurfaces();
+        assertEquals(-150, task.mFloatingWindowImeGlide.getOffset());
+        return task;
+    }
+
+    private void hideFloatingIme() {
+        mDisplayContent.getInsetsStateController().getImeSourceProvider().getSource()
+                .setVisible(false);
+    }
+
+    private static void assertGliding(Task task, int from, int to) {
+        final int shown = task.mFloatingWindowImeGlide.getOffset();
+        assertTrue(task.mFloatingWindowImeGlide.isRunning());
+        assertTrue("offset " + shown, shown > Math.min(from, to) && shown < Math.max(from, to));
+    }
+
+    @Test
+    public void floatingIme_surfaceGlidesToHiddenKeyboardOffset() {
+        final Task task = createShownFloatingImeTask();
+        hideFloatingIme();
+        task.prepareSurfaces();
+        final Rect visible = new Rect();
+        task.getFloatingWindowBounds(visible);
+        assertEquals(200, visible.top);
+        assertEquals(-150, task.mFloatingWindowImeGlide.getOffset());
+
+        mWm.mAnimator.mCurrentTime += Task.FloatingImeGlide.HIDE_DURATION_MS / 2;
+        task.prepareSurfaces();
+        assertGliding(task, -150, 0);
+
+        mWm.mAnimator.mCurrentTime += Task.FloatingImeGlide.HIDE_DURATION_MS;
+        task.prepareSurfaces();
+        assertFalse(task.mFloatingWindowImeGlide.isRunning());
+        assertEquals(0, task.mFloatingWindowImeGlide.getOffset());
+        assertEquals(new Point(200, 200), task.getTaskInfo().floatingWindowPosition);
+    }
+
+    @Test
+    public void floatingIme_dragFinishesGlide() {
+        final Task task = createShownFloatingImeTask();
+        doReturn(null).when(mDisplayContent).getImeInputTarget();
+        task.prepareSurfaces();
+        mWm.mAnimator.mCurrentTime += Task.FloatingImeGlide.HIDE_DURATION_MS / 2;
+        task.prepareSurfaces();
+        assertGliding(task, -150, 0);
+
+        task.setDragResizing(true);
+        assertFalse(task.mFloatingWindowImeGlide.isRunning());
+        assertEquals(0, task.mFloatingWindowImeGlide.getOffset());
+    }
+
+    @Test
+    public void floatingIme_newPresentationAppliesWithoutGlide() {
+        final Task task = createShownFloatingImeTask();
+        task.setFloatingWindowPresentation(new Point(200, 100), .75f);
+        task.prepareSurfaces();
+        assertFalse(task.mFloatingWindowImeGlide.isRunning());
+        assertEquals(-50, task.mFloatingWindowImeGlide.getOffset());
+    }
+
+    @Test
+    public void floatingIme_transitionFinishesRunningGlideAndDefersNewOne() {
+        final Task task = createShownFloatingImeTask();
+        doReturn(true).when(task).inTransition();
+        hideFloatingIme();
+        task.prepareSurfaces();
+        assertFalse(task.mFloatingWindowImeGlide.isRunning());
+        assertEquals(-150, task.mFloatingWindowImeGlide.getOffset());
+
+        doReturn(false).when(task).inTransition();
+        task.prepareSurfaces();
+        mWm.mAnimator.mCurrentTime += Task.FloatingImeGlide.HIDE_DURATION_MS / 2;
+        task.prepareSurfaces();
+        assertGliding(task, -150, 0);
+
+        doReturn(true).when(task).inTransition();
+        task.prepareSurfaces();
+        assertFalse(task.mFloatingWindowImeGlide.isRunning());
+        assertEquals(0, task.mFloatingWindowImeGlide.getOffset());
+    }
+
+    @Test
+    public void floatingImeGlide_turnsBackFromShownOffset() {
+        final Task.FloatingImeGlide glide = new Task.FloatingImeGlide();
+        glide.step(-100, 1000, 1f);
+        assertEquals(0, glide.getOffset());
+        glide.step(-100, 1100, 1f);
+        final int turned = glide.getOffset();
+        assertTrue(turned < 0 && turned > -100);
+
+        glide.step(0, 1100, 1f);
+        assertEquals(turned, glide.getOffset());
+        glide.step(0, 1100 + Task.FloatingImeGlide.HIDE_DURATION_MS * -turned / 100 + 1, 1f);
+        assertFalse(glide.isRunning());
+        assertEquals(0, glide.getOffset());
+    }
+
+    @Test
+    public void floatingImeGlide_followsDurationScale() {
+        final Task.FloatingImeGlide glide = new Task.FloatingImeGlide();
+        glide.step(-100, 1000, 2f);
+        glide.step(-100, 1000 + Task.FloatingImeGlide.SHOW_DURATION_MS, 2f);
+        assertTrue(glide.isRunning());
+        glide.step(-100, 1000 + 2 * Task.FloatingImeGlide.SHOW_DURATION_MS, 2f);
+        assertEquals(-100, glide.getOffset());
+
+        glide.step(0, 2000, 0f);
+        assertFalse(glide.isRunning());
+        assertEquals(0, glide.getOffset());
+    }
+
     private static final String TASK_TAG = "task";
 
     private Rect mParentBounds;
