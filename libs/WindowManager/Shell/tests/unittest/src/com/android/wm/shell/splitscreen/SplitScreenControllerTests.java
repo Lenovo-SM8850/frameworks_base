@@ -223,11 +223,12 @@ public class SplitScreenControllerTests extends ShellTestCase {
         doReturn(4).when(mSplitScreenController).getSplitCapacity(DEFAULT_DISPLAY);
         doReturn(3).when(mSplitScreenController).getOccupiedSplitSlots(DEFAULT_DISPLAY);
         doReturn(java.util.Collections.emptyList()).when(mSplitScreenController)
-                .getAppDragSlots(DEFAULT_DISPLAY);
+                .getAppDragSlots(eq(DEFAULT_DISPLAY), anyInt());
         assertEquals(false, mSplitScreenController.canEnterSplitScreen(task));
         final SplitScreenController.AppDragSlot slot = new SplitScreenController.AppDragSlot(
                 1, 3, new Rect(510, 0, 1000, 800), new Rect(510, 0, 1000, 800), false);
-        doReturn(java.util.List.of(slot)).when(mSplitScreenController).getAppDragSlots(DEFAULT_DISPLAY);
+        doReturn(java.util.List.of(slot)).when(mSplitScreenController)
+                .getAppDragSlots(eq(DEFAULT_DISPLAY), anyInt());
         assertEquals(true, mSplitScreenController.canEnterSplitScreen(task));
         task.minWidth = 1000;
         assertEquals(false, mSplitScreenController.canEnterSplitScreen(task));
@@ -259,7 +260,7 @@ public class SplitScreenControllerTests extends ShellTestCase {
                         new Rect(0, 0, 800, 1200), new Rect(0, 0, 800, 1280), false),
                 new SplitScreenController.AppDragSlot(SPLIT_POSITION_BOTTOM_OR_RIGHT, 1,
                         new Rect(0, 1280, 1600, 2560), new Rect(0, 1280, 1600, 2560), false)))
-                .when(mSplitScreenController).getAppDragSlots(DEFAULT_DISPLAY);
+                .when(mSplitScreenController).getAppDragSlots(eq(DEFAULT_DISPLAY), anyInt());
         assertTrue(mSplitScreenController.canEnterSplitScreen(task));
 
         task.supportsMultiWindowWithoutConstraints = false;
@@ -679,7 +680,7 @@ public class SplitScreenControllerTests extends ShellTestCase {
                 1, 2, new Rect(1280, 810, 2560, 1600), new Rect(1280, 800, 2560, 1600),
                 false, 1, false, 4);
         doReturn(java.util.List.of(upper, lower)).when(mSplitScreenController)
-                .getAppDragSlots(DEFAULT_DISPLAY);
+                .getAppDragSlots(eq(DEFAULT_DISPLAY), anyInt());
         mSplitScreenController.moveFloatingTaskToSplit(42);
         ArgumentCaptor<Runnable> action = ArgumentCaptor.forClass(Runnable.class);
         verify(mMainExecutor).execute(action.capture());
@@ -717,7 +718,7 @@ public class SplitScreenControllerTests extends ShellTestCase {
         SplitScreenController.AppDragSlot right = new SplitScreenController.AppDragSlot(
                 1, -1, new Rect(1290, 0, 2560, 1600), new Rect(1280, 0, 2560, 1600), false);
         doReturn(java.util.List.of(left, right)).when(mSplitScreenController)
-                .getAppDragSlots(DEFAULT_DISPLAY);
+                .getAppDragSlots(eq(DEFAULT_DISPLAY), anyInt());
         mSplitScreenController.moveFloatingTaskToSplit(42);
         ArgumentCaptor<Runnable> action = ArgumentCaptor.forClass(Runnable.class);
         verify(mMainExecutor).execute(action.capture());

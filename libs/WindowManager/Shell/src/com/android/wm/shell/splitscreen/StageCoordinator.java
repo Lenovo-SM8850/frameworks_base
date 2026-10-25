@@ -2535,7 +2535,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
 
     @Nullable
     SplitScreenController.AppDragSlot getAddBelowSlot(int taskId) {
-        return mMultiSplit == null ? null : mMultiSplit.getBelowSlot(taskId, canMutateSplit());
+        return mMultiSplit == null ? null : mMultiSplit.getAddSlot(taskId, canMutateSplit());
     }
 
     @Nullable
@@ -5685,9 +5685,16 @@ public class StageCoordinator extends StageCoordinatorAbstract {
 
     /** Returns final slot geometry without moving the divider or changing stage state. */
     java.util.List<SplitScreenController.AppDragSlot> getAppDragSlots(int displayId) {
+        return getAppDragSlots(displayId, -1);
+    }
+
+    java.util.List<SplitScreenController.AppDragSlot> getAppDragSlots(int displayId,
+            int incomingTaskId) {
         if (mMultiSplit != null && isSplitScreenVisible()
                 && (isMultiSplitActive() || SplitCapacityPolicy.getSplitCapacity(
-                        mDisplayController, displayId) > 2)) return mMultiSplit.getSlots(displayId);
+                        mDisplayController, displayId) > 2)) {
+            return mMultiSplit.getSlots(displayId, incomingTaskId);
+        }
         return getPairAppDragSlots(displayId);
     }
 }

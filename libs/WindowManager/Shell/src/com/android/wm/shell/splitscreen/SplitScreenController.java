@@ -447,6 +447,11 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
         return mStageCoordinator.getAppDragSlots(displayId);
     }
 
+    /** Slots for a task that may already hold a floating window, which then does not count. */
+    public java.util.List<AppDragSlot> getAppDragSlots(int displayId, int incomingTaskId) {
+        return mStageCoordinator.getAppDragSlots(displayId, incomingTaskId);
+    }
+
     @Nullable
     public AppDragSlot getAddBelowSlot(int taskId) {
         return mStageCoordinator.getAddBelowSlot(taskId);
@@ -1357,7 +1362,7 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
         if (isSplitScreenVisible() && getSplitCapacity(task.displayId) <= 2) return null;
         if (!isSplitScreenVisible() && !mStageCoordinator.canStartSplitEntry()) return null;
         if (isSplitScreenVisible() && !mStageCoordinator.canMutateSplit()) return null;
-        java.util.List<AppDragSlot> slots = getAppDragSlots(task.displayId);
+        java.util.List<AppDragSlot> slots = getAppDragSlots(task.displayId, task.taskId);
         if (!isSplitScreenVisible() && companion != null) {
             final java.util.List<AppDragSlot> all = slots;
             slots = slots.stream().filter(slot -> all.stream().anyMatch(other ->
