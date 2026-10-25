@@ -132,13 +132,13 @@ interface WindowDecorationActions {
     /** Opens app's info page in settings. */
     fun onOpenAppInfo(taskInfo: RunningTaskInfo)
 
+    fun onAddSplitBelow(taskId: Int) {}
+
+    fun onReplaceSplitApp(taskId: Int) {}
+
     /** Swaps the task with its split companion. */
     fun onSwapSplit(taskId: Int)
 
     /** Exchanges the tasks in two multi-app leaf slots without changing their geometry. */
     fun onSwapLeaves(firstLeafId: Int, secondLeafId: Int) {}
-
-    fun onReplaceSplitApp(taskId: Int) {}
-
-    fun onAddSplitBelow(taskId: Int) {}
 }
