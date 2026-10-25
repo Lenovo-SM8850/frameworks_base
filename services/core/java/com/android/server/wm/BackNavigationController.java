@@ -223,6 +223,13 @@ class BackNavigationController {
                 window = currentTask != null
                         ? currentTask.getWindow(WindowState::isFocused) : null;
             }
+
+            if (window != null && window.getTask() != null
+                    && window.getTask().isFloatingWindow()) {
+                // Preserve floating focus while an edge DOWN is waiting to move focus.
+                wmService.clearPointerDownOutsideFocusRunnable();
+            }
+
             if (window == null) {
                 final BackNavigationInfo info = tryRouteEmbeddedWindowInTransientLaunch(
                         adapter.mOriginDisplayId, infoBuilder, currentTask);

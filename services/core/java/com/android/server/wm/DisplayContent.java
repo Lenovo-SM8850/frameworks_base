@@ -91,6 +91,7 @@ import static android.view.WindowManager.TRANSIT_FLAG_KEYGUARD_OCCLUDING;
 import static android.view.WindowManager.TRANSIT_OPEN;
 import static android.view.WindowManager.TRANSIT_TO_FRONT;
 import static android.view.WindowManager.TRANSIT_WAKE;
+import static android.view.WindowManagerPolicyConstants.NAV_BAR_MODE_GESTURAL;
 import static android.view.WindowManagerPolicyConstants.TYPE_LAYER_MULTIPLIER;
 import static android.view.WindowManagerPolicyConstants.TYPE_LAYER_OFFSET;
 import static android.view.inputmethod.ImeTracker.DEBUG_IME_VISIBILITY;
@@ -245,12 +246,14 @@ import android.view.InputWindowHandle;
 import android.view.InsetsSource;
 import android.view.InsetsState;
 import android.view.MagnificationSpec;
+import android.view.MotionEvent;
 import android.view.PrivacyIndicatorBounds;
 import android.view.RoundedCorners;
 import android.view.Surface;
 import android.view.Surface.Rotation;
 import android.view.SurfaceControl;
 import android.view.SurfaceControl.Transaction;
+import android.view.ViewConfiguration;
 import android.view.WindowInsets;
 import android.view.WindowInsets.Type.InsetsType;
 import android.view.WindowManager;
@@ -548,6 +551,7 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
     private int mSystemGestureExclusionLimit;
     private final Rect mSystemGestureFrameLeft = new Rect();
     private final Rect mSystemGestureFrameRight = new Rect();
+    final FloatingFocusTouch mFloatingFocusTouch = new FloatingFocusTouch();
 
     @VisibleForTesting
     Set<Rect> mRestrictedKeepClearAreas = new ArraySet<>();
@@ -1067,7 +1071,11 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
             }
         }
 
-        if (DesktopExperienceFlags.ENABLE_INTERACTIVE_PICTURE_IN_PICTURE.isTrue()) {
+        final Task candidateTask = mTmpWindow != null ? mTmpWindow.getTask() : w.getTask();
+        final Task candidateRootTask = candidateTask != null ? candidateTask.getRootTask() : null;
+        if (DesktopExperienceFlags.ENABLE_INTERACTIVE_PICTURE_IN_PICTURE.isTrue()
+                || (candidateRootTask != null && candidateRootTask.isAlwaysOnTop()
+                        && candidateRootTask.isFloatingWindow())) {
             if (focusedApp == activity) {
                 ProtoLog.v(WM_DEBUG_FOCUS_LIGHT,
                         "findFocusedWindow: Found new focus (matches focusedApp) @ %s", w);
@@ -1386,6 +1394,9 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
         final InputChannel pointerSpyInputChannel =
                 mWmService.mInputManager.createInputChannel("PointerEventDispatcher" + mDisplayId);
         mPointerEventDispatcher = new PointerEventDispatcher(pointerSpyInputChannel);
+        if (isDefaultDisplay) {
+            registerPointerEventListener(this::onFloatingFocusPointerEvent);
+        }
 
         if (mWmService.mAtmService.getRecentTasks() != null) {
             registerPointerEventListener(
@@ -3500,6 +3511,7 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
     private void updateDisplayFrames(boolean notifyInsetsChange) {
         if (updateDisplayFrames(mDisplayFrames, mDisplayInfo.rotation,
                 mDisplayInfo.logicalWidth, mDisplayInfo.logicalHeight)) {
+            cancelFloatingFocusTouch();
             mInsetsStateController.onDisplayFramesUpdated(notifyInsetsChange);
         }
     }
@@ -3996,6 +4008,7 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
             mDeviceStateController.unregisterDeviceStateCallback(mDeviceStateListener);
             super.removeImmediately();
             if (DEBUG_DISPLAY) Slog.v(TAG_WM, "Removing display=" + this);
+            cancelFloatingFocusTouch();
             mPointerEventDispatcher.dispose();
             mSystemGestureExclusionListeners.kill();
             // Unlink death from remote to clear the reference from binder -> mRemoteInsetsDeath
@@ -4607,7 +4620,11 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
         ProtoLog.d(WM_DEBUG_FOCUS_LIGHT, "Changing focus from %s to %s displayId=%d Callers=%s",
                 mCurrentFocus, newFocus, getDisplayId(), Debug.getCallers(4));
         final WindowState oldFocus = mCurrentFocus;
+        cancelFloatingFocusTouch();
         mCurrentFocus = newFocus;
+        if (mode != UPDATE_FOCUS_WILL_PLACE_SURFACES && mode != UPDATE_FOCUS_PLACING_SURFACES) {
+            updateSystemGestureExclusion();
+        }
 
         if (newFocus != null) {
             mWinAddedSinceNullFocus.clear();
@@ -4699,6 +4716,7 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
         final Task oldTask = mFocusedApp != null ? mFocusedApp.getTask() : null;
         final Task newTask = newFocus != null ? newFocus.getTask() : null;
         mFocusedApp = newFocus;
+        updateSystemGestureExclusion();
         if (oldTask != newTask) {
             if (oldTask != null) oldTask.onAppFocusChanged(false);
             if (newTask != null) newTask.onAppFocusChanged(true);
@@ -6318,6 +6336,101 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
         mLastHasContent = true;
     }
 
+    // The input dispatcher reports the outside target and the pointer stream on different
+    // threads. Keep the result through the next DOWN so a late target can still see CANCEL.
+    @VisibleForTesting
+    static class FloatingFocusTouch {
+        long downTime;
+        volatile boolean tracking;
+        boolean cancelled;
+        private float mX;
+        private float mY;
+        private int mSlopSquared;
+
+        void start(MotionEvent event, boolean edge, int slop) {
+            downTime = event.getDownTime();
+            mX = event.getX();
+            mY = event.getY();
+            mSlopSquared = slop * slop;
+            cancelled = false;
+            tracking = edge;
+        }
+
+        void update(MotionEvent event) {
+            final int action = event.getActionMasked();
+            if (event.getDownTime() != downTime || action == MotionEvent.ACTION_CANCEL
+                    || action == MotionEvent.ACTION_POINTER_DOWN || event.getPointerCount() != 1
+                    || (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0
+                    || event.getEventTime() - downTime >= ViewConfiguration.getLongPressTimeout()
+                    || moved(event.getX(), event.getY())) {
+                cancelled = true;
+            }
+            for (int i = 0; !cancelled && i < event.getHistorySize(); i++) {
+                cancelled = moved(event.getHistoricalX(i), event.getHistoricalY(i));
+            }
+            tracking = !cancelled && action != MotionEvent.ACTION_UP;
+        }
+
+        private boolean moved(float x, float y) {
+            final float dx = x - mX;
+            final float dy = y - mY;
+            return dx * dx + dy * dy > mSlopSquared;
+        }
+    }
+
+    private void onFloatingFocusPointerEvent(MotionEvent event) {
+        final boolean down = event.getActionMasked() == MotionEvent.ACTION_DOWN;
+        if (!down && (!mFloatingFocusTouch.tracking || !event.isTouchEvent())) return;
+
+        synchronized (mWmService.mGlobalLock) {
+            if (down) {
+                final Task task = mCurrentFocus != null ? mCurrentFocus.getTask() : null;
+                final boolean edge = event.isTouchEvent() && task != null && task.isFloatingWindow()
+                        && isFocusGestureEdge((int) event.getX(), (int) event.getY());
+                mFloatingFocusTouch.start(event, edge, edge
+                        ? ViewConfiguration.get(getDisplayUiContext()).getScaledTouchSlop() : 0);
+            } else if (mFloatingFocusTouch.tracking) {
+                mFloatingFocusTouch.update(event);
+            }
+            if (down || !mFloatingFocusTouch.tracking) {
+                mWmService.onFloatingFocusTouchChanged(this);
+            }
+        }
+    }
+
+    private boolean isFocusGestureEdge(int x, int y) {
+        if (!mDisplayPolicy.hasNavigationBar() || mDisplayPolicy.getCurrentUserResources()
+                .getInteger(R.integer.config_navBarInteractionMode) != NAV_BAR_MODE_GESTURAL) {
+            return false;
+        }
+        final InsetsState state = mInsetsStateController.getRawInsetsState();
+        final Rect frame = state.getDisplayFrame();
+        final Insets insets = state.calculateInsets(frame, frame, systemGestures(), false);
+        final Insets nav = state.calculateInsets(frame, frame, navigationBars(), true);
+        if (y >= frame.bottom - Math.max(insets.bottom, nav.bottom)) {
+            return true;
+        }
+        if (x >= frame.left + Math.max(insets.left, nav.left)
+                && x < frame.right - Math.max(insets.right, nav.right)) {
+            return false;
+        }
+        final Region exclusion = Region.obtain();
+        try {
+            calculateSystemGestureExclusion(exclusion, null);
+            return !exclusion.contains(x, y);
+        } finally {
+            exclusion.recycle();
+        }
+    }
+
+    void cancelFloatingFocusTouch() {
+        if (mFloatingFocusTouch.tracking) {
+            mFloatingFocusTouch.cancelled = true;
+            mFloatingFocusTouch.tracking = false;
+        }
+        mWmService.cancelFloatingFocusTransfer(this);
+    }
+
     void registerPointerEventListener(@NonNull PointerEventListener listener) {
         mPointerEventDispatcher.registerInputEventListener(listener);
     }
@@ -6520,6 +6633,20 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
         }
     }
 
+    private boolean shouldIgnoreHomeGestureExclusion() {
+        final Task focusedRootTask = mWmService.mRoot.getTopDisplayFocusedRootTask();
+        if (focusedRootTask == null || focusedRootTask.getDisplayContent() != this
+                || !focusedRootTask.isFloatingWindow() || !focusedRootTask.isVisible()
+                || focusedRootTask.isForceHidden() || !focusedRootTask.isFocused()) {
+            return false;
+        }
+        final Task backgroundTask = getTask(task -> task.isLeafTask()
+                && task.getTopNonFinishingActivity() != null && task.isVisible()
+                && !task.isForceHidden() && !task.isFloatingWindow()
+                && !task.inPinnedWindowingMode());
+        return backgroundTask != null && backgroundTask.isActivityTypeHome();
+    }
+
     /**
      * Calculates the system gesture exclusion.
      *
@@ -6551,6 +6678,8 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
         final int[] remainingLeftRight =
                 {mSystemGestureExclusionLimit, mSystemGestureExclusionLimit};
 
+        final boolean ignoreHomeExclusion = shouldIgnoreHomeGestureExclusion();
+
         // Traverse all windows top down to assemble the gesture exclusion rects.
         // For each window, we only take the rects that fall within its touchable region.
         forAllWindows(w -> {
@@ -6569,7 +6698,10 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
             }
             touchableRegion.op(unhandled, Op.INTERSECT);
 
-            if (w.isImplicitlyExcludingAllSystemGestures()) {
+            if (ignoreHomeExclusion && w.mActivityRecord != null
+                    && w.mActivityRecord.isActivityTypeHome()) {
+                local.setEmpty();
+            } else if (w.isImplicitlyExcludingAllSystemGestures()) {
                 local.set(touchableRegion);
             } else {
                 rectListToRegion(w.getSystemGestureExclusion(), local);

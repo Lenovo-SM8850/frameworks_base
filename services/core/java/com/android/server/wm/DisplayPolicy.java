@@ -2600,6 +2600,7 @@ public class DisplayPolicy {
         if (isGamingGestureLocked()) {
             return;
         }
+        mService.restoreFloatingFocusAfterBarSwipe(mDisplayContent.getDisplayId());
         if (swipeTarget == null || !mService.mPolicy.isUserSetupComplete()) {
             // Swipe-up for navigation bar is disabled during setup
             return;

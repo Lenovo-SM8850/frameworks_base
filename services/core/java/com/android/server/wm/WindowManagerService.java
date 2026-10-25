@@ -789,7 +789,14 @@ public class WindowManagerService extends IWindowManager.Stub
 
     /** A runnable to handle pointer down outside focus event. */
     @Nullable
-    private Runnable mPointerDownOutsideFocusRunnable;
+    private OutsideFocusRunnable mPointerDownOutsideFocusRunnable;
+
+    /** How long after a pointer down took focus from a floating task a swipe may return it. */
+    private static final int FLOATING_FOCUS_RESTORE_TIMEOUT_MS = 500;
+
+    /** Floating task the latest pointer down outside focus took focus from. */
+    private int mFloatingFocusLostTaskId = INVALID_TASK_ID;
+    private long mFloatingFocusLostTime;
 
     boolean mSwitchingUser = false;
 
@@ -2556,6 +2563,7 @@ public class WindowManagerService extends IWindowManager.Stub
         if (dc.mCurrentFocus == null) {
             dc.mWinRemovedSinceNullFocus.add(win);
         }
+        cancelFloatingFocusTransfer(win);
         mEmbeddedWindowController.onWindowRemoved(win);
         mResizingWindows.remove(win);
         updateNonSystemOverlayWindowsVisibilityIfNeeded(win, false /* surfaceShown */);
@@ -4347,6 +4355,7 @@ public class WindowManagerService extends IWindowManager.Stub
      */
     public void prepareUserStart(@UserIdInt int newUserId) {
         synchronized (mGlobalLock) {
+            cancelFloatingFocusForUserChange();
             mCurrentUserId = newUserId;
             mDisplayWindowSettingsProvider.setOverrideSettingsForUser(newUserId);
             mPolicy.setCurrentUserLw(newUserId);
@@ -6414,6 +6423,10 @@ public class WindowManagerService extends IWindowManager.Stub
                 Slog.v(TAG_WM, "Unknown focus tokens, dropping reportFocusChanged");
                 return;
             }
+            if (mFocusedInputTarget != newTarget && mPointerDownOutsideFocusRunnable != null
+                    && mPointerDownOutsideFocusRunnable.mDisplay != null) {
+                clearPointerDownOutsideFocusRunnable();
+            }
             mFocusedInputTarget = newTarget;
             if (mFocusCycler != null) {
                 mFocusCycler.onFocusedInputTargetChanged(newTarget);
@@ -6685,6 +6698,9 @@ public class WindowManagerService extends IWindowManager.Stub
                 }
                 case RECOMPUTE_FOCUS: {
                     synchronized (mGlobalLock) {
+                        if (isKeyguardShowingAndNotOccluded()) {
+                            cancelFloatingFocusForUserChange();
+                        }
                         updateFocusedWindowLocked(UPDATE_FOCUS_NORMAL,
                                 true /* updateInputWindows */);
                     }
@@ -6694,7 +6710,7 @@ public class WindowManagerService extends IWindowManager.Stub
                     synchronized (mGlobalLock) {
                         final IBinder touchedToken = (IBinder) msg.obj;
                         onPointerDownOutsideFocusLocked(getInputTargetFromToken(touchedToken),
-                                true /* fromHandler */);
+                                touchedToken, msg.getWhen());
                     }
                     break;
                 }
@@ -8947,7 +8963,7 @@ public class WindowManagerService extends IWindowManager.Stub
                 final InputTarget inputTarget =
                         WindowManagerService.this.getInputTargetFromWindowTokenLocked(windowToken);
                 WindowManagerService.this.onPointerDownOutsideFocusLocked(inputTarget,
-                        false /* fromHandler */);
+                        null /* touchedToken */, 0 /* dispatchTime */);
             }
         }
 
@@ -10362,11 +10378,101 @@ public class WindowManagerService extends IWindowManager.Stub
     void clearPointerDownOutsideFocusRunnable() {
         if (mPointerDownOutsideFocusRunnable == null) return;
 
+        if (mPointerDownOutsideFocusRunnable.mDisplay != null) {
+            UiThread.getHandler().removeCallbacks(mPointerDownOutsideFocusRunnable.mPostToHandler);
+        }
         mH.removeCallbacks(mPointerDownOutsideFocusRunnable);
         mPointerDownOutsideFocusRunnable = null;
     }
 
-    private void onPointerDownOutsideFocusLocked(InputTarget t, boolean fromHandler) {
+    private final class OutsideFocusRunnable implements Runnable {
+        final InputTarget mTarget;
+        @Nullable final InputTarget mFocus;
+        @Nullable final DisplayContent mDisplay;
+        @Nullable final IBinder mTouchedToken;
+        @Nullable final Task mTouchedTask;
+        final long mDispatchTime;
+        boolean mWaitingForUp;
+        final Runnable mPostToHandler = () -> mH.post(this);
+
+        OutsideFocusRunnable(InputTarget target, @Nullable DisplayContent display,
+                @Nullable IBinder touchedToken, long dispatchTime) {
+            mTouchedToken = touchedToken;
+            final ActivityRecord app = target.getActivityRecord();
+            mTouchedTask = app != null ? app.getTask() : null;
+            mTarget = target;
+            mFocus = mFocusedInputTarget;
+            mDisplay = display;
+            mDispatchTime = dispatchTime;
+        }
+
+        @Override
+        public void run() {
+            synchronized (mGlobalLock) {
+                if (mPointerDownOutsideFocusRunnable != this) return;
+                if (mDisplay != null) {
+                    final DisplayContent.FloatingFocusTouch touch = mDisplay.mFloatingFocusTouch;
+                    final WindowState focused = mDisplay.mCurrentFocus;
+                    final Task task = focused != null ? focused.getTask() : null;
+                    final ActivityRecord app = mTarget.getActivityRecord();
+                    if (touch.cancelled || touch.downTime > mDispatchTime
+                            || task == null || !task.isFloatingWindow()
+                            || getInputTargetFromToken(mTouchedToken) != mTarget
+                            || mTarget.getDisplayContent() != mDisplay
+                            || app == null || app.getTask() != mTouchedTask
+                            || mFocus == null || mFocus != mFocusedInputTarget
+                            || mFocus.getWindowState() != focused
+                            || mSwitchingUser || isKeyguardShowingAndNotOccluded()) {
+                        clearPointerDownOutsideFocusRunnable();
+                        return;
+                    }
+                    if (touch.tracking) {
+                        mWaitingForUp = true;
+                        return;
+                    }
+                }
+                mPointerDownOutsideFocusRunnable = null;
+                handlePointerDownOutsideFocus(mTarget, mFocus);
+            }
+        }
+    }
+
+    void onFloatingFocusTouchChanged(DisplayContent display) {
+        final OutsideFocusRunnable pending = mPointerDownOutsideFocusRunnable;
+        if (pending == null || pending.mDisplay != display) return;
+
+        final DisplayContent.FloatingFocusTouch touch = display.mFloatingFocusTouch;
+        if (touch.cancelled || touch.downTime > pending.mDispatchTime) {
+            clearPointerDownOutsideFocusRunnable();
+        } else if (pending.mWaitingForUp && !touch.tracking) {
+            mH.post(pending);
+        }
+    }
+
+    private void cancelFloatingFocusForUserChange() {
+        final DisplayContent display = getDefaultDisplayContentLocked();
+        if (display != null) display.cancelFloatingFocusTouch();
+        mFloatingFocusLostTaskId = INVALID_TASK_ID;
+    }
+
+    void cancelFloatingFocusTransfer(DisplayContent display) {
+        if (mPointerDownOutsideFocusRunnable != null
+                && mPointerDownOutsideFocusRunnable.mDisplay == display) {
+            clearPointerDownOutsideFocusRunnable();
+        }
+    }
+
+    void cancelFloatingFocusTransfer(WindowState window) {
+        final OutsideFocusRunnable pending = mPointerDownOutsideFocusRunnable;
+        if (pending != null && pending.mDisplay != null
+                && (pending.mTarget.getWindowState() == window
+                        || (pending.mFocus != null && pending.mFocus.getWindowState() == window))) {
+            clearPointerDownOutsideFocusRunnable();
+        }
+    }
+
+    private void onPointerDownOutsideFocusLocked(InputTarget t, @Nullable IBinder touchedToken,
+            long dispatchTime) {
         if (t == null) {
             return;
         }
@@ -10408,23 +10514,32 @@ public class WindowManagerService extends IWindowManager.Stub
 
         clearPointerDownOutsideFocusRunnable();
 
-        final InputTarget focusedInputTarget = mFocusedInputTarget;
-        if (shouldDelayTouchOutside(t)) {
-            mPointerDownOutsideFocusRunnable =
-                    () -> handlePointerDownOutsideFocus(t, focusedInputTarget);
-            mH.postDelayed(mPointerDownOutsideFocusRunnable, POINTER_DOWN_OUTSIDE_FOCUS_TIMEOUT_MS);
-        } else if (!fromHandler) {
-            // Still post the runnable to handler thread in case there is already a runnable
-            // in execution, but still waiting to hold the wm lock.
-            mPointerDownOutsideFocusRunnable =
-                    () -> handlePointerDownOutsideFocus(t, focusedInputTarget);
-            mH.post(mPointerDownOutsideFocusRunnable);
+        final boolean delay = shouldDelayTouchOutside(t);
+        if (!delay && touchedToken != null) {
+            handlePointerDownOutsideFocus(t, mFocusedInputTarget);
+            return;
+        }
+
+        final WindowState focused = getFocusedWindowLocked();
+        final Task task = focused != null ? focused.getTask() : null;
+        final boolean watchGesture = delay && touchedToken != null && task != null
+                && task.isFloatingWindow() && touchedApp != null && touchedApp.getTask() != null
+                && touchedApp.getTask() != task;
+        mPointerDownOutsideFocusRunnable = new OutsideFocusRunnable(t,
+                watchGesture ? t.getDisplayContent() : null, touchedToken, dispatchTime);
+        if (mPointerDownOutsideFocusRunnable.mDisplay != null) {
+            // Queue the timeout on the pointer dispatcher's looper so it cannot overtake
+            // a DOWN waiting there while the WM handler is free.
+            UiThread.getHandler().postDelayed(mPointerDownOutsideFocusRunnable.mPostToHandler,
+                    POINTER_DOWN_OUTSIDE_FOCUS_TIMEOUT_MS);
         } else {
-            handlePointerDownOutsideFocus(t, focusedInputTarget);
+            mH.postDelayed(mPointerDownOutsideFocusRunnable,
+                    delay ? POINTER_DOWN_OUTSIDE_FOCUS_TIMEOUT_MS : 0);
         }
     }
 
-    private boolean shouldDelayTouchOutside(InputTarget t) {
+    @VisibleForTesting
+    boolean shouldDelayTouchOutside(InputTarget t) {
         final ActivityRecord activity = t.getActivityRecord();
         final Task task = activity != null ? activity.getTask() : null;
 
@@ -10445,8 +10560,12 @@ public class WindowManagerService extends IWindowManager.Stub
         // For cases when there are multiple freeform windows where non-top windows are blocking
         // the gesture zones, delay handling the touch-outside event to prevent refocusing the
         // the non-top windows during the gesture.
+        final WindowState focusedWindow = getFocusedWindowLocked();
+        final Task focusedWindowTask = focusedWindow != null ? focusedWindow.getTask() : null;
+        // Keep the edge DOWN from moving focus behind a floating window before Back starts.
         final boolean shouldDelayTouchForFreeform =
-                task != null && task.getWindowingMode() == WINDOWING_MODE_FREEFORM;
+                (task != null && task.getWindowingMode() == WINDOWING_MODE_FREEFORM)
+                        || (focusedWindowTask != null && focusedWindowTask.isFloatingWindow());
 
         // Delay handling the touch-outside event if we are touching Home while an app window
         // is focused, to prevent shifting focus to Home during back gesture.
@@ -10475,12 +10594,6 @@ public class WindowManagerService extends IWindowManager.Stub
                         "Skip onPointerDownOutsideFocusLocked due to input target changed %s", t);
                 return;
             }
-            if (mPointerDownOutsideFocusRunnable != null
-                    && mH.hasCallbacks(mPointerDownOutsideFocusRunnable)) {
-                // Skip if there's another pending pointer-down-outside-focus event.
-                return;
-            }
-            clearPointerDownOutsideFocusRunnable();
 
             if (w != null) {
                 final Task task = w.getTask();
@@ -10491,6 +10604,15 @@ public class WindowManagerService extends IWindowManager.Stub
             }
 
             ProtoLog.i(WM_DEBUG_FOCUS_LIGHT, "onPointerDownOutsideFocusLocked called on %s", t);
+            final WindowState focusedWindow = getFocusedWindowLocked();
+            final Task focusedTask = focusedWindow != null ? focusedWindow.getTask() : null;
+            if (focusedTask != null && focusedTask.isFloatingWindow()
+                    && (w == null || w.getTask() != focusedTask)) {
+                mFloatingFocusLostTaskId = focusedTask.mTaskId;
+                mFloatingFocusLostTime = SystemClock.uptimeMillis();
+            } else {
+                mFloatingFocusLostTaskId = INVALID_TASK_ID;
+            }
             if (mFocusedInputTarget != t && mFocusedInputTarget != null) {
                 mFocusedInputTarget.handleTapOutsideFocusOutsideSelf();
             }
@@ -10498,6 +10620,37 @@ public class WindowManagerService extends IWindowManager.Stub
             mAtmService.mTaskSupervisor.mUserLeaving = true;
             t.handleTapOutsideFocusInsideSelf();
             mAtmService.mTaskSupervisor.mUserLeaving = false;
+        }
+    }
+
+    /**
+     * Keeps focus on the floating task when the pointer down of a swipe that reveals the system
+     * bars landed on the app below it. The swipe is not a tap on that app.
+     */
+    void restoreFloatingFocusAfterBarSwipe(int displayId) {
+        synchronized (mGlobalLock) {
+            final WindowState focusedWindow = getFocusedWindowLocked();
+            final Task focusedTask = focusedWindow != null ? focusedWindow.getTask() : null;
+            if (focusedTask != null && focusedTask.isFloatingWindow()) {
+                if (focusedTask.getDisplayId() != displayId) {
+                    return;
+                }
+                // The pointer down has not moved focus yet.
+                clearPointerDownOutsideFocusRunnable();
+                return;
+            }
+            final int taskId = mFloatingFocusLostTaskId;
+            mFloatingFocusLostTaskId = INVALID_TASK_ID;
+            if (taskId == INVALID_TASK_ID || SystemClock.uptimeMillis() - mFloatingFocusLostTime
+                    > FLOATING_FOCUS_RESTORE_TIMEOUT_MS) {
+                return;
+            }
+            final Task task = mRoot.anyTaskForId(taskId, MATCH_ATTACHED_TASK_ONLY);
+            if (task == null || task.getDisplayId() != displayId || !task.isFloatingWindow()
+                    || !task.isVisibleRequested()) {
+                return;
+            }
+            mAtmService.setFocusedTask(taskId, null /* touchedActivity */);
         }
     }
 
@@ -10514,6 +10667,8 @@ public class WindowManagerService extends IWindowManager.Stub
             // Only ignore root home task if the requested focus home Task is in the same
             // TaskDisplayArea or RootDisplayArea as the current focus window or focused app.
             final WindowState curFocusedWindow = getFocusedWindow();
+            final Task focusedTask = curFocusedWindow != null ? curFocusedWindow.getTask() : null;
+            final Task focusedRootTask = focusedTask != null ? focusedTask.getRootTask() : null;
             DisplayArea commonParent = null;
 
             if (curFocusedWindow != null) {
@@ -10527,7 +10682,8 @@ public class WindowManagerService extends IWindowManager.Stub
                 }
             }
 
-            if (commonParent != null && task.isDescendantOf(commonParent)) {
+            if (commonParent != null && task.isDescendantOf(commonParent)
+                    && (focusedRootTask == null || !focusedRootTask.isFloatingWindow())) {
                 if (Flags.focusLauncherBehind()) {
                     ProtoLog.i(WM_DEBUG_FOCUS_LIGHT, "Setting focus to home");
                     commonParent.getDisplayContent().setFocusedApp(touchedActivity);

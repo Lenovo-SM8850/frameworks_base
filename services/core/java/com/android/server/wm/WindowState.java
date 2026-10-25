@@ -1664,6 +1664,7 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
     @Override
     void onDisplayChanged(@NonNull DisplayContent dc) {
         if (mDisplayContent != null && dc != mDisplayContent) {
+            mWmService.cancelFloatingFocusTransfer(this);
             if (mInsetsSourceProviders != null && mInsetsSourceProviders.size() > 0) {
                 boolean notifyInsetsChange = false;
                 for (int i = mInsetsSourceProviders.size() - 1; i >= 0; i--) {

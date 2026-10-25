@@ -282,6 +282,25 @@ public class WindowManagerServiceTests extends WindowTestsBase {
     }
 
     @Test
+    public void testFloatingFocusDelaysFullscreenTouchForBack() {
+        final Task task = createTask(mDefaultDisplay, WINDOWING_MODE_FREEFORM,
+                ACTIVITY_TYPE_STANDARD);
+        task.setFloatingWindow(true);
+        final WindowState floating = createAppWindow(task, TYPE_APPLICATION, "Floating");
+        final IBinder token = new Binder();
+        doReturn(floating).when(mWm).getInputTargetFromToken(token);
+        doReturn(floating).when(mWm).getFocusedWindowLocked();
+        mWm.reportFocusChanged(null, token);
+        final Task fullscreenTask = createTask(mDefaultDisplay, WINDOWING_MODE_FULLSCREEN,
+                ACTIVITY_TYPE_STANDARD);
+        final WindowState fullscreen = createAppWindow(fullscreenTask, TYPE_APPLICATION, "Fullscreen");
+        assertTrue(mWm.shouldDelayTouchOutside(fullscreen));
+        assertFalse(mWm.shouldDelayTouchOutside(floating));
+        doReturn(fullscreen).when(mWm).getFocusedWindowLocked();
+        assertFalse(mWm.shouldDelayTouchOutside(fullscreen));
+    }
+
+    @Test
     public void testTaskFocusChange_rootTaskNotHomeType_focusChanges() throws RemoteException {
         DisplayContent display = createNewDisplay();
         // Current focused window
@@ -324,21 +343,27 @@ public class WindowManagerServiceTests extends WindowTestsBase {
 
     @Test
     @DisableFlags(Flags.FLAG_FOCUS_LAUNCHER_BEHIND)
-    public void testTaskFocusChange_rootTaskHomeTypeWithSameTaskDisplayArea_focusDoesNotChange()
+    public void testTaskFocusChange_rootTaskHomeTypeWithSameTaskDisplayArea_onlyFloatingFocusChanges()
             throws RemoteException {
         // Tapped home task
-        Task tappedTask = mDisplayContent.getDefaultTaskDisplayArea().getOrCreateRootHomeTask();
+        Task tappedTask = mDefaultDisplay.getDefaultTaskDisplayArea().getOrCreateRootHomeTask();
         // Current focused window
         Task focusedRootTask = createTask(
-                mDisplayContent, WINDOWING_MODE_FREEFORM, ACTIVITY_TYPE_STANDARD);
+                mDefaultDisplay, WINDOWING_MODE_FREEFORM, ACTIVITY_TYPE_STANDARD);
         Task focusedTask = createTaskInRootTask(focusedRootTask, 0 /* userId */);
-        mDisplayContent.mCurrentFocus = createAppWindow(focusedTask, TYPE_APPLICATION,
+        mDefaultDisplay.mCurrentFocus = createAppWindow(focusedTask, TYPE_APPLICATION,
                 "App Window");
         spyOn(mWm.mAtmService);
 
         mWm.handleTaskFocusChange(tappedTask, null /* window */);
 
         verify(mWm.mAtmService, never()).setFocusedTask(tappedTask.mTaskId, null);
+
+        focusedRootTask.setFloatingWindow(true);
+        assertTrue(focusedRootTask.isFloatingWindow());
+        mWm.handleTaskFocusChange(tappedTask, null /* window */);
+
+        verify(mWm.mAtmService).setFocusedTask(tappedTask.mTaskId, null);
     }
 
     @Test
