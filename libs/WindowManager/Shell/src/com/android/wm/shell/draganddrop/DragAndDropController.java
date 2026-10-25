@@ -106,6 +106,9 @@ public class DragAndDropController implements RemoteCallable<DragAndDropControll
     private final Transitions mTransitions;
     private final DesktopState mDesktopState;
     private SplitScreenController mSplitScreen;
+    private Lazy<java.util.Optional<com.android.wm.shell.pinnedlayer.phone.PinnedLayerController>>
+            mSidebarFloatingController;
+    private com.android.wm.shell.common.TaskStackListenerImpl mSidebarTaskStackListener;
     private final BubbleFeatureConfig mBubbleFeatureConfig;
     private Lazy<DragToBubbleController> mDragToBubbleController;
     private ShellExecutor mMainExecutor;
@@ -212,6 +215,17 @@ public class DragAndDropController implements RemoteCallable<DragAndDropControll
      */
     public void setSplitScreenController(SplitScreenController splitscreen) {
         mSplitScreen = splitscreen;
+    }
+
+    public void setSidebarFloatingController(
+            Lazy<java.util.Optional<com.android.wm.shell.pinnedlayer.phone.PinnedLayerController>>
+                    controller) {
+        mSidebarFloatingController = controller;
+    }
+
+    public void setSidebarTaskStackListener(
+            com.android.wm.shell.common.TaskStackListenerImpl listener) {
+        mSidebarTaskStackListener = listener;
     }
 
     /** Adds a listener to be notified of drag and drop events. */

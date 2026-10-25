@@ -16,6 +16,11 @@
 
 package com.android.wm.shell.pinnedlayer.phone
 
+import android.view.WindowManager.TRANSIT_TO_BACK
+import android.app.WindowConfiguration.WINDOWING_MODE_UNDEFINED
+import com.android.wm.shell.recents.RecentsTransitionHandler
+import com.android.wm.shell.sysui.KeyguardChangeListener
+import com.android.wm.shell.sysui.ShellController
 import android.app.ActivityManager.RunningTaskInfo
 import android.app.WindowConfiguration
 import android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM
@@ -51,8 +56,10 @@ import com.android.wm.shell.common.MultiDisplayDragMoveIndicatorController
 import com.android.wm.shell.desktopmode.DesktopTestHelpers
 import com.android.wm.shell.desktopmode.FakeShellDesktopState
 import com.android.wm.shell.desktopmode.WindowDragTransitionHandler
+import com.android.wm.shell.recents.RecentsTransitionStateListener
 import com.android.wm.shell.shared.TransactionPool
 import com.android.wm.shell.shared.desktopmode.FakeDesktopState
+import com.android.wm.shell.sysui.OverviewVisibilityChangeListener
 import com.android.wm.shell.sysui.ShellInit
 import com.android.wm.shell.transition.Transitions
 import kotlin.math.roundToInt
@@ -139,6 +146,131 @@ class PinnedLayerControllerTest : ShellTestCase() {
                 transactionPool,
                 multiDisplayDragMoveIndicatorController,
             )
+    }
+
+    private fun splitPane(id: Int) = setupTask(taskId = id).apply {
+        parentTaskId = 1000
+        isVisible = true
+        isVisibleRequested = true
+        configuration.windowConfiguration.setActivityType(WindowConfiguration.ACTIVITY_TYPE_STANDARD)
+        configuration.windowConfiguration.setWindowingMode(WindowConfiguration.WINDOWING_MODE_MULTI_WINDOW)
+    }
+
+    @Test fun floatingEntrySharesBudgetWithThreeSplitPanesAndMinimizesOldestOnSixth() {
+        val panes = (101..103).map { splitPane(it) }
+        whenever(shellTaskOrganizer.getRunningTasks(DEFAULT_DISPLAY)).thenReturn(ArrayList(panes))
+        val first = setupTask(taskId = 201)
+        val second = setupTask(taskId = 202)
+        pinTask(first)
+        pinTask(second)
+        val next = setupTask(taskId = 203)
+        val wct = requireNotNull(pinnedLayerController.pinTask(mock(), next, null))
+        assertTrue(wct.changes[first.token.asBinder()]?.hidden == true)
+        assertFalse(wct.changes[second.token.asBinder()]?.hidden == true)
+        assertFalse(wct.hierarchyOps.any {
+            it.type == WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_REMOVE_TASK
+        })
+    }
+
+    @Test fun splitEntryAndAddReconcileThroughTransitionObserver() {
+        assertSplitTransitionCapacity(TRANSIT_OPEN)
+    }
+
+    @Test fun recentsGroupRestoreReconcilesThroughTransitionObserver() {
+        assertSplitTransitionCapacity(TRANSIT_TO_FRONT)
+    }
+
+    @Test fun splitResizeReconcilesThroughTransitionObserver() {
+        assertSplitTransitionCapacity(TRANSIT_CHANGE)
+    }
+
+    private fun assertSplitTransitionCapacity(mode: Int) {
+        val floats = (201..205).map { setupTask(taskId = it) }
+        floats.forEach { pinTask(it) }
+        whenever(shellTaskOrganizer.getRunningTasks(DEFAULT_DISPLAY)).thenReturn(arrayListOf())
+        val panes = (101..103).map { splitPane(it) }
+        val info = TransitionInfo(mode, FLAG_NONE)
+        panes.forEach { task ->
+            info.addChange(TransitionInfo.Change(task.token, mock()).apply {
+                taskInfo = task
+                this.mode = mode
+            })
+        }
+        org.mockito.Mockito.clearInvocations(shellTaskOrganizer)
+        pinnedLayerController.onTransitionReady(mock(), info, startTransaction, finishTransaction)
+        val captor = argumentCaptor<WindowContainerTransaction>()
+        verify(shellTaskOrganizer).applyTransaction(captor.capture())
+        floats.take(3).forEach { assertTrue(captor.firstValue.changes[it.token.asBinder()]?.hidden == true) }
+        floats.drop(3).forEach { assertFalse(captor.firstValue.changes[it.token.asBinder()]?.hidden == true) }
+    }
+
+    @Test fun splitToFloatingDoesNotCountTheIncomingTaskTwice() {
+        val panes = (101..104).map { splitPane(it) }
+        whenever(shellTaskOrganizer.getRunningTasks(DEFAULT_DISPLAY)).thenReturn(ArrayList(panes))
+        val first = setupTask(taskId = 201)
+        pinTask(first)
+        val incoming = panes.last()
+        val wct = requireNotNull(pinnedLayerController.pinTask(mock(), incoming, null))
+        assertFalse(wct.changes[first.token.asBinder()]?.hidden == true)
+    }
+
+    private fun initController() {
+        val init = argumentCaptor<Runnable>()
+        verify(shellInit).addInitCallback(init.capture(), eq(pinnedLayerController))
+        init.firstValue.run()
+    }
+
+    @Test
+    fun vanishedDesktopTask_doesNotNotifyFloatingListeners() {
+        val init = argumentCaptor<Runnable>()
+        verify(shellInit).addInitCallback(init.capture(), eq(pinnedLayerController))
+        init.firstValue.run()
+        val vanished = argumentCaptor<ShellTaskOrganizer.TaskVanishedListener>()
+        verify(shellTaskOrganizer).addTaskVanishedListener(vanished.capture())
+        val listener = mock<PinnedLayerController.PinnedTasksListener>()
+        pinnedLayerController.addPinnedTasksListener(listener)
+        vanished.firstValue.onTaskVanished(android.app.ActivityManager.RunningTaskInfo().apply {
+            taskId = 77
+            isFloatingWindow = false
+        })
+        verifyNoInteractions(listener)
+    }
+
+    @Test
+    fun floatingDragEnded_preservesPreImeBasePosition() {
+        val task = setupTask(bounds = Rect(100, 100, 900, 900)).apply {
+            isFloatingWindow = true
+            floatingWindowScale = .75f
+            floatingWindowPosition.set(100, 300)
+            positionInParent = android.graphics.Point(100, 120)
+        }
+        pinTask(task)
+        org.mockito.Mockito.clearInvocations(shellTaskOrganizer, transitions)
+        val start = task.presentationBounds
+        val end = Rect(start).apply { offset(60, 80) }
+        assertTrue(pinnedLayerController.onDragEnded(leash, task, start, end))
+        val wct = argumentCaptor<WindowContainerTransaction>()
+        verify(shellTaskOrganizer).applyTransaction(wct.capture())
+        val change = wct.firstValue.changes[task.token.asBinder()]!!
+        assertEquals(android.graphics.Point(160, 380), change.floatingWindowPosition)
+        assertEquals(.75f, change.floatingWindowScale)
+        assertEquals(0, change.windowSetMask and WindowConfiguration.WINDOW_CONFIG_BOUNDS)
+    }
+
+    @Test
+    fun floatingDragEnded_withoutMovementDoesNotCommitImeOffset() {
+        val task = setupTask(bounds = Rect(100, 100, 900, 900)).apply {
+            isFloatingWindow = true
+            floatingWindowScale = .75f
+            floatingWindowPosition.set(100, 300)
+            positionInParent = android.graphics.Point(100, 120)
+        }
+        pinTask(task)
+        org.mockito.Mockito.clearInvocations(shellTaskOrganizer, transitions)
+        val bounds = task.presentationBounds
+        assertTrue(pinnedLayerController.onDragEnded(leash, task, bounds, Rect(bounds)))
+        verify(shellTaskOrganizer, never()).applyTransaction(any())
+        verify(transitions, never()).startTransition(any(), any(), anyOrNull())
     }
 
     @Test
@@ -303,45 +435,13 @@ class PinnedLayerControllerTest : ShellTestCase() {
     }
 
     @Test
-    fun moveToDisplay_policiesAreValid_startTransition() {
+    fun moveToDisplay_nonDefaultDisplay_rejected() {
         val task = setupTask()
         pinTask(task)
         setupDisplay(DISPLAY_1, isDesktopModeSupported = true)
 
-        val result = pinnedLayerController.moveToDisplay(task, DISPLAY_1, DEFAULT_TASK_BOUNDS)
-        assertTrue(result)
-    }
-
-    @Test
-    fun moveToDisplay_taskHasInvalidBounds_clampBoundsAndMove() {
-        val task = setupTask()
-        pinTask(task)
-        setupDisplay(DISPLAY_1)
-
-        val displayLayout = requireNotNull(displayController.getDisplayLayout(DISPLAY_1))
-        val newBounds = Rect(DEFAULT_TASK_BOUNDS)
-        // The window was moved behind the right edge.
-        newBounds.offset(displayLayout.width(), 0)
-
-        // Assert transition was started.
-        val result = pinnedLayerController.moveToDisplay(task, DISPLAY_1, newBounds)
-        assertTrue(result)
-
-        // Assert bounds change.
-        val wctCaptor = argumentCaptor<WindowContainerTransaction>()
-        verify(transitions).startTransition(any(), wctCaptor.capture(), anyOrNull())
-
-        val wct = wctCaptor.firstValue
-        val changeBounds = wct.findBoundsChange(task)
-        val expectedBounds =
-            Rect(
-                DISPLAY_STABLE_BOUNDS.right - MIN_WINDOW_SIZE,
-                newBounds.top,
-                DISPLAY_STABLE_BOUNDS.right,
-                newBounds.bottom,
-            )
-
-        assertEquals(expectedBounds, changeBounds)
+        assertFalse(pinnedLayerController.moveToDisplay(task, DISPLAY_1, DEFAULT_TASK_BOUNDS))
+        verify(transitions, never()).startTransition(any(), any(), anyOrNull())
     }
 
     @Test
@@ -376,15 +476,12 @@ class PinnedLayerControllerTest : ShellTestCase() {
     }
 
     @Test
-    fun onDisplayDisconnect_taskOnRemovedDisplay_returnsWct() {
+    fun pinTask_nonDefaultDisplay_rejected() {
         setupDisplay(displayId = DISPLAY_1, isDesktopModeSupported = true)
         val task = setupTask(displayId = DISPLAY_1)
 
-        pinTask(task)
-
-        val wct =
-            pinnedLayerController.getDisplayDisconnectChanges(mock(), DISPLAY_1, DEFAULT_DISPLAY)
-        assertNotNull(wct, "wct should not be null if task is on disconnected display")
+        assertTrue(pinnedLayerController.pinTask(mock(), task, null) == null)
+        assertFalse(pinnedLayerController.isPinned(task.taskId))
     }
 
     @Test
@@ -400,7 +497,7 @@ class PinnedLayerControllerTest : ShellTestCase() {
     }
 
     @Test
-    fun checkFullscreenTaskOpened_closesPinnedTask() {
+    fun checkFullscreenTaskOpened_keepsPinnedTask() {
         val pinnedTask = setupTask(displayId = DEFAULT_DISPLAY)
         pinTask(pinnedTask)
 
@@ -416,11 +513,12 @@ class PinnedLayerControllerTest : ShellTestCase() {
 
         pinnedLayerController.onTransitionReady(mock(), info, startTransaction, finishTransaction)
 
-        verify(transitions).startTransition(eq(TRANSIT_CLOSE), any(), anyOrNull())
+        verify(transitions, never()).startTransition(eq(TRANSIT_CLOSE), any(), anyOrNull())
+        assertTrue(pinnedLayerController.isPinned(pinnedTask.taskId))
     }
 
     @Test
-    fun checkFullscreenTaskToFront_closesPinnedTask() {
+    fun checkFullscreenTaskToFront_keepsPinnedTask() {
         val pinnedTask = setupTask(displayId = DEFAULT_DISPLAY)
         pinTask(pinnedTask)
 
@@ -436,11 +534,12 @@ class PinnedLayerControllerTest : ShellTestCase() {
 
         pinnedLayerController.onTransitionReady(mock(), info, startTransaction, finishTransaction)
 
-        verify(transitions).startTransition(eq(TRANSIT_CLOSE), any(), anyOrNull())
+        verify(transitions, never()).startTransition(eq(TRANSIT_CLOSE), any(), anyOrNull())
+        assertTrue(pinnedLayerController.isPinned(pinnedTask.taskId))
     }
 
     @Test
-    fun checkFullscreenTaskChanged_closesPinnedTask() {
+    fun checkFullscreenTaskChanged_keepsPinnedTask() {
         val pinnedTask = setupTask(displayId = DEFAULT_DISPLAY)
         pinTask(pinnedTask)
 
@@ -456,7 +555,8 @@ class PinnedLayerControllerTest : ShellTestCase() {
 
         pinnedLayerController.onTransitionReady(mock(), info, startTransaction, finishTransaction)
 
-        verify(transitions).startTransition(eq(TRANSIT_CLOSE), any(), anyOrNull())
+        verify(transitions, never()).startTransition(eq(TRANSIT_CLOSE), any(), anyOrNull())
+        assertTrue(pinnedLayerController.isPinned(pinnedTask.taskId))
     }
 
     @Test
@@ -518,6 +618,222 @@ class PinnedLayerControllerTest : ShellTestCase() {
         pinnedLayerController.onTransitionReady(mock(), info, startTransaction, finishTransaction)
 
         verify(transitions, never()).startTransition(eq(TRANSIT_CLOSE), any(), anyOrNull())
+    }
+
+    @Test
+    fun expandedFloatingEligibility_excludesMiniStashMinimizedAndOtherDisplays() {
+        assertFalse(pinnedLayerController.hasExpandedFloatingWindows())
+        val task = setupTask(taskId = 201).apply { isVisible = true }
+        pinTask(task)
+        task.isFloatingWindow = true
+        assertTrue(pinnedLayerController.hasExpandedFloatingWindows())
+        val entry = presentationController.miniState.enter(task.userId, task.taskId,
+            FloatingMiniState.Restore(Rect(DEFAULT_TASK_BOUNDS), Rect(DEFAULT_TASK_BOUNDS), 1f),
+            Rect(0, 0, 100, 100), .3f)
+        assertFalse(pinnedLayerController.hasExpandedFloatingWindows())
+        entry.edge = FloatingMiniState.Edge.LEFT
+        assertFalse(pinnedLayerController.hasExpandedFloatingWindows())
+        presentationController.miniState.remove(task.userId, task.taskId)
+        task.isVisible = false
+        assertFalse(pinnedLayerController.hasExpandedFloatingWindows())
+        task.isVisible = true
+        task.displayId = 1
+        assertFalse(pinnedLayerController.hasExpandedFloatingWindows())
+        task.displayId = DEFAULT_DISPLAY
+        pinnedLayerController.minimizeTask(task)
+        assertFalse(pinnedLayerController.hasExpandedFloatingWindows())
+    }
+
+    @Test
+    fun pinTask_unownedFreeform_isNotFloating() {
+        val task = setupTask()
+        shellTaskOrganizer.stub { on { getRunningTaskInfo(task.taskId) } doReturn task }
+
+        assertFalse(pinnedLayerController.isPinned(task.taskId))
+    }
+
+    @Test
+    fun pinTask_secondWindow_doesNotRemoveFirst() {
+        val first = setupTask(taskId = 201)
+        pinTask(first)
+        val second = setupTask(taskId = 202)
+
+        val wct = requireNotNull(pinnedLayerController.pinTask(mock(), second, null))
+
+        assertTrue(pinnedLayerController.isPinned(first.taskId))
+        assertFalse(wct.hierarchyOps.any {
+            it.type == WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_REMOVE_TASK
+        })
+    }
+
+    @Test
+    fun pinTask_sixthWindow_minimizesOldestWithoutClosing() {
+        val tasks = (201..206).map { setupTask(taskId = it) }
+        tasks.take(5).forEach { pinTask(it) }
+
+        val wct = requireNotNull(pinnedLayerController.pinTask(mock(), tasks.last(), null))
+
+        assertTrue(wct.changes[tasks.first().token.asBinder()]?.hidden == true)
+        assertTrue(wct.hierarchyOps.any {
+            it.container == tasks.first().token.asBinder() &&
+                it.type == WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_REORDER &&
+                !it.toTop
+        })
+        assertFalse(wct.hierarchyOps.any {
+            it.type == WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_REMOVE_TASK
+        })
+        assertTrue(pinnedLayerController.isPinned(tasks.first().taskId))
+    }
+
+    @Test
+    fun rotateTask_suppliesMissingStartPresentationBeforeDefaultHandler() {
+        assertRotatePresentation(preserveCoreBounds = false)
+    }
+
+    @Test
+    fun appFinish_clearsSurvivingRecentTaskAfterTransition() {
+        org.mockito.kotlin.doAnswer {
+            it.getArgument<Runnable>(0).run()
+            null
+        }.whenever(transitions).runOnIdle(any())
+        assertAppDepartureLeavesFloating(TRANSIT_CLOSE)
+    }
+
+    @Test
+    fun sleepWakeToBackParticipants_keepFloatingWithoutKeyguardCallback() {
+        for ((id, type) in listOf(201 to android.view.WindowManager.TRANSIT_SLEEP,
+                202 to android.view.WindowManager.TRANSIT_WAKE)) {
+            val task = setupTask(bounds = Rect(100, 200, 900, 800), taskId = id).apply { isFloatingWindow = true }
+            pinTask(task)
+            task.configuration.windowConfiguration.setAlwaysOnTop(false)
+            val info = TransitionInfo(type, FLAG_NONE).apply {
+                addChange(TransitionInfo.Change(task.token, leash).apply {
+                    taskInfo = task
+                    mode = TRANSIT_TO_BACK
+                })
+            }
+            pinnedLayerController.onTransitionReady(mock(), info, startTransaction, finishTransaction)
+            assertTrue(pinnedLayerController.getPinnedTasks().any { it.taskId == task.taskId })
+        }
+        verify(shellTaskOrganizer, never()).applyTransaction(any())
+    }
+
+    @Test
+    fun maximizeTask_clearsFloatingAndKeepsTask() {
+        val task = setupTask(taskId = 201)
+        pinTask(task)
+
+        assertTrue(pinnedLayerController.maximizeTask(task))
+
+        val captor = argumentCaptor<WindowContainerTransaction>()
+        verify(transitions).startTransition(eq(TRANSIT_CHANGE), captor.capture(), anyOrNull())
+        val wct = captor.firstValue
+        assertEquals(WINDOWING_MODE_FULLSCREEN,
+            wct.changes[task.token.asBinder()]?.windowingMode)
+        val change = requireNotNull(wct.changes[task.token.asBinder()])
+        assertTrue(change.changeMask and
+            WindowContainerTransaction.Change.CHANGE_FLOATING_WINDOW != 0)
+        assertFalse(change.floatingWindow)
+        assertTrue(wct.hierarchyOps.any {
+            it.type == WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_SET_ALWAYS_ON_TOP &&
+                it.container == task.token.asBinder() && !it.isAlwaysOnTop
+        })
+        assertFalse(wct.hierarchyOps.any {
+            it.type == WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_REMOVE_TASK
+        })
+    }
+
+    @Test
+    fun pinRequest_restoresMinimizedFloatingTaskAndAppliesCapacity() {
+        val tasks = (401..406).map { setupTask(taskId = it) }
+        tasks.forEach { pinTask(it) }
+
+        val wct = requireNotNull(pinnedLayerController.pinTask(mock(), tasks.first(), null))
+
+        assertFalse(requireNotNull(wct.changes[tasks.first().token.asBinder()]).hidden)
+        assertTrue(requireNotNull(wct.changes[tasks[1].token.asBinder()]).hidden)
+        assertTrue(wct.hierarchyOps.any {
+            it.type == WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_REPARENT &&
+                it.container == tasks.first().token.asBinder() && it.toTop
+        })
+    }
+
+    @Test
+    fun keyguardVisibility_hidesAndRestoresFloatingTask() {
+        val task = setupTask(taskId = 201)
+        pinTask(task)
+        whenever(shellTaskOrganizer.getRunningTasks(DEFAULT_DISPLAY)).thenReturn(arrayListOf(task))
+        val shellController = mock<ShellController>()
+        pinnedLayerController.configureVisibility(shellController, mock<RecentsTransitionHandler>())
+        val listener = argumentCaptor<KeyguardChangeListener>()
+        verify(shellController).addKeyguardChangeListener(listener.capture())
+
+        listener.firstValue.onKeyguardVisibilityChanged(true, false, false)
+        listener.firstValue.onKeyguardVisibilityChanged(false, false, false)
+
+        val wct = argumentCaptor<WindowContainerTransaction>()
+        verify(shellTaskOrganizer, org.mockito.kotlin.times(2)).applyTransaction(wct.capture())
+        assertTrue(wct.firstValue.changes[task.token.asBinder()]!!.hidden)
+        assertFalse(wct.lastValue.changes[task.token.asBinder()]!!.hidden)
+        assertTrue(pinnedLayerController.isPinned(task.taskId))
+    }
+
+    @Test
+    fun overviewVisibility_hidesAndRestoresFloatingTask() {
+        val task = setupTask(taskId = 201)
+        pinTask(task)
+        whenever(shellTaskOrganizer.getRunningTasks(DEFAULT_DISPLAY)).thenReturn(arrayListOf(task))
+        val shellController = mock<ShellController>()
+        pinnedLayerController.configureVisibility(shellController, mock<RecentsTransitionHandler>())
+        val listener = argumentCaptor<OverviewVisibilityChangeListener>()
+        verify(shellController).addOverviewVisibilityChangeListener(listener.capture())
+
+        listener.firstValue.onOverviewShown(DEFAULT_DISPLAY)
+        listener.firstValue.onOverviewHidden(DEFAULT_DISPLAY)
+
+        val wct = argumentCaptor<WindowContainerTransaction>()
+        verify(shellTaskOrganizer, org.mockito.kotlin.times(2)).applyTransaction(wct.capture())
+        assertTrue(wct.firstValue.changes[task.token.asBinder()]!!.hidden)
+        assertFalse(wct.lastValue.changes[task.token.asBinder()]!!.hidden)
+    }
+
+    @Test
+    fun recentsHomeFinish_overviewStillVisible_keepsTasksAndHandlesHidden() {
+        val task = setupTask(taskId = 201).apply { isFloatingWindow = true }
+        pinTask(task)
+        val handles = mock<FloatingMinimizeHandles>()
+        PinnedLayerController::class.java.getDeclaredField("minimizeHandles").apply {
+            isAccessible = true
+            set(pinnedLayerController, handles)
+        }
+        val shellController = mock<ShellController>()
+        val recents = mock<RecentsTransitionHandler>()
+        pinnedLayerController.configureVisibility(shellController, recents)
+        val state = argumentCaptor<RecentsTransitionStateListener>()
+        val overview = argumentCaptor<OverviewVisibilityChangeListener>()
+        verify(recents).addTransitionStateListener(state.capture())
+        verify(shellController).addOverviewVisibilityChangeListener(overview.capture())
+        org.mockito.kotlin.doAnswer {
+            it.getArgument<Runnable>(0).run()
+            null
+        }.whenever(transitions).runOnIdle(any())
+        whenever(shellController.isOverviewVisible(DEFAULT_DISPLAY)).thenReturn(true)
+        overview.firstValue.onOverviewShown(DEFAULT_DISPLAY)
+        org.mockito.Mockito.clearInvocations(shellTaskOrganizer, handles, recents)
+
+        state.firstValue.onTransitionFinishedToHome(DEFAULT_DISPLAY)
+
+        val transactions = argumentCaptor<WindowContainerTransaction>()
+        verify(shellTaskOrganizer).applyTransaction(transactions.capture())
+        assertTrue(transactions.firstValue.changes[task.token.asBinder()]!!.hidden)
+        verify(handles).setVisible(false)
+        verify(handles, never()).setVisible(true)
+        verify(recents).setFloatingTasksHidden(DEFAULT_DISPLAY, true)
+
+        whenever(shellController.isOverviewVisible(DEFAULT_DISPLAY)).thenReturn(false)
+        overview.firstValue.onOverviewHidden(DEFAULT_DISPLAY)
+        verify(handles).setVisible(true)
+        verify(recents).setFloatingTasksHidden(DEFAULT_DISPLAY, false)
     }
 
     private fun setupTask(
@@ -614,5 +930,96 @@ class PinnedLayerControllerTest : ShellTestCase() {
                 DISPLAY_WIDTH - DISPLAY_STABLE_INSETS.right,
                 DISPLAY_HEIGHT - DISPLAY_STABLE_INSETS.bottom,
             )
+    }
+
+
+    @Test
+    fun deskMinimizedEntry_retainsFloatingIdentityAndEdgeRestoreGeometry() {
+        val task = setupTask(bounds = Rect(100, 100, 700, 900))
+        val wct = WindowContainerTransaction()
+        assertTrue(pinnedLayerController.prepareFloatingTask(task, wct,
+            task.configuration.windowConfiguration.bounds, true))
+        assertTrue(pinnedLayerController.isPinned(task.taskId))
+        assertTrue(wct.changes[task.token.asBinder()]!!.hidden)
+        assertEquals(Rect(100, 100, 700, 900), task.configuration.windowConfiguration.bounds)
+        assertTrue(wct.hierarchyOps.any { !it.toTop })
+    }
+
+
+    private fun assertRotatePresentation(preserveCoreBounds: Boolean, hidden: Boolean = false) {
+        if (hidden) {
+            val shell = mock<ShellController>()
+            pinnedLayerController.configureVisibility(shell, mock())
+            val listener = argumentCaptor<KeyguardChangeListener>()
+            verify(shell).addKeyguardChangeListener(listener.capture())
+            listener.firstValue.onKeyguardVisibilityChanged(true, false, false)
+        }
+        val task = setupTask(taskId = 201).apply {
+            isFloatingWindow = true
+            floatingWindowScale = .75f
+            positionInParent = android.graphics.Point(300, 100)
+            configuration.windowConfiguration.setBounds(Rect(0, 0, 800, 1200))
+        }
+        val start = Rect(task.presentationBounds)
+        val transition = mock<IBinder>()
+        whenever(transitions.startTransition(eq(TRANSIT_CHANGE), any(), anyOrNull()))
+            .thenReturn(transition)
+        assertTrue(pinnedLayerController.rotateTask(task))
+        val change = TransitionInfo.Change(task.token, leash).apply {
+            taskInfo = task
+            mode = TRANSIT_CHANGE
+            setStartAbsBounds(Rect(0, 0, 800, 1200))
+            setEndAbsBounds(Rect(0, 0, 1200, 800))
+            if (preserveCoreBounds) setStartFloatingWindowBounds(Rect(1, 2, 301, 502))
+        }
+        val info = TransitionInfo(TRANSIT_CHANGE, FLAG_NONE).apply { addChange(change) }
+        pinnedLayerController.onTransitionReady(transition, info,
+            startTransaction, finishTransaction)
+        assertEquals(if (preserveCoreBounds) Rect(1, 2, 301, 502)
+            else if (hidden) Rect() else start, change.startFloatingWindowBounds)
+    }
+
+    private fun assertAppDepartureLeavesFloating(mode: Int) {
+        val task = setupTask(bounds = Rect(100, 200, 900, 800), taskId = 201).apply { isFloatingWindow = true }
+        pinTask(task)
+        task.configuration.windowConfiguration.setAlwaysOnTop(false)
+        task.isVisible = false
+        val info = TransitionInfo(mode, FLAG_NONE).apply {
+            addChange(TransitionInfo.Change(task.token, leash).apply {
+                taskInfo = task
+                this.mode = mode
+            })
+        }
+
+        pinnedLayerController.onTransitionReady(mock(), info, startTransaction, finishTransaction)
+
+        assertTrue(pinnedLayerController.getPinnedTasks().isEmpty())
+        val field = PinnedLayerController::class.java.getDeclaredField("minimizedTasks")
+            .apply { isAccessible = true }
+        assertTrue((field.get(pinnedLayerController) as Set<*>).isEmpty())
+        val wct = argumentCaptor<WindowContainerTransaction>()
+        verify(shellTaskOrganizer).applyTransaction(wct.capture())
+        val change = requireNotNull(wct.firstValue.changes[task.token.asBinder()])
+        assertFalse(change.floatingWindow)
+        assertFalse(change.disablePip)
+        assertFalse(change.hidden)
+        assertEquals(WINDOWING_MODE_UNDEFINED, change.windowingMode)
+        assertTrue(requireNotNull(wct.firstValue.findBoundsChange(task)).isEmpty)
+        assertTrue(wct.firstValue.hierarchyOps.any {
+            it.type == WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_SET_ALWAYS_ON_TOP &&
+                !it.isAlwaysOnTop
+        })
+        assertFalse(wct.firstValue.hierarchyOps.any { it.toTop })
+        // A normal relaunch must not enter the retained-minimized restoration branch.
+        task.isFloatingWindow = false
+        task.configuration.windowConfiguration.setWindowingMode(WINDOWING_MODE_FULLSCREEN)
+        val launch = TransitionInfo(TRANSIT_TO_FRONT, FLAG_NONE).apply {
+            addChange(TransitionInfo.Change(task.token, leash).apply {
+                taskInfo = task
+                this.mode = TRANSIT_TO_FRONT
+            })
+        }
+        pinnedLayerController.onTransitionReady(mock(), launch, startTransaction, finishTransaction)
+        assertTrue(pinnedLayerController.getPinnedTasks().isEmpty())
     }
 }
