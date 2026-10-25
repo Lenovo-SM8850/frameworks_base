@@ -16,6 +16,9 @@
 
 package android.hardware.display;
 
+import android.os.IBinder;
+import android.view.Surface;
+import com.libremobileos.freeform.ILMOFreeformDisplayCallback;
 import android.annotation.FloatRange;
 import android.annotation.IntDef;
 import android.annotation.Nullable;
@@ -24,21 +27,17 @@ import android.graphics.Point;
 import android.hardware.SensorManager;
 import android.hardware.input.HostUsiVersion;
 import android.os.Handler;
-import android.os.IBinder;
 import android.os.PowerManager;
 import android.util.IntArray;
 import android.util.SparseArray;
 import android.util.SparseIntArray;
 import android.view.Display;
 import android.view.DisplayInfo;
-import android.view.Surface;
 import android.view.SurfaceControl;
 import android.view.SurfaceControl.RefreshRateRange;
 import android.view.SurfaceControl.Transaction;
 import android.window.DisplayWindowPolicyController;
 import android.window.ScreenCaptureInternal;
-
-import com.libremobileos.freeform.ILMOFreeformDisplayCallback;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
