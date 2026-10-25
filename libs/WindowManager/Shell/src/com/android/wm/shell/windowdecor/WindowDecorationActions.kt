@@ -80,6 +80,10 @@ interface WindowDecorationActions {
     /** Moves task to split screen. */
     fun onToSplitScreen(taskId: Int)
 
+    fun onAddSplitBelow(taskId: Int) {}
+
+    fun onReplaceSplitApp(taskId: Int) {}
+
     /** Moves task to desktop windowing. */
     fun onToDesktop(taskId: Int, transitionSource: DesktopModeTransitionSource)
 
@@ -137,8 +141,4 @@ interface WindowDecorationActions {
 
     /** Opens app's info page in settings. */
     fun onOpenAppInfo(taskInfo: RunningTaskInfo)
-
-    fun onAddSplitBelow(taskId: Int) {}
-
-    fun onReplaceSplitApp(taskId: Int) {}
 }

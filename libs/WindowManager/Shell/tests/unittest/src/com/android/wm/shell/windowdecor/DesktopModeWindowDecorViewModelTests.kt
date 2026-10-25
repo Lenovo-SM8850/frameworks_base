@@ -145,6 +145,22 @@ class DesktopModeWindowDecorViewModelTests : DesktopModeWindowDecorViewModelTest
     }
 
     @Test
+    fun floatingFocus_usesLiveOrganizerFocusInsteadOfTransitionHistory() {
+        val task = createTask(windowingMode = WINDOWING_MODE_FREEFORM).apply {
+            isFloatingWindow = true
+            isFocused = false
+        }
+        val decoration = mock<WindowDecorationWrapper>()
+        whenever(decoration.taskInfo).thenReturn(task)
+        val region = android.graphics.Region()
+        whenever(decoration.exclusionRegion).thenReturn(region)
+        windowDecorByTaskIdSpy.put(task.taskId, decoration)
+        whenever(mockTaskOrganizer.getRunningTaskInfo(task.taskId)).thenReturn(task)
+        desktopModeWindowDecorViewModel.onFocusedTaskChanged(task, true, true)
+        verify(decoration).relayout(task, false, region)
+    }
+
+    @Test
     fun floatingEntry_waitsForTheTransitionBeforeRecreatingTheHandle() {
         val original = createTask(windowingMode = WINDOWING_MODE_FULLSCREEN)
         val decoration = mock<WindowDecorationWrapper>()
@@ -159,22 +175,6 @@ class DesktopModeWindowDecorViewModelTests : DesktopModeWindowDecorViewModelTest
 
         verify(mockTransitions).runOnIdle(any())
         verify(decoration, never()).close()
-    }
-
-    @Test
-    fun floatingFocus_usesLiveOrganizerFocusInsteadOfTransitionHistory() {
-        val task = createTask(windowingMode = WINDOWING_MODE_FREEFORM).apply {
-            isFloatingWindow = true
-            isFocused = false
-        }
-        val decoration = mock<WindowDecorationWrapper>()
-        whenever(decoration.taskInfo).thenReturn(task)
-        val region = android.graphics.Region()
-        whenever(decoration.exclusionRegion).thenReturn(region)
-        windowDecorByTaskIdSpy.put(task.taskId, decoration)
-        whenever(mockTaskOrganizer.getRunningTaskInfo(task.taskId)).thenReturn(task)
-        desktopModeWindowDecorViewModel.onFocusedTaskChanged(task, true, true)
-        verify(decoration).relayout(task, false, region)
     }
 
     @Test
@@ -792,6 +792,36 @@ class DesktopModeWindowDecorViewModelTests : DesktopModeWindowDecorViewModelTest
         windowDecorationActions.onToSplitScreen(decor.taskInfo.taskId)
 
         verify(mockDesktopTasksController).requestSplit(decor.taskInfo, leftOrTop = false)
+    }
+
+    @Test
+    fun testDecor_onClickToSplitScreen_floatingWithoutCompanion_requestsSplit() {
+        val windowDecorationActions = createDefaultWindowActions()
+        spyContext.resources.configuration.orientation = Configuration.ORIENTATION_PORTRAIT
+        val decor = createOpenTaskDecoration(windowingMode = WINDOWING_MODE_FREEFORM)
+        decor.taskInfo.isFloatingWindow = true
+        whenever(mockSplitScreenController.isSplitScreenVisible()).thenReturn(false)
+        whenever(mockSplitScreenController.hasFloatingSplitCompanion(decor.taskInfo))
+            .thenReturn(false)
+
+        windowDecorationActions.onToSplitScreen(decor.taskInfo.taskId)
+
+        verify(mockDesktopTasksController).requestSplit(decor.taskInfo, leftOrTop = true)
+        verify(mockSplitScreenController, never()).moveFloatingTaskToSplit(decor.taskInfo.taskId)
+    }
+
+    @Test
+    fun testDecor_onClickToSplitScreen_floatingWithCompanion_movesToSplit() {
+        val windowDecorationActions = createDefaultWindowActions()
+        val decor = createOpenTaskDecoration(windowingMode = WINDOWING_MODE_FREEFORM)
+        decor.taskInfo.isFloatingWindow = true
+        whenever(mockSplitScreenController.hasFloatingSplitCompanion(decor.taskInfo))
+            .thenReturn(true)
+
+        windowDecorationActions.onToSplitScreen(decor.taskInfo.taskId)
+
+        verify(mockSplitScreenController).moveFloatingTaskToSplit(decor.taskInfo.taskId)
+        verify(mockDesktopTasksController, never()).requestSplit(any(), any())
     }
 
     @Test
