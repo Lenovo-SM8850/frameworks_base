@@ -29,7 +29,7 @@ import static android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_M
 import static android.view.WindowManager.LayoutParams.PRIVATE_FLAG_INTERCEPT_GLOBAL_DRAG_AND_DROP;
 import static android.view.WindowManager.LayoutParams.PRIVATE_FLAG_NO_MOVE_ANIMATION;
 import static android.view.WindowManager.LayoutParams.SYSTEM_FLAG_SHOW_FOR_ALL_USERS;
-import static android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
+import static android.view.WindowManager.LayoutParams.TYPE_DRAG;
 
 import static com.android.wm.shell.draganddrop.DragUtils.DRAG_TYPE_APP_LAUNCH;
 import static com.android.wm.shell.draganddrop.DragUtils.DRAG_TYPE_DATA;
@@ -264,11 +264,11 @@ public class DragAndDropController implements RemoteCallable<DragAndDropControll
         }
 
         final Context context = mDisplayController.getDisplayContext(displayId)
-                .createWindowContext(TYPE_APPLICATION_OVERLAY, null);
+                .createWindowContext(TYPE_DRAG, null);
         final WindowManager wm = context.getSystemService(WindowManager.class);
         final WindowManager.LayoutParams layoutParams = new WindowManager.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
-                TYPE_APPLICATION_OVERLAY,
+                TYPE_DRAG,
                 FLAG_NOT_FOCUSABLE | FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT);
         layoutParams.privateFlags |= SYSTEM_FLAG_SHOW_FOR_ALL_USERS
@@ -288,8 +288,11 @@ public class DragAndDropController implements RemoteCallable<DragAndDropControll
             dragToBubbleController = mDragToBubbleController.get();
             rootView.addView(dragToBubbleController.getDropTargetContainer());
         }
-        DragLayoutProvider dragLayout = new DragLayout(context, mSplitScreen,
-                dragToBubbleController, mIconProvider);
+        DragLayoutProvider dragLayout = new SidebarDragLayout(context,
+                new DragLayout(context, mSplitScreen, dragToBubbleController, mIconProvider),
+                mSplitScreen, () -> mSidebarFloatingController == null ? null
+                        : mSidebarFloatingController.get().orElse(null),
+                mShellTaskOrganizer, mSidebarTaskStackListener, mIconProvider);
         dragLayout.addDraggingView(rootView);
         try {
             wm.addView(rootView, layoutParams);
@@ -353,7 +356,7 @@ public class DragAndDropController implements RemoteCallable<DragAndDropControll
         ProtoLog.v(ShellProtoLogGroup.WM_SHELL_DRAG_AND_DROP,
                 "Handling vanished task: id=%d component=%s", taskInfo.taskId,
                 taskInfo.baseIntent.getComponent());
-        pd.dragSession.updateRunningTask();
+        if (!pd.dragSession.isSidebarAppDrag) pd.dragSession.updateRunningTask();
         pd.dragLayout.updateSession(pd.dragSession);
     }
 
@@ -381,7 +384,8 @@ public class DragAndDropController implements RemoteCallable<DragAndDropControll
             dragSession.updateRunningTask();
             final ActivityManager.RunningTaskInfo taskInfo = dragSession.runningTaskInfo;
             // Desktop tasks will have their own drag handling.
-            final boolean isDesktopDrag = taskInfo != null && taskInfo.isFreeform()
+            final boolean isDesktopDrag = !dragSession.isSidebarAppDrag
+                    && taskInfo != null && taskInfo.isFreeform()
                     && mDesktopState.canEnterDesktopMode();
             pd.dragHandler = isDesktopDrag ? null : resolveDragHandler(event, pd);
 
