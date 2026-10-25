@@ -159,6 +159,7 @@ class android.app.ActivityTaskManager exp
 class android.app.ApplicationPackageManager exp
     method checkPermission (Ljava/lang/String;Ljava/lang/String;)I redirect
     method getDefaultActivityIcon exp
+    method registerSpoofSettingsObserver ignore # No device settings observers on the host.
 
 class android.content.Context exp
 class android.content.ContentResolver exp
@@ -395,3 +396,10 @@ class android.view.selectiontoolbar.SelectionToolbarRequest exp #exp-but-throw
 class android.view.textservice.TextServicesManager exp #exp-but-throw
 class com.android.internal.os.BinderInternal exp #exp-but-throw
 
+# Shared icon policy has bounded, host-testable graphics helpers.
+class com.android.internal.appearance.AppIconResolver keepclass
+class com.android.internal.appearance.AppIconResolver$IconIndex keepclass
+class com.android.internal.appearance.AppIconResolver$ResourceOwner keepclass
+
+# Application startup invokes this service before the test application is ready.
+class android.security.gameprops.GamePropsSpoofService keepclass
