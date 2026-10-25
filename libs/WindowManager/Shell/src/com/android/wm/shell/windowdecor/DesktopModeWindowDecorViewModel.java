@@ -803,6 +803,25 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
         final WindowDecorationWrapper decoration = mWindowDecorByTaskId.get(taskInfo.taskId);
         if (decoration == null) return;
         final RunningTaskInfo oldTaskInfo = decoration.getTaskInfo();
+        if (FloatingDecorInfo.canSkipRelayout(oldTaskInfo, taskInfo)) {
+            decoration.updateFloatingTaskInfo(taskInfo);
+            return;
+        }
+        if (oldTaskInfo.isFloatingWindow != taskInfo.isFloatingWindow) {
+            // The transition must create the floating handle together with the task transform.
+            final int taskId = taskInfo.taskId;
+            mTransitions.runOnIdle(() -> {
+                final WindowDecorationWrapper current = mWindowDecorByTaskId.get(taskId);
+                final RunningTaskInfo latest = mTaskOrganizer.getRunningTaskInfo(taskId);
+                if (current == null || latest == null
+                        || current.getTaskInfo().isFloatingWindow == latest.isFloatingWindow) return;
+                try (SurfaceControl.Transaction t = mTransactionFactory.get()) {
+                    recreateWindowDecoration(latest, current.getTaskSurface(), t, t);
+                    t.apply();
+                }
+            });
+            return;
+        }
 
         if (taskInfo.displayId != oldTaskInfo.displayId
                 && !DesktopModeFlags.ENABLE_HANDLE_INPUT_FIX.isTrue()) {
