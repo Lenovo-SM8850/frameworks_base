@@ -188,7 +188,7 @@ class RecentsMixedTransition extends DefaultMixedHandler.MixedTransition {
                 }
             } else {
                 // notify pair-to-pair recents animation finish
-                mSplitHandler.onRecentsPairToPairAnimationFinish(wct);
+                mSplitHandler.onRecentsPairToPairAnimationFinish(wct, finishTransaction);
             }
             mSplitHandler.onTransitionAnimationComplete();
             finishCallback.onTransitionFinished(wct);
