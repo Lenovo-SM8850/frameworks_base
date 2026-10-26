@@ -25,6 +25,7 @@ import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
 import android.view.View
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import com.android.app.animation.Interpolators
@@ -48,6 +49,7 @@ import com.android.systemui.statusbar.policy.Clock
 import com.android.systemui.utils.lifecycle.repeatOnLifecycle
 import javax.inject.Inject
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -115,7 +117,9 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
 
         val leftSideArea: View =
             view.requireViewById(R.id.status_bar_start_side_except_heads_up)
-        val centeredArea: View? = view.findViewById(R.id.centered_area)
+        // The clock state below decides the visibility of the centre clock, so the lyrics only
+        // tell it that they cover it.
+        val lyricsCoverCenterClock = MutableStateFlow(false)
         val lyricView =
             object : LyricViewController(view.context, view) {
                 private var isNotificationIconsVisible = true
@@ -127,17 +131,19 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                         return
                     }
                     leftSideArea.hide(View.INVISIBLE, animate)
-                    centeredArea?.hide(View.INVISIBLE, animate)
+                    // Lyrics can reach the centre clock, but the Dynamic Island in the centred
+                    // area stays: the lyrics end before it.
+                    lyricsCoverCenterClock.value = true
                     this.view.show(animate)
                 }
 
                 override fun hideLyricView(animate: Boolean) {
                     this.view.hide(View.INVISIBLE, animate)
+                    lyricsCoverCenterClock.value = false
                     // Only restore these views if nothing else needs them hidden right now.
                     // Otherwise we'd fight the HUN or chip logic for the same region.
                     if (isNotificationIconsVisible && !hideForHun) {
                         leftSideArea.show(animate)
-                        centeredArea?.show(animate)
                     }
                 }
 
@@ -187,7 +193,15 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                     viewModel.shouldShowOperatorNameView.collect { operatorNameView.isVisible = it }
                 }
 
-                if (!ClockModernization.isEnabled) {
+                if (ClockModernization.isEnabled) {
+                    // The composed centre clock keeps its own state, so the lyrics only
+                    // hide the view around it.
+                    val composedCenterClock =
+                        view.requireViewById<View>(R.id.clock_center_composed)
+                    launch {
+                        lyricsCoverCenterClock.collect { composedCenterClock.isInvisible = it }
+                    }
+                } else {
                     val context = view.context
                     launch {
                         var lastChipConfig: StatusBarClockChip.Config? = null
@@ -197,10 +211,18 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                 viewModel.clockPosition,
                                 viewModel.hideStartSideContentForHeadsUp,
                                 StatusBarClockChip.configs(context),
-                            ) { visibilityModel, position, hideForHeadsUp, chipConfig ->
-                                ClockBindState(visibilityModel, position, hideForHeadsUp, chipConfig)
+                                lyricsCoverCenterClock,
+                            ) { visibilityModel, position, hideForHeadsUp, chipConfig, covered ->
+                                ClockBindState(
+                                    visibilityModel,
+                                    position,
+                                    hideForHeadsUp,
+                                    chipConfig,
+                                    covered,
+                                )
                             }
-                            .collect { (visibilityModel, position, hideForHeadsUp, chipConfig) ->
+                            .collect { state ->
+                                val (visibilityModel, position, hideForHeadsUp, chipConfig) = state
                                 val activeClock =
                                     when (position) {
                                         ClockPosition.Start -> leftClock
@@ -210,11 +232,21 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                 listOfNotNull(leftClock, centerClock, rightClock)
                                     .filter { it !== activeClock }
                                     .forEach { it.visibility = View.GONE }
-                                activeClock.adjustVisibility(
+                                val finalVisibility =
                                     if (position == ClockPosition.Start && hideForHeadsUp) {
                                         visibilityModel.copy(visibility = View.GONE)
                                     } else {
                                         visibilityModel
+                                    }
+                                activeClock.adjustVisibility(
+                                    if (
+                                        state.lyricsCoverCenterClock &&
+                                            activeClock === centerClock &&
+                                            finalVisibility.visibility == View.VISIBLE
+                                    ) {
+                                        finalVisibility.copy(visibility = View.INVISIBLE)
+                                    } else {
+                                        finalVisibility
                                     }
                                 )
 
@@ -355,6 +387,8 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
         val position: ClockPosition,
         val hideForHeadsUp: Boolean,
         val chipConfig: StatusBarClockChip.Config,
+        /** The status bar lyrics cover the centre clock. */
+        val lyricsCoverCenterClock: Boolean,
     )
 
     private fun View.capturePadding() = Padding(paddingStart, paddingTop, paddingEnd, paddingBottom)

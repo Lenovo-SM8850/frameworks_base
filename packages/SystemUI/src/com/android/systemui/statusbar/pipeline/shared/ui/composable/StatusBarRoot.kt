@@ -929,11 +929,12 @@ private fun addCenterAndEndClockComposables(
     val centeredArea = phoneStatusBarView.requireViewById<ViewGroup>(R.id.centered_area)
     centeredArea.addView(
         createPositionedClockView(
-            phoneStatusBarView.context,
-            ClockPosition.Center,
-            clockViewModelFactory,
-            statusBarViewModel,
-        ),
+                phoneStatusBarView.context,
+                ClockPosition.Center,
+                clockViewModelFactory,
+                statusBarViewModel,
+            )
+            .apply { id = R.id.clock_center_composed },
         centeredArea.indexOfChild(centeredArea.requireViewById<View>(R.id.clock_center)),
     )
     phoneStatusBarView
