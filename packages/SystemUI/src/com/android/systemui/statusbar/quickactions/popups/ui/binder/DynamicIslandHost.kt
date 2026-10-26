@@ -115,6 +115,10 @@ class DynamicIslandHost(
 
         var islandExpanded = false
         var lastIslandBoundsReported = Rect()
+        val lyricContainer = phoneStatusBarView.findViewById<View>(R.id.lyric_container)
+        val lyricLayoutListener = View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            view.post { view.keepClearOfIsland(boundsState.value) }
+        }
         var islandExpandedHandler: (Boolean) -> Unit = {}
 
         fun publishIslandBounds() {
@@ -142,6 +146,9 @@ class DynamicIslandHost(
             // The island is placed after this window computed its touchable region, which
             // must take in the part below the status bar. Recompute it once the current
             // layout pass has finished.
+            lyricContainer?.let { view ->
+                view.post { view.keepClearOfIsland(boundsState.value) }
+            }
             if (DynamicIslandTouchRegion.update(context.displayId, touchRegion)) {
                 root.post { root.requestLayout() }
             }
@@ -205,9 +212,12 @@ class DynamicIslandHost(
             override fun onViewAttachedToWindow(view: View) {
                 host = view.rootView as? com.android.systemui.statusbar.window.StatusBarWindowView
                 host?.setIslandTouchTarget(composeView)
+                lyricContainer?.addOnLayoutChangeListener(lyricLayoutListener)
             }
             override fun onViewDetachedFromWindow(view: View) {
                 host?.clearIslandTouchTarget(composeView)
+                lyricContainer?.removeOnLayoutChangeListener(lyricLayoutListener)
+                lyricContainer?.keepClearOfIsland(Rect())
                 host = null
             }
         })
@@ -487,6 +497,20 @@ class DynamicIslandHost(
             }
         )
     }
+}
+
+/** Ends the status bar lyrics before the Dynamic Island, whose bounds are in window coordinates. */
+private fun View.keepClearOfIsland(islandInWindow: Rect) {
+    val location = IntArray(2)
+    getLocationInWindow(location)
+    val overlap =
+        when {
+            islandInWindow.isEmpty || width == 0 -> 0
+            layoutDirection == View.LAYOUT_DIRECTION_RTL -> islandInWindow.right - location[0]
+            else -> location[0] + width - islandInWindow.left
+        }.coerceAtLeast(0)
+    val end = resources.getDimensionPixelSize(R.dimen.lyric_padding_end) + overlap
+    if (end != paddingEnd) setPaddingRelative(paddingStart, paddingTop, end, paddingBottom)
 }
 
 private var overlapDotView: View? = null
