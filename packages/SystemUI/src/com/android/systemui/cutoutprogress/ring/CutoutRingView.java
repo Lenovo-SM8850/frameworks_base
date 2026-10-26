@@ -37,11 +37,13 @@ import android.text.TextPaint;
 import android.util.TypedValue;
 import android.view.Display;
 import android.view.DisplayCutout;
+import android.view.DisplayInfo;
 import android.view.Surface;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.animation.LinearInterpolator;
 
+import com.android.systemui.DisplayCutoutBaseView;
 import com.android.systemui.cutoutprogress.CutoutProgressSettings;
 
 import java.util.Objects;
@@ -637,6 +639,13 @@ public final class CutoutRingView extends View {
 
         // Window-relative insets can omit the cutout after the window shrinks.
         DisplayCutout cutout = display.getCutout();
+        if (cutout == null) {
+            // A cutout hidden in this rotation is rebuilt the way the screen decorations do it.
+            DisplayInfo info = new DisplayInfo();
+            display.getDisplayInfo(info);
+            DisplayCutoutBaseView.updateDisplayCutoutForDecorations(getResources(), info);
+            cutout = info.displayCutout;
+        }
         if (cutout != null) {
             Path native31 = null;
             try { native31 = cutout.getCutoutPath(); } catch (NoSuchMethodError ignored) {}
