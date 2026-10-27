@@ -114,6 +114,7 @@ public class DesktopModeTouchEventListener
     private boolean mDragInterrupted;
     private boolean mLongClickDisabled;
     private int mDragPointerId = -1;
+    private final PointF mFloatingCaptionDragStart = new PointF();
     private DesktopModeEventLogger.Companion.InputMethod mInputMethod =
             getInputMethodType(UNKNOWN_INPUT_METHOD);
     private int mCurrentPointerIconType = PointerIcon.TYPE_ARROW;
@@ -530,6 +531,9 @@ public class DesktopModeTouchEventListener
             ActivityManager.RunningTaskInfo taskInfo, View v, MotionEvent e) {
         final String viewName = getResourceName(v);
         WdLog.motionEventLogD(TAG, mTaskId, "handleFreeformMotionEvent(%s)", viewName);
+        if (taskInfo.isFloatingWindow && e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            mFloatingCaptionDragStart.set(e.getRawX(0), e.getRawY(0));
+        }
         updateTouchStatus(e);
         final int id = v.getId();
         if (!taskInfo.isFloatingWindow && mGestureDetector.onTouchEvent(e)) {
@@ -688,16 +692,25 @@ public class DesktopModeTouchEventListener
                 // window's managing controller to allow secondary transformations (i.e. snap
                 // resizing or transforming to fullscreen) before setting new task bounds.
                 final Rect validDragArea = decoration.getValidDragArea();
+                if (taskInfo.isFloatingWindow) {
+                    // Mini entry can synchronously relayout the controls during release.
+                    setIsDragging(decoration, false);
+                }
                 final boolean needDragIndicatorCleanup;
                 if (mPinnedLayerController != null
                         && (taskInfo.isFloatingWindow || isPinned(taskInfo))) {
-                    needDragIndicatorCleanup =
-                            mPinnedLayerController.onDragEnded(
-                                    decoration.getTaskSurface(),
-                                    taskInfo,
-                                    new Rect(mOnDragStartInitialBounds),
-                                    newTaskBounds,
-                                    e.getDisplayId());
+                    if (taskInfo.isFloatingWindow
+                            && mPinnedLayerController.onCaptionDragEnded(
+                                    decoration.getTaskSurface(), taskInfo,
+                                    new Rect(mOnDragStartInitialBounds), newTaskBounds,
+                                    new PointF(e.getRawX(dragPointerIdx) - mFloatingCaptionDragStart.x,
+                                            e.getRawY(dragPointerIdx) - mFloatingCaptionDragStart.y))) {
+                        needDragIndicatorCleanup = true;
+                    } else {
+                        needDragIndicatorCleanup = mPinnedLayerController.onDragEnded(
+                                decoration.getTaskSurface(), taskInfo,
+                                new Rect(mOnDragStartInitialBounds), newTaskBounds, e.getDisplayId());
+                    }
                 } else {
                     needDragIndicatorCleanup =
                             mDesktopTasksController.onDragPositioningEnd(

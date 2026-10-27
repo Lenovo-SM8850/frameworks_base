@@ -141,6 +141,93 @@ class FloatingMiniControllerTest : ShellTestCase() {
         verify(h.transaction, times(2)).setPosition(h.leash, -332f, 108f)
     }
 
+    @Test fun captionDrag_shortLargeWindowNudgeDoesNotEnterMini() {
+        val h = Harness()
+        h.state.remove(h.task.userId, h.task.taskId)
+        h.task.configuration.windowConfiguration.setBounds(Rect(0, 0, 2242, 1401))
+        h.task.floatingWindowScale = 1f
+        h.task.floatingWindowPosition.set(179, 73)
+        whenever(h.layout.width()).thenReturn(2560)
+        whenever(h.layout.height()).thenReturn(1600)
+        doAnswer { it.getArgument<Rect>(0).set(0, 0, 2560, 1600); null }
+            .whenever(h.layout).getStableBounds(any())
+        val start = Rect(179, 73, 2421, 1474)
+        val end = Rect(329, 183, 2571, 1584)
+        assertThat(h.controller.getDragTarget(h.task, start, end)).isNull()
+
+        assertThat(h.controller.onDragEnded(h.task, start, end,
+            android.graphics.PointF(150f, 110f))).isFalse()
+
+        assertThat(h.state.get(h.task.userId, h.task.taskId)).isNull()
+        verify(h.animator, never()).start()
+    }
+
+    @Test fun captionDrag_mediumWindowEntersBottomCornersIncludingClampedTravel() {
+        for (right in listOf(false, true)) {
+            for (clamped in listOf(false, true)) {
+                val h = Harness()
+                h.state.remove(h.task.userId, h.task.taskId)
+                h.task.floatingWindowScale = .75f
+                h.task.floatingWindowPosition.set(100, 200)
+                val end = if (right) Rect(600, 1000, 1200, 1900)
+                    else Rect(0, 1000, 600, 1900)
+                val start = if (clamped) Rect(end) else Rect(100, 200, 700, 1100)
+                h.task.floatingWindowPosition.set(start.left, start.top)
+                val travel = android.graphics.PointF(if (right) 500f else -100f, 800f)
+
+                assertThat(h.controller.onDragEnded(h.task, start, end, travel)).isTrue()
+
+                assertThat(h.state.get(h.task.userId, h.task.taskId)).isNotNull()
+                verify(h.animator).start()
+                h.animatorListener.onAnimationEnd(h.animator)
+            }
+        }
+    }
+
+    @Test fun cornerDropRestore_leavesExpandedGeometryAvailableForCornerResize() {
+        val h = Harness()
+        h.state.remove(h.task.userId, h.task.taskId)
+        h.task.floatingWindowScale = .75f
+        h.task.floatingWindowPosition.set(100, 200)
+        val start = Rect(h.task.presentationBounds)
+        val end = Rect(600, 1000, 1200, 1900)
+        assertThat(h.controller.onDragEnded(h.task, start, end,
+            android.graphics.PointF(500f, 800f))).isTrue()
+        h.animatorListener.onAnimationEnd(h.animator)
+        h.controller.restore(h.task)
+        h.animatorListener.onAnimationEnd(h.animator)
+        val restored = h.changes.last()
+        assertThat(h.state.get(h.task.userId, h.task.taskId)).isNull()
+        assertThat(restored.floatingWindowScale).isEqualTo(.75f)
+        // The restored corner sits at the stable bottom-right, so only the top-left has room.
+        val resized = FloatingWindowGeometry.presetCorner(restored.presentationBounds,
+            restored.configuration.windowConfiguration.bounds, Rect(0, 100, 1200, 1900),
+            com.android.wm.shell.windowdecor.DragPositioningCallback.CTRL_TYPE_LEFT or
+                com.android.wm.shell.windowdecor.DragPositioningCallback.CTRL_TYPE_TOP,
+            -100f, -150f, 100, 100)
+        assertThat(resized.visible).isNotEqualTo(restored.presentationBounds)
+    }
+
+    @Test fun largeCaptionDrag_previewAndReleaseNeedTheSameCornerTravel() {
+        val h = Harness()
+        h.state.remove(h.task.userId, h.task.taskId)
+        h.task.configuration.windowConfiguration.setBounds(Rect(0, 0, 1000, 1200))
+        h.task.floatingWindowScale = 1f
+        h.task.floatingWindowPosition.set(100, 300)
+        val start = Rect(h.task.presentationBounds)
+        val near = Rect(190, 690, 1190, 1890)
+        val early = Rect(200, 700, 1200, 1900)
+        assertThat(h.controller.getDragTarget(h.task, near, early)).isNull()
+        assertThat(h.controller.onDragEnded(h.task, near, early,
+            android.graphics.PointF(10f, 10f))).isFalse()
+        val end = Rect(500, 1100, 1500, 2300)
+        val preview = requireNotNull(h.controller.getDragTarget(h.task, start, end))
+        assertThat(h.controller.onDragEnded(h.task, start, end,
+            android.graphics.PointF(400f, 800f))).isTrue()
+        assertThat(requireNotNull(h.state.get(h.task.userId, h.task.taskId)).bounds)
+            .isEqualTo(preview.bounds)
+    }
+
     @Test fun prepareRestore_expandsMiniInCallerTransactionWithoutStartingAnimation() {
         val h = Harness()
         val wct = android.window.WindowContainerTransaction()

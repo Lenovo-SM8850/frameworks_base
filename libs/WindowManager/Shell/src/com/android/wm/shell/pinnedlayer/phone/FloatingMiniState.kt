@@ -25,16 +25,51 @@ class FloatingMiniState {
     fun canRemember(userId: Int, taskId: Int) = get(userId, taskId) == null
 
     companion object {
-        fun corner(bounds: Rect, stable: Rect, threshold: Int): Corner? {
+        fun corner(bounds: Rect, stable: Rect, threshold: Int): Corner? = corner(
+            bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(),
+            bounds.bottom.toFloat(), stable, threshold)
+
+        /** Expanded windows use their own edges; the drag direction picks among reached corners. */
+        fun dragCorner(bounds: Rect, stable: Rect, threshold: Int, travelX: Float = 0f,
+            travelY: Float = 0f): Corner? {
+            if (bounds.isEmpty || stable.isEmpty) return null
             val left = bounds.left <= stable.left + threshold
             val right = bounds.right >= stable.right - threshold
             val top = bounds.top <= stable.top + threshold
             val bottom = bounds.bottom >= stable.bottom - threshold
+            return Corner.entries.filter {
+                when (it) {
+                    Corner.TOP_LEFT -> left && top
+                    Corner.TOP_RIGHT -> right && top
+                    Corner.BOTTOM_LEFT -> left && bottom
+                    Corner.BOTTOM_RIGHT -> right && bottom
+                }
+            }.maxByOrNull { cornerTravel(it, travelX, travelY) }
+        }
+
+        /** Signed travel toward [corner]. */
+        fun cornerTravel(corner: Corner, x: Float, y: Float): Float = when (corner) {
+            Corner.TOP_LEFT -> -x - y
+            Corner.TOP_RIGHT -> x - y
+            Corner.BOTTOM_LEFT -> -x + y
+            Corner.BOTTOM_RIGHT -> x + y
+        }
+
+        /** Large windows sit near corners anyway, so reaching one also takes a deliberate drag. */
+        fun needsCornerTravel(bounds: Rect, stable: Rect): Boolean =
+            bounds.width().toFloat() * bounds.height() / stable.width() / stable.height() > .2f
+
+        private fun corner(left: Float, top: Float, right: Float, bottom: Float,
+            stable: Rect, threshold: Int): Corner? {
+            val atLeft = left <= stable.left + threshold
+            val atRight = right >= stable.right - threshold
+            val atTop = top <= stable.top + threshold
+            val atBottom = bottom >= stable.bottom - threshold
             return when {
-                left && top -> Corner.TOP_LEFT
-                right && top -> Corner.TOP_RIGHT
-                left && bottom -> Corner.BOTTOM_LEFT
-                right && bottom -> Corner.BOTTOM_RIGHT
+                atLeft && atTop -> Corner.TOP_LEFT
+                atRight && atTop -> Corner.TOP_RIGHT
+                atLeft && atBottom -> Corner.BOTTOM_LEFT
+                atRight && atBottom -> Corner.BOTTOM_RIGHT
                 else -> null
             }
         }

@@ -951,6 +951,41 @@ class PinnedLayerController(
         transitions.startTransition(TRANSIT_CHANGE, wct, null)
     }
 
+    private fun finishFloatingMove(leash: SurfaceControl, taskInfo: TaskInfo,
+        dragStartBounds: Rect, dragEndBounds: Rect): Boolean {
+        val base = taskInfo.floatingWindowRestoreBounds
+        val moved = FloatingWindowGeometry.movedBaseBounds(base, dragStartBounds, dragEndBounds)
+            ?: return true
+        val destination = presentationController.clampToDisplay(taskInfo, moved) ?: base
+        // Clamp the visible leash immediately, as well as its committed presentation.
+        val visibleTop = destination.top + taskInfo.presentationBounds.top - base.top
+        if (leash.isValid) {
+            val t = transactionPool.acquire()
+            t.setPosition(leash, destination.left.toFloat(), visibleTop.toFloat()).apply()
+            transactionPool.release(t)
+        }
+        dragEndBounds.offsetTo(destination.left, visibleTop)
+        shellTaskOrganizer.applyTransaction(WindowContainerTransaction()
+            .setFloatingWindowPresentation(taskInfo.token,
+                android.graphics.Point(destination.left, destination.top), taskInfo.floatingWindowScale))
+        return true
+    }
+
+    /** Handles expanded floating captions; other releases use the ordinary drag handler. */
+    @JvmOverloads
+    fun onCaptionDragEnded(leash: SurfaceControl, taskInfo: TaskInfo,
+        dragStartBounds: Rect, dragEndBounds: Rect,
+        pointerTravel: android.graphics.PointF? = null): Boolean {
+        if (!taskInfo.isFloatingWindow || isMini(taskInfo)) return false
+        val travel = pointerTravel ?: android.graphics.PointF(
+            (dragEndBounds.left - dragStartBounds.left).toFloat(),
+            (dragEndBounds.top - dragStartBounds.top).toFloat())
+        if (miniInteractions?.onDragEnded(taskInfo, dragStartBounds, dragEndBounds, travel) == true) {
+            return true
+        }
+        return finishFloatingMove(leash, taskInfo, dragStartBounds, dragEndBounds)
+    }
+
     /**
      * Handles drag end event for the given [TaskInfo].
      *
@@ -979,20 +1014,7 @@ class PinnedLayerController(
             if (miniInteractions?.onDragEnded(taskInfo, dragStartBounds, dragEndBounds) == true) {
                 return true
             }
-            val base = taskInfo.floatingWindowRestoreBounds
-            val moved = FloatingWindowGeometry.movedBaseBounds(base, dragStartBounds, dragEndBounds)
-                ?: return true
-            val destination = presentationController.clampToDisplay(taskInfo, moved) ?: base
-            // Clamp the visible leash immediately, as well as its committed presentation.
-            val visibleTop = destination.top + taskInfo.presentationBounds.top - base.top
-            val t = transactionPool.acquire()
-            t.setPosition(leash, destination.left.toFloat(), visibleTop.toFloat()).apply()
-            transactionPool.release(t)
-            dragEndBounds.offsetTo(destination.left, visibleTop)
-            shellTaskOrganizer.applyTransaction(WindowContainerTransaction()
-                .setFloatingWindowPresentation(taskInfo.token,
-                    android.graphics.Point(destination.left, destination.top), taskInfo.floatingWindowScale))
-            return true
+            return finishFloatingMove(leash, taskInfo, dragStartBounds, dragEndBounds)
         }
         val isCrossDisplayDrag = taskInfo.displayId != displayId
         if (
