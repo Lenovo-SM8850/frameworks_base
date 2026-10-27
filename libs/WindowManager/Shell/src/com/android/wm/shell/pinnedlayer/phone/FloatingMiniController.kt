@@ -150,15 +150,29 @@ class FloatingMiniController(
             nearest = true) ?: bounds
     }
 
-    fun getDragTarget(task: TaskInfo, start: Rect, end: Rect): DragTarget? {
-        if (!task.isFloatingWindow || start == end || task.taskId !in leashes) return null
+    fun getDragTarget(task: TaskInfo, start: Rect, end: Rect): DragTarget? =
+        getDragTarget(task, start, end, false, requireTravel = true)
+
+    private fun getDragTarget(task: TaskInfo, start: Rect, end: Rect,
+        allowUnmoved: Boolean, requireTravel: Boolean = false): DragTarget? {
+        if (!task.isFloatingWindow || (!allowUnmoved && start == end) ||
+            task.taskId !in leashes) return null
         val entry = state.get(task.userId, task.taskId)
         if (entry != null && (entry.edge != FloatingMiniState.Edge.NONE ||
             getStashTarget(task, end) != FloatingMiniState.Edge.NONE)) return null
         val stable = stable(task)
         if (stable.isEmpty) return null
         val margin = (8 * density(task)).toInt()
-        val corner = FloatingMiniState.corner(end, stable, (48 * density(task)).toInt()) ?: return null
+        val threshold = (48 * density(task)).toInt()
+        val travelX = (end.left - start.left).toFloat()
+        val travelY = (end.top - start.top).toFloat()
+        val corner = if (entry == null) {
+            FloatingMiniState.dragCorner(end, stable, threshold, travelX, travelY)
+        } else FloatingMiniState.corner(end, stable, threshold)
+        if (corner == null) return null
+        // The preview shows only what a caption release, checked by onDragEnded, would accept.
+        if (requireTravel && entry == null && FloatingMiniState.needsCornerTravel(end, stable) &&
+            !hasCornerTravel(travelX, travelY, stable, corner)) return null
         val scale = entry?.scale ?: minimum(task, stable)
         val sized = if (entry == null) FloatingMiniState.sized(
             task.configuration.windowConfiguration.bounds, scale, end.left, end.top) else Rect(end)
@@ -171,7 +185,17 @@ class FloatingMiniController(
         return DragTarget(bounds, scale, radius, corner)
     }
 
-    fun onDragEnded(task: TaskInfo, start: Rect, end: Rect): Boolean {
+    private fun hasCornerTravel(dx: Float, dy: Float, stable: Rect,
+        corner: FloatingMiniState.Corner?): Boolean {
+        if (!dx.isFinite() || !dy.isFinite()) return false
+        if (corner == null) return false
+        return FloatingMiniState.cornerTravel(corner, dx, dy) >=
+            min(stable.width(), stable.height()) / 4f
+    }
+
+    @JvmOverloads
+    fun onDragEnded(task: TaskInfo, start: Rect, end: Rect,
+        captionTravel: android.graphics.PointF? = null): Boolean {
         clearDrag(task)
         if (task.taskId !in leashes) return false
         val stable = stable(task)
@@ -180,7 +204,9 @@ class FloatingMiniController(
         val margin = (8 * density(task)).toInt()
         val corner = FloatingMiniState.corner(end, stable, (48 * density(task)).toInt())
         if (entry == null) {
-            val target = getDragTarget(task, start, end) ?: return false
+            val target = getDragTarget(task, start, end, captionTravel != null) ?: return false
+            if (captionTravel != null && FloatingMiniState.needsCornerTravel(end, stable) &&
+                !hasCornerTravel(captionTravel.x, captionTravel.y, stable, target.corner)) return false
             val restore = FloatingWindowGeometry.movedBaseBounds(
                 task.floatingWindowRestoreBounds, start, end) ?: task.floatingWindowRestoreBounds
             enter(task, FloatingMiniState.clamp(restore, stable),

@@ -16,6 +16,35 @@ class FloatingMiniStateTest {
     private val stable = Rect(0, 100, 1200, 1900)
     private val logical = Rect(100, 200, 900, 1400)
 
+    @Test fun dragCorner_smallWindowsKeepTheOriginalCornerReference() {
+        val stable = Rect(0, 0, 1000, 1000)
+        for (corner in FloatingMiniState.Corner.values()) {
+            val bounds = FloatingMiniState.snap(Rect(0, 0, 400, 400), stable, corner, 48)
+            assertThat(FloatingMiniState.dragCorner(bounds, stable, 48)).isEqualTo(corner)
+        }
+    }
+
+    @Test fun dragCorner_largeWindowsFollowTheDragDirection() {
+        val stable = Rect(0, 0, 1000, 1000)
+        val bounds = Rect(10, 10, 990, 990)
+        assertThat(FloatingMiniState.dragCorner(bounds, stable, 48, -100f, -100f))
+            .isEqualTo(FloatingMiniState.Corner.TOP_LEFT)
+        assertThat(FloatingMiniState.dragCorner(bounds, stable, 48, 100f, -100f))
+            .isEqualTo(FloatingMiniState.Corner.TOP_RIGHT)
+        assertThat(FloatingMiniState.dragCorner(bounds, stable, 48, -100f, 100f))
+            .isEqualTo(FloatingMiniState.Corner.BOTTOM_LEFT)
+        assertThat(FloatingMiniState.dragCorner(bounds, stable, 48, 100f, 100f))
+            .isEqualTo(FloatingMiniState.Corner.BOTTOM_RIGHT)
+        assertThat(FloatingMiniState.dragCorner(Rect(), stable, 48)).isNull()
+        assertThat(FloatingMiniState.dragCorner(bounds, Rect(), 48)).isNull()
+    }
+
+    @Test fun needsCornerTravel_onlyAboveOneFifthOfTheDisplay() {
+        val stable = Rect(0, 0, 1000, 1000)
+        assertThat(FloatingMiniState.needsCornerTravel(Rect(0, 0, 400, 500), stable)).isFalse()
+        assertThat(FloatingMiniState.needsCornerTravel(Rect(0, 0, 500, 500), stable)).isTrue()
+    }
+
     @Test fun cornerThreshold_requiresBothEdgesAndIncludesBoundary() {
         assertThat(FloatingMiniState.corner(Rect(48, 148, 648, 1048), stable, 48))
             .isEqualTo(FloatingMiniState.Corner.TOP_LEFT)

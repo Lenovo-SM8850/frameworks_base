@@ -132,6 +132,48 @@ class FloatingMiniInputTest : ShellTestCase() {
     }
 
 
+    @Test fun dragRelease_endsOwnershipBeforeRelayout() {
+        val view = view()
+        val time = SystemClock.uptimeMillis()
+        org.mockito.kotlin.doAnswer {
+            input.close()
+            null
+        }.whenever(controller).endMiniDrag(org.mockito.kotlin.eq(task),
+            org.mockito.kotlin.any(), org.mockito.kotlin.any())
+        for (index in 0..4) {
+            val action = when (index) {
+                0 -> MotionEvent.ACTION_DOWN
+                4 -> MotionEvent.ACTION_UP
+                else -> MotionEvent.ACTION_MOVE
+            }
+            // The input surface follows the pointer: local coordinates stay fixed.
+            MotionEvent.obtain(time, time + index * 10, action,
+                500f - index * 50, 700f - index * 50, 0).also {
+                it.setLocation(20f, 20f)
+                view.dispatchTouchEvent(it)
+                it.recycle()
+            }
+        }
+        verify(controller, never()).endMiniTap(task)
+        verify(controller).endMiniDrag(org.mockito.kotlin.eq(task),
+            org.mockito.kotlin.any(), org.mockito.kotlin.any())
+    }
+
+    @Test fun cancelledDrag_endsDragWithoutMoving() {
+        val view = view()
+        val time = SystemClock.uptimeMillis()
+        listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_CANCEL)
+            .forEachIndexed { index, action ->
+                MotionEvent.obtain(time, time + index * 10, action,
+                    500f - index * 100, 700f - index * 100, 0).also {
+                    view.dispatchTouchEvent(it)
+                    it.recycle()
+                }
+            }
+        verify(controller).endMiniDrag(org.mockito.kotlin.eq(task),
+            org.mockito.kotlin.any(), org.mockito.kotlin.any())
+    }
+
     @Test fun stashFeedback_rearmsAndResetsOnTransitionCancelAndClose() {
         val view = org.mockito.kotlin.spy(view())
         whenever(view.isAttachedToWindow).thenReturn(true)

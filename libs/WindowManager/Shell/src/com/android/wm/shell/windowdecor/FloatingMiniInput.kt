@@ -200,9 +200,13 @@ class FloatingMiniInput(private val contextProvider: () -> Context?,
                         MotionEvent.ACTION_UP -> {
                             cancelTargetFeedback()
                             if (!gestureActive) return@setOnTouchListener true
+                            // Finish input ownership before docking can synchronously relayout.
                             gestureActive = false
-                            if (dragging) controller.endMiniDrag(current, start, moved)
-                            else {
+                            val wasDragging = dragging
+                            dragging = false
+                            if (wasDragging) {
+                                controller.endMiniDrag(current, start, moved)
+                            } else {
                                 controller.endMiniTap(current)
                                 taps.onTouchEvent(event)
                             }
@@ -211,6 +215,7 @@ class FloatingMiniInput(private val contextProvider: () -> Context?,
                             cancelTargetFeedback()
                             if (!gestureActive) return@setOnTouchListener true
                             gestureActive = false
+                            dragging = false
                             taps.onTouchEvent(event)
                             controller.endMiniDrag(current, start, start)
                         }
@@ -222,6 +227,7 @@ class FloatingMiniInput(private val contextProvider: () -> Context?,
 
     override fun close() {
         cancelTargetFeedback()
+        dragging = false
         val oldHost = host
         val oldSurface = surface
         val oldTask = task
