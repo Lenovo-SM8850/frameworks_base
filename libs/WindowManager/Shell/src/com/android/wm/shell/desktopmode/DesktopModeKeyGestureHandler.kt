@@ -191,6 +191,12 @@ class DesktopModeKeyGestureHandler(
                     WM_SHELL_DESKTOP_MODE,
                     "Key gesture SNAP_LEFT_FREEFORM_WINDOW is handled",
                 )
+                getGloballyFocusedMultitaskingTask()?.let { task ->
+                    mainExecutor.execute {
+                        desktopTasksController.get().enterSplit(task.displayId, task.userId, true)
+                    }
+                    return
+                }
                 getGloballyFocusedDesktopTask()?.let {
                     mainExecutor.execute {
                         desktopModeWindowDecorViewModel
@@ -209,6 +215,12 @@ class DesktopModeKeyGestureHandler(
                     WM_SHELL_DESKTOP_MODE,
                     "Key gesture SNAP_RIGHT_FREEFORM_WINDOW is handled",
                 )
+                getGloballyFocusedMultitaskingTask()?.let { task ->
+                    mainExecutor.execute {
+                        desktopTasksController.get().enterSplit(task.displayId, task.userId, false)
+                    }
+                    return
+                }
                 getGloballyFocusedDesktopTask()?.let {
                     mainExecutor.execute {
                         desktopModeWindowDecorViewModel
@@ -227,6 +239,13 @@ class DesktopModeKeyGestureHandler(
                     WM_SHELL_DESKTOP_MODE,
                     "Key gesture TOGGLE_MAXIMIZE_FREEFORM_WINDOW is handled",
                 )
+                getGloballyFocusedMultitaskingTask()?.let { task ->
+                    mainExecutor.execute {
+                        desktopTasksController.get().enterFullscreen(task.displayId, task.userId,
+                            DesktopModeTransitionSource.KEYBOARD_SHORTCUT)
+                    }
+                    return
+                }
                 getGloballyFocusedDesktopTask()?.let { taskInfo ->
                     val displayId = taskInfo.displayId
                     val displayLayout = displayController.getDisplayLayout(displayId)
@@ -298,7 +317,7 @@ class DesktopModeKeyGestureHandler(
 
     /** Quits the focussed task in desktop mode */
     public fun quitFocusedDesktopTask(): Boolean {
-        val focusedTask = getGloballyFocusedDesktopTask()
+        val focusedTask = getGloballyFocusedMultitaskingTask() ?: getGloballyFocusedDesktopTask()
         if (focusedTask == null) {
             ProtoLog.v(
                 WM_SHELL_DESKTOP_MODE,
@@ -328,6 +347,12 @@ class DesktopModeKeyGestureHandler(
     //  TODO: b/364154795 - wait for the completion of moveToNextDisplay transition, otherwise it
     //  will pick a wrong task when a user quickly perform other actions with keyboard shortcuts
     //  after moveToNextDisplay, and move this to FocusTransitionObserver class.
+    private fun getGloballyFocusedMultitaskingTask(): RunningTaskInfo? =
+        desktopTasksController.get().getFocusedMultitaskingTask(
+            focusTransitionObserver.globallyFocusedDisplayId)?.takeIf {
+                focusTransitionObserver.hasGlobalFocus(it)
+            }
+
     private fun getGloballyFocusedDesktopTask(): RunningTaskInfo? {
         val repository = desktopUserRepositories.current
         return shellTaskOrganizer.getRunningTasks().find { taskInfo ->
@@ -395,6 +420,7 @@ class DesktopModeKeyGestureHandler(
     }
 
     private fun getGloballyFocusedTaskToClose(): RunningTaskInfo? {
+        getGloballyFocusedMultitaskingTask()?.let { return it }
         getGloballyFocusedDesktopTask()?.let { desktopTask ->
             ProtoLog.v(
                 WM_SHELL_DESKTOP_MODE,
