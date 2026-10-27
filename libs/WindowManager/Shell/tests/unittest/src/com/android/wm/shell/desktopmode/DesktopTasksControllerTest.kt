@@ -179,6 +179,7 @@ import com.android.wm.shell.fullscreen.FullscreenDisconnectHandler
 import com.android.wm.shell.fullscreen.FullscreenHideAndRemoveTransitionHandler
 import com.android.wm.shell.mixed.DragAppHandleTransition
 import com.android.wm.shell.pinnedlayer.phone.PinnedLayerController
+import com.android.wm.shell.pinnedlayer.phone.PinnedLayerPresentationController
 import com.android.wm.shell.pip2.phone.PipScheduler
 import com.android.wm.shell.pip2.phone.PipTransitionState
 import com.android.wm.shell.recents.PerDisplayRecentsTransitionStateListener
@@ -8878,6 +8879,137 @@ class DesktopTasksControllerTest : ShellTestCase() {
     }
 
     @Test
+    fun newWindow_fromSplit_twoOfTwoPanes_opensFloating() {
+        val task = setUpNewWindowFromSplit(panes = 2, hasSlot = false)
+
+        runOpenNewWindow(task)
+
+        verifyNewWindowFloating()
+        verifyNoNewWindowInSplit()
+    }
+
+    @Test
+    fun newWindow_fromSplit_threeOfFourPanes_usesNewSlot() {
+        val slot = mock<SplitScreenController.AppDragSlot>()
+        val task = setUpNewWindowFromSplit(panes = 3, hasSlot = true, slot = slot)
+        whenever(
+                splitScreenController.startSidebarIntent(
+                    any(), anyInt(), anyOrNull(), any(), eq(slot)))
+            .thenReturn(true)
+
+        runOpenNewWindow(task)
+
+        verify(splitScreenController)
+            .startSidebarIntent(any(), anyInt(), anyOrNull(), any(), eq(slot))
+        verify(pinnedLayerController, never())
+            .setSidebarLaunchOptions(any(), any(), anyInt(), anyInt(), any())
+        verify(mockToast, never()).show()
+    }
+
+    @Test
+    fun newWindow_fromSplit_fourOfFourPanes_opensFloating() {
+        val task = setUpNewWindowFromSplit(panes = 4, hasSlot = false)
+
+        runOpenNewWindow(task)
+
+        verifyNewWindowFloating()
+        verifyNoNewWindowInSplit()
+    }
+
+    @Test
+    fun newWindow_fromSplit_noFeasibleSlot_opensFloating() {
+        val task = setUpNewWindowFromSplit(panes = 3, hasSlot = false)
+
+        runOpenNewWindow(task)
+
+        verifyNewWindowFloating()
+        verifyNoNewWindowInSplit()
+    }
+
+    @Test
+    fun newWindow_fromSplit_temporaryRefusal_changesNothing() {
+        val task = setUpNewWindowFromSplit(panes = 3, hasSlot = false)
+        whenever(splitScreenController.getReplaceSplitSlot(task.taskId)).thenReturn(null)
+
+        runOpenNewWindow(task)
+
+        verify(pinnedLayerController, never())
+            .setSidebarLaunchOptions(any(), any(), anyInt(), anyInt(), any())
+        verifyNoNewWindowInSplit()
+        verify(mockToast).show()
+    }
+
+    @Test
+    fun newWindow_fromSplit_floatingUnavailable_changesNothing() {
+        val task = setUpNewWindowFromSplit(panes = 2, hasSlot = false)
+        whenever(pinnedLayerController.canLaunchNewWindow(task)).thenReturn(false)
+
+        runOpenNewWindow(task)
+
+        verifyNoNewWindowInSplit()
+        verify(mockToast).show()
+    }
+
+    @Test
+    fun newWindow_fromSplit_slotRefused_changesNothing() {
+        val task = setUpNewWindowFromSplit(panes = 3, hasSlot = true)
+
+        runOpenNewWindow(task)
+
+        verify(pinnedLayerController, never())
+            .setSidebarLaunchOptions(any(), any(), anyInt(), anyInt(), any())
+        verify(splitScreenController, never())
+            .startIntent(
+                any(), anyInt(), anyOrNull(), anyInt(), anyOrNull(), anyOrNull(), anyOrNull(),
+                any(), anyInt())
+        verify(mockToast).show()
+    }
+
+    /** A split pane whose app can also open floating; [hasSlot] offers a new split pane. */
+    private fun setUpNewWindowFromSplit(
+        panes: Int,
+        hasSlot: Boolean,
+        slot: SplitScreenController.AppDragSlot = mock(),
+    ): RunningTaskInfo {
+        val task = setUpSplitScreenTask()
+        task.topActivityInfo = ActivityInfo()
+        whenever(packageManager.getLaunchIntentForPackage(anyOrNull()))
+            .thenReturn(
+                Intent().setComponent(ComponentName("com.android.test", "MainActivity")))
+        whenever(splitScreenController.splitLeafTaskIds)
+            .thenReturn(listOf(task.taskId) + List(panes - 1) { task.taskId + it + 1 })
+        whenever(splitScreenController.getReplaceSplitSlot(task.taskId)).thenReturn(mock())
+        if (hasSlot) {
+            whenever(splitScreenController.getNewWindowSlot(task.taskId)).thenReturn(slot)
+        }
+        whenever(pinnedLayerController.canLaunchNewWindow(task)).thenReturn(true)
+        whenever(
+                pinnedLayerController.calculateSidebarEntry(
+                    any(), anyInt(), anyInt(), any(), anyOrNull(), anyInt(), anyInt()))
+            .thenReturn(
+                PinnedLayerPresentationController.EntryDestination(Rect(), 1f, false))
+        whenever(
+                pinnedLayerController.setSidebarLaunchOptions(
+                    any(), any(), anyInt(), anyInt(), any()))
+            .thenReturn(Binder())
+        return task
+    }
+
+    private fun verifyNewWindowFloating() {
+        verify(pinnedLayerController)
+            .setSidebarLaunchOptions(any(), any(), anyInt(), anyInt(), any())
+    }
+
+    private fun verifyNoNewWindowInSplit() {
+        verify(splitScreenController, never())
+            .startSidebarIntent(any(), anyInt(), anyOrNull(), any(), any())
+        verify(splitScreenController, never())
+            .startIntent(
+                any(), anyInt(), anyOrNull(), anyInt(), anyOrNull(), anyOrNull(), anyOrNull(),
+                any(), anyInt())
+    }
+
+    @Test
     fun newWindow_fromFreeformAddsNewWindow() {
         setUpLandscapeDisplay()
         val task = setUpFreeformTask()
@@ -9063,6 +9195,33 @@ class DesktopTasksControllerTest : ShellTestCase() {
                 any(),
             )
         runOnStartTransit.assertOnlyInvocation(transition)
+    }
+
+    @Test
+    fun newWindow_fromExternalSplit_keepsDisplayAwarePath() {
+        desktopState.overrideDesktopModeSupportPerDisplay[SECOND_DISPLAY] = true
+        taskRepository.addDesk(SECOND_DISPLAY, deskId = 2)
+        val task = setUpSplitScreenTask(displayId = SECOND_DISPLAY)
+        whenever(splitScreenController.splitLeafTaskIds).thenReturn(listOf(task.taskId))
+        whenever(packageManager.getLaunchIntentForPackage(anyOrNull()))
+            .thenReturn(
+                Intent().setComponent(ComponentName("com.android.test", "MainActivity")))
+
+        runOpenNewWindow(task)
+
+        verify(splitScreenController, never()).getReplaceSplitSlot(anyInt())
+        verify(splitScreenController)
+            .startIntent(
+                any(),
+                anyInt(),
+                any(),
+                anyInt(),
+                any(),
+                anyOrNull(),
+                anyOrNull(),
+                eq(true),
+                anyInt(),
+            )
     }
 
     private fun runOpenInstance(callingTask: RunningTaskInfo, requestedTaskId: Int) {

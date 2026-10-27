@@ -5252,6 +5252,22 @@ class DesktopTasksController(
                 /* options= */ null,
                 userHandle,
             )
+        // A floating window opens its new window as another floating window.
+        if (callingTaskInfo.isFloatingWindow) {
+            launchNewFloatingWindow(callingTaskInfo, launchIntent, fillIn)
+            return
+        }
+        if (callingTaskInfo.displayId == DEFAULT_DISPLAY && callingTaskInfo.isMultiWindow &&
+            splitScreenController.splitLeafTaskIds.contains(callingTaskInfo.taskId)) {
+            // Never falls through to the split launch below, which replaces the neighbour.
+            if (!openNewWindowFromSplit(callingTaskInfo, launchIntent, fillIn)) {
+                val displayContext =
+                    displayController.getDisplayContext(callingTaskInfo.displayId) ?: context
+                Toast.makeText(displayContext, R.string.split_picker_unavailable, Toast.LENGTH_SHORT)
+                    .show()
+            }
+            return
+        }
         val repository = userRepositories.getProfile(userId)
         val deskId =
             repository.getDeskIdForTask(callingTaskInfo.taskId)
@@ -5294,6 +5310,53 @@ class DesktopTasksController(
                     flexibleLaunchSize = options.getFlexibleLaunchSize(),
                 )
             }
+        }
+    }
+
+    /** False when nothing was launched: the split refuses changes for now, or the launch failed. */
+    private fun openNewWindowFromSplit(task: RunningTaskInfo, intent: PendingIntent,
+        fillIn: Intent): Boolean {
+        val split = splitScreenController
+        // Null while the split cannot change (busy, keyguard, keyboard, animation), which also
+        // empties the new window slot; only past this does no slot mean no room.
+        if (split.getReplaceSplitSlot(task.taskId) == null) return false
+        val slot = split.getNewWindowSlot(task.taskId)
+            ?: return launchNewFloatingWindow(task, intent, fillIn)
+        val options = ActivityOptions.makeBasic().apply {
+            setPendingIntentLaunchFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        }
+        return split.startSidebarIntent(
+            intent, task.userId, fillIn, options.toBundle(), slot)
+    }
+
+    private fun launchNewFloatingWindow(task: RunningTaskInfo, intent: PendingIntent,
+        fillIn: Intent): Boolean {
+        val controller = pinnedLayerController.getOrNull() ?: return false
+        if (lockTaskChangeListener.isTaskLocked || !controller.canLaunchNewWindow(task)) return false
+        val component = fillIn.component ?: return false
+        val info = task.topActivityInfo ?: return false
+        val stable = Rect()
+        displayController.getDisplayLayout(task.displayId)?.getStableBounds(stable) ?: return false
+        val entry = controller.calculateSidebarEntry(component, task.userId, task.displayId, info,
+            null, stable.centerX(), stable.centerY()) ?: return false
+        val options = ActivityOptions.makeBasic().apply {
+            launchDisplayId = task.displayId
+            launchWindowingMode = WINDOWING_MODE_FREEFORM
+            setLaunchFloatingWindow(true)
+            setDisallowEnterPictureInPictureWhileLaunching(true)
+            setPendingIntentLaunchFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+            setPendingIntentBackgroundActivityStartMode(
+                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS)
+        }
+        val cookie = controller.setSidebarLaunchOptions(options, component, task.userId,
+            task.displayId, entry) ?: return false
+        return try {
+            intent.send(context, 0, fillIn, null, null, null, options.toBundle())
+            true
+        } catch (e: PendingIntent.CanceledException) {
+            controller.clearSidebarLaunch(cookie)
+            ProtoLog.w(WM_SHELL_DESKTOP_MODE, "Could not open a floating window: %s", e)
+            false
         }
     }
 
