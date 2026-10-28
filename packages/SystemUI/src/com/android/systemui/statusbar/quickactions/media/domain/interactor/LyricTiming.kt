@@ -2,6 +2,7 @@
 
 package com.android.systemui.statusbar.quickactions.media.domain.interactor
 
+import java.security.MessageDigest
 import kotlin.math.abs
 import kotlin.math.ceil
 
@@ -100,5 +101,162 @@ object LyricTiming {
         // At a reverse boundary the inclusive selector changes on the following millisecond.
         val distance = if (speed > 0) mediaBoundary - positionMs else positionMs - mediaBoundary + 1
         return ceil(distance / abs(speed.toDouble())).toLong().coerceAtLeast(1)
+    }
+}
+
+data class LyricTrackKey(
+    val userId: Int,
+    val playerPackage: String,
+    val mediaId: String,
+    val durationMs: Long,
+    val lyricIdentity: String,
+) {
+    companion object {
+        fun contentHash(content: String): String =
+            MessageDigest.getInstance("SHA-256")
+                .digest(content.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+    }
+}
+
+private data class LyricRouteKey(val track: LyricTrackKey, val route: String?)
+
+class LyricOffsetCache(private val capacity: Int = 200) {
+    private val offsets =
+        object : LinkedHashMap<LyricRouteKey, Long>(capacity, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<LyricRouteKey, Long>
+            ): Boolean = size > capacity
+        }
+
+    operator fun get(key: LyricTrackKey): Long? = get(key, null)
+
+    operator fun get(key: LyricTrackKey, route: String?): Long? =
+        offsets[LyricRouteKey(key, route)]
+
+    fun put(key: LyricTrackKey, offsetMs: Long) = put(key, null, offsetMs)
+
+    fun put(key: LyricTrackKey, route: String?, offsetMs: Long) {
+        offsets[LyricRouteKey(key, route)] = offsetMs
+    }
+}
+
+data class LyricPlaybackSnapshot(
+    val positionMs: Long,
+    val clockMs: Long,
+    val playing: Boolean,
+    val speed: Float,
+)
+
+object LyricCalibrationRules {
+    // A loopback/render policy blocks new MMAP outputs globally; keep its lifetime short.
+    const val WINDOW_MS = 10_000L
+    const val MARGIN_MS = 3100L
+
+    fun windowStart(
+        lines: List<LyricLine>,
+        lrcOffsetMs: Long,
+        earliestStartMs: Long = 0,
+        durationMs: Long = 0,
+    ): Long? {
+        val starts =
+            lines
+                .filter { it.text.isNotBlank() }
+                .map { it.timestampMs - lrcOffsetMs }
+                .distinct()
+                .sorted()
+        val first = starts.firstOrNull() ?: return null
+        if (first > 120_000 || first < 0) return null
+        val earliest = maxOf(0L, first - 4000, earliestStartMs)
+        val candidates =
+            (listOf(earliest) +
+                    starts.flatMap { listOf(it - WINDOW_MS + MARGIN_MS, it - WINDOW_MS / 2 + 1) })
+                .filter { it >= earliest }
+                .distinct()
+                .sorted()
+        return candidates.firstOrNull { start ->
+            val covered =
+                starts.filter { it >= start + MARGIN_MS && it <= start + WINDOW_MS - MARGIN_MS }
+            (durationMs <= 0 || start + WINDOW_MS <= durationMs) &&
+                covered.size >= 4 &&
+                covered.count { it < start + WINDOW_MS / 2 } >= 2 &&
+                covered.count { it >= start + WINDOW_MS / 2 } >= 2
+        }
+    }
+
+    fun cancels(before: LyricPlaybackSnapshot, after: LyricPlaybackSnapshot?): Boolean =
+        after == null ||
+            !after.playing ||
+            after.speed != 1f ||
+            after.clockMs < before.clockMs ||
+            abs(after.positionMs - (before.positionMs + after.clockMs - before.clockMs)) > 50
+}
+
+class LyricAttemptCache(private val capacity: Int = 200) {
+    private enum class Attempt { STARTED, RETRY_AVAILABLE, RETRIED }
+
+    private val tracks =
+        object : LinkedHashMap<LyricRouteKey, Attempt>(capacity, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<LyricRouteKey, Attempt>
+            ): Boolean = size > capacity
+        }
+
+    operator fun contains(key: LyricTrackKey): Boolean = hasAttempt(key, null)
+
+    fun hasAttempt(key: LyricTrackKey, route: String?): Boolean =
+        tracks[LyricRouteKey(key, route)] != null
+
+    fun canAttempt(key: LyricTrackKey, route: String): Boolean =
+        when (tracks[LyricRouteKey(key, route)]) {
+            null, Attempt.RETRY_AVAILABLE -> true
+            else -> false
+        }
+
+    fun begin(key: LyricTrackKey): Boolean = begin(key, null)
+
+    fun begin(key: LyricTrackKey, route: String?): Boolean {
+        val routeKey = LyricRouteKey(key, route)
+        tracks[routeKey] =
+            when (tracks[routeKey]) {
+                null -> Attempt.STARTED
+                Attempt.RETRY_AVAILABLE -> Attempt.RETRIED
+                else -> return false
+            }
+        return true
+    }
+
+    fun allowRetry(key: LyricTrackKey, route: String) {
+        val routeKey = LyricRouteKey(key, route)
+        if (tracks[routeKey] == Attempt.STARTED) {
+            tracks[routeKey] = Attempt.RETRY_AVAILABLE
+        }
+    }
+}
+
+class LyricCaptureClock(private val sampleRate: Int = 16_000) {
+    private var originNs: Double? = null
+    private var lastFrame = -1L
+    private var lastNs = -1L
+    private var stamps = 0
+
+    fun observe(frame: Long, nanos: Long, nowNs: Long): Boolean {
+        if (abs(nanos - nowNs) > 500_000_000L) return false
+        if (frame == lastFrame && nanos == lastNs) return true
+        if (frame < 0 || frame <= lastFrame || nanos <= lastNs) return false
+        val origin = nanos - frame * 1e9 / sampleRate
+        val first = originNs
+        if (first == null) originNs = origin else if (abs(origin - first) > 20_000_000) return false
+        lastFrame = frame
+        lastNs = nanos
+        stamps++
+        return true
+    }
+
+    fun startPositionMs(anchor: LyricPlaybackSnapshot, nowNs: Long): Double? {
+        val origin = originNs ?: return null
+        return if (stamps >= 3 && abs(nowNs - lastNs) <= 500_000_000L)
+            anchor.positionMs + origin / 1e6 - anchor.clockMs
+        else null
     }
 }

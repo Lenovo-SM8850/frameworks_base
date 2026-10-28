@@ -22,6 +22,11 @@ import com.android.systemui.media.controls.shared.MediaSeekBarStyle
 import android.app.PendingIntent
 import android.content.Context
 import android.database.ContentObserver
+import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.media.MediaMetadata
 import android.media.Rating
 import android.media.session.MediaController
@@ -69,6 +74,12 @@ import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFe
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -79,14 +90,17 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 
 private const val PLAYBACK_POSITION_POLL_INTERVAL_MS = 1000L
 private const val LYRICS_RETRY_DELAY_MS = 15_000L
@@ -119,6 +133,11 @@ constructor(
     private val isDynamicIslandEnabled = MutableStateFlow(false)
     private var isInitialized = false
     private val currentLyrics = MutableStateFlow<IslandLyrics?>(null)
+    /** How far the played audio runs behind the synced lyrics. */
+    private val lyricAudioOffset = MutableStateFlow(0L)
+    private val lyricOffsets = LyricOffsetCache()
+    private val lyricAttempts = LyricAttemptCache()
+    private val lyricAudioCapture by lazy { LyricAudioCapture(context) }
     private val dynamicIslandObserver =
         object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
@@ -296,9 +315,10 @@ constructor(
         combine(
                 currentLyrics,
                 livePlaybackInfo,
-            ) { lyrics, playbackInfo ->
+                lyricAudioOffset,
+            ) { lyrics, playbackInfo, audioOffsetMs ->
                 val lines = lyrics?.lines.orEmpty().map { LyricLine(it.timeMs, it.text) }
-                lyricTimeline(ParsedLyrics(lines, 0L), lyrics?.plain, playbackInfo, 0L)
+                lyricTimeline(ParsedLyrics(lines, 0L), lyrics?.plain, playbackInfo, audioOffsetMs)
             }
             .flatMapLatest { it }
             .stateIn(
@@ -376,10 +396,11 @@ constructor(
                 .distinctUntilChanged()
                 .collectLatest { track ->
                     currentLyrics.value = null
-                    if (track == null) {
-                        return@collectLatest
-                    }
-                    currentLyrics.value = lookUpLyrics(track)
+                    lyricAudioOffset.value = 0L
+                    if (track == null) return@collectLatest
+                    val lyrics = lookUpLyrics(track) ?: return@collectLatest
+                    currentLyrics.value = lyrics
+                    calibrateLyrics(track, lyrics)
                 }
         }
     }
@@ -406,6 +427,137 @@ constructor(
             delay(LYRICS_RETRY_DELAY_MS)
         }
     }
+
+    /**
+     * Times the synced lyrics of [lyrics] on an eligible output route, using the first window with
+     * enough line starts at normal playback speed. An offset found on that route can be reused.
+     */
+    private suspend fun calibrateLyrics(track: LyricsTrack, lyrics: IslandLyrics) {
+        val parsed = ParsedLyrics(lyrics.lines.orEmpty().map { LyricLine(it.timeMs, it.text) })
+        if (parsed.lines.isEmpty()) return
+        val state = mediaControlState.first()
+        val uid = state.token?.uid ?: return
+        val key =
+            LyricTrackKey(
+                UserHandle.getUserId(uid),
+                state.model?.packageName.orEmpty(),
+                "${track.artist}\u0000${track.title}",
+                track.durationMs,
+                LyricTrackKey.contentHash(parsed.lines.joinToString("\n") { "${it.timestampMs}:${it.text}" }),
+            )
+        val audioManager = context.getSystemService(AudioManager::class.java) ?: return
+        val starts =
+            parsed.lines.filter { it.text.isNotBlank() }.map { it.timestampMs - parsed.lrcOffsetMs }
+        var lastRoute: String? = null
+        audioManager.lyricOutputs(uid).collectLatest { output ->
+            val route = output.route ?: return@collectLatest
+            if (lastRoute != null && route != lastRoute) {
+                lyricAudioOffset.value = 0L
+            }
+            lastRoute = route
+            if (output.lowLatency) return@collectLatest
+            lyricOffsets[key, route]?.let {
+                lyricAudioOffset.value = it
+                return@collectLatest
+            }
+            if (!lyricAttempts.canAttempt(key, route)) return@collectLatest
+            val anchor = calibrationAnchor(parsed) ?: return@collectLatest
+            if (lyricPlaybackOutput(audioManager.activePlaybackConfigurations, uid) != output)
+                return@collectLatest
+            if (!lyricAttempts.begin(key, route)) return@collectLatest
+            var completed = false
+            try {
+                val result = captureOffset(uid, anchor, starts) ?: return@collectLatest
+                if (lyricPlaybackOutput(audioManager.activePlaybackConfigurations, uid) != output)
+                    return@collectLatest
+                completed = true
+                if (result.accepted) {
+                    lyricOffsets.put(key, route, result.offsetMs)
+                    lyricAudioOffset.value = result.offsetMs
+                }
+            } finally {
+                // Retry only on a later output notification or lyric lookup.
+                if (!completed) lyricAttempts.allowRetry(key, route)
+            }
+        }
+    }
+
+    /** The playback at the start of the first window to capture, or null if there is none. */
+    private suspend fun calibrationAnchor(parsed: ParsedLyrics): LyricPlaybackSnapshot? =
+        livePlaybackInfo
+            .transformLatest<PlaybackInfo?, LyricPlaybackSnapshot?> { playbackInfo ->
+                if (playbackInfo == null || !playbackInfo.isPlaying ||
+                    playbackInfo.playbackSpeed != 1f
+                ) {
+                    return@transformLatest
+                }
+                while (true) {
+                    val now = playbackInfo.snapshot()
+                    val start =
+                        LyricCalibrationRules.windowStart(
+                            parsed.lines,
+                            parsed.lrcOffsetMs,
+                            now.positionMs,
+                            playbackInfo.durationMs,
+                        )
+                    if (start == null || playbackInfo.resolvedAtMs == 0L) {
+                        emit(null)
+                        return@transformLatest
+                    }
+                    if (start <= now.positionMs) {
+                        emit(now)
+                        return@transformLatest
+                    }
+                    delay(start - now.positionMs)
+                }
+            }
+            .first()
+
+    /**
+     * Captures the playback of [uid] from [anchor] and estimates the lyric offset in it. Null when
+     * the playback jumps or stops before the capture ends.
+     */
+    private suspend fun captureOffset(
+        uid: Int,
+        anchor: LyricPlaybackSnapshot,
+        lineStartsMs: List<Long>,
+    ): LyricOffsetEstimator.Result? = coroutineScope {
+        val interrupted = async {
+            livePlaybackInfo.first { LyricCalibrationRules.cancels(anchor, it?.snapshot()) }
+        }
+        val estimate = async {
+            try {
+                val window = lyricAudioCapture.capture(uid, anchor)
+                if (window == null) {
+                    LyricOffsetEstimator.Result()
+                } else {
+                    withContext(Dispatchers.Default) {
+                        LyricOffsetEstimator.estimate(
+                            window.pcm,
+                            window.startPositionMs,
+                            lineStartsMs,
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LyricOffsetEstimator.Result()
+            }
+        }
+        // The interruption wins a tie, and a playback that changed late in the capture is checked
+        // again, so an offset of a captured window that was not played straight is not kept.
+        select<LyricOffsetEstimator.Result?> {
+                interrupted.onAwait { null }
+                estimate.onAwait { it }
+            }
+            .takeUnless {
+                it != null &&
+                    LyricCalibrationRules.cancels(anchor, livePlaybackInfo.first()?.snapshot())
+            }
+            .also { coroutineContext.cancelChildren() }
+    }
+
 }
 
 private fun MediaDataModel.toMediaControlState(
@@ -884,6 +1036,92 @@ private data class PlaybackInfo(
     val customActions: List<MediaAction>,
     val heartAction: MediaAction? = null,
 )
+
+/** The position now, as it runs on from the poll at [PlaybackInfo.resolvedAtMs]. */
+private fun PlaybackInfo.snapshot(): LyricPlaybackSnapshot {
+    val nowMs = SystemClock.elapsedRealtime()
+    return LyricPlaybackSnapshot(
+        LyricTiming.position(positionMs, resolvedAtMs, nowMs, playbackSpeed, isPlaying, durationMs),
+        nowMs,
+        isPlaying,
+        playbackSpeed,
+    )
+}
+
+private data class LyricPlaybackOutput(val route: String?, val lowLatency: Boolean)
+
+private fun lyricPlaybackOutput(
+    configs: List<AudioPlaybackConfiguration>,
+    uid: Int,
+): LyricPlaybackOutput {
+    val players =
+        configs.filter {
+            it.clientUid == uid &&
+                it.isActive &&
+                it.audioAttributes.usage == AudioAttributes.USAGE_MEDIA
+        }
+    return LyricPlaybackOutput(playerRoute(players), LyricAudioCapture.hasLowLatencyOutput(players))
+}
+
+/** The output devices of the supplied players, or null when none have a known route. */
+private fun playerRoute(players: List<AudioPlaybackConfiguration>): String? =
+    players
+        .flatMap { it.audioDeviceInfos }
+        .filter { it.type != AudioDeviceInfo.TYPE_REMOTE_SUBMIX }
+        .map { it.id }
+        .distinct()
+        .sorted()
+        .joinToString(",")
+        .takeIf { it.isNotEmpty() }
+
+/** Observe route eligibility even after the current track has a measured offset. */
+private fun AudioManager.lyricOutputs(uid: Int): Flow<LyricPlaybackOutput> =
+    callbackFlow<Pair<List<AudioPlaybackConfiguration>, Set<Int>>> {
+        // The callbacks and initial publication share a handler. Route resolution runs downstream.
+        var latestConfigs: List<AudioPlaybackConfiguration>? = null
+        var outputDevices = emptySet<Int>()
+        fun publish() {
+            latestConfigs?.let { trySend(it to outputDevices) }
+        }
+        val playback =
+            object : AudioManager.AudioPlaybackCallback() {
+                override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) {
+                    latestConfigs = configs
+                    publish()
+                }
+            }
+        val devices =
+            object : AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
+                    outputDevices = outputDevices + added.filter {
+                        it.isSink && it.type != AudioDeviceInfo.TYPE_REMOTE_SUBMIX
+                    }.map { it.id }
+                    publish()
+                }
+
+                override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
+                    outputDevices = outputDevices - removed.map { it.id }
+                    publish()
+                }
+            }
+        val handler = Handler(Looper.getMainLooper())
+        registerAudioPlaybackCallback(playback, handler)
+        registerAudioDeviceCallback(devices, handler)
+        val initialConfigs = activePlaybackConfigurations
+        handler.post {
+            if (latestConfigs == null) {
+                latestConfigs = initialConfigs
+                publish()
+            }
+        }
+        awaitClose {
+            unregisterAudioPlaybackCallback(playback)
+            unregisterAudioDeviceCallback(devices)
+        }
+    }
+        .map { (configs, devices) -> lyricPlaybackOutput(configs, uid) to devices }
+        .distinctUntilChanged()
+        .map { (output, _) -> output }
 
 /**
  * The line of [parsed] playing, at the poll [playbackInfo] and then at each line boundary, as the
