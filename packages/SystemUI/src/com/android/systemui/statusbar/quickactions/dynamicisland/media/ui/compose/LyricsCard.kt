@@ -31,7 +31,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -86,22 +85,19 @@ fun LyricsCard(
                 model.playbackSpeed,
             ) {
                 val readPositionMs = model.positionMs
-                if (!model.isPlaying) {
+                if (!model.isPlaying || model.positionUpdatedAtMs <= 0L) {
                     positionMs = readPositionMs
                     return@LaunchedEffect
                 }
-                val speed = model.playbackSpeed.takeIf { it > 0f } ?: 1f
-                val readAtMs =
-                    model.positionUpdatedAtMs.takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
+                val speed = model.playbackSpeed
+                val readAtMs = model.positionUpdatedAtMs
                 while (true) {
                     positionMs =
                         readPositionMs + ((SystemClock.elapsedRealtime() - readAtMs) * speed).toLong()
                     delay(100L)
                 }
             }
-            val activeIndex by remember(lyricLines) {
-                derivedStateOf { activeLineIndex(lyricLines, positionMs) }
-            }
+            val activeIndex = model.lyricState.activeIndex
 
             val lazyListState = rememberLazyListState()
 
