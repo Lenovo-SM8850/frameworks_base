@@ -239,7 +239,7 @@ public final class GameManagerService extends IGameManagerService.Stub {
         super(PermissionEnforcer.fromContext(context));
         mContext = context;
         mHandler = new SettingsHandler(looper);
-        mGamePerfClient = new GamePerfClient(mHandler,
+        mGamePerfClient = new GamePerfClient(mContext, mHandler,
                 this::resolveGamePerfSession);
         mPackageManager = mContext.getPackageManager();
         mUserManager = mContext.getSystemService(UserManager.class);
