@@ -27,9 +27,6 @@
     <uses-permission android:name="lineageos.permission.MODIFY_PROFILES" />
     <uses-permission android:name="lineageos.permission.WRITE_SETTINGS"/>
 
-    <!-- Triple tap on the status bar to open the app in freeform -->
-    <uses-permission android:name="com.libremobileos.permission.START_FREEFORM" />
-
     <!-- SystemUI Tuner -->
     <application>
         <activity-alias
