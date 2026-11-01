@@ -68,7 +68,6 @@ import com.android.wm.shell.transition.FocusTransitionObserver
 import com.android.wm.shell.transition.Transitions
 import com.android.wm.shell.windowdecor.DesktopHandleManageWindowsMenu
 import com.android.wm.shell.windowdecor.HandleMenu
-import com.android.wm.shell.windowdecor.HandleMenu.Companion.shouldShowChangeAspectRatioButton
 import com.android.wm.shell.windowdecor.HandleMenu.Companion.shouldShowGameControlsButton
 import com.android.wm.shell.windowdecor.HandleMenu.Companion.shouldShowRestartButton
 import com.android.wm.shell.windowdecor.HandleMenu.HandleMenuFactory
@@ -485,7 +484,6 @@ class AppHandleController(
             desktopState.isDesktopModeSupportedOnDisplay(taskInfo.displayId)
         val shouldShowNewWindowButton = supportsMultiInstance && supportDesktopWindowing
         val shouldShowManageWindowsButton = shouldShowNewWindowButton && minimumInstancesFound
-        val shouldShowChangeAspectRatioButton = shouldShowChangeAspectRatioButton(taskInfo)
         val shouldShowGameControlsButton = shouldShowGameControlsButton(userContext, taskInfo)
         val shouldShowRestartButton = shouldShowRestartButton(taskInfo)
         viewHolder.onHandleMenuOpened()
@@ -509,7 +507,8 @@ class AppHandleController(
                         splitScreenController.isTaskInSplitScreenForeground(taskInfo.taskId),
                     shouldShowNewWindowButton = shouldShowNewWindowButton,
                     shouldShowManageWindowsButton = shouldShowManageWindowsButton,
-                    shouldShowChangeAspectRatioButton = shouldShowChangeAspectRatioButton,
+                    // Aspect ratio stays in Settings, not in window menus.
+                    shouldShowChangeAspectRatioButton = false,
                     shouldShowGameControlsButton = shouldShowGameControlsButton,
                     shouldShowDesktopModeButton =
                         desktopState.isDesktopModeSupportedOnDisplay(display),
