@@ -58,6 +58,7 @@ public class SystemSettingsValidators {
     static {
         VALIDATORS.put(System.STATUS_BAR_TRIPLE_TAP_ACTION,
                 new InclusiveIntegerRangeValidator(0, Action.values().length - 1));
+        VALIDATORS.put(System.APP_HANDLE_MODE, new InclusiveIntegerRangeValidator(0, 2));
         VALIDATORS.put(
                 System.STAY_ON_WHILE_PLUGGED_IN,
                 value -> {

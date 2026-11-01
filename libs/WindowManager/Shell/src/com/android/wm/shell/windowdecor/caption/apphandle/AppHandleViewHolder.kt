@@ -59,6 +59,7 @@ import com.android.wm.shell.windowdecor.WindowManagerWrapper
 import com.android.wm.shell.windowdecor.additionalviewcontainer.AdditionalSystemViewContainer
 import com.android.wm.shell.windowdecor.caption.WindowDecorationViewHolder
 import com.android.wm.shell.windowdecor.common.ColoredAppHandle
+import com.android.wm.shell.windowdecor.common.CaptionVisibilityHelper
 import com.android.wm.shell.windowdecor.common.DecorThemeUtil
 import com.android.wm.shell.windowdecor.common.Theme
 import com.android.wm.shell.windowdecor.extension.identityHashCode
@@ -78,6 +79,7 @@ class AppHandleViewHolder(
     private val desktopModeUiEventLogger: DesktopModeUiEventLogger,
     decorThemeUtilFactory: DecorThemeUtil.Factory,
     private val shouldDisableHandleInput: () -> Boolean = { false },
+    private val appHandleMode: () -> Int = { CaptionVisibilityHelper.APP_HANDLE_MODE_SHOW },
 ) : WindowDecorationViewHolder<AppHandleViewHolder.HandleData>() {
 
     data class HandleData(
@@ -120,6 +122,7 @@ class AppHandleViewHolder(
         } else (captionHandle as ColoredAppHandle).finalizeHandleColor(color)
     }
     private var handleMenuOpen = false
+    private var handleTransparent = false
     private var captionVisible = false
     private var statusBarInputLayerExists = false
 
@@ -189,8 +192,18 @@ class AppHandleViewHolder(
         showInputLayer: Boolean,
         isCaptionVisible: Boolean,
     ) {
-        captionVisible = isCaptionVisible
-        setVisibility(isCaptionVisible)
+        val mode = appHandleMode()
+        handleTransparent = mode == CaptionVisibilityHelper.APP_HANDLE_MODE_TRANSPARENT
+        // Clip drawing independently of view fades, input and accessibility.
+        captionHandle.clipBounds = if (handleTransparent) Rect() else null
+        captionVisible = isCaptionVisible && mode != CaptionVisibilityHelper.APP_HANDLE_MODE_OFF
+        if (mode == CaptionVisibilityHelper.APP_HANDLE_MODE_OFF) {
+            animator.cancel()
+            rootView.visibility = View.GONE
+            rootView.alpha = 0f
+        } else {
+            setVisibility(captionVisible)
+        }
         regionSampler.updateTask(taskInfo)
         if (DesktopExperienceFlags.ENABLE_REENABLE_APP_HANDLE_COLOR_ANIMATIONS.isTrue) {
             animator.animateColorChange(getCaptionHandleBarColor(taskInfo))
@@ -204,14 +217,15 @@ class AppHandleViewHolder(
             position.y + captionHandle.paddingTop,
             position.x + width - captionHandle.paddingRight,
             position.y + height - captionHandle.paddingBottom)
-        regionSampler.update(sampleBounds, isCaptionVisible && !handleMenuOpen,
+        regionSampler.update(sampleBounds, captionVisible && !handleMenuOpen && !handleTransparent,
             shouldUseLightCaptionColors(taskInfo))
         if (!shouldAddStatusBarInputLayer) {
             return
         }
         // If handle is not in status bar region(i.e., bottom stage in vertical split),
         // do not create an input layer
-        if (position.y >= SystemBarUtils.getStatusBarHeight(context) || !showInputLayer) {
+        if (position.y >= SystemBarUtils.getStatusBarHeight(context) || !showInputLayer ||
+            mode == CaptionVisibilityHelper.APP_HANDLE_MODE_OFF) {
             disposeStatusBarInputLayer()
             return
         }
@@ -234,7 +248,7 @@ class AppHandleViewHolder(
 
     override fun onHandleMenuClosed() {
         handleMenuOpen = false
-        regionSampler.setVisible(captionVisible)
+        regionSampler.setVisible(captionVisible && !handleTransparent)
         animator.animateCaptionHandleAlpha(startValue = 0f, endValue = 1f)
         captionHandle.requestFocus()
     }
@@ -457,7 +471,11 @@ class AppHandleViewHolder(
     }
 
     /** Factory class for creating [AppHandleViewHolder] objects. */
-    class Factory {
+    class Factory(
+        private val appHandleMode: () -> Int = { CaptionVisibilityHelper.APP_HANDLE_MODE_SHOW },
+    ) {
+        fun getAppHandleMode(): Int = appHandleMode()
+
         /**
          * Create a [AppHandleViewHolder] object to handle caption view and status bar input layer
          * logic.
@@ -484,6 +502,7 @@ class AppHandleViewHolder(
                 desktopModeUiEventLogger,
                 decorThemeUtilFactory,
                 shouldDisableHandleInput,
+                appHandleMode,
             )
     }
 

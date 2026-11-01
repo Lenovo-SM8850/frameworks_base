@@ -420,7 +420,7 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
                 new InputMonitorFactory(),
                 SurfaceControl.Transaction::new,
                 new AppHeaderViewHolder.DefaultFactory(),
-                new AppHandleViewHolder.Factory(),
+                new AppHandleViewHolder.Factory(captionVisibilityHelper::getAppHandleMode),
                 rootTaskDisplayAreaOrganizer,
                 new SparseArray<>(),
                 interactionJankMonitor,
@@ -702,6 +702,12 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
             return Unit.INSTANCE;
         });
         mLockTaskChangeListener.addListener(this);
+        mCaptionVisibilityHelper.observeAppHandleMode(mContext, mMainHandler, mShellController,
+                () -> {
+                    for (int i = mWindowDecorByTaskId.size() - 1; i >= 0; i--) {
+                        onTaskInfoChanged(mWindowDecorByTaskId.valueAt(i).getTaskInfo());
+                    }
+                });
     }
 
     @Override
@@ -2144,8 +2150,9 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
             // TODO b/515173357 - Enable window decoration on bubbles
             return !isBubblesTask(taskInfo);
         }
+        // Retain the decoration while the handle is off so live changes can relayout it.
         return mCaptionVisibilityHelper.shouldCreateCaption(taskInfo,
-                /* isKeyguardVisAndOccluded */ false);
+                /* isKeyguardVisAndOccluded */ false, /* isAppHandle */ false);
     }
 
     private boolean isBubblesTask(ActivityManager.RunningTaskInfo taskInfo) {

@@ -8286,6 +8286,13 @@ public final class Settings {
         public static final String QS_SHOW_DATA_USAGE_WINDOW = "qs_show_data_usage_window";
 
         /**
+         * App handle mode: 0 = Show (default), 1 = Transparent, 2 = Off.
+         * @hide
+         */
+        @Hide
+        public static final String APP_HANDLE_MODE = "app_handle_mode";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *

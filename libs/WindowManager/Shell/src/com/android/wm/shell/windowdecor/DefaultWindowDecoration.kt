@@ -84,6 +84,7 @@ import com.android.wm.shell.transition.FocusTransitionObserver
 import com.android.wm.shell.transition.Transitions
 import com.android.wm.shell.windowdecor.caption.CaptionController
 import com.android.wm.shell.windowdecor.caption.apphandle.AppHandleController
+import com.android.wm.shell.windowdecor.caption.apphandle.AppHandleViewHolder
 import com.android.wm.shell.windowdecor.caption.appheader.AppHeaderController
 import com.android.wm.shell.windowdecor.caption.appheader.AppHeaderViewHolder
 import com.android.wm.shell.windowdecor.caption.fullscreenheader.FullscreenHeaderController
@@ -556,10 +557,18 @@ constructor(
         desktopConfig: DesktopConfig,
         inSyncWithTransition: Boolean,
     ): RelayoutParams {
-        val shouldCreateCaption =
-            !DesktopExperienceFlags.ENABLE_ADD_WINDOW_DECORATION_TO_ALL_TASKS.isTrue ||
-                captionVisibilityHelper.shouldCreateCaption(taskInfo, isKeyguardVisibleAndOccluded)
         val isPinnedLayer = pinnedLayerController?.isPinned(taskInfo.taskId) ?: false
+        val isAppHandleTask = !isPinnedLayer && !taskInfo.isFreeform &&
+            !shouldUseFullscreenHeader(taskInfo, splitScreenController) && !taskInfo.isFloatingWindow
+        val shouldCreateCaption =
+            if (DesktopExperienceFlags.ENABLE_ADD_WINDOW_DECORATION_TO_ALL_TASKS.isTrue ||
+                (isAppHandleTask && captionVisibilityHelper.appHandleMode ==
+                    CaptionVisibilityHelper.APP_HANDLE_MODE_OFF)) {
+                captionVisibilityHelper.shouldCreateCaption(
+                    taskInfo, isKeyguardVisibleAndOccluded, isAppHandleTask)
+            } else {
+                true
+            }
         val captionType =
             when {
                 !shouldCreateCaption -> CaptionController.CaptionType.NO_CAPTION
@@ -1367,6 +1376,9 @@ constructor(
                     { isKeyguardVisibleAndOccluded },
                     decorThemeUtilFactory,
                     bubbleFeatureConfig,
+                    appHandleViewHolderFactory = AppHandleViewHolder.Factory {
+                        captionVisibilityHelper.appHandleMode
+                    },
                 )
             }
 
