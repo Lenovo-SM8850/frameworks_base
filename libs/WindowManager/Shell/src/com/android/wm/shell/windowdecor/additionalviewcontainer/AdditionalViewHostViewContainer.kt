@@ -18,6 +18,7 @@ package com.android.wm.shell.windowdecor.additionalviewcontainer
 
 import android.view.SurfaceControl
 import android.view.SurfaceControlViewHost
+import android.view.WindowManager
 import java.util.function.Supplier
 
 /**
@@ -38,6 +39,15 @@ class AdditionalViewHostViewContainer(
         val t = transactionSupplier.get()
         t.remove(windowSurface)
         t.apply()
+    }
+
+    override fun setSize(t: SurfaceControl.Transaction, width: Int, height: Int) {
+        (windowViewHost.view?.layoutParams as? WindowManager.LayoutParams)?.let {
+            it.width = width
+            it.height = height
+            windowViewHost.relayout(it)
+        }
+        t.setWindowCrop(windowSurface, width, height)
     }
 
     override fun setPosition(t: SurfaceControl.Transaction, x: Float, y: Float) {
