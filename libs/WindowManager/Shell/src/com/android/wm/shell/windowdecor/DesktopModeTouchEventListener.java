@@ -67,6 +67,7 @@ import com.android.wm.shell.windowdecor.caption.appheader.AppHeaderViewHolder;
 import com.android.wm.shell.windowdecor.common.InputPilferer;
 import com.android.wm.shell.windowdecor.common.WindowDecorationGestureExclusionTracker;
 import com.android.wm.shell.windowdecor.dragresize.DragPositioningCallback;
+import com.android.wm.shell.windowdecor.dragresize.MultiDisplayVeiledResizeTaskPositioner;
 import com.android.wm.shell.windowdecor.extension.TaskInfoKt;
 
 import java.util.function.Function;
@@ -120,6 +121,7 @@ public class DesktopModeTouchEventListener
     private boolean mLongClickDisabled;
     private int mDragPointerId = -1;
     private int mLastIneligibleDisplayLogged = android.view.Display.INVALID_DISPLAY;
+    private @Nullable View mFloatingDragView;
     private final PointF mFloatingCaptionDragStart = new PointF();
     private DesktopModeEventLogger.Companion.InputMethod mInputMethod =
             getInputMethodType(UNKNOWN_INPUT_METHOD);
@@ -385,6 +387,7 @@ public class DesktopModeTouchEventListener
 
     @Override
     public boolean onInterceptTouchEvent(ViewGroup v, MotionEvent e) {
+        if (isFloatingPinchActive()) return true;
         final WindowDecorationWrapper decoration =
                 updateStateOnTouchEvent(v, e, "onInterceptTouchEvent");
         if (decoration == null) {
@@ -416,6 +419,7 @@ public class DesktopModeTouchEventListener
 
     @Override
     public boolean onTouch(View v, MotionEvent e) {
+        if (isFloatingPinchActive()) return true;
         final WindowDecorationWrapper decoration = updateStateOnTouchEvent(v, e, "onTouch");
         if (decoration == null) {
             return false;
@@ -454,9 +458,50 @@ public class DesktopModeTouchEventListener
         }
     }
 
+    private boolean isFloatingPinchActive() {
+        return mDragPositioningCallback instanceof MultiDisplayVeiledResizeTaskPositioner
+                && ((MultiDisplayVeiledResizeTaskPositioner) mDragPositioningCallback)
+                        .isFloatingPinchActive();
+    }
+
+    public Rect getFloatingInteractionBounds() {
+        if (mDragPositioningCallback instanceof MultiDisplayVeiledResizeTaskPositioner) {
+            final MultiDisplayVeiledResizeTaskPositioner positioner =
+                    (MultiDisplayVeiledResizeTaskPositioner) mDragPositioningCallback;
+            if (positioner.isFloatingMoveActive()) return positioner.getFloatingHandlePinchBounds();
+        }
+        final WindowDecorationWrapper decoration = mWindowDecorationFinder.apply(mTaskId);
+        return decoration == null ? new Rect() : decoration.getTaskInfo().getPresentationBounds();
+    }
+
+    public boolean startFloatingWindowPinch(MotionEvent event, float span, float x, float y) {
+        final WindowDecorationWrapper decoration = mWindowDecorationFinder.apply(mTaskId);
+        if (decoration == null || !(mDragPositioningCallback
+                instanceof MultiDisplayVeiledResizeTaskPositioner)) return false;
+        final boolean started;
+        if (mFloatingDragView != null) {
+            started = startFloatingHandlePinch(mFloatingDragView, event, span, x, y);
+        } else {
+            final MultiDisplayVeiledResizeTaskPositioner positioner =
+                    (MultiDisplayVeiledResizeTaskPositioner) mDragPositioningCallback;
+            final Rect bounds = positioner.isFloatingMoveActive()
+                    ? positioner.getFloatingHandlePinchBounds()
+                    : decoration.getTaskInfo().getPresentationBounds();
+            positioner.onDragPositioningCancel();
+            positioner.startFloatingHandlePinch(event.getDisplayId(), span, x, y, bounds);
+            started = true;
+        }
+        return started;
+    }
+
     public void closeFloatingTask() {
         final WindowDecorationWrapper decoration = mWindowDecorationFinder.apply(mTaskId);
         if (decoration != null) mWindowDecorationActions.onClose(decoration.getTaskInfo());
+    }
+
+    public void closeFloatingGestures() {
+        mFloatingDragView = null;
+        endFloatingHandlePinch(true);
     }
 
     public boolean startFloatingHandlePinch(View view, MotionEvent event,
@@ -793,6 +838,7 @@ public class DesktopModeTouchEventListener
                     updateDragStatus(decoration, e);
                     mOnDragStartInitialBounds.set(initialBounds);
                     mCurrentBounds.set(initialBounds);
+                    if (taskInfo.isFloatingWindow) mFloatingDragView = v;
                 }
                 ProtoLog.d(
                         WM_SHELL_WINDOW_DECORATION,
@@ -914,6 +960,7 @@ public class DesktopModeTouchEventListener
             }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL: {
+                mFloatingDragView = null;
                 if (taskInfo.isFloatingWindow
                         && (!dragAllowed || e.getActionMasked() == ACTION_CANCEL)) {
                     mDragPositioningCallback.onDragPositioningCancel();

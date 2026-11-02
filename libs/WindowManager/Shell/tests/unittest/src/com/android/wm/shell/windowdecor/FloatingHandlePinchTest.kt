@@ -38,6 +38,46 @@ class FloatingHandlePinchTest {
             listOf(top.copy(handle = 0), bottom))).isNull()
     }
 
+    // The window pinch monitor flags the first finger only when it went down on the handle strip.
+    private fun windowPinch(firstOnHandle: Boolean, secondOnHandle: Boolean): Change? {
+        val window = FloatingHandlePinch(false)
+        val strip = android.graphics.Rect(100, 200, 700, 1100)
+        fun on(x: Float, y: Float) = FloatingHandlePinch.onHandleStrip(strip, 168, 72, x, y)
+        val first = if (firstOnHandle) Pointer(1, 400f, 210f, 1) else Pointer(1, 200f, 600f, 1)
+        val second = if (secondOnHandle) Pointer(2, 420f, 220f, 1) else Pointer(2, 500f, 900f, 1)
+        window.onEvent(ACTION_DOWN, first.id,
+            listOf(first.copy(handle = if (on(first.x, first.y)) 1 else 0)))
+        return window.onEvent(ACTION_POINTER_DOWN, second.id, listOf(first, second))
+    }
+
+    @Test fun windowPinch_bothFingersInContent_staysWithTheApp() {
+        assertThat(windowPinch(firstOnHandle = false, secondOnHandle = false)).isNull()
+    }
+
+    @Test fun windowPinch_firstFingerOnHandle_starts() {
+        assertThat(windowPinch(firstOnHandle = true, secondOnHandle = false)?.kind)
+            .isEqualTo(Kind.START)
+    }
+
+    @Test fun windowPinch_onlySecondFingerOnHandle_staysWithTheApp() {
+        assertThat(windowPinch(firstOnHandle = false, secondOnHandle = true)).isNull()
+    }
+
+    @Test fun handleStrip_isTheTopCentreOfTheWindow() {
+        val bounds = android.graphics.Rect(100, 200, 700, 1100)
+        fun on(x: Float, y: Float) = FloatingHandlePinch.onHandleStrip(bounds, 168, 72, x, y)
+        assertThat(on(316f, 200f)).isTrue()
+        assertThat(on(483f, 271f)).isTrue()
+        assertThat(on(315f, 210f)).isFalse()
+        assertThat(on(484f, 210f)).isFalse()
+        assertThat(on(400f, 199f)).isFalse()
+        assertThat(on(400f, 272f)).isFalse()
+        val narrow = android.graphics.Rect(0, 0, 100, 50)
+        assertThat(FloatingHandlePinch.onHandleStrip(narrow, 168, 72, 0f, 49f)).isTrue()
+        assertThat(FloatingHandlePinch.onHandleStrip(narrow, 168, 72, 100f, 10f)).isFalse()
+        assertThat(FloatingHandlePinch.onHandleStrip(narrow, 168, 72, 50f, 50f)).isFalse()
+    }
+
     @Test fun pointerIdsSurviveIndexReordering() {
         start()
         val moved = pinch.onEvent(ACTION_MOVE, bottom.id,

@@ -264,6 +264,7 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
 
     /** Tasks that a transition hides and takes out of floating mode, until they are shown again. */
     private final SparseArray<RunningTaskInfo> mHiddenFloatingTasks = new SparseArray<>();
+    private FloatingWindowPinchInput mFloatingWindowPinchInput;
     private final Function<Integer, WindowDecorationWrapper> mWindowDecorationFinder =
             new Function<>() {
                 @Override
@@ -2355,6 +2356,11 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
         windowDecoration.setCaptionListeners(
                 touchEventListener, touchEventListener, touchEventListener, touchEventListener);
         windowDecoration.setFloatingHandleListener(touchEventListener);
+        if (taskInfo.isFloatingWindow && taskInfo.displayId == android.view.Display.DEFAULT_DISPLAY
+                && taskSurface.isValid() && mFloatingWindowPinchInput == null) {
+            mFloatingWindowPinchInput = new FloatingWindowPinchInput(
+                    mContext, mMainHandler, mWindowDecorByTaskId);
+        }
         windowDecoration.setExclusionRegionListener(mExclusionRegionListener);
         windowDecoration.setDragPositioningCallback(taskPositioner);
         windowDecoration.addDragResizeListener(mDragEventListener);
