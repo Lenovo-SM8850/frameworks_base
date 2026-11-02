@@ -261,6 +261,9 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
             new DesktopModeDragEventListener();
 
     private final SparseArray<WindowDecorationWrapper> mWindowDecorByTaskId;
+
+    /** Tasks that a transition hides and takes out of floating mode, until they are shown again. */
+    private final SparseArray<RunningTaskInfo> mHiddenFloatingTasks = new SparseArray<>();
     private final Function<Integer, WindowDecorationWrapper> mWindowDecorationFinder =
             new Function<>() {
                 @Override
@@ -719,7 +722,10 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
                     || !mPinnedLayerController.isMini(decor.getTaskInfo()))) {
                 // Organizer focus is authoritative for Back, including focus outside transitions.
                 final RunningTaskInfo live = mTaskOrganizer.getRunningTaskInfo(taskInfo.taskId);
-                if (live != null) decor.relayout(live, live.isFocused, decor.getExclusionRegion());
+                // A task that left floating mode gets another decoration with its transition.
+                if (live != null && live.isFloatingWindow) {
+                    decor.relayout(live, live.isFocused, decor.getExclusionRegion());
+                }
                 return;
             }
             if (decor.getTaskInfo().isFloatingWindow
@@ -790,6 +796,7 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
             SurfaceControl.Transaction startT,
             SurfaceControl.Transaction finishT) {
         final WindowDecorationWrapper existingDecor = mWindowDecorByTaskId.get(taskInfo.taskId);
+        mHiddenFloatingTasks.remove(taskInfo.taskId);
         if (!shouldCreateWindowDecor(taskInfo)) {
             if (DesktopExperienceFlags.ENABLE_ADD_WINDOW_DECORATION_TO_ALL_TASKS.isTrue()
                     && existingDecor != null) {
@@ -820,6 +827,7 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
     public void onTaskInfoChanged(RunningTaskInfo taskInfo) {
         final WindowDecorationWrapper decoration = mWindowDecorByTaskId.get(taskInfo.taskId);
         if (decoration == null) return;
+        if (taskInfo.isVisibleRequested) mHiddenFloatingTasks.remove(taskInfo.taskId);
         final RunningTaskInfo oldTaskInfo = decoration.getTaskInfo();
         if (FloatingDecorInfo.canSkipRelayout(oldTaskInfo, taskInfo)) {
             decoration.updateFloatingTaskInfo(taskInfo);
@@ -827,17 +835,7 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
         }
         if (oldTaskInfo.isFloatingWindow != taskInfo.isFloatingWindow) {
             // The transition must create the floating handle together with the task transform.
-            final int taskId = taskInfo.taskId;
-            mTransitions.runOnIdle(() -> {
-                final WindowDecorationWrapper current = mWindowDecorByTaskId.get(taskId);
-                final RunningTaskInfo latest = mTaskOrganizer.getRunningTaskInfo(taskId);
-                if (current == null || latest == null
-                        || current.getTaskInfo().isFloatingWindow == latest.isFloatingWindow) return;
-                try (SurfaceControl.Transaction t = mTransactionFactory.get()) {
-                    recreateWindowDecoration(latest, current.getTaskSurface(), t, t);
-                    t.apply();
-                }
-            });
+            recreateWindowDecorationOnIdle(taskInfo);
             return;
         }
 
@@ -901,10 +899,19 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
             SurfaceControl.Transaction startT,
             SurfaceControl.Transaction finishT) {
         final WindowDecorationWrapper decoration = mWindowDecorByTaskId.get(taskInfo.taskId);
+        mHiddenFloatingTasks.remove(taskInfo.taskId);
         if (!shouldCreateWindowDecor(taskInfo)) {
             if (decoration != null) {
                 destroyWindowDecoration(taskInfo);
             }
+            return;
+        }
+
+        if (decoration != null && decoration.getTaskInfo().isFloatingWindow
+                && !taskInfo.isFloatingWindow && !taskInfo.isVisibleRequested) {
+            // The window leaves as it looks. The decoration of its next mode would show in it.
+            mHiddenFloatingTasks.put(taskInfo.taskId, taskInfo);
+            recreateWindowDecorationOnIdle(taskInfo);
             return;
         }
 
@@ -1016,6 +1023,7 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
     @Override
     public void destroyWindowDecoration(RunningTaskInfo taskInfo) {
         final WindowDecorationWrapper decoration = mWindowDecorByTaskId.get(taskInfo.taskId);
+        mHiddenFloatingTasks.remove(taskInfo.taskId);
         if (decoration == null) return;
 
         decoration.removeOnTargetCornerRadiusChangedListener(mOnTargetCornerRadiusChangedListener);
@@ -1706,12 +1714,12 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
     }
 
     /**
-     * Closes a pinned task and announces the new focused window if the task has been closed.
+     * Closes a pinned task by the user: the task goes to the back instead of being removed.
      *
      * @param task The pinned task to be closed.
      */
     private void closePinnedTask(RunningTaskInfo task) {
-        mPinnedLayerController.closeTask(task);
+        mPinnedLayerController.sendTaskToBack(task);
     }
 
     private void moveTaskToFront(ActivityManager.RunningTaskInfo taskInfo) {
@@ -2166,6 +2174,26 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
         final BubbleController controller = mBubbleController.get();
         return controller.hasStableBubbleForTask(taskInfo.taskId)
                 || controller.getBubbleHelper().isAppBubbleTask(taskInfo);
+    }
+
+    /** Replaces a decoration of the wrong mode, if no transition has done it by then. */
+    private void recreateWindowDecorationOnIdle(RunningTaskInfo taskInfo) {
+        final int taskId = taskInfo.taskId;
+        final WindowDecorationWrapper decoration = mWindowDecorByTaskId.get(taskId);
+        if (decoration != null && !taskInfo.isVisibleRequested) decoration.onFloatingTaskHidden();
+        mTransitions.runOnIdle(() -> {
+            final WindowDecorationWrapper current = mWindowDecorByTaskId.get(taskId);
+            final RunningTaskInfo hidden = mHiddenFloatingTasks.get(taskId);
+            RunningTaskInfo latest = mTaskOrganizer.getRunningTaskInfo(taskId);
+            // The organizer may hear of the new mode only after the transition.
+            if (latest != null && latest.isFloatingWindow && hidden != null) latest = hidden;
+            if (current == null || latest == null
+                    || current.getTaskInfo().isFloatingWindow == latest.isFloatingWindow) return;
+            try (SurfaceControl.Transaction t = mTransactionFactory.get()) {
+                recreateWindowDecoration(latest, current.getTaskSurface(), t, t);
+                t.apply();
+            }
+        });
     }
 
     private void recreateWindowDecoration(

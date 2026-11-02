@@ -34,6 +34,9 @@ class FloatingBottomHandle(private val contextProvider: () -> Context?,
     private var topTarget: View? = null
     private var topPill: View? = null
     private var topSampler: HandleRegionSampler? = null
+    private var dismissing = false
+    private var dismissed = false
+    private var dismissTimeout: Runnable? = null
 
     private fun onTouch(view: View, event: MotionEvent): Boolean {
         val handled = listener.onTouch(view, event)
@@ -43,6 +46,15 @@ class FloatingBottomHandle(private val contextProvider: () -> Context?,
 
     fun update(task: RunningTaskInfo, taskSurface: SurfaceControl,
         transaction: SurfaceControl.Transaction? = null) {
+        if (dismissing) {
+            if (!task.isVisibleRequested) {
+                dismissed = true
+                return
+            }
+            if (task.isFloatingWindow && !dismissed) return
+            // The task is shown again, in any mode.
+            close()
+        }
         if (!task.isFloatingWindow || !task.isVisible ||
             listener.pinnedLayerController?.isMini(task) == true) {
             close()
@@ -147,6 +159,27 @@ class FloatingBottomHandle(private val contextProvider: () -> Context?,
         }
     }
 
+    /**
+     * Keeps the handle as it is until the task is gone, so that it leaves with the window.
+     * [onNotClosed] is called if the task stays.
+     */
+    fun startDismiss(onNotClosed: () -> Unit) {
+        val view = host?.view ?: return
+        dismissing = true
+        dismissed = false
+        dismissTimeout?.let(view::removeCallbacks)
+        dismissTimeout = Runnable {
+            if (dismissing && !dismissed) {
+                dismissing = false
+                onNotClosed()
+            }
+        }.also { view.postDelayed(it, DISMISS_TIMEOUT_MS) }
+    }
+
+    fun onTaskHidden() {
+        if (dismissing) dismissed = true
+    }
+
     fun getTargetFeedbackView(): View? = topPill?.takeIf { it.isAttachedToWindow }
 
     fun setFocusAlpha(alpha: Float) {
@@ -154,6 +187,10 @@ class FloatingBottomHandle(private val contextProvider: () -> Context?,
     }
 
     override fun close() {
+        dismissing = false
+        dismissed = false
+        dismissTimeout?.let { host?.view?.removeCallbacks(it) }
+        dismissTimeout = null
         topSampler?.close()
         topSampler = null
         val oldHost = host
@@ -173,3 +210,6 @@ class FloatingBottomHandle(private val contextProvider: () -> Context?,
         visibleWidth = 0
     }
 }
+
+/** By then a window that is being closed is gone, with slowed down animations too. */
+private const val DISMISS_TIMEOUT_MS = 3000L

@@ -178,6 +178,55 @@ class DesktopModeWindowDecorViewModelTests : DesktopModeWindowDecorViewModelTest
     }
 
     @Test
+    fun floatingExit_keepsTheDecorationWhileTheTaskIsHidden() {
+        val floating = createTask(windowingMode = WINDOWING_MODE_FREEFORM).apply {
+            isFloatingWindow = true
+        }
+        val decoration = mock<WindowDecorationWrapper>()
+        whenever(decoration.taskInfo).thenReturn(floating)
+        windowDecorByTaskIdSpy.put(floating.taskId, decoration)
+        val leaving = RunningTaskInfo(floating).apply {
+            isFloatingWindow = false
+            isVisibleRequested = false
+        }
+        whenever(mockTaskOrganizer.getRunningTaskInfo(floating.taskId)).thenReturn(leaving)
+
+        desktopModeWindowDecorViewModel.onFocusedTaskChanged(leaving, false, false)
+        onTaskChanging(leaving)
+
+        verify(mockTransitions).runOnIdle(any())
+        verify(decoration).onFloatingTaskHidden()
+        verify(decoration, never()).close()
+        verify(decoration, never()).relayout(any(), any(), any())
+    }
+
+    @Test
+    fun floatingExit_replacesTheDecorationBeforeTheOrganizerKnows() {
+        val floating = createTask(windowingMode = WINDOWING_MODE_FREEFORM).apply {
+            isFloatingWindow = true
+        }
+        val leaving = RunningTaskInfo(floating).apply {
+            isFloatingWindow = false
+            isVisibleRequested = false
+        }
+        setUpMockDecorationForTask(leaving)
+        val decoration = mock<WindowDecorationWrapper>()
+        whenever(decoration.taskInfo).thenReturn(floating)
+        whenever(decoration.taskSurface).thenReturn(SurfaceControl())
+        windowDecorByTaskIdSpy.put(floating.taskId, decoration)
+        whenever(mockTaskOrganizer.getRunningTaskInfo(floating.taskId)).thenReturn(floating)
+
+        onTaskChanging(leaving)
+        val onIdle = argumentCaptor<Runnable>()
+        verify(mockTransitions).runOnIdle(onIdle.capture())
+        onIdle.firstValue.run()
+        onIdle.firstValue.run()
+
+        verify(decoration).close()
+        assertFalse(windowDecorByTaskIdSpy.get(floating.taskId).taskInfo.isFloatingWindow)
+    }
+
+    @Test
     fun floatingRootBack_usesPinnedLayerExit() {
         val task = RunningTaskInfo().apply { isFloatingWindow = true }
         desktopModeWindowDecorViewModel.onBackOnTaskRoot(task)
@@ -361,7 +410,8 @@ class DesktopModeWindowDecorViewModelTests : DesktopModeWindowDecorViewModelTest
         val view = mock<View> { on { id } doReturn R.id.close_window }
         onClickListenerCaptor.firstValue.onClick(view)
 
-        verify(mockPinnedLayerController).closeTask(decor.taskInfo)
+        verify(mockPinnedLayerController).sendTaskToBack(decor.taskInfo)
+        verify(mockPinnedLayerController, never()).closeTask(decor.taskInfo)
     }
 
     @Test
