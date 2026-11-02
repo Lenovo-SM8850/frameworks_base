@@ -180,6 +180,10 @@ class FloatingBottomHandle(private val contextProvider: () -> Context?,
         if (dismissing) dismissed = true
     }
 
+    fun getSurface(): SurfaceControl? = surface
+
+    fun getWidth(): Int = hostWidth
+
     fun getTargetFeedbackView(): View? = topPill?.takeIf { it.isAttachedToWindow }
 
     fun setFocusAlpha(alpha: Float) {

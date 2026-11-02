@@ -41,4 +41,5 @@ abstract class AdditionalViewContainer internal constructor() {
 
     /** Request focus on the window containing these views. */
     open fun requestWindowFocus(): Boolean = false
+    abstract fun setSize(t: SurfaceControl.Transaction, width: Int, height: Int)
 }

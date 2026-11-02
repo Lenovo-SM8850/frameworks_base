@@ -47,6 +47,15 @@ class AdditionalViewHostViewContainer(
         t.apply()
     }
 
+    override fun setSize(t: SurfaceControl.Transaction, width: Int, height: Int) {
+        (windowViewHost.view?.layoutParams as? WindowManager.LayoutParams)?.let {
+            it.width = width
+            it.height = height
+            windowViewHost.relayout(it)
+        }
+        t.setWindowCrop(windowSurface, width, height)
+    }
+
     override fun setPosition(t: SurfaceControl.Transaction, x: Float, y: Float) {
         val surfaceInsets = (view?.layoutParams as? WindowManager.LayoutParams)?.surfaceInsets
         val surfaceX = x - (surfaceInsets?.left ?: 0)

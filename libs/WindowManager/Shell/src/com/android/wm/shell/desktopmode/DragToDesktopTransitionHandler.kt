@@ -93,7 +93,7 @@ import kotlin.math.max
  */
 sealed class DragToDesktopTransitionHandler(
     protected val context: Context,
-    private val transitions: Transitions,
+    protected val transitions: Transitions,
     private val taskDisplayAreaOrganizer: RootTaskDisplayAreaOrganizer,
     private val desksOrganizer: DesksOrganizer,
     private val desktopUserRepositories: DesktopUserRepositories,
@@ -1511,6 +1511,8 @@ constructor(
             state.draggedTaskChange ?: error("Expected non-null change of dragged task")
         val freeformTaskChanges = state.freeformTaskChanges
         val floatingTask = draggedTaskChange.taskInfo?.takeIf { it.isFloatingWindow }
+        val endScale = floatingTask?.floatingWindowScale ?: 1f
+        val floatingDecoration = floatingTask?.let { transitions.captureFloatingDecoration(it.taskId) }
         val endBounds = Rect(draggedTaskChange.endAbsBounds).apply {
             floatingTask?.let { offsetTo(it.positionInParent.x, it.positionInParent.y) }
         }
@@ -1558,6 +1560,13 @@ constructor(
             }
 
         dragToDesktopStateListener?.onCommitToDesktopAnimationStart()
+        val startScale = startState.scale
+        if (floatingDecoration != null) {
+            startTransaction.setScale(draggedTaskChange.leash, startScale, startScale)
+            floatingDecoration.applyScale(
+                startTransaction, draggedTaskChange.startAbsBounds.width(), startScale, startScale
+            )
+        }
         SpringBoundsChangeAnimation(
                 draggedTaskChange,
                 startState,
@@ -1566,6 +1575,8 @@ constructor(
                 positionSpringConfig,
                 sizeSpringConfig,
                 { animFraction, bounds, tx ->
+                    val scale = startScale + animFraction * (endScale - startScale)
+                    floatingDecoration?.applyScale(tx, bounds.width(), scale, scale)
                     // Freeform animation starts with freeform animation offset relative to the
                     // commit
                     // animation and plays until the commit animation ends. For instance:
