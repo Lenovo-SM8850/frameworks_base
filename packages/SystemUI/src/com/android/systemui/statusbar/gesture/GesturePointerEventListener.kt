@@ -30,9 +30,12 @@ import android.view.InputEvent
 import android.view.MotionEvent
 import android.view.MotionEvent.AXIS_GESTURE_SWIPE_FINGER_COUNT
 import android.view.MotionEvent.CLASSIFICATION_MULTI_FINGER_SWIPE
+import android.view.WindowInsets
+import android.view.WindowManager
 import android.widget.OverScroller
 import com.android.internal.R
 import com.android.systemui.CoreStartable
+import com.android.systemui.navigationbar.NavigationModeController
 import com.android.window.flags.Flags
 import java.io.PrintWriter
 import javax.inject.Inject
@@ -41,7 +44,12 @@ import javax.inject.Inject
  * Watches for gesture events that may trigger system bar related events and notify the registered
  * callbacks. Add callback to this listener by calling {@link setCallbacks}.
  */
-class GesturePointerEventListener @Inject constructor(context: Context) :
+class GesturePointerEventListener
+@Inject
+constructor(
+    context: Context,
+    private val navigationModeController: NavigationModeController,
+) :
     CoreStartable,
     GenericGestureDetector(GesturePointerEventListener::class.java.simpleName, context.displayId) {
     private val mContext: Context = checkNull("context", context)
@@ -67,12 +75,16 @@ class GesturePointerEventListener @Inject constructor(context: Context) :
     private var mMouseHoveringAtRight = false
     private var mMouseHoveringAtBottom = false
     private var mLastFlingTime: Long = 0
+    // The current user's navigation mode, kept up to date by NavigationModeController.
+    @Volatile private var mNavigationMode = 0
+    private val gameGestures = android.view.GameGestureLock.TransientTracker()
 
     init {
         onConfigurationChanged()
     }
 
     override fun start() {
+        mNavigationMode = navigationModeController.addListener { mode -> mNavigationMode = mode }
         if (!Flags.enableTransientGestureInSystemUi()) {
             return
         }
@@ -156,9 +168,21 @@ class GesturePointerEventListener @Inject constructor(context: Context) :
             )
     }
 
+    // Classify with the current user's navigation mode, not the system user's resources.
+    private fun gameTransientKind(swipe: Int): Int {
+        val statusBarVisible = swipe == SWIPE_FROM_TOP &&
+            mContext.getSystemService(WindowManager::class.java).currentWindowMetrics
+                .windowInsets.isVisible(WindowInsets.Type.statusBars())
+        return android.view.GameGestureLock.transientKind(mNavigationMode, swipe, statusBarVisible)
+    }
+
     override fun onInputEvent(ev: InputEvent) {
         if (ev !is MotionEvent) {
             return
+        }
+        val completedKind = gameGestures.finish(ev)
+        if (completedKind != android.view.GameGestureLock.NONE) {
+            android.view.GameGestureLock.end(completedKind, ev)
         }
         if (DEBUG) Log.d(TAG, "Received motion event $ev")
         if (!com.android.window.flags.Flags.enableTransientGestureInSystemUi()) return
@@ -220,6 +244,12 @@ class GesturePointerEventListener @Inject constructor(context: Context) :
                     } else {
                         val swipe = detectSwipe(ev)
                         mSwipeFireable = swipe == SWIPE_NONE
+                        val kind = if (swipe == SWIPE_NONE) android.view.GameGestureLock.NONE
+                            else gameTransientKind(swipe)
+                        if (kind != android.view.GameGestureLock.NONE) {
+                            gameGestures.record(kind, ev)
+                            if (android.view.GameGestureLock.recognize(kind, ev)) return
+                        }
                         if (swipe == SWIPE_FROM_TOP) {
                             if (DEBUG) Log.d(TAG, "Firing onSwipeFromTop")
                             mCallbacks?.onSwipeFromTop()
