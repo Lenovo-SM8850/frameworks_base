@@ -1421,19 +1421,38 @@ class MultiSplitCoordinator(
         return swapLeaves(id.value, other.value)
     }
 
-    fun closeTask(taskId: Int): Boolean = removeTask(taskId, null)
+    fun closeTask(taskId: Int, hideAndRemove: Boolean = false): Boolean =
+        removeTask(taskId, null, hideAndRemove)
+
+    fun minimizeTask(taskId: Int,
+        prepareMinimize: Function<RunningTaskInfo, WindowContainerTransaction?>): Boolean =
+        removeTask(taskId, prepareMinimize)
 
     private fun removeTask(taskId: Int,
-        prepareMinimize: Function<RunningTaskInfo, WindowContainerTransaction?>?): Boolean {
+        prepareMinimize: Function<RunningTaskInfo, WindowContainerTransaction?>?,
+        hideAndRemove: Boolean = false): Boolean {
         if (isBusy) return false
         val id = leafOfTask(taskId) ?: return false
         val task = organizer.getRunningTaskInfo(taskId) ?: return false
-        val wct = if (prepareMinimize == null) WindowContainerTransaction().removeTask(task.token)
-            else prepareMinimize.apply(task) ?: return false
+        val destination = if (hideAndRemove && com.android.window.flags.Flags.desktopHideAndRemove() &&
+            dividers.values.none { it.isCurrentlyDividerFlinging }) {
+            host.displayAreaToken(task.displayId)
+        } else null
+        val wct = when {
+            prepareMinimize != null -> prepareMinimize.apply(task) ?: return false
+            destination != null -> WindowContainerTransaction().reparent(task.token, destination, false)
+            else -> WindowContainerTransaction().removeTask(task.token)
+        }
         stages.getValue(id).markToBeVanished(taskId)
         removeLeaf(id, wct, taskId)
         pending = transitions.startTransition(
             if (prepareMinimize == null) TRANSIT_CLOSE else TRANSIT_TO_BACK, wct, this)
+        if (destination != null) {
+            transitions.runOnIdle {
+                transitions.startTransition(TRANSIT_CLOSE,
+                    WindowContainerTransaction().removeTask(task.token), null)
+            }
+        }
         setInteractive(false)
         return true
     }

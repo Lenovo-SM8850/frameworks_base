@@ -203,6 +203,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.function.Function;
 
 /**
  * Coordinates the staging (visibility, sizing, ...) of the split-screen stages.
@@ -4845,8 +4846,21 @@ public class StageCoordinator extends StageCoordinatorAbstract {
      * @return Result of the close operation.
      */
     CloseTaskResult closeTask(int taskId, boolean hideAndRemove) {
+        return removeTaskFromSplit(taskId, hideAndRemove, null);
+    }
+
+    void minimizeTask(int taskId,
+            Function<RunningTaskInfo, WindowContainerTransaction> prepareMinimize) {
+        removeTaskFromSplit(taskId, false, prepareMinimize);
+    }
+
+    @Nullable
+    private CloseTaskResult removeTaskFromSplit(int taskId, boolean hideAndRemove,
+            @Nullable Function<RunningTaskInfo, WindowContainerTransaction> prepareMinimize) {
         if (isMultiSplitActive()) {
-            if (!mMultiSplit.closeTask(taskId)) return CloseTaskResult.PENDING_DISMISS;
+            final boolean removed = prepareMinimize == null ? mMultiSplit.closeTask(taskId, hideAndRemove)
+                    : mMultiSplit.minimizeTask(taskId, prepareMinimize);
+            if (!removed) return CloseTaskResult.PENDING_DISMISS;
             return isMultiSplitActive() ? CloseTaskResult.CLOSED_TASK_SPLIT_REMAINED
                     : CloseTaskResult.CLOSED_TASK_SPLIT_DISMISSED;
         }
@@ -4893,7 +4907,9 @@ public class StageCoordinator extends StageCoordinatorAbstract {
             return CloseTaskResult.STAGE_POSITION_UNKNOWN;
         }
 
-        final WindowContainerTransaction wct = new WindowContainerTransaction();
+        final WindowContainerTransaction wct = prepareMinimize == null
+                ? new WindowContainerTransaction() : prepareMinimize.apply(taskInfo);
+        if (wct == null) return null;
         final boolean isHideAndRemoveSuccessful;
         if (Flags.desktopHideAndRemove() && hideAndRemove) {
             final DisplayAreaInfo tdaInfo =
@@ -4911,13 +4927,14 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         } else {
             isHideAndRemoveSuccessful = false;
         }
-        if (!isHideAndRemoveSuccessful) {
+        if (prepareMinimize == null && !isHideAndRemoveSuccessful) {
             wct.removeTask(taskInfo.token);
         }
         stage.markToBeVanished(taskId);
         if (!stage.areAllTasksToBeVanished()) {
             final IBinder token = mTransitions.startTransition(
-                    TRANSIT_CLOSE, wct, isHideAndRemoveSuccessful ? this : null);
+                    prepareMinimize == null ? TRANSIT_CLOSE : TRANSIT_TO_BACK,
+                    wct, isHideAndRemoveSuccessful ? this : null);
             if (isHideAndRemoveSuccessful) {
                 mTransitionToHideAndRemoveTaskInfoMap.put(token, taskInfo);
             }
@@ -4927,9 +4944,15 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         }
 
         mHideAndRemoveTaskAfterDismissal = isHideAndRemoveSuccessful ? taskInfo : null;
-        mSplitLayout.flingDividerToDismiss(
-                /* toEnd= */ closingStagePosition == SPLIT_POSITION_BOTTOM_OR_RIGHT,
-                EXIT_REASON_APP_FINISHED, wct);
+        if (prepareMinimize == null) {
+            mSplitLayout.flingDividerToDismiss(
+                    /* toEnd= */ closingStagePosition == SPLIT_POSITION_BOTTOM_OR_RIGHT,
+                    EXIT_REASON_APP_FINISHED, wct);
+        } else {
+            // Commit the minimize before the new handle can receive a restore tap.
+            onSnappedToDismiss(closingStagePosition == SPLIT_POSITION_BOTTOM_OR_RIGHT,
+                    EXIT_REASON_APP_FINISHED, wct);
+        }
         ProtoLog.i(WM_SHELL_SPLIT_SCREEN, "closeTask: taskId=%d: %s", taskId,
                 CloseTaskResult.CLOSED_TASK_SPLIT_DISMISSED);
         return CloseTaskResult.CLOSED_TASK_SPLIT_DISMISSED;

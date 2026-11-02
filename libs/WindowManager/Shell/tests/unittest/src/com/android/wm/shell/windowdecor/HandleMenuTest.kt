@@ -826,6 +826,91 @@ class HandleMenuTest : ShellTestCase() {
         org.mockito.kotlin.verify(mockWindowDecorationActions).onClose(task)
     }
 
+    @Test fun windowingPillWidthsAndGapsFollowVisibleButtons() {
+        val maxWidth = mContext.resources.getDimensionPixelSize(R.dimen.desktop_mode_handle_menu_width)
+        val height = mContext.resources.getDimensionPixelSize(R.dimen.desktop_mode_handle_menu_windowing_pill_height)
+        for (mode in listOf(WINDOWING_MODE_FULLSCREEN, WINDOWING_MODE_FREEFORM,
+            android.app.WindowConfiguration.WINDOWING_MODE_MULTI_WINDOW)) {
+            for (canSplit in listOf(true, false)) {
+                for (canMinimize in listOf(true, false)) {
+                    val root = LayoutInflater.from(mContext)
+                        .inflate(R.layout.desktop_mode_window_decor_handle_menu, null)
+                    val pill = root.requireViewById<WindowingPillView>(R.id.windowing_pill)
+                    val task = TestRunningTaskInfoBuilder().setDisplayId(DEFAULT_DISPLAY)
+                        .setWindowingMode(mode).build().apply {
+                            isFloatingWindow = mode == WINDOWING_MODE_FREEFORM
+                        }
+                    val actions = mock<WindowDecorationActions>()
+                    whenever(actions.canMinimizeTask(task)).thenReturn(canMinimize)
+                    pill.desktopModeCompatPolicy = mock()
+                    pill.initialize(actions, mock(), false, decorThemeUtilFactory, bubbleFeatureConfig) {}
+                    pill.bind(task, mode == android.app.WindowConfiguration.WINDOWING_MODE_MULTI_WINDOW,
+                        canEnterSplitScreen = canSplit, showTaskActions = true)
+                    pill.measure(View.MeasureSpec.makeMeasureSpec(maxWidth, View.MeasureSpec.AT_MOST),
+                        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                    pill.layout(0, 0, pill.measuredWidth, pill.measuredHeight)
+                    val buttons = (0 until pill.childCount).map { pill.getChildAt(it) }
+                        .filter { it.visibility != View.GONE }.sortedBy { it.left }
+                    assertEquals(buttons.sumOf { it.width } + pill.paddingLeft + pill.paddingRight,
+                        pill.measuredWidth)
+                    assertThat(pill.measuredWidth).isAtMost(maxWidth)
+                    assertThat(buttons.zipWithNext { a, b -> b.left - a.right }.distinct().size)
+                        .isAtMost(1)
+                    assertEquals(pill.paddingLeft, buttons.first().left)
+                    assertEquals(pill.paddingRight, pill.width - buttons.last().right)
+                }
+            }
+        }
+    }
+
+    @Test fun fullscreenHasMinimizeAndCloseInWindowingPill() = runTest {
+        createTaskInfo(windowingMode = WINDOWING_MODE_FULLSCREEN, displayId = DEFAULT_DISPLAY)
+        val task = mockDesktopWindowDecoration.mTaskInfo
+        whenever(mockWindowDecorationActions.canMinimizeTask(task)).thenReturn(true)
+        handleMenu = createAndShowHandleMenu()
+        val pill = handleMenu.handleMenuView!!.windowingPillView
+        val minimize = pill.requireViewById<View>(R.id.windowing_minimize_button)
+        val close = pill.requireViewById<View>(R.id.windowing_close_button)
+        assertEquals(View.VISIBLE, minimize.visibility)
+        assertEquals(View.VISIBLE, close.visibility)
+        minimize.performClick()
+        close.performClick()
+        org.mockito.kotlin.verify(mockWindowDecorationActions).onMinimize(task)
+        org.mockito.kotlin.verify(mockWindowDecorationActions).onClose(task)
+        whenever(mockWindowDecorationActions.canMinimizeTask(task)).thenReturn(false)
+        handleMenu.handleMenuView!!.bind(task, false)
+        assertEquals(View.GONE, minimize.visibility)
+        assertEquals(View.VISIBLE, close.visibility)
+    }
+
+    @Test fun splitTaskActions_recheckMembershipAndUseWindowingPill() = runTest {
+        createTaskInfo(windowingMode = WINDOWING_MODE_FULLSCREEN, displayId = DEFAULT_DISPLAY)
+        val task = mockDesktopWindowDecoration.mTaskInfo
+        whenever(mockWindowDecorationActions.canMinimizeTask(task)).thenReturn(true)
+        whenever(splitScreenController.isTaskInSplitScreenForeground(task.taskId)).thenReturn(true)
+        whenever(splitScreenController.canMutateSplitTask(task.taskId)).thenReturn(true)
+        handleMenu = createAndShowHandleMenu()
+        val root = handleMenu.handleMenuView!!.rootView
+        assertEquals(View.GONE, root.requireViewById<View>(R.id.split_actions_pill).visibility)
+        val minimize = root.requireViewById<View>(R.id.windowing_minimize_button)
+        val close = root.requireViewById<View>(R.id.windowing_close_button)
+        assertEquals(View.VISIBLE, minimize.visibility)
+        assertEquals(View.VISIBLE, close.visibility)
+        assertEquals(handleMenu.handleMenuView!!.windowingPillView, close.parent)
+        assertEquals(mContext.getString(R.string.close_text), close.contentDescription.toString())
+        minimize.performClick()
+        close.performClick()
+        org.mockito.kotlin.verify(mockWindowDecorationActions).onMinimize(task)
+        org.mockito.kotlin.verify(mockWindowDecorationActions).onClose(task)
+
+        whenever(splitScreenController.canMutateSplitTask(task.taskId)).thenReturn(false)
+        minimize.performClick()
+        close.performClick()
+        org.mockito.kotlin.verify(mockWindowDecorationActions, org.mockito.kotlin.times(1))
+            .onMinimize(task)
+        org.mockito.kotlin.verify(mockWindowDecorationActions, org.mockito.kotlin.times(1)).onClose(task)
+    }
+
     @Test fun fullscreen_hidesSplitActions() = runTest {
         createTaskInfo(windowingMode = WINDOWING_MODE_FULLSCREEN, displayId = DEFAULT_DISPLAY)
         handleMenu = createAndShowHandleMenu()

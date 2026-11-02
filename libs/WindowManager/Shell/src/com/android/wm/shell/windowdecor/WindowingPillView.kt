@@ -277,6 +277,7 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
         if ((v.id == R.id.windowing_minimize_button || v.id == R.id.windowing_close_button) &&
             !canPerformTaskActions()) return
         when (v.id) {
+            R.id.windowing_minimize_button -> windowDecorationActions.onMinimize(taskInfo)
             R.id.windowing_close_button -> windowDecorationActions.onClose(taskInfo)
             R.id.rotate_window_button -> windowDecorationActions.onRotate(taskInfo)
             R.id.fullscreen_button -> {
@@ -314,7 +315,8 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
         background.setTint(style.backgroundColor)
         val showActions = showTaskActions &&
             (taskInfo.isFullscreen || taskInfo.isFloatingWindow || isInSplitScreen)
-        minimizeBtn.isGone = true
+        minimizeBtn.isGone = !showActions ||
+            (!taskInfo.isFloatingWindow && !windowDecorationActions.canMinimizeTask(taskInfo))
         closeBtn.isGone = !showActions
         listOf(minimizeBtn, closeBtn).forEach { button ->
             button.imageTintList = style.buttonColor
