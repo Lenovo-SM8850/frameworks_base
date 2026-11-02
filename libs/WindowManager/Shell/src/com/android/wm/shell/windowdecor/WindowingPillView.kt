@@ -112,6 +112,8 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
     private val splitscreenBtn: ImageButton
     private val bubbleBtn: ImageButton
     private val desktopBtn: ImageButton
+    private val minimizeBtn: ImageButton
+    private val closeBtn: ImageButton
 
     @VisibleForTesting var desktopModeCompatPolicy = DesktopModeCompatPolicy(context)
 
@@ -121,6 +123,7 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
     private var shouldShowDesktopModeButton = false
 
     private var onPillItemClicked: (() -> Unit)? = null
+    private var canPerformTaskActions: () -> Boolean = { true }
 
     init {
         LayoutInflater.from(context)
@@ -142,6 +145,10 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
             null,
         )
         desktopBtn = requireViewById<ImageButton>(R.id.desktop_button)
+        minimizeBtn = requireViewById(R.id.windowing_minimize_button)
+        closeBtn = requireViewById(R.id.windowing_close_button)
+        val edge = (8 * context.resources.displayMetrics.density).toInt()
+        setPaddingRelative(edge, paddingTop, edge, paddingBottom)
     }
 
     /** Initializes the view. This method must be called unless the view is invisible */
@@ -160,7 +167,8 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
         this.decorThemeUtil = decorThemeUtilFactory.create(context)
         this.bubbleFeatureConfig = bubbleFeatureConfig
 
-        listOf(rotateBtn, fullscreenBtn, splitscreenBtn, desktopBtn, bubbleBtn).forEach {
+        listOf(rotateBtn, fullscreenBtn, splitscreenBtn, desktopBtn, bubbleBtn,
+            minimizeBtn, closeBtn).forEach {
             it.setOnClickListener(this)
         }
 
@@ -266,7 +274,10 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
     }
 
     override fun onClick(v: View) {
+        if ((v.id == R.id.windowing_minimize_button || v.id == R.id.windowing_close_button) &&
+            !canPerformTaskActions()) return
         when (v.id) {
+            R.id.windowing_close_button -> windowDecorationActions.onClose(taskInfo)
             R.id.rotate_window_button -> windowDecorationActions.onRotate(taskInfo)
             R.id.fullscreen_button -> {
                 windowDecorationActions.onToFullscreen(taskInfo.taskId)
@@ -293,11 +304,26 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
         taskInfo: RunningTaskInfo,
         isInSplitScreen: Boolean,
         canEnterSplitScreen: Boolean = true,
+        showTaskActions: Boolean = false,
+        canPerformTaskActions: () -> Boolean = { true },
     ) {
         this.taskInfo = taskInfo
+        this.canPerformTaskActions = canPerformTaskActions
         this.style = calculateMenuStyle(taskInfo)
 
         background.setTint(style.backgroundColor)
+        val showActions = showTaskActions &&
+            (taskInfo.isFullscreen || taskInfo.isFloatingWindow || isInSplitScreen)
+        minimizeBtn.isGone = true
+        closeBtn.isGone = !showActions
+        listOf(minimizeBtn, closeBtn).forEach { button ->
+            button.imageTintList = style.buttonColor
+            button.background = createFocusableBackgroundDrawable(
+                color = style.hoverAndFocusColor, strokeWidth = focusStrokeWidth,
+                cornerRadius = iconButtonRippleRadius,
+                drawableInsets = iconButtonDrawableInsetsBase,
+            )
+        }
         rotateBtn.isGone = !taskInfo.isFloatingWindow || taskInfo.displayId != DEFAULT_DISPLAY ||
             rotateDescriptionId == 0
         rotateBtn.apply {
@@ -376,6 +402,21 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
                 drawableInsets = iconButtonDrawableInsetsBase,
                 strokeWidth = focusStrokeWidth,
             )
+        layoutParams?.let { it.width = contentWidth; layoutParams = it }
+    }
+
+    val contentWidth: Int
+        get() = minOf(context.resources.getDimensionPixelSize(
+            R.dimen.desktop_mode_handle_menu_width),
+            listOf(rotateBtn, fullscreenBtn, splitscreenBtn, bubbleBtn, desktopBtn,
+                minimizeBtn, closeBtn).filter { !it.isGone }.sumOf { it.layoutParams.width } +
+                paddingLeft + paddingRight)
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(MeasureSpec.makeMeasureSpec(
+            minOf(contentWidth, MeasureSpec.getSize(widthMeasureSpec).takeIf {
+                MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED
+            } ?: contentWidth), MeasureSpec.EXACTLY), heightMeasureSpec)
     }
 
     /** Update the split screen button (horizontal vs. vertical split) orientation. */
@@ -444,4 +485,5 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
             disabledOpacity = OPACITY_38,
         )
     }
+
 }

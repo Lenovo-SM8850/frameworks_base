@@ -681,6 +681,10 @@ class DesktopTasksController(
     /** Setter needed to avoid cyclic dependency. */
     fun setSplitScreenController(controller: SplitScreenController) {
         splitScreenController = controller
+        pinnedLayerController.getOrNull()?.setPendingSplitProvider { displayId ->
+            !lockTaskChangeListener.isTaskLocked && !keyguardManager.isKeyguardLocked &&
+                controller.getPendingSidebarSplitSlot(displayId) != null
+        }
         if (useMixpatcher()) {
             dragAppHandleTransition.setSplitScreenController(controller)
         } else {
