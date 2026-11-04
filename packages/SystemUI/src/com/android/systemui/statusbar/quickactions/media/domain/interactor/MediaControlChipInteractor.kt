@@ -67,6 +67,7 @@ import com.android.systemui.plugins.FalsingManager
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.NotificationLockscreenUserManager
 import com.android.systemui.statusbar.chips.StatusBarChipsLog
+import com.android.systemui.statusbar.policy.ConfigurationController
 import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.android.systemui.statusbar.quickactions.media.shared.model.MediaControlChipModel
 import com.android.systemui.statusbar.quickactions.media.shared.model.MediaOutputSwitcherAction
@@ -125,6 +126,7 @@ constructor(
     private val activityIntentHelper: ActivityIntentHelper,
     private val lockscreenUserManager: NotificationLockscreenUserManager,
     private val keyguardStateController: KeyguardStateController,
+    private val configurationController: ConfigurationController,
     private val activityManagerRepository: ActivityManagerRepository,
     @StatusBarChipsLog private val logBuffer: LogBuffer,
 ) {
@@ -205,6 +207,22 @@ constructor(
                     flowOf(false)
                 }
             }
+
+    /** The system language, which decides the language of the lyrics. */
+    private val systemLanguage: Flow<String> =
+        callbackFlow {
+                fun read() = context.resources.configuration.locales[0].language
+                val listener =
+                    object : ConfigurationController.ConfigurationListener {
+                        override fun onLocaleListChanged() {
+                            trySend(read())
+                        }
+                    }
+                configurationController.addCallback(listener)
+                trySend(read())
+                awaitClose { configurationController.removeCallback(listener) }
+            }
+            .distinctUntilChanged()
 
     private val baseMediaControlChipModel: Flow<MediaControlChipModel?> =
         combine(
@@ -373,7 +391,8 @@ constructor(
                         DynamicIslandFeatureSettings.SHOW_LYRICS,
                         true,
                     ),
-                ) { state, playbackInfo, lyricsEnabled ->
+                    systemLanguage,
+                ) { state, playbackInfo, lyricsEnabled, language ->
                     val model = state.model
                     // The title, artist and length come from the one metadata snapshot of the
                     // player, so they always belong to the same song.
@@ -388,17 +407,17 @@ constructor(
                     if (model != null && lyricsEnabled && !song.isNullOrBlank() &&
                         !artist.isNullOrBlank()
                     ) {
-                        LyricsTrack(model.packageName.orEmpty(), song, artist, durationMs)
+                        LyricsTrack(model.packageName.orEmpty(), song, artist, durationMs) to language
                     } else {
                         null
                     }
                 }
                 .distinctUntilChanged()
-                .collectLatest { track ->
+                .collectLatest { request ->
                     currentLyrics.value = null
                     lyricAudioOffset.value = 0L
-                    if (track == null) return@collectLatest
-                    val lyrics = lookUpLyrics(track) ?: return@collectLatest
+                    val (track, language) = request ?: return@collectLatest
+                    val lyrics = lookUpLyrics(track, language) ?: return@collectLatest
                     currentLyrics.value = lyrics
                     calibrateLyrics(track, lyrics)
                 }
@@ -415,10 +434,10 @@ constructor(
      * without a connection, is tried again later. The result is published by the caller, so a
      * lookup of a song that is no longer playing is dropped with its coroutine.
      */
-    private suspend fun lookUpLyrics(track: LyricsTrack): IslandLyrics? {
+    private suspend fun lookUpLyrics(track: LyricsTrack, language: String): IslandLyrics? {
         val servers = LyricsRepository.servers(context)
         while (true) {
-            val result = LyricsRepository.lookUp(track, servers)
+            val result = LyricsRepository.lookUp(track, servers, context to language)
             if (result.conclusive) {
                 val lyrics = result.lyrics ?: return null
                 // The card shows the lines as sung, without a server's translation.

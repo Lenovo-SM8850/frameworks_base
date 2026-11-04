@@ -5,7 +5,9 @@
 
 package com.android.systemui.axdynamicbar.data.source.lyrics
 
+import android.content.Context
 import android.util.Log
+import com.android.systemui.statusbar.quickactions.media.domain.interactor.LyricLanguagePolicy
 import com.android.systemui.axdynamicbar.model.LyricLine
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -16,7 +18,9 @@ import org.json.JSONObject
  * LRCLIB: an exact lookup by length first, then searches scored by title, artist and length.
  * Counts its requests, so it is made anew for each lookup.
  */
-internal class LrcLibLyricsSource : LyricsSource {
+internal class LrcLibLyricsSource(
+    private val language: Pair<Context, String>? = null,
+) : LyricsSource {
 
     private companion object {
         const val TAG = "LrcLibLyricsSource"
@@ -70,7 +74,10 @@ internal class LrcLibLyricsSource : LyricsSource {
             val body = reply?.body?.takeIf { reply.code == 200 }
             if (body != null) {
                 val item = JSONObject(body)
-                lines(item)?.let { return LyricsResult(it, true) }
+                if (language == null) lines(item)?.let { return LyricsResult(it, true) }
+                else best(JSONArray().put(item), artist, title, track.durationMs)?.let {
+                    return LyricsResult(it, true)
+                }
                 plain = plainOf(item)
             } else if (reply?.code != 404) {
                 conclusive = false
@@ -137,10 +144,17 @@ internal class LrcLibLyricsSource : LyricsSource {
 
     // The entry whose title, artist and length match best, with synced lyrics close in length.
     private fun best(items: JSONArray, artist: String, title: String, durationMs: Long): List<LyricLine>? {
+        val matches =
+            if (language == null) items
+            else LyricLanguagePolicy.order(
+                language.first, items, title, artist, language.second,
+                (durationMs / 1000L).takeIf { it > 0L }, SYNCED_TOLERANCE_MS / 1000.0,
+                { cleanTitle(it, splitSeparators = false) }, ::cleanArtist,
+            )
         var bestScore = Int.MIN_VALUE
         var best: List<LyricLine>? = null
-        for (i in 0 until minOf(items.length(), MAX_RESULTS)) {
-            val item = items.optJSONObject(i) ?: continue
+        for (i in 0 until minOf(matches.length(), MAX_RESULTS)) {
+            val item = matches.optJSONObject(i) ?: continue
             val meta = matchScore(artist, title, item.text("artistName"), item.text("trackName"))
             if (meta < 80) continue
             // Untimed lyrics have no timing to be off, so only the title and artist must match.
