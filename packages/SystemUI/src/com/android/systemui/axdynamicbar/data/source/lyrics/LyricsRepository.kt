@@ -76,8 +76,12 @@ internal object LyricsRepository {
             .filter { it.startsWith("https://", ignoreCase = true) }
 
     /** Looks the track up, or returns what an earlier lookup of it found. */
-    suspend fun lookUp(track: LyricsTrack, servers: List<String>): Lookup {
-        val key = key(track, servers)
+    suspend fun lookUp(
+        track: LyricsTrack,
+        servers: List<String>,
+        language: Pair<Context, String>? = null,
+    ): Lookup {
+        val key = key(track, servers) + "\u0000" + language?.second.orEmpty()
         cached(key)?.let {
             return it
         }
@@ -85,7 +89,7 @@ internal object LyricsRepository {
             synchronized(lock) {
                 inFlight[key]
                     ?: scope
-                        .async { fetch(track, servers, key) }
+                        .async { fetch(track, servers, key, language) }
                         .also { started ->
                             inFlight[key] = started
                             started.invokeOnCompletion {
@@ -118,10 +122,15 @@ internal object LyricsRepository {
         return null
     }
 
-    private suspend fun fetch(track: LyricsTrack, servers: List<String>, key: String): Lookup {
+    private suspend fun fetch(
+        track: LyricsTrack,
+        servers: List<String>,
+        key: String,
+        language: Pair<Context, String>?,
+    ): Lookup {
         var conclusive = true
         var plain: String? = null
-        val sources = servers.map { HttpLyricsSource(it) } + LrcLibLyricsSource()
+        val sources = servers.map { HttpLyricsSource(it) } + LrcLibLyricsSource(language)
         for (source in sources) {
             // A reply that does not parse holds no lyrics, and would not on a retry either.
             val result =
