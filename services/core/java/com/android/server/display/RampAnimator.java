@@ -33,7 +33,7 @@ import com.android.internal.display.BrightnessUtils;
  * A custom animator that progressively updates a property value at
  * a given variable rate until it reaches a particular target value.
  * The ramping at the given rate is done in the perceptual space using
- * the HLG transfer functions.
+ * the HLG transfer functions, or optionally in linear brightness space.
  */
 class RampAnimator<T> {
     private final T mObject;
@@ -42,15 +42,16 @@ class RampAnimator<T> {
     private final Clock mClock;
     private final AnimationScaleProvider mAnimationScaleProvider;
 
-    // current brightness in HLG space
+    // Current brightness in the selected ramp space
     private float mCurrentValue;
 
-    // target in HLG space
-    private float mTargetHlgValue;
+    // Target in the selected ramp space
+    private float mTargetValue;
 
     // target in linear space
     private float mTargetLinearValue;
     private float mRate;
+    private boolean mLinearSpace;
     private float mAnimationIncreaseMaxTimeSecs;
     private float mAnimationDecreaseMaxTimeSecs;
 
@@ -122,6 +123,13 @@ class RampAnimator<T> {
      */
     boolean setAnimationTarget(float targetLinear, float rate, boolean ignoreAnimationLimits,
             float luxDelta) {
+        return setAnimationTarget(targetLinear, rate, ignoreAnimationLimits, luxDelta,
+                /* linearSpace= */ false);
+    }
+
+    /** Sets the target with a rate measured in the selected brightness space. */
+    boolean setAnimationTarget(float targetLinear, float rate, boolean ignoreAnimationLimits,
+            float luxDelta, boolean linearSpace) {
         float maxIncreaseTimeSecs = 0;
         float maxDecreaseTimeSecs = 0;
         if (!ignoreAnimationLimits) {
@@ -136,21 +144,33 @@ class RampAnimator<T> {
                 maxDecreaseTimeSecs = mAnimationDecreaseMaxTimeSecs;
             }
         }
-        return setAnimationTarget(targetLinear, rate, maxIncreaseTimeSecs, maxDecreaseTimeSecs);
+        return setAnimationTarget(targetLinear, rate, maxIncreaseTimeSecs, maxDecreaseTimeSecs,
+                linearSpace);
     }
 
     private boolean setAnimationTarget(float targetLinear, float rate,
-            float maxIncreaseTimeSecs, float maxDecreaseTimeSecs) {
-        updateCurrentRampGamma(targetLinear);
-        // Convert the target from the linear into the HLG space.
-        final float target = convertLinearToGammaSpace(targetLinear, mCurrentRampGamma);
+            float maxIncreaseTimeSecs, float maxDecreaseTimeSecs, boolean linearSpace) {
+        final boolean spaceChanged = mLinearSpace != linearSpace;
+        if (spaceChanged) {
+            // Rebase both endpoints without changing the displayed brightness or frame time.
+            final float currentLinear = mProperty.get(mObject);
+            mLinearSpace = linearSpace;
+            mCurrentRampGamma = targetLinear > currentLinear
+                    ? mBrighteningRampGamma : mDarkeningRampGamma;
+            mCurrentValue = toRampSpace(currentLinear);
+            mAnimatedValue = mCurrentValue;
+            mTargetValue = toRampSpace(mTargetLinearValue);
+        } else if (!linearSpace) {
+            updateCurrentRampGamma(targetLinear);
+        }
+        final float target = toRampSpace(targetLinear);
 
         // Immediately jump to the target the first time.
         if (mFirstTime || rate <= 0 || mCurrentValue == 0) {
             if (mFirstTime || target != mCurrentValue) {
                 mFirstTime = false;
                 mRate = 0;
-                mTargetHlgValue = target;
+                mTargetValue = target;
                 mTargetLinearValue = targetLinear;
                 mCurrentValue = target;
                 setPropertyValue(target);
@@ -177,14 +197,15 @@ class RampAnimator<T> {
         // we will be ramping in a different direction to get there.
         // Otherwise, continue at the previous rate.
         if (!mAnimating
+                || spaceChanged
                 || rate > mRate
-                || (target <= mCurrentValue && mCurrentValue <= mTargetHlgValue)
-                || (mTargetHlgValue <= mCurrentValue && mCurrentValue <= target)) {
+                || (target <= mCurrentValue && mCurrentValue <= mTargetValue)
+                || (mTargetValue <= mCurrentValue && mCurrentValue <= target)) {
             mRate = rate;
         }
 
-        final boolean changed = (mTargetHlgValue != target);
-        mTargetHlgValue = target;
+        final boolean changed = (mTargetValue != target);
+        mTargetValue = target;
         mTargetLinearValue = targetLinear;
 
         // Start animating.
@@ -195,6 +216,10 @@ class RampAnimator<T> {
         }
 
         return changed;
+    }
+
+    private float toRampSpace(float value) {
+        return mLinearSpace ? value : convertLinearToGammaSpace(value, mCurrentRampGamma);
     }
 
     private void updateCurrentRampGamma(float targetLinear) {
@@ -225,11 +250,14 @@ class RampAnimator<T> {
         // If mCurrentRampGamma not set then mCurrentValue=0, initial brightness transition.
         float currentRampGamma =
                 Float.isNaN(mCurrentRampGamma) ? mBrighteningRampGamma : mCurrentRampGamma;
-        float currentValueLinear = convertGammaToLinearSpace(mCurrentValue, currentRampGamma);
+        float currentValueLinear = mLinearSpace ? mCurrentValue
+                : convertGammaToLinearSpace(mCurrentValue, currentRampGamma);
         float targetRampGamma =
                 targetLinear > currentValueLinear ? mBrighteningRampGamma : mDarkeningRampGamma;
         float targetHlgValue = convertLinearToGammaSpace(targetLinear, targetRampGamma);
-        return Math.abs(targetHlgValue - mCurrentValue) / (durationMillis / 1000f);
+        float currentHlgValue = mLinearSpace
+                ? convertLinearToGammaSpace(currentValueLinear, targetRampGamma) : mCurrentValue;
+        return Math.abs(targetHlgValue - currentHlgValue) / (durationMillis / 1000f);
     }
 
     /**
@@ -240,13 +268,16 @@ class RampAnimator<T> {
     }
 
     /**
-     * Sets the brightness property by converting the given value from HLG space
-     * into linear space.
+     * Sets the brightness property by converting the selected ramp space into linear space.
      */
     private void setPropertyValue(float val) {
+        if (mLinearSpace) {
+            mProperty.setValue(mObject, val == mTargetValue ? mTargetLinearValue : val);
+            return;
+        }
         // To avoid linearVal inconsistency when converting to HLG and back to linear space
         // used original target linear value for final animation step
-        float linearVal = val == mTargetHlgValue ? mTargetLinearValue : convertGammaToLinearSpace(
+        float linearVal = val == mTargetValue ? mTargetLinearValue : convertGammaToLinearSpace(
                 val, mCurrentRampGamma);
         mProperty.setValue(mObject, linearVal);
     }
@@ -262,13 +293,13 @@ class RampAnimator<T> {
         final float scale = mAnimationScaleProvider.getDurationScale();
         if (scale == 0) {
             // Animation off.
-            mAnimatedValue = mTargetHlgValue;
+            mAnimatedValue = mTargetValue;
         } else {
             final float amount = timeDelta * mRate / scale;
-            if (mTargetHlgValue > mCurrentValue) {
-                mAnimatedValue = Math.min(mAnimatedValue + amount, mTargetHlgValue);
+            if (mTargetValue > mCurrentValue) {
+                mAnimatedValue = Math.min(mAnimatedValue + amount, mTargetValue);
             } else {
-                mAnimatedValue = Math.max(mAnimatedValue - amount, mTargetHlgValue);
+                mAnimatedValue = Math.max(mAnimatedValue - amount, mTargetValue);
             }
         }
         final float oldCurrentValue = mCurrentValue;
@@ -276,7 +307,7 @@ class RampAnimator<T> {
         if (oldCurrentValue != mCurrentValue) {
             setPropertyValue(mCurrentValue);
         }
-        if (mTargetHlgValue == mCurrentValue) {
+        if (mTargetValue == mCurrentValue) {
             mAnimating = false;
         }
     }
@@ -380,10 +411,17 @@ class RampAnimator<T> {
          */
         public boolean animateTo(float linearFirstTarget, float linearSecondTarget, float rate,
                 boolean ignoreAnimationLimits, float luxDelta) {
+            return animateTo(linearFirstTarget, linearSecondTarget, rate, ignoreAnimationLimits,
+                    luxDelta, /* linearSpace= */ false);
+        }
+
+        /** Starts both ramps with a rate measured in the selected brightness space. */
+        public boolean animateTo(float linearFirstTarget, float linearSecondTarget, float rate,
+                boolean ignoreAnimationLimits, float luxDelta, boolean linearSpace) {
             boolean animationTargetChanged = mFirst.setAnimationTarget(linearFirstTarget, rate,
-                    ignoreAnimationLimits, luxDelta);
+                    ignoreAnimationLimits, luxDelta, linearSpace);
             animationTargetChanged |= mSecond.setAnimationTarget(linearSecondTarget, rate,
-                    ignoreAnimationLimits, luxDelta);
+                    ignoreAnimationLimits, luxDelta, linearSpace);
             boolean shouldBeAnimating = isAnimating();
 
             if (shouldBeAnimating != mAwaitingCallback) {

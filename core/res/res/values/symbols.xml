@@ -6931,5 +6931,6 @@
 
   <!-- HBM with no time limit -->
   <java-symbol type="bool" name="config_allowHbmWithoutTimeLimit" />
+  <java-symbol type="bool" name="config_brightnessRampLinearSpace" />
 </resources>
 
