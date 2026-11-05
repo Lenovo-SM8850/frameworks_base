@@ -129,18 +129,20 @@ private fun GlassChip(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Box(
-        // ShapeChip is a 50 % pill; the blur needs the matching radius explicitly.
-        modifier = modifier.islandBlur(
-            cornerRadius = height / 2,
-            fallbackColor = CardBg,
-            tint = chipFillColor(),
-            alpha = blurAlpha,
-            highlightWidth = ChipHighlightWidth,
-        ),
-        contentAlignment = Alignment.Center,
-    ) {
-        content()
+    CompositionLocalProvider(LocalCollapsedIslandTextHeight provides height) {
+        Box(
+            // ShapeChip is a 50 % pill; the blur needs the matching radius explicitly.
+            modifier = modifier.islandBlur(
+                cornerRadius = height / 2,
+                fallbackColor = CardBg,
+                tint = chipFillColor(),
+                alpha = blurAlpha,
+                highlightWidth = ChipHighlightWidth,
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
     }
 }
 
@@ -527,7 +529,7 @@ private fun KeyguardChipBody(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 ev.track.ifEmpty { stringResource(R.string.ax_dynamic_bar_music) },
-                                style = PillPrimary,
+                                style = collapsedIslandTextStyle(PillPrimary),
                                 color = contentColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -535,12 +537,12 @@ private fun KeyguardChipBody(
                             )
                             Text(
                                 " · ",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = collapsedIslandTextStyle(MaterialTheme.typography.labelSmall),
                                 color = contentColor.copy(alpha = AlphaHint),
                             )
                             Text(
                                 ev.artist,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = collapsedIslandTextStyle(MaterialTheme.typography.labelSmall),
                                 color = contentColor.copy(alpha = AlphaSecondary),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -595,7 +597,7 @@ private fun KeyguardChipBody(
                 Text(
                     if (event.score1.isNotEmpty()) "${event.score1} - ${event.score2}"
                         else stringResource(R.string.ax_dynamic_bar_sports_vs),
-                    style = PillPrimary,
+                    style = collapsedIslandTextStyle(PillPrimary),
                     color = contentColor,
                     maxLines = 1,
                 )
@@ -636,12 +638,13 @@ private fun KeyguardChipBody(
                         if (secondary != null) {
                             Text(
                                 " · ",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = collapsedIslandTextStyle(MaterialTheme.typography.labelSmall),
                                 color = contentColor.copy(alpha = AlphaTertiary),
+                                maxLines = 1,
                             )
                             Text(
                                 secondary,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = collapsedIslandTextStyle(MaterialTheme.typography.labelSmall),
                                 color = contentColor.copy(alpha = AlphaSecondary),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -683,7 +686,7 @@ private fun KeyguardChipBody(
                 ) {
                     Text(
                         "$eventCount",
-                        style = TsBadge,
+                        style = collapsedIslandTextStyle(TsBadge, CountBadgeHeight),
                         color = contentColor,
                         maxLines = 1,
                     )
@@ -744,14 +747,14 @@ private fun KeyguardBatteryChip(
                     ) {
                         Text(
                             parts[0],
-                            style = PillPrimary,
+                            style = collapsedIslandTextStyle(PillPrimary, MultiLineChipHeight / 2),
                             color = contentColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             parts[1],
-                            style = TsCaption,
+                            style = collapsedIslandTextStyle(TsCaption, MultiLineChipHeight / 2),
                             color = contentColor.copy(alpha = AlphaSecondary),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -760,7 +763,7 @@ private fun KeyguardBatteryChip(
                 } else {
                     Text(
                         if (parts.isNotEmpty()) parts[0] else batteryString,
-                        style = PillPrimary,
+                        style = collapsedIslandTextStyle(PillPrimary),
                         color = contentColor.copy(alpha = AlphaSecondary),
                         maxLines = 1,
                         overflow = TextOverflow.Clip,
@@ -770,7 +773,7 @@ private fun KeyguardBatteryChip(
             } else {
                 Text(
                     "${info.level}%",
-                    style = PillPrimary,
+                    style = collapsedIslandTextStyle(PillPrimary),
                     color = contentColor,
                     maxLines = 1,
                 )
@@ -781,12 +784,12 @@ private fun KeyguardBatteryChip(
                 if (secondaryLabel != null) {
                     Text(
                         " · ",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = collapsedIslandTextStyle(MaterialTheme.typography.labelSmall),
                         color = contentColor.copy(alpha = AlphaTertiary),
                     )
                     Text(
                         secondaryLabel,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = collapsedIslandTextStyle(MaterialTheme.typography.labelSmall),
                         color = contentColor.copy(alpha = AlphaSecondary),
                         maxLines = 1,
                     )
@@ -796,12 +799,12 @@ private fun KeyguardBatteryChip(
                 if (timeRemaining != null) {
                     Text(
                         " · ",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = collapsedIslandTextStyle(MaterialTheme.typography.labelSmall),
                         color = contentColor.copy(alpha = AlphaTertiary),
                     )
                     Text(
                         timeRemaining,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = collapsedIslandTextStyle(MaterialTheme.typography.labelSmall),
                         color = contentColor.copy(alpha = AlphaSecondary),
                         maxLines = 1,
                     )
@@ -917,14 +920,14 @@ private fun KeyguardPrimaryText(event: IslandEvent, color: Color, modifier: Modi
                 Column(modifier = modifier, verticalArrangement = Arrangement.Center) {
                     Text(
                         parts[0],
-                        style = PillPrimary,
+                        style = collapsedIslandTextStyle(PillPrimary, MultiLineChipHeight / 2),
                         color = color,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         parts[1],
-                        style = TsCaption,
+                        style = collapsedIslandTextStyle(TsCaption, MultiLineChipHeight / 2),
                         color = color.copy(alpha = AlphaSecondary),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1045,8 +1048,9 @@ private fun SportsChipTeamBadge(name: String, icon: Drawable?, contentColor: Col
         ) {
             Text(
                 name.take(2).uppercase(),
-                style = TsBadge,
+                style = collapsedIslandTextStyle(TsBadge, ChipIconSize),
                 color = contentColor,
+                maxLines = 1,
             )
         }
     }
@@ -1148,7 +1152,7 @@ private fun MarqueeText(text: String, color: Color, modifier: Modifier) {
     Text(
         text,
         color = color,
-        style = PillPrimary,
+        style = collapsedIslandTextStyle(PillPrimary),
         maxLines = 1,
         overflow = TextOverflow.Clip,
         modifier = modifier.widthIn(max = 120.dp).basicMarquee(iterations = 1),
@@ -1174,5 +1178,5 @@ private fun ElapsedTimeText(
                 .coerceAtLeast(0L)
         }
     }
-    Text(formatCountdownLong(elapsedMs), color = color, style = PillMono, modifier = modifier)
+    Text(formatCountdownLong(elapsedMs), color = color, style = collapsedIslandTextStyle(PillMono), maxLines = 1, modifier = modifier)
 }
