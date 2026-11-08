@@ -50,10 +50,13 @@ import com.android.systemui.notifications.data.model.CallType
 import com.android.systemui.notifications.shared.Metric
 import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.android.systemui.statusbar.quickactions.livescore.ui.viewmodel.isLiveScoreCandidate
+import com.android.systemui.statusbar.quickactions.popups.shared.CLOCK_PACKAGES
+import com.android.systemui.statusbar.quickactions.popups.shared.ClockNotificationKind
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
 import com.android.systemui.statusbar.quickactions.popups.shared.model.PopupActionModel
 import com.android.systemui.statusbar.quickactions.popups.shared.toSendAction
 import com.android.systemui.statusbar.quickactions.popups.shared.model.SystemEventKind
+import com.android.systemui.statusbar.quickactions.popups.shared.parseClockNotification
 import com.android.systemui.statusbar.quickactions.popups.shared.toActivityLaunchAction
 import com.android.systemui.statusbar.quickactions.popups.shared.model.ChipContent
 import com.android.systemui.statusbar.quickactions.popups.shared.model.ChipIcon
@@ -88,6 +91,37 @@ constructor(
     private val keyguardStateController: KeyguardStateController,
 ) : HydratedActivatable() {
 
+    /**
+     * The clock notifications that have a card of their own while their feature is on. The Clock
+     * app promotes them too, so without this each of them would be shown twice.
+     */
+    private val hasOwnClockCard: Flow<(String, ClockNotificationKind) -> Boolean> =
+        combine(
+            DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled(
+                context,
+                DynamicIslandFeatureSettings.STOPWATCH,
+            ),
+            DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled(
+                context,
+                DynamicIslandFeatureSettings.ALARMS,
+            ),
+            DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled(
+                context,
+                DynamicIslandFeatureSettings.TIMER,
+                defaultValue = false,
+            ),
+        ) { stopwatchAndTimer, alarms, timer ->
+            { packageName, kind ->
+                when (kind) {
+                    ClockNotificationKind.STOPWATCH -> stopwatchAndTimer
+                    // The event card is for the timers of the Clock app only.
+                    ClockNotificationKind.TIMER ->
+                        stopwatchAndTimer || timer && packageName in CLOCK_PACKAGES
+                    ClockNotificationKind.ALARM -> alarms
+                }
+            }
+        }
+
     private val activities: Flow<List<LiveActivity>> =
         combine(
             activeNotificationsInteractor.promotedOngoingNotifications,
@@ -96,14 +130,15 @@ constructor(
                 context,
                 DynamicIslandFeatureSettings.LIVE_UPDATES,
             ),
-        ) { promotedNotifications, allNotifications, enabled ->
+            hasOwnClockCard,
+        ) { promotedNotifications, allNotifications, enabled, hasOwnCard ->
             if (!enabled) {
                 emptyList()
             } else {
                 promotedNotifications
                     .mapNotNull { notif -> allNotifications[notif.key] }
                     .distinctBy { it.key }
-                    .mapNotNull { it.toLiveActivity() }
+                    .mapNotNull { it.toLiveActivity(hasOwnCard) }
             }
         }
 
@@ -124,7 +159,9 @@ constructor(
             }
             .hydratedStateOf(traceName = "chips", initialValue = emptyList())
 
-    private fun ActiveNotificationModel.toLiveActivity(): LiveActivity? {
+    private fun ActiveNotificationModel.toLiveActivity(
+        hasOwnCard: (String, ClockNotificationKind) -> Boolean
+    ): LiveActivity? {
         val content = promotedContent?.privateVersion ?: return null
         if (
             callType != CallType.None ||
@@ -135,6 +172,9 @@ constructor(
         ) {
             return null
         }
+        // A stopwatch, timer or alarm that has its own card is not a live update as well.
+        val clockKind = notifCollection.getEntry(key)?.parseClockNotification(context)?.kind
+        if (clockKind != null && hasOwnCard(packageName, clockKind)) return null
         // Metric style notifications, like the Clock app's timers, keep their time in a metric.
         val metric = content.metrics?.firstOrNull()
         val metricTime =

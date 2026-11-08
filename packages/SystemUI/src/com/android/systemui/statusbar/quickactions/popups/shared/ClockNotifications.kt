@@ -88,7 +88,7 @@ data class ClockNotificationInfo(
 }
 
 /** Clock packages handled like the legacy dynamic bar; other packages still match by hints. */
-private val CLOCK_PACKAGES = setOf("com.google.android.deskclock", "com.android.deskclock")
+internal val CLOCK_PACKAGES = setOf("com.google.android.deskclock", "com.android.deskclock")
 
 /** DeskClock action intents, copied from the legacy dynamic bar classification. */
 object DeskClockActions {

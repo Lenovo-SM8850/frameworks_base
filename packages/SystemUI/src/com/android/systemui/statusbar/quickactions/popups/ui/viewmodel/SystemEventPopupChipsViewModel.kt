@@ -103,6 +103,15 @@ constructor(
             ) { enabled ->
                 features.filterIndexed { index, _ -> enabled[index] }.toSet()
             }
+            .combine(
+                DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled(
+                    context,
+                    DynamicIslandFeatureSettings.STOPWATCH,
+                )
+            ) { enabled, stopwatchAndTimer ->
+                // That card shows the timers of the Clock app too, with its controls.
+                if (stopwatchAndTimer) enabled - SystemEventFeature.TIMER else enabled
+            }
             .distinctUntilChanged()
     }
 

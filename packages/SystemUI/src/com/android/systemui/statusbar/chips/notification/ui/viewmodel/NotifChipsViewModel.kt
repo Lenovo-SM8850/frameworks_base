@@ -52,18 +52,23 @@ import com.android.systemui.statusbar.chips.ui.viewmodel.ChipTransitionHelper.Co
 import com.android.systemui.statusbar.chips.ui.viewmodel.ChipTransitionHelper.Companion.shouldChipBeHidden
 import com.android.systemui.statusbar.chips.ui.viewmodel.OngoingActivityChipViewModel.Companion.createNotificationToggleClickBehavior
 import com.android.systemui.statusbar.chips.ui.viewmodel.OngoingActivityChipViewModel.Companion.isShowingHeadsUpFromChipTap
+import com.android.systemui.statusbar.notification.collection.notifcollection.CommonNotifCollection
 import com.android.systemui.statusbar.notification.domain.interactor.HeadsUpNotificationInteractor
 import com.android.systemui.statusbar.notification.domain.model.TopPinnedState
+import com.android.systemui.statusbar.quickactions.popups.shared.ClockNotificationKind
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
+import com.android.systemui.statusbar.quickactions.popups.shared.parseClockNotification
 import com.android.systemui.util.kotlin.pairwise
 import com.android.systemui.util.time.SystemClock
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /** A view model for status bar chips for promoted ongoing notifications. */
@@ -78,6 +83,8 @@ constructor(
     private val systemClock: SystemClock,
     private val activityStarter: ActivityStarter,
     @StatusBarChipsLog private val logBuffer: LogBuffer,
+    private val notifCollection: CommonNotifCollection,
+    @Main private val mainDispatcher: CoroutineDispatcher,
 ) {
     private val logger = Logger(logBuffer, "NotifChipVM".pad())
 
@@ -132,9 +139,39 @@ constructor(
                             context,
                             DynamicIslandFeatureSettings.LIVE_UPDATES,
                         ),
-                    ) { chips, islandShows ->
-                        if (islandShows) chips.filterNot { it.isShownByIsland() } else chips
+                        DynamicIslandFeatureSettings.observeShownByIsland(
+                            context,
+                            DynamicIslandFeatureSettings.STOPWATCH,
+                        ),
+                        DynamicIslandFeatureSettings.observeShownByIsland(
+                            context,
+                            DynamicIslandFeatureSettings.ALARMS,
+                        ),
+                    ) { allChips, islandShows, stopwatchShown, alarmsShown ->
+                        val chips =
+                            if (islandShows) allChips.filterNot { it.isShownByIsland() }
+                            else allChips
+                        // The island owns these clock chips independently of the live updates.
+                        if (!stopwatchShown && !alarmsShown) {
+                            chips
+                        } else {
+                            chips.filterNot { chip ->
+                                val clockKind =
+                                    notifCollection
+                                        .getEntry(chip.key)
+                                        ?.parseClockNotification(context)
+                                        ?.kind
+                                when (clockKind) {
+                                    ClockNotificationKind.TIMER,
+                                    ClockNotificationKind.STOPWATCH -> stopwatchShown
+                                    ClockNotificationKind.ALARM -> alarmsShown
+                                    null -> false
+                                }
+                            }
+                        }
                     }
+                    // Clock classification can inflate RemoteViews; keep it on the main thread.
+                    .flowOn(mainDispatcher)
                     .pairwise(initialValue = emptyList()),
                 expandables,
                 ::Pair,
