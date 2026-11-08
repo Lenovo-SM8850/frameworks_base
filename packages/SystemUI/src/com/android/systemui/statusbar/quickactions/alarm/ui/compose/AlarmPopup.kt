@@ -37,6 +37,8 @@ import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.alarm.shared.model.AlarmPopupModel
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandAccents
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandGlassCard
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberPopupActions
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberPopupLaunchAction
 
 /** Expanded next alarm card surfaced in the dynamic island. */
 @Composable
@@ -44,6 +46,8 @@ fun AlarmPopup(
     model: AlarmPopupModel,
     modifier: Modifier = Modifier,
 ) {
+    val onOpen = rememberPopupLaunchAction(model.onOpen)
+    val actions = rememberPopupActions(model.actions)
     val accent = IslandAccents.Alarm
     val breathe = rememberInfiniteTransition(label = "alarm_breathe")
     val breatheScale by
@@ -76,8 +80,8 @@ fun AlarmPopup(
             )
         },
         modifier = modifier,
-        onClick = model.onOpen,
+        onClick = onOpen,
         primaryAction =
-            model.actions.getOrNull(0)?.let { it.copy(vector = it.vector ?: Icons.Rounded.Snooze) },
+            actions.getOrNull(0)?.let { it.copy(vector = it.vector ?: Icons.Rounded.Snooze) },
     )
 }
