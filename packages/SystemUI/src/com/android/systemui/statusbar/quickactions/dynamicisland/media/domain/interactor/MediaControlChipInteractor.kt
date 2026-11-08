@@ -592,6 +592,10 @@ private fun MediaController.resolvePlaybackInfo(context: Context): PlaybackInfo 
             metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
                 ?: metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST),
         resolvedAtMs = SystemClock.elapsedRealtime(),
+        playbackSpeed =
+            if (playbackState != null && isPlayingState(playbackState.state))
+                playbackState.playbackSpeed
+            else 0f,
         durationMs = durationMs,
         positionMs = playbackState?.computeActualPosition(durationMs) ?: 0L,
         canSeek =
@@ -615,11 +619,6 @@ private fun MediaController.resolvePlaybackInfo(context: Context): PlaybackInfo 
                     background = null,
                 )
             },
-        playbackSpeed =
-            if (playbackState?.state == PlaybackState.STATE_PLAYING ||
-                playbackState?.state == PlaybackState.STATE_FAST_FORWARDING ||
-                playbackState?.state == PlaybackState.STATE_REWINDING
-            ) playbackState.playbackSpeed else 0f,
     )
 }
 
@@ -695,11 +694,12 @@ private data class PlaybackInfo(
     val canSeek: Boolean,
     val isPlaying: Boolean,
     val isPaused: Boolean,
+    /** Speed [positionMs] advances at, or 0 when the session is not playing. */
+    val playbackSpeed: Float = 0f,
     val playOrPause: MediaAction?,
     val nextAction: MediaAction?,
     val previousAction: MediaAction?,
     val customActions: List<MediaAction>,
-    val playbackSpeed: Float,
 )
 
 private data class MediaControlState(
@@ -725,10 +725,10 @@ private fun MediaControlChipModel.withPlaybackInfo(playbackInfo: PlaybackInfo?):
         durationMs = durationMs.takeIf { it > 0L } ?: playbackInfo.durationMs,
         positionMs = playbackInfo.positionMs,
         positionUpdatedAtMs = playbackInfo.resolvedAtMs,
+        playbackSpeed = playbackInfo.playbackSpeed,
         canBeScrubbed = canBeScrubbed || playbackInfo.canSeek,
         isPlaying = playbackInfo.isPlaying,
         customActions = playbackInfo.customActions,
-        playbackSpeed = playbackInfo.playbackSpeed,
         isPaused = playbackInfo.isPaused,
     )
 }
