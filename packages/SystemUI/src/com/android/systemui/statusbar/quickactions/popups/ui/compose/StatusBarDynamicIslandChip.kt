@@ -16,6 +16,7 @@
 
 package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
+import android.content.Context
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
@@ -92,6 +93,7 @@ import com.android.systemui.statusbar.quickactions.screenrecord.shared.model.Scr
 import com.android.systemui.statusbar.quickactions.popups.shared.model.PopupContentModel
 import com.android.systemui.statusbar.quickactions.popups.shared.model.QuickActionChipModel
 import com.android.systemui.statusbar.quickactions.popups.shared.model.chipText
+import kotlin.math.ceil
 import kotlinx.coroutines.coroutineScope
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -937,9 +939,23 @@ data class DynamicIslandCutoutSpec(
     val cutoutCenterX: Float? = null,
     /** Width of the camera hole, which the ColorOS island grows out of. */
     val holeSize: Dp = 20.dp,
+    val minimumHeight: Dp = 0.dp,
+    val minimumWidth: Dp = 0.dp,
+    val cutoutWidth: Dp = 0.dp,
 )
+internal val DynamicIslandCutoutFillMargin = 1.5.dp
+internal val DynamicIslandOutlineWidth = 1.dp
+/** Collapsed height at a height scale of one, with or without a camera to cover. */
+internal val DynamicIslandBaseHeight = 35.dp
+
 /** Vertical centre of the island without a camera, where it sits on a camera that has one. */
 internal val DynamicIslandDefaultCenterY = 24.5.dp
+
+private fun cutoutMinimumHeight(crossAxisSize: Dp): Dp =
+    crossAxisSize + (DynamicIslandCutoutFillMargin + DynamicIslandOutlineWidth) * 2
+
+private fun cutoutMinimumWidth(mainAxisSize: Dp, minimumHeight: Dp): Dp =
+    mainAxisSize + minimumHeight + (DynamicIslandCutoutFillMargin + DynamicIslandOutlineWidth) * 2
 
 private val DynamicIslandHoleSidePadding = 4.dp
 private val DynamicIslandScreenEdgeMargin = 4.dp
@@ -973,6 +989,32 @@ private fun startAnchoredGapFor(cutout: android.graphics.Rect, density: Float): 
     val edgePx = dynamicIslandStartEdgePx(cutout, density)
     val gapPx = cutout.right + DynamicIslandHoleSidePadding.value * density - edgePx
     return (gapPx / density).dp
+}
+
+/** Extra status bar window space; side cameras keep their upstream dedicated window. */
+fun dynamicIslandWindowOverflowPx(context: Context, statusBarHeight: Int): Int {
+    val overflow =
+        context.resources.getDimensionPixelSize(R.dimen.status_bar_window_island_overflow)
+    val density = context.resources.displayMetrics.density
+    val hole =
+        resolveDynamicIslandTopCutout(context)
+            ?: return maxOf(
+                overflow,
+                ceil(
+                    (DynamicIslandDefaultCenterY.value +
+                        DynamicIslandBaseHeight.value * DynamicIslandFeatureSettings.SCALE_MAX / 2f) *
+                        density
+                ).toInt() - statusBarHeight,
+            )
+    val minimumHeight = cutoutMinimumHeight((hole.height() / density).dp).value * density
+    val maximumHeight =
+        maxOf(
+            minimumHeight,
+            DynamicIslandBaseHeight.value * DynamicIslandFeatureSettings.SCALE_MAX * density,
+        )
+    val padding = DynamicIslandHoleSidePadding.value * density
+    val bottom = ceil(hole.exactCenterY() + maximumHeight / 2f + padding).toInt()
+    return maxOf(overflow, bottom - statusBarHeight)
 }
 
 private data class DynamicIslandCutoutSnapshot(
@@ -1035,8 +1077,11 @@ fun rememberDynamicIslandCutoutSpec(): DynamicIslandCutoutSpec {
             DynamicIslandCutoutSpec(
                 embeddedGapWidth = DynamicIslandEmbeddedGapFallbackWidth,
                 horizontalOffset = 0.dp,
+                minimumHeight = snapshot.heightCutout?.let { cutoutMinimumHeight(it.height().toDp()) }
+                    ?: 0.dp,
             )
         } else {
+            val minimumHeight = cutoutMinimumHeight(topCutout.height().toDp())
             val anchor =
                 resolveDynamicIslandAnchor(topCutout.exactCenterX(), rootWidthPx, snapshot.isRtl)
             val fraction = topCutout.exactCenterX() / rootWidthPx
@@ -1060,6 +1105,9 @@ fun rememberDynamicIslandCutoutSpec(): DynamicIslandCutoutSpec {
                 anchor = anchor,
                 cutoutCenterX = if (centreOnCamera) topCutout.exactCenterX() else null,
                 holeSize = topCutout.width().toDp(),
+                minimumHeight = minimumHeight,
+                minimumWidth = cutoutMinimumWidth(topCutout.width().toDp(), minimumHeight),
+                cutoutWidth = topCutout.width().toDp(),
             )
         }
     }
@@ -1073,9 +1121,13 @@ fun rememberDynamicIslandCutoutSpec(): DynamicIslandCutoutSpec {
 fun rememberDynamicIslandSideCutoutSpec(edge: DynamicIslandCutoutEdge): DynamicIslandCutoutSpec {
     val density = LocalDensity.current.density
     return remember(edge, density) {
+        val minimumHeight = cutoutMinimumHeight((edge.hole.width() / density).dp)
         DynamicIslandCutoutSpec(
             embeddedGapWidth = embeddedGapFor(edge.hole.height(), density),
             horizontalOffset = 0.dp,
+            minimumHeight = minimumHeight,
+            minimumWidth = cutoutMinimumWidth((edge.hole.height() / density).dp, minimumHeight),
+            cutoutWidth = (edge.hole.height() / density).dp,
         )
     }
 }

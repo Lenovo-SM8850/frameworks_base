@@ -65,4 +65,7 @@
     <dimen name="dynamic_bar_keyguard_chip_clearance">52dp</dimen>
     <!-- Furthest the chip may drop below the shortcut row before it goes above the icon -->
     <dimen name="dynamic_bar_keyguard_chip_max_drop">12dp</dimen>
+
+    <!-- Status bar window space below the status bar for the Dynamic Island to wrap the cutout -->
+    <dimen name="status_bar_window_island_overflow">8dp</dimen>
 </resources>
