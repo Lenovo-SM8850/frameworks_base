@@ -26,7 +26,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -95,6 +97,19 @@ class ColorOSMediaSessions : MediaDataManager.Listener {
     }
 }
 
+@Composable
+internal fun rememberColorOSMediaArtwork(icon: android.graphics.drawable.Icon?): State<ImageBitmap?> =
+    key(icon) {
+        val context = LocalContext.current
+        produceState<ImageBitmap?>(initialValue = null) {
+            value = icon?.let {
+                withContext(Dispatchers.IO) {
+                    runCatching { it.loadDrawable(context)?.toBitmap()?.asImageBitmap() }.getOrNull()
+                }
+            }
+        }
+    }
+
 private val ColorOSMediaArtSize = 50.dp
 private val ColorOSMediaArtShape = RoundedCornerShape(10.dp)
 private val ColorOSMediaButtonSize = 44.dp
@@ -143,16 +158,7 @@ internal fun ColorOSMediaCard(
     artFill: Boolean = false,
 ) {
     val context = LocalContext.current
-    val artwork by
-        produceState<ImageBitmap?>(initialValue = null, data.artwork) {
-            value =
-                data.artwork?.let { icon ->
-                    withContext(Dispatchers.IO) {
-                        runCatching { icon.loadDrawable(context)?.toBitmap()?.asImageBitmap() }
-                            .getOrNull()
-                    }
-                }
-        }
+    val artwork by rememberColorOSMediaArtwork(data.artwork)
     val buttons = data.semanticActions
     val playing = data.isPlaying == true
     val outputEnabled = data.device?.enabled != false && !data.resumption
