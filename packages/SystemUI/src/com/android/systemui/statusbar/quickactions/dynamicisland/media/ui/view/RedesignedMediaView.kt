@@ -502,9 +502,18 @@ internal class RedesignedMediaView(context: Context) : ViewGroup(context) {
 
         fun bind(value: Action?) {
             action = value
+            // An action with no icon, label or run only holds the slot's place.
+            val placeholder =
+                value != null && value.icon == null && value.label == null && value.run == null
             contentDescription = value?.label
             isEnabled = value?.run != null
-            visibility = if ((index == 0 || index == 4) && value == null) GONE else VISIBLE
+            isFocusable = !placeholder
+            importantForAccessibility =
+                if (placeholder) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_YES
+            visibility =
+                if (placeholder) INVISIBLE
+                else if ((index == 0 || index == 4) && value == null) GONE
+                else VISIBLE
         }
 
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
