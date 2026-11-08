@@ -16,9 +16,12 @@
 
 package com.android.systemui.statusbar.quickactions.dynamicisland.media.ui.viewmodel
 
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.content.applicationContext
 import android.platform.test.flag.junit.FlagsParameterization
 import android.provider.Settings
+import androidx.test.annotation.UiThreadTest
 import androidx.test.filters.SmallTest
 import com.android.systemui.SysuiTestCase
 import com.android.systemui.activity.data.repository.activityManagerRepository
@@ -135,6 +138,94 @@ class MediaControlChipViewModelTest(flags: FlagsParameterization) : SysuiTestCas
             val media = (chip as QuickActionChipModel.PopupChip).popupContent
             assertThat((media as PopupContentModel.Media).model.isPlaying).isFalse()
         }
+
+    @Test
+    fun chip_dismissed_visibilityRoundTrip_staysHidden() =
+        kosmos.runTest {
+            val userMedia = MediaData(active = true, appUid = 1012345, song = "test")
+            updateMedia(userMedia)
+            runCurrent()
+            (underTest.chip as QuickActionChipModel.PopupChip).onDismissed?.invoke()
+            runCurrent()
+            assertThat(underTest.chip).isInstanceOf(QuickActionChipModel.Hidden::class.java)
+
+            kosmos.activityManagerRepository.setIsAppVisible(userMedia.appUid, true)
+            runCurrent()
+            assertThat(underTest.chip).isInstanceOf(QuickActionChipModel.Hidden::class.java)
+            kosmos.activityManagerRepository.setIsAppVisible(userMedia.appUid, false)
+            runCurrent()
+            assertThat(underTest.chip).isInstanceOf(QuickActionChipModel.Hidden::class.java)
+        }
+
+    @Test
+    @UiThreadTest
+    fun chip_dismissed_trackChangeStaysHidden_pauseThenPlayShowsAgain() =
+        kosmos.runTest {
+            val session = MediaSession(context, "dismissed")
+            try {
+                val playing = MediaData(
+                    active = true,
+                    packageName = "test.player",
+                    token = session.sessionToken,
+                    song = "first",
+                    isPlaying = true,
+                    semanticActions = MediaButton(playOrPause = mediaPauseActionButton),
+                )
+                // Playing and paused are read from the session, as for a real player.
+                setPlaybackState(session, PlaybackState.STATE_PLAYING)
+                updateMedia(playing)
+                runCurrent()
+                (underTest.chip as QuickActionChipModel.PopupChip).onDismissed?.invoke()
+                runCurrent()
+                updateMedia(playing.copy(song = "second"))
+                runCurrent()
+                assertThat(underTest.chip).isInstanceOf(QuickActionChipModel.Hidden::class.java)
+                setPlaybackState(session, PlaybackState.STATE_PAUSED)
+                updateMedia(playing.copy(
+                    isPlaying = false,
+                    semanticActions = MediaButton(playOrPause = mediaPlayActionButton),
+                ))
+                runCurrent()
+                assertThat(underTest.chip).isInstanceOf(QuickActionChipModel.Hidden::class.java)
+                setPlaybackState(session, PlaybackState.STATE_PLAYING)
+                updateMedia(playing)
+                runCurrent()
+                assertThat(underTest.chip).isInstanceOf(QuickActionChipModel.PopupChip::class.java)
+            } finally {
+                session.release()
+            }
+        }
+
+    @Test
+    fun chip_dismissed_differentSessionInSameAppShowsAgain() =
+        kosmos.runTest {
+            val first = MediaSession(context, "first")
+            val second = MediaSession(context, "second")
+            try {
+                val playing = MediaData(
+                    active = true,
+                    packageName = "test.player",
+                    token = first.sessionToken,
+                    song = "first",
+                    isPlaying = true,
+                    semanticActions = MediaButton(playOrPause = mediaPauseActionButton),
+                )
+                updateMedia(playing)
+                runCurrent()
+                (underTest.chip as QuickActionChipModel.PopupChip).onDismissed?.invoke()
+                runCurrent()
+                updateMedia(playing.copy(token = second.sessionToken))
+                runCurrent()
+                assertThat(underTest.chip).isInstanceOf(QuickActionChipModel.PopupChip::class.java)
+            } finally {
+                first.release()
+                second.release()
+            }
+        }
+
+    private fun setPlaybackState(session: MediaSession, state: Int) {
+        session.setPlaybackState(PlaybackState.Builder().setState(state, 0L, 1f).build())
+    }
 
     private fun updateMedia(mediaData: MediaData) {
         kosmos.mediaRepository.addCurrentUserMediaEntry(mediaData)

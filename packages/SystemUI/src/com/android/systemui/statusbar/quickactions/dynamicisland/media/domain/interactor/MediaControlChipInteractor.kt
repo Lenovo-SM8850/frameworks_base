@@ -316,6 +316,7 @@ private fun MediaDataModel.toMediaControlState(
         model =
             MediaControlChipModel(
                 packageName = packageName,
+                sessionToken = token,
                 appIcon = appIconModel.appIcon,
                 artworkIcon = background ?: appIconModel.appIcon,
                 appName = appName,
@@ -336,6 +337,7 @@ private fun MediaDataModel.toMediaControlState(
                 positionMs = positionMs,
                 canBeScrubbed = canBeScrubbed,
                 isPlaying = state is MediaSessionState.Playing || state is MediaSessionState.Buffering,
+                isPaused = state is MediaSessionState.Paused,
             ),
         token = token,
         appUid = appUid,
@@ -528,6 +530,7 @@ private fun MediaController.resolvePlaybackInfo(context: Context): PlaybackInfo 
         canSeek =
             (playbackState?.actions?.and(PlaybackState.ACTION_SEEK_TO) != 0L || durationMs > 0L) && durationMs > 0L,
         isPlaying = isPlaying,
+        isPaused = playbackState?.state == PlaybackState.STATE_PAUSED,
         playOrPause = playOrPauseAction,
         nextAction = nextAction,
         previousAction = previousAction,
@@ -624,6 +627,7 @@ private data class PlaybackInfo(
     val positionMs: Long,
     val canSeek: Boolean,
     val isPlaying: Boolean,
+    val isPaused: Boolean,
     val playOrPause: MediaAction?,
     val nextAction: MediaAction?,
     val previousAction: MediaAction?,
@@ -656,5 +660,6 @@ private fun MediaControlChipModel.withPlaybackInfo(playbackInfo: PlaybackInfo?):
         isPlaying = playbackInfo.isPlaying,
         customActions = playbackInfo.customActions,
         playbackSpeed = playbackInfo.playbackSpeed,
+        isPaused = playbackInfo.isPaused,
     )
 }
