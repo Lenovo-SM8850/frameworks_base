@@ -37,6 +37,7 @@ import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -75,6 +76,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +84,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -225,6 +228,7 @@ fun ClassicTileContent(
     pressSource: InteractionSource? = null,
     lottieSpec: String? = null,
     active: Boolean = false,
+    onChevronClick: (() -> Unit)? = null,
 ) {
     val isNoBackground = iconShapeKey in QSTileIconShapes.NO_BACKGROUND_KEYS
     // The circle is a blur region of ColorOS glass, instead of the flat fill and the rim.
@@ -405,10 +409,13 @@ fun ClassicTileContent(
                 }
             }
             if (chevron) {
+                val chevronClick by rememberUpdatedState(onChevronClick)
                 // The chevron sits right after the widest label line, and the two are centred
                 // under the tile as one.
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().thenIf(onChevronClick != null) {
+                        Modifier.pointerInput(Unit) { detectTapGestures { chevronClick?.invoke() } }
+                    },
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
