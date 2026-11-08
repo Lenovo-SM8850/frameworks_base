@@ -130,6 +130,7 @@ import com.android.systemui.statusbar.pipeline.shared.ui.binder.HomeStatusBarIco
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.HomeStatusBarTouchExclusionRegionBinder
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.HomeStatusBarViewBinder
 import com.android.systemui.statusbar.quickactions.popups.ui.binder.DynamicIslandHost
+import com.android.systemui.statusbar.quickactions.popups.ui.binder.allowChildrenOutsideBounds
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipId
 import com.android.systemui.statusbar.quickactions.ui.compose.QuickActionChipsContainer
 import com.android.systemui.statusbar.pipeline.shared.ui.view.SystemStatusIconsLayoutHelper
@@ -171,6 +172,10 @@ constructor(
     fun create(root: ViewGroup, andThen: (ViewGroup) -> Unit): ComposeView {
         val composeView = ComposeView(root.context)
         composeView.apply {
+            clipChildren = false
+            clipToPadding = false
+            clipToOutline = false
+            allowChildrenOutsideBounds(root, root.rootView as? ViewGroup ?: root)
             setContent {
                 PlatformTheme {
                     StatusBarRoot(
