@@ -169,6 +169,7 @@ import com.android.systemui.statusbar.pipeline.shared.ui.binder.HomeStatusBarTou
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.HomeStatusBarViewBinder
 import com.android.systemui.statusbar.pipeline.shared.ui.model.VisibilityModel
 import com.android.systemui.statusbar.quickactions.popups.ui.binder.DynamicIslandHost
+import com.android.systemui.statusbar.quickactions.popups.ui.binder.allowChildrenOutsideBounds
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.LocalIslandBounds
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.endBeforeIsland
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.fadeUnderIsland
@@ -237,6 +238,10 @@ constructor(
         }
 
         composeView.apply {
+            clipChildren = false
+            clipToPadding = false
+            clipToOutline = false
+            allowChildrenOutsideBounds(root, root.rootView as? ViewGroup ?: root)
             setContent {
                 PlatformTheme {
                     val content =

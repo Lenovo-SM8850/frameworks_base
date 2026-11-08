@@ -938,6 +938,8 @@ data class DynamicIslandCutoutSpec(
     /** Width of the camera hole, which the ColorOS island grows out of. */
     val holeSize: Dp = 20.dp,
 )
+/** Vertical centre of the island without a camera, where it sits on a camera that has one. */
+internal val DynamicIslandDefaultCenterY = 24.5.dp
 
 private val DynamicIslandHoleSidePadding = 4.dp
 private val DynamicIslandScreenEdgeMargin = 4.dp
