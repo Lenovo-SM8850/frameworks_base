@@ -1,0 +1,172 @@
+/*
+ * Copyright (C) 2024 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.systemui.statusbar.quickactions.dynamicisland.media.domain.interactor
+
+import android.content.applicationContext
+import android.platform.test.flag.junit.FlagsParameterization
+import android.provider.Settings
+import androidx.test.filters.SmallTest
+import com.android.systemui.SysuiTestCase
+import com.android.systemui.activity.data.repository.activityManagerRepository
+import com.android.systemui.activityIntentHelper
+import com.android.systemui.flags.parameterizeSceneContainerFlag
+import com.android.systemui.kosmos.Kosmos
+import com.android.systemui.kosmos.backgroundScope
+import com.android.systemui.kosmos.collectLastValue
+import com.android.systemui.kosmos.runCurrent
+import com.android.systemui.kosmos.runTest
+import com.android.systemui.kosmos.useUnconfinedTestDispatcher
+import com.android.systemui.log.logcatLogBuffer
+import com.android.systemui.media.controls.shared.model.MediaButton
+import com.android.systemui.media.controls.shared.model.MediaData
+import com.android.systemui.media.remedia.data.repository.mediaPauseActionButton
+import com.android.systemui.media.remedia.data.repository.mediaPlayActionButton
+import com.android.systemui.media.remedia.data.repository.mediaRepository
+import com.android.systemui.media.remedia.shared.model.MediaSessionState
+import com.android.systemui.plugins.activityStarter
+import com.android.systemui.statusbar.notificationLockscreenUserManager
+import com.android.systemui.statusbar.policy.keyguardStateController
+import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
+import com.android.systemui.testKosmos
+import com.google.common.truth.Truth.assertThat
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import platform.test.runner.parameterized.ParameterizedAndroidJunit4
+import platform.test.runner.parameterized.Parameters
+
+@RunWith(ParameterizedAndroidJunit4::class)
+@SmallTest
+class MediaControlChipInteractorTest(flags: FlagsParameterization) : SysuiTestCase() {
+    private val kosmos = testKosmos().useUnconfinedTestDispatcher()
+    private val mediaRepository = kosmos.mediaRepository
+    private val Kosmos.underTest by
+        Kosmos.Fixture {
+            MediaControlChipInteractor(
+                context = applicationContext,
+                backgroundScope = backgroundScope,
+                mediaRepository = mediaRepository,
+                activityStarter = activityStarter,
+                activityIntentHelper = activityIntentHelper,
+                lockscreenUserManager = notificationLockscreenUserManager,
+                keyguardStateController = keyguardStateController,
+                activityManagerRepository = activityManagerRepository,
+                logBuffer = logcatLogBuffer("MediaControlChipTest"),
+            )
+        }
+
+    companion object {
+        @JvmStatic
+        @Parameters(name = "{0}")
+        fun getParams(): List<FlagsParameterization> {
+            return parameterizeSceneContainerFlag()
+        }
+    }
+
+    @Before
+    fun setUp() {
+        Settings.System.putInt(
+            mContext.contentResolver,
+            Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND,
+            1,
+        )
+        Settings.System.putInt(
+            mContext.contentResolver,
+            DynamicIslandFeatureSettings.MEDIA_CONTROLS,
+            1,
+        )
+        kosmos.underTest.initialize()
+    }
+
+    init {
+        mSetFlagsRule.setFlagsParameterization(flags)
+    }
+
+    @Test
+    fun mediaControlChipModel_visibleApp_retainsModelAndTracksPlayback() =
+        kosmos.runTest {
+            kosmos.activityManagerRepository.startingIsAppVisibleValue = true
+            val model by collectLastValue(underTest.mediaControlChipModel)
+            val userMedia =
+                MediaData(
+                    active = true,
+                    appUid = 1012345,
+                    song = "Playing",
+                    isPlaying = true,
+                    semanticActions = MediaButton(playOrPause = mediaPauseActionButton),
+                )
+            updateMedia(userMedia)
+            mediaRepository.currentMedia[0] =
+                mediaRepository.currentMedia[0].copy(state = MediaSessionState.Playing)
+            runCurrent()
+
+            assertThat(model).isNotNull()
+            assertThat(model?.isAppVisible).isTrue()
+
+            assertThat(model?.isPlaying).isTrue()
+            kosmos.activityManagerRepository.startingIsAppVisibleValue = false
+            updateMedia(
+                userMedia.copy(
+                    song = "Paused",
+                    isPlaying = false,
+                    semanticActions = MediaButton(playOrPause = mediaPlayActionButton),
+                )
+            )
+            assertThat(model?.songName).isEqualTo("Paused")
+            assertThat(model?.isPlaying).isFalse()
+            assertThat(model?.isAppVisible).isTrue()
+
+            kosmos.activityManagerRepository.setIsAppVisible(userMedia.appUid, false)
+            assertThat(model?.isAppVisible).isFalse()
+            assertThat(model?.songName).isEqualTo("Paused")
+        }
+
+    @Test
+    fun mediaControlChipModel_uidChanges_ignoresPreviousUid() =
+        kosmos.runTest {
+            val model by collectLastValue(underTest.mediaControlChipModel)
+            val userMedia = MediaData(active = true, appUid = 1012345, song = "Song")
+            updateMedia(userMedia)
+            kosmos.activityManagerRepository.setIsAppVisible(userMedia.appUid, true)
+            assertThat(model?.isAppVisible).isTrue()
+
+            val otherUserMedia = userMedia.copy(appUid = 1112345)
+            updateMedia(otherUserMedia)
+            assertThat(model?.isAppVisible).isFalse()
+
+            kosmos.activityManagerRepository.setIsAppVisible(userMedia.appUid, false)
+            kosmos.activityManagerRepository.setIsAppVisible(userMedia.appUid, true)
+            assertThat(model?.isAppVisible).isFalse()
+            kosmos.activityManagerRepository.setIsAppVisible(otherUserMedia.appUid, true)
+            assertThat(model?.isAppVisible).isTrue()
+        }
+
+    @Test
+    fun mediaControlChipModel_invalidUid_notVisible() =
+        kosmos.runTest {
+            kosmos.activityManagerRepository.startingIsAppVisibleValue = true
+            val model by collectLastValue(underTest.mediaControlChipModel)
+            updateMedia(MediaData(active = true, appUid = -1))
+            assertThat(model).isNotNull()
+            assertThat(model?.isAppVisible).isFalse()
+        }
+
+    private fun updateMedia(mediaData: MediaData) {
+        mediaRepository.addCurrentUserMediaEntry(mediaData)
+        kosmos.runCurrent()
+    }
+}
