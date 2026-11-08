@@ -20,7 +20,10 @@ import android.media.session.MediaSession
 import com.android.systemui.axdynamicbar.model.LyricLine
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.media.controls.shared.model.MediaAction
+import com.android.systemui.media.controls.shared.model.MediaDeviceData
 
+/** Checks an output tap, then schedules the accepted launch after the popup closes. */
+typealias MediaOutputSwitcherAction = (launchAfterHide: (() -> Unit) -> Unit) -> Unit
 
 /** Model used to display and control media from the status bar island. */
     data class MediaControlChipModel(
@@ -39,6 +42,8 @@ import com.android.systemui.media.controls.shared.model.MediaAction
         val canBeScrubbed: Boolean,
         val isPlaying: Boolean,
         val packageName: String? = null,
+        val outputDevice: MediaDeviceData? = null,
+        val openOutputSwitcher: MediaOutputSwitcherAction? = null,
         /** Untimed lyrics, when no timed ones were found. */
         val lyrics: String? = null,
         /** Timed lyrics, parsed the way the Dynamic Bar parses them. */
@@ -48,7 +53,6 @@ import com.android.systemui.media.controls.shared.model.MediaAction
         val customActions: List<MediaAction> = emptyList(),
         val playbackSpeed: Float = 1f,
         val isAppVisible: Boolean = false,
-        val customActions: List<MediaAction> = emptyList(),
         val sessionToken: MediaSession.Token? = null,
         val isPaused: Boolean = !isPlaying,
 )
