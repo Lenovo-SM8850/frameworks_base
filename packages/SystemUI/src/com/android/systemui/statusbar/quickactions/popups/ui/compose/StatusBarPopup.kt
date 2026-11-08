@@ -88,6 +88,7 @@ import com.android.systemui.statusbar.quickactions.shared.model.PopupContentMode
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipModel
 import com.android.systemui.statusbar.quickactions.stopwatch.ui.compose.StopwatchPopup
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.FLUID_MOTION
+import com.android.systemui.statusbar.quickactions.timer.ui.compose.TimerPopup
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.POPUP_COLOR_MODE_BLUR
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
@@ -386,7 +387,8 @@ fun StatusBarPopup(
                     it is PopupContentModel.Stopwatch ||
                         it is PopupContentModel.Alarm ||
                         it is PopupContentModel.ScreenRecord ||
-                        it is PopupContentModel.Flashlight
+                        it is PopupContentModel.Flashlight ||
+                        it is PopupContentModel.Timer
                 })
         val skipMotionOnDismiss = colorMode == POPUP_COLOR_MODE_BLUR || glassCard
 
@@ -833,6 +835,7 @@ internal fun IslandPopupContent(
                 hapticsViewModelFactory = popupContent.hapticsViewModelFactory,
             )
         is PopupContentModel.Stopwatch -> StopwatchPopup(model = popupContent.model)
+        is PopupContentModel.Timer -> TimerPopup(model = popupContent.model)
         is PopupContentModel.Alarm -> AlarmPopup(model = popupContent.model)
         is PopupContentModel.Charging -> ChargingPopup(model = popupContent.model)
         is PopupContentModel.SystemEvent -> SystemEventPopup(model = popupContent)
