@@ -33,6 +33,8 @@ import com.android.systemui.statusbar.quickactions.stopwatch.shared.model.Stopwa
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandAccents
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandGlassCard
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberElapsedDurationText
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberPopupActions
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberPopupLaunchAction
 
 /** Expanded stopwatch card surfaced in the dynamic island. */
 @Composable
@@ -40,6 +42,8 @@ fun StopwatchPopup(
     model: StopwatchPopupModel,
     modifier: Modifier = Modifier,
 ) {
+    val onOpen = rememberPopupLaunchAction(model.onOpen)
+    val actions = rememberPopupActions(model.actions)
     val accent = IslandAccents.Stopwatch
     val rotation = remember { Animatable(0f) }
     LaunchedEffect(model.isRunning) {
@@ -65,8 +69,8 @@ fun StopwatchPopup(
             }
         },
         modifier = modifier,
-        onClick = model.onOpen,
-        primaryAction = model.actions.getOrNull(0),
-        secondaryAction = model.actions.getOrNull(1),
+        onClick = onOpen,
+        primaryAction = actions.getOrNull(0),
+        secondaryAction = actions.getOrNull(1),
     )
 }
