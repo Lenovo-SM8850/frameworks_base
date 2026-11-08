@@ -7,7 +7,6 @@ package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -27,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -49,10 +49,11 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal object CosIsland {
     val MinHeight = 30.dp
@@ -115,6 +116,13 @@ internal object CosIsland {
     }
 }
 
+private const val IslandReducedMotionFadeMillis = 100
+
+// A short opacity-only fallback remains a fade even when the system animator scale is zero.
+private val IslandFadeDurationScale = object : MotionDurationScale {
+    override val scaleFactor = 1f
+}
+
 @Composable
 internal fun CosIslandShell(
     key: Any,
@@ -123,7 +131,8 @@ internal fun CosIslandShell(
     onGone: () -> Unit,
     modifier: Modifier = Modifier,
     tall: Boolean = false,
-    content: @Composable () -> Unit,
+    popupOwnsShell: Boolean,
+    content: @Composable (Boolean) -> Unit,
 ) {
     val density = LocalDensity.current
     val holePx = with(density) { hole.toPx() }
@@ -141,6 +150,7 @@ internal fun CosIslandShell(
     val alpha = remember { Animatable(0f) }
     val blur = remember { Animatable(blurPx) }
     val press = remember { Animatable(1f) }
+    val surfaceAlpha = remember { Animatable(1f) }
 
     var natural by remember { mutableStateOf(IntSize.Zero) }
     var shownKey by remember { mutableStateOf(key) }
@@ -151,7 +161,7 @@ internal fun CosIslandShell(
     }
     val body = if (key == shownKey) content else shownContent
     val currentKey by rememberUpdatedState(key)
-    val currentVisible by rememberUpdatedState(visible)
+    val currentVisible by rememberUpdatedState(visible || popupOwnsShell)
     val currentOnGone by rememberUpdatedState(onGone)
 
     suspend fun nextNatural(): IntSize {
@@ -204,22 +214,37 @@ internal fun CosIslandShell(
         width.animateTo(target, tween(500, easing = CosIsland.SwitchSettle))
     }
 
+    suspend fun fadeSurfaceTo(target: Float) {
+        withContext(IslandFadeDurationScale) {
+            surfaceAlpha.animateTo(target, tween(IslandReducedMotionFadeMillis))
+        }
+    }
+
     LaunchedEffect(Unit) {
         snapshotFlow { currentVisible to currentKey }
             .collectLatest { (shown, newKey) ->
                 busy = true
-                when {
-                    !shown -> {
-                        disappear()
-                        currentOnGone()
+                try {
+                    val reducedMotion =
+                        currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f
+                    if (!reducedMotion) surfaceAlpha.snapTo(1f)
+                    when {
+                        !shown -> {
+                            if (reducedMotion && width.value > 0f) fadeSurfaceTo(0f)
+                            disappear()
+                            currentOnGone()
+                        }
+                        newKey != shownKey && alpha.value > 0.5f -> switchTo(newKey)
+                        else -> {
+                            shownKey = newKey
+                            if (reducedMotion && width.value < 1f) surfaceAlpha.snapTo(0f)
+                            if (alpha.value < 1f || width.value < 1f) appear()
+                        }
                     }
-                    newKey != shownKey && alpha.value > 0.5f -> switchTo(newKey)
-                    else -> {
-                        shownKey = newKey
-                        if (alpha.value < 1f || width.value < 1f) appear()
-                    }
+                    if (shown && reducedMotion && surfaceAlpha.value < 1f) fadeSurfaceTo(1f)
+                } finally {
+                    busy = false
                 }
-                busy = false
             }
     }
 
@@ -250,6 +275,7 @@ internal fun CosIslandShell(
                 .graphicsLayer {
                     scaleX = press.value
                     scaleY = press.value
+                    this.alpha = if (popupOwnsShell) 0f else surfaceAlpha.value
                 }
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -279,7 +305,9 @@ internal fun CosIslandShell(
                                 else null
                         }
                 ) {
-                    body()
+                    val acceptingTap =
+                        visible && !busy && !width.isRunning && !height.isRunning && !popupOwnsShell
+                    body(acceptingTap)
                 }
             },
             modifier =
