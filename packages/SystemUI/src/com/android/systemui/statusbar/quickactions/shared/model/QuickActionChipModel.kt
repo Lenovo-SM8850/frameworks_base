@@ -220,6 +220,8 @@ sealed class QuickActionChipModel {
         val onPopupShown: () -> Unit = {},
         /** Called when the popup of this chip closes. */
         val onPopupHidden: () -> Unit = {},
+        /** Identifies the item so it stays hidden after a swipe until it changes. */
+        val dismissKey: Any? = null,
         /** Removes the shown item from the island after a swipe, or null if it can't be swiped. */
         val onDismissed: (() -> Unit)? = null,
     ) : QuickActionChipModel() {
