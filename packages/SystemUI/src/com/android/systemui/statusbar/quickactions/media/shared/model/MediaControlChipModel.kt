@@ -48,6 +48,7 @@ import com.android.systemui.media.controls.shared.model.MediaAction
         val customActions: List<MediaAction> = emptyList(),
         val playbackSpeed: Float = 1f,
         val isAppVisible: Boolean = false,
+        val customActions: List<MediaAction> = emptyList(),
         val sessionToken: MediaSession.Token? = null,
         val isPaused: Boolean = !isPlaying,
 )
