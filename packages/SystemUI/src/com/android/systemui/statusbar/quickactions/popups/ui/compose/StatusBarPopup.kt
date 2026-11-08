@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +64,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
@@ -89,7 +91,51 @@ import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFe
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.POPUP_COLOR_MODE_BLUR
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/**
+ * The island bounds a popup is placed against while [held]. The island changes shape under an
+ * open popup, so the first bounds it reports are kept. A rotation lets them go: the island still
+ * reports where it was before the rotation until it is laid out again, so the first bounds that
+ * differ from those are kept instead.
+ */
+@Composable
+internal fun rememberHeldIslandBounds(bounds: Rect?, held: Boolean): Rect? {
+    val rotation = LocalConfiguration.current.windowConfiguration.rotation
+    val state = remember { IslandBoundsHold(rotation) }
+    if (state.rotation != rotation) {
+        state.rotation = rotation
+        state.stale = bounds
+        state.kept = null
+    }
+    if (state.stale != null && bounds != state.stale) state.stale = null
+    if (!held) {
+        state.kept = null
+        state.stale = null
+    } else if (state.kept == null && bounds != null && state.stale == null) {
+        state.kept = bounds
+    }
+    val currentBounds by rememberUpdatedState(bounds)
+    val currentHeld by rememberUpdatedState(held)
+    LaunchedEffect(rotation) {
+        // An island at the same place after the rotation, as after a half turn, reports no new
+        // bounds; hold its bounds once the rotated window has been laid out.
+        delay(IslandBoundsSettleMillis)
+        if (state.stale != null) {
+            state.stale = null
+            if (currentHeld && state.kept == null) state.kept = currentBounds
+        }
+    }
+    return state.kept ?: bounds
+}
+
+private const val IslandBoundsSettleMillis = 500L
+
+private class IslandBoundsHold(var rotation: Int) {
+    var kept: Rect? = null
+    var stale: Rect? = null
+}
 
 /**
  * Displays a popup in the status bar area. When [chipBoundsInScreen] is provided, the popup opens
@@ -116,7 +162,16 @@ fun StatusBarPopup(
     cos: Boolean = false,
     /** Every live activity as a stack of cards, when the island opened as one. */
     stackedChips: List<QuickActionChipModel.PopupChip>? = null,
+    onHidden: () -> Unit = {},
 ) {
+    val currentOnHidden by rememberUpdatedState(onHidden)
+    var launchAfterClose by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun finishClose() {
+        val launch = launchAfterClose
+        launchAfterClose = null
+        currentOnHidden()
+        launch?.invoke()
+    }
     val stacked = stackedChips != null
     val density = Density(LocalContext.current)
     val yOffsetPx =
@@ -372,6 +427,7 @@ fun StatusBarPopup(
                         }
                     }
                 }
+                if (!isVisible) finishClose()
                 return@LaunchedEffect
             }
             if (cos) {
@@ -434,6 +490,7 @@ fun StatusBarPopup(
                         }
                     }
                 }
+                if (!isVisible) finishClose()
                 return@LaunchedEffect
             }
             if (isVisible) {
@@ -516,6 +573,7 @@ fun StatusBarPopup(
                     }
                 }
             }
+            if (!isVisible) finishClose()
         }
 
         DisposableEffect(popupView) {
@@ -633,6 +691,11 @@ fun StatusBarPopup(
                 CompositionLocalProvider(
                     LocalIslandGlassAlpha provides glassAlpha,
                     LocalIslandCardPadding provides cardLayout.padding,
+                    LocalHidePopup provides viewModel.hidePopup,
+                    LocalLaunchAfterPopupHidden provides { launch ->
+                        launchAfterClose = launch
+                        viewModel.hidePopup()
+                    },
                 ) {
                     if (stackedChips != null) {
                         IslandCardStack(
