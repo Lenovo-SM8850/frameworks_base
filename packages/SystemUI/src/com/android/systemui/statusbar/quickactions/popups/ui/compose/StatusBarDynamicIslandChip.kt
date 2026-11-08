@@ -16,11 +16,12 @@
 
 package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
-import android.view.DisplayCutout
-import android.view.View
 import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,7 +29,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -43,7 +43,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.keyframes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,6 +71,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -87,17 +87,17 @@ import com.android.systemui.common.shared.model.Icon as IconModel
 import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
-import com.android.systemui.statusbar.quickactions.screenrecord.shared.model.ScreenRecordPopupModel
 import com.android.systemui.statusbar.quickactions.popups.shared.model.SystemEventKind
+import com.android.systemui.statusbar.quickactions.screenrecord.shared.model.ScreenRecordPopupModel
 import com.android.systemui.statusbar.quickactions.shared.model.PopupContentModel
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipModel
 import com.android.systemui.statusbar.quickactions.shared.model.chipText
 import kotlinx.coroutines.coroutineScope
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /** Single centered status bar capsule styled like a compact dynamic island. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -975,13 +975,15 @@ private fun startAnchoredGapFor(cutout: android.graphics.Rect, density: Float): 
 
 private data class DynamicIslandCutoutSnapshot(
     val topCutout: android.graphics.Rect?,
+    val heightCutout: android.graphics.Rect?,
     val windowWidthPx: Int,
     val isRtl: Boolean,
 )
 
 private fun readDynamicIslandCutoutSnapshot(view: View): DynamicIslandCutoutSnapshot {
-    val displayCutout = view.rootWindowInsets?.displayCutout ?: view.display?.cutout
-    val topCutout = displayCutout?.dynamicIslandHoleRect()
+    val topCutout =
+        resolveDynamicIslandCutoutEdge(view)?.takeIf { it.edge == DynamicIslandEdge.TOP }?.hole
+    val heightCutout = resolveDynamicIslandTopCutout(view)
     val windowWidthPx =
         when {
             view.rootView.width > 0 -> view.rootView.width
@@ -990,6 +992,7 @@ private fun readDynamicIslandCutoutSnapshot(view: View): DynamicIslandCutoutSnap
         }
     return DynamicIslandCutoutSnapshot(
         topCutout = topCutout,
+        heightCutout = heightCutout,
         windowWidthPx = windowWidthPx,
         isRtl = view.layoutDirection == View.LAYOUT_DIRECTION_RTL,
     )
@@ -1073,37 +1076,6 @@ fun rememberDynamicIslandSideCutoutSpec(edge: DynamicIslandCutoutEdge): DynamicI
             horizontalOffset = 0.dp,
         )
     }
-}
-
-private fun DisplayCutout.topBoundingRectOrNull() =
-    getBoundingRectTop().takeUnless { it.isEmpty }
-
-fun DisplayCutout.dynamicIslandHoleRect(): android.graphics.Rect? =
-    topBoundingRectOrNull()?.let { dynamicIslandHoleWithin(it) }
-
-/**
- * The camera hole inside [boundingRect], a bounding rect of this cutout on any edge. The cutout
- * path is clipped to [boundingRect] first, so a display with several holes (a dual punch-hole, or
- * a hole plus a notch) reports only the one on this edge instead of the bounds of all of them.
- */
-fun DisplayCutout.dynamicIslandHoleWithin(
-    boundingRect: android.graphics.Rect
-): android.graphics.Rect {
-    val path = cutoutPath ?: return android.graphics.Rect(boundingRect)
-    val clip =
-        android.graphics.Path().apply {
-            addRect(android.graphics.RectF(boundingRect), android.graphics.Path.Direction.CW)
-        }
-    val clipped = android.graphics.Path(path)
-    if (!clipped.op(clip, android.graphics.Path.Op.INTERSECT) || clipped.isEmpty) {
-        return android.graphics.Rect(boundingRect)
-    }
-    val pathBounds = android.graphics.RectF()
-    clipped.computeBounds(pathBounds, true)
-    if (pathBounds.isEmpty) return android.graphics.Rect(boundingRect)
-    val hole = android.graphics.Rect()
-    pathBounds.roundOut(hole)
-    return hole
 }
 
 private fun PopupContentModel.isUtilityStatusContent(): Boolean {

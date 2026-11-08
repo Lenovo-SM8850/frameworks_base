@@ -55,7 +55,7 @@ import com.android.systemui.statusbar.quickactions.popups.ui.compose.DynamicIsla
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.StatusBarDynamicIslandContainer
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.dynamicIslandAvoidsAppHandles
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.dynamicIslandCameraCenterOffsetYPx
-import com.android.systemui.statusbar.quickactions.popups.ui.compose.dynamicIslandHoleRect
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.resolveDynamicIslandTopCutout
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.dynamicIslandStartEdgePx
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.resolveDynamicIslandAnchor
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.resolveDynamicIslandCutoutEdge
@@ -359,10 +359,7 @@ class DynamicIslandHost(
                 return
             }
             sideEdgeHost.hide()
-            val displayCutout =
-                phoneStatusBarView.rootWindowInsets?.displayCutout
-                    ?: phoneStatusBarView.display?.cutout
-            val cutout = displayCutout?.dynamicIslandHoleRect()
+            val cutout = resolveDynamicIslandTopCutout(phoneStatusBarView)
             val anchor =
                 resolveDynamicIslandAnchor(
                     cutout?.exactCenterX(),
