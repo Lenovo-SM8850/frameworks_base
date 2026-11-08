@@ -207,6 +207,7 @@ fun StatusBarDynamicIslandContainer(
                 }
             )
             popupAnchorChip = null
+            peekOriginBounds = null
             stacked = false
         }
     }
@@ -220,15 +221,18 @@ fun StatusBarDynamicIslandContainer(
     // A card opened from the bubble closes into the island once the bubble is gone.
     LaunchedEffect(showCompanion) { if (!showCompanion) peekOriginBounds = null }
 
+    var exiting by remember { mutableStateOf(false) }
+    SideEffect { if (selectedChip != null && cos) exiting = true }
     // The spot of a swiped-away island stays, to take the swipe that brings it back.
-    val hasChip = selectedChip != null || hasHiddenChips
+    val hasChip =
+        selectedChip != null || exiting || popupAnchorChip != null || hasHiddenChips
     LaunchedEffect(hasChip) { onIslandActiveChanged(hasChip) }
 
-    val isExpanded = shownChip != null
+    val isExpanded = shownChip != null || popupAnchorChip != null
     LaunchedEffect(isExpanded) { onIslandExpandedChanged(isExpanded) }
 
-    LaunchedEffect(selectedChip) {
-        if (selectedChip == null) {
+    LaunchedEffect(selectedChip, exiting) {
+        if (selectedChip == null && !exiting) {
             onIslandBoundsChanged(android.graphics.Rect())
         }
     }
@@ -277,8 +281,8 @@ fun StatusBarDynamicIslandContainer(
                     }
                 )
                 .onGloballyPositioned { coordinates ->
-                    if (selectedChip != null) {
-                        val b = coordinates.boundsInWindow()
+                    if (selectedChip != null || exiting) {
+                        val b = coordinates.islandBoundsInWindow()
                         onIslandBoundsChanged(
                             android.graphics.Rect(
                                 b.left.toInt(),
@@ -331,12 +335,14 @@ fun StatusBarDynamicIslandContainer(
                     }
                     CosIslandShell(
                         key = chip.chipId,
-                        visible = selectedChip != null && !popupVisible,
+                        visible = selectedChip != null,
+                        popupOwnsShell = popupAnchorChip != null && peekOriginBounds == null,
                         hole = cutoutSpec.holeSize,
                         tall = chip.isCallChip(),
                         rim = rememberIslandRim(chip),
                         onGone = {
                             present = false
+                            exiting = false
                             leaving[0] = null
                         },
                         modifier =
@@ -360,13 +366,13 @@ fun StatusBarDynamicIslandContainer(
                                         },
                                     )
                                 },
-                    ) {
+                    ) { acceptingTap ->
                         StatusBarDynamicIslandChip(
                             viewModel = chip,
                             pageCount = 1,
                             cutoutSpec = cutoutSpec,
                             onChipBoundsChanged = { bounds -> anchorBounds = bounds },
-                            onTap = { if (chip.isPopupShown) chip.hidePopup() else chip.showPopup() },
+                            onTap = { if (acceptingTap && selectedChip != null) chip.showPopup() },
                             cos = true,
                         )
                     }

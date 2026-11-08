@@ -28,6 +28,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -1174,6 +1176,11 @@ internal fun rememberDynamicIslandSizeScale(): Pair<Float, Float> {
             )
         }.collectAsState(initial = 1f)
     return widthScale to heightScale
+}
+
+internal fun LayoutCoordinates.islandBoundsInWindow(): Rect {
+    val root = findRootCoordinates()
+    return root.localBoundingBoxOf(this, clipBounds = false).translate(root.positionInWindow())
 }
 
 private data class DynamicIslandCollapseState(val scale: Float, val contentAlpha: Float)

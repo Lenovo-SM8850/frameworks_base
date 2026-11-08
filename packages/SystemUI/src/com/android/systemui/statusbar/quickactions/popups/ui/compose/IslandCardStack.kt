@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -54,6 +55,7 @@ import com.android.systemui.statusbar.quickactions.popups.shared.model.QuickActi
 import com.android.systemui.statusbar.quickactions.popups.shared.model.QuickActionChipModel
 import kotlin.math.abs
 import kotlin.math.sign
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -168,7 +170,8 @@ private fun StackedCard(
     val open = remember { Animatable(if (entering || index == 0) 1f else 0f) }
     LaunchedEffect(stackVisible) {
         if (stackVisible) {
-            delay(StackStaggerBaseMs + index * StackStaggerMs)
+            val durationScale = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
+            delay(((StackStaggerBaseMs + index * StackStaggerMs) * durationScale).toLong())
             open.animateTo(1f, tween(StackCardInMs, easing = CosCardGrow))
         } else if (index > 0) {
             open.animateTo(0f, tween(StackCardOutMs, easing = CosCardEase))
