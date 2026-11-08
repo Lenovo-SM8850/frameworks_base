@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,7 +67,6 @@ import com.android.systemui.statusbar.quickactions.popups.shared.model.SystemEve
 import com.android.systemui.statusbar.quickactions.popups.shared.model.PopupContentModel
 import com.android.systemui.statusbar.quickactions.popups.shared.model.QuickActionChipId
 import com.android.systemui.statusbar.quickactions.popups.shared.model.QuickActionChipModel
-import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 /**
@@ -97,8 +97,6 @@ fun StatusBarDynamicIslandContainer(
         }
     // The ColorOS island is drawn on a top camera only; a side-docked pill keeps our own look.
     val cos = sideEdge == null
-    val fluidMotion = rememberFluidIslandMotion()
-    val fluid = cos && fluidMotion
     var selectedChipId by remember { mutableStateOf<QuickActionChipId?>(null) }
     var popupAnchorChip by remember { mutableStateOf<QuickActionChipModel.PopupChip?>(null) }
     var popupVisible by remember { mutableStateOf(false) }
@@ -199,16 +197,6 @@ fun StatusBarDynamicIslandContainer(
             popupVisible = true
         } else if (popupAnchorChip != null) {
             popupVisible = false
-            delay(
-                when {
-                    fluid -> FluidCardCloseMillis + 20L
-                    cos -> CosCardCloseMillis + 20L
-                    else -> 220L
-                }
-            )
-            popupAnchorChip = null
-            peekOriginBounds = null
-            stacked = false
         }
     }
 
@@ -490,15 +478,25 @@ fun StatusBarDynamicIslandContainer(
             }
         }
 
-        popupAnchorChip?.takeIf { cos || selectedChip != null }?.let { anchoredChip ->
+        popupAnchorChip?.let { anchoredChip ->
+            // A new anchor is held when the bubble the card came from is gone.
+            val popupBounds =
+                key(peekOriginBounds != null) {
+                    rememberHeldIslandBounds(peekOriginBounds ?: anchorBounds, held = true)
+                }
             StatusBarPopup(
                 viewModel = anchoredChip,
                 isVisible = popupVisible,
-                chipBoundsInScreen = peekOriginBounds ?: anchorBounds,
+                chipBoundsInScreen = popupBounds,
                 anchorCenterX = cameraCenterX,
                 sideEdge = sideEdge,
                 cos = cos,
                 stackedChips = if (stacked) stackChips else null,
+                onHidden = {
+                    popupAnchorChip = null
+                    peekOriginBounds = null
+                    stacked = false
+                },
             )
         }
     }
