@@ -45,4 +45,5 @@ import com.android.systemui.media.controls.shared.model.MediaAction
         val positionUpdatedAtMs: Long = 0L,
         val customActions: List<MediaAction> = emptyList(),
         val playbackSpeed: Float = 1f,
+        val isAppVisible: Boolean = false,
 )
