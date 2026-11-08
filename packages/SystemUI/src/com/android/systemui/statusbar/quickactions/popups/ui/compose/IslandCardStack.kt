@@ -140,7 +140,7 @@ internal fun IslandCardStack(
                             if (chip.isPopupShown) {
                                 currentChips.firstOrNull { it.chipId != id }?.showPopup?.invoke()
                             }
-                            chip.hide()
+                            chip.onDismissed?.invoke() ?: chip.hide()
                         },
                     )
                 }

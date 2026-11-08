@@ -30,6 +30,7 @@ import com.android.systemui.notifications.data.model.ActiveNotificationModel
 import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.android.systemui.statusbar.quickactions.livescore.shared.model.LiveScoreChipModel
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
+import com.android.systemui.statusbar.quickactions.popups.shared.PopupItemDismissal
 import com.android.systemui.statusbar.quickactions.popups.shared.shortCriticalText
 import com.android.systemui.statusbar.quickactions.popups.shared.toActivityLaunchAction
 import com.android.systemui.statusbar.quickactions.popups.ui.viewmodel.StatusBarPopupChipViewModel
@@ -54,6 +55,8 @@ constructor(
     private val lockscreenUserManager: NotificationLockscreenUserManager,
     private val keyguardStateController: KeyguardStateController,
 ) : StatusBarPopupChipViewModel, HydratedActivatable() {
+
+    private val dismissal = PopupItemDismissal()
 
     override val chip: QuickActionChipModel by
         combine(
@@ -82,6 +85,7 @@ constructor(
                 )
             )
         }
+        .let(dismissal::filterDismissed)
         .hydratedStateOf(
             traceName = "chip",
             initialValue = QuickActionChipModel.Hidden(QuickActionChipId.LiveScore),
@@ -112,6 +116,7 @@ constructor(
             colors = ChipColors.DynamicIsland,
             contentDescription = contentDescription,
             popupContent = PopupContentModel.LiveScore(model),
+            dismissKey = model.key,
         )
     }
 
