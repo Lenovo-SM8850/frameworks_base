@@ -32,14 +32,9 @@ import android.view.animation.PathInterpolator
 import android.widget.LinearLayout
 import com.android.wm.shell.shared.handles.DynamicIslandTouchRegion
 import android.widget.TextView
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.android.keyguard.AlphaOptimizedLinearLayout
@@ -53,7 +48,6 @@ import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFe
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.DynamicIslandAnchor
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.DynamicIslandEdge
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.StatusBarDynamicIslandContainer
-import com.android.systemui.statusbar.quickactions.popups.ui.compose.dynamicIslandAvoidsAppHandles
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.dynamicIslandCameraCenterOffsetYPx
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.resolveDynamicIslandTopCutout
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.dynamicIslandStartEdgePx
@@ -179,51 +173,24 @@ class DynamicIslandHost(
 
                 setContent {
                     if (islandEdgeState.value == DynamicIslandEdge.TOP) {
-                        val island =
-                            @Composable {
-                                StatusBarDynamicIslandContainer(
-                                    chips = statusBarViewModel.popupChips.filterIsInstance<QuickActionChipModel.PopupChip>(),
-                                    onMediaControlPopupVisibilityChanged = {},
-                                    onIslandActiveChanged = { active ->
-                                        this@apply.visibility =
-                                            if (active) View.VISIBLE else View.GONE
-                                    },
-                                    onIslandExpandedChanged = { expanded ->
-                                        islandExpanded = expanded
-                                        publishIslandBounds()
-                                        islandExpandedHandler(expanded)
-                                    },
-                                    onIslandBoundsChanged = { bounds ->
-                                        lastIslandBoundsReported = bounds
-                                        publishIslandBounds()
-                                    },
-                                    appHandleBounds = appHandlesViewModel.appHandleBounds,
-                                )
-                            }
-                        // A tablet island may step beside an app handle. Span the status
-                        // bar so it stays inside this view and keeps receiving taps; empty
-                        // space passes touches through to the status bar below.
-                        val spanStatusBar = dynamicIslandAvoidsAppHandles()
-                        SideEffect {
-                            val width =
-                                if (spanStatusBar) {
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                } else {
-                                    ViewGroup.LayoutParams.WRAP_CONTENT
-                                }
-                            val params = this@apply.layoutParams
-                            if (params != null && params.width != width) {
-                                params.width = width
-                                this@apply.layoutParams = params
-                            }
-                        }
-                        if (spanStatusBar) {
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                island()
-                            }
-                        } else {
-                            island()
-                        }
+                        StatusBarDynamicIslandContainer(
+                            chips = statusBarViewModel.popupChips.filterIsInstance<QuickActionChipModel.PopupChip>(),
+                            onMediaControlPopupVisibilityChanged = {},
+                            onIslandActiveChanged = { active ->
+                                this@apply.visibility =
+                                    if (active) View.VISIBLE else View.GONE
+                            },
+                            onIslandExpandedChanged = { expanded ->
+                                islandExpanded = expanded
+                                publishIslandBounds()
+                                islandExpandedHandler(expanded)
+                            },
+                            onIslandBoundsChanged = { bounds ->
+                                lastIslandBoundsReported = bounds
+                                publishIslandBounds()
+                            },
+                            appHandleBounds = appHandlesViewModel.appHandleBounds,
+                        )
                     } else {
                         SideEffect {
                             this@apply.visibility = View.GONE
