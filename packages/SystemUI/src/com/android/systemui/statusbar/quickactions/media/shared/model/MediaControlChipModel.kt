@@ -16,9 +16,11 @@
 
 package com.android.systemui.statusbar.quickactions.media.shared.model
 
+import android.media.session.MediaSession
 import com.android.systemui.axdynamicbar.model.LyricLine
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.media.controls.shared.model.MediaAction
+
 
 /** Model used to display and control media from the status bar island. */
     data class MediaControlChipModel(
@@ -46,4 +48,6 @@ import com.android.systemui.media.controls.shared.model.MediaAction
         val customActions: List<MediaAction> = emptyList(),
         val playbackSpeed: Float = 1f,
         val isAppVisible: Boolean = false,
+        val sessionToken: MediaSession.Token? = null,
+        val isPaused: Boolean = !isPlaying,
 )
