@@ -109,6 +109,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
@@ -154,6 +155,7 @@ import com.android.systemui.qs.panels.ui.viewmodel.AccessibilityUiState
 import com.android.systemui.qs.ui.compose.borderOnFocus
 import com.android.systemui.res.R
 import kotlin.math.abs
+import kotlin.math.ceil
 import platform.test.motion.compose.values.MotionTestValueKey
 import platform.test.motion.compose.values.motionTestValues
 
@@ -1101,6 +1103,12 @@ object CommonTileDefaults {
     /** Room under a classic round icon tile for its label, on top of [TileHeight]. */
     val ClassicLabelHeight = 32.dp
 
+    /** Room for the Classic title, state line and top padding, including font scaling. */
+    val ClassicStateLabelHeight: Dp
+        @Composable
+        @ReadOnlyComposable
+        get() = classicStateLabelHeight()
+
     /**
      * Line height of a ColorOS round tile label. Two lines of it fit in [ClassicLabelHeight] less
      * the 4dp above the label, and the label is measured without a height limit besides, so a
@@ -1245,5 +1253,17 @@ internal val TileLabelLineBreak =
     )
 
 /** Label style for wrapping tiles: a phrase line break keeps a Hangul syllable with its word. */
+/** Room for the Classic title, state line and top padding, including font scaling. */
+@Composable
+@ReadOnlyComposable
+internal fun classicStateLabelHeight(): Dp {
+    val typography = MaterialTheme.typography
+    return with(LocalDensity.current) {
+        4.dp +
+            ceil(typography.labelMedium.lineHeight.toPx()).toDp() +
+            ceil(typography.labelSmall.lineHeight.toPx()).toDp()
+    }
+}
+
 internal fun wrappingTileLabelStyle(style: TextStyle): TextStyle =
     style.copy(lineBreak = TileLabelLineBreak)
