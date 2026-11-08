@@ -38,6 +38,14 @@ constructor(private val repository: ScreenRecordingServiceRepository) {
     val status: StateFlow<ScreenRecordingStatus> = repository.status
     val screenRecordings: Flow<ScreenRecording> = repository.screenRecordings
 
+    /** Starts the recording after the default delay, or at once with [skipDelay]. */
+    fun startRecordingDelayed(parameters: ScreenRecordingParameters, skipDelay: Boolean) {
+        startRecordingDelayed(
+            parameters,
+            if (skipDelay) Duration.ZERO else defaultRecordingRelay,
+        )
+    }
+
     /** Starts the recording after the [delay]. */
     fun startRecordingDelayed(
         parameters: ScreenRecordingParameters,

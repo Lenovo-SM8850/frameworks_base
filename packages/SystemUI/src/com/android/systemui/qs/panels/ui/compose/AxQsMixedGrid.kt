@@ -16,6 +16,7 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,6 +26,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height as layoutHeight
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +37,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -41,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
+import com.android.compose.modifiers.thenIf
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
@@ -65,6 +71,7 @@ import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements.toElementKey
 import com.android.systemui.qs.tiles.ringer.RingerSliderTileContent
+import com.android.systemui.res.R
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
 
 /**
@@ -314,7 +321,7 @@ internal fun ContentScope.AxQsMixedGrid(
                     modifier = Modifier.fillMaxWidth(),
                     content = itemContent,
                     label = { item ->
-                        (item.value as? AxQsGridValue.Tile)?.let { AxTileGridLabel(it.viewModel) }
+                        (item.value as? AxQsGridValue.Tile)?.let { AxTileGridLabel(it.viewModel, item.span) }
                     },
                 )
             }
@@ -398,7 +405,7 @@ private fun AxQsWideGrid(
             modifier = Modifier.fillMaxWidth(),
             content = content,
             label = { item ->
-                (item.value as? AxQsGridValue.Tile)?.let { AxTileGridLabel(it.viewModel) }
+                (item.value as? AxQsGridValue.Tile)?.let { AxTileGridLabel(it.viewModel, item.span) }
             },
         )
     }
@@ -573,17 +580,35 @@ private fun AxLiveControl(
 }
 
 @Composable
-private fun AxTileGridLabel(tile: TileViewModel) {
+private fun AxTileGridLabel(tile: TileViewModel, span: AxQsSpan) {
     val state by tile.state.collectAsStateWithLifecycle(initialValue = tile.currentState)
-    Text(
-        text = state.label?.toString().orEmpty(),
-        color = ModularQsColors.onPanel(),
-        style = MaterialTheme.typography.labelSmall,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    val hasOptions = recordsAtOnce(tile.spec.spec, span)
+    Row(
+        modifier =
+            Modifier.fillMaxWidth().thenIf(hasOptions) {
+                Modifier.pointerInput(tile) { detectTapGestures { tile.mainClick(null) } }
+            },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = state.label?.toString().orEmpty(),
+            color = ModularQsColors.onPanel(),
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f, fill = !hasOptions),
+        )
+        if (hasOptions) {
+            Icon(
+                painter = painterResource(R.drawable.ic_expand_more_rounded),
+                contentDescription = null,
+                tint = ModularQsColors.onPanel(),
+                modifier = Modifier.padding(start = 1.dp).size(12.dp),
+            )
+        }
+    }
 }
 
 private const val COMPACT_ROWS = 2

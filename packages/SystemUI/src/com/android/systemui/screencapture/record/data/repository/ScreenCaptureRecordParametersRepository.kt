@@ -28,6 +28,7 @@ import com.android.systemui.screencapture.common.ScreenCaptureScope
 import com.android.systemui.screencapture.common.shared.model.ScreenCaptureUiParameters
 import com.android.systemui.screencapture.record.control.shared.model.RecordingUiParameters
 import com.android.systemui.screenrecord.ScreenRecordingAudioSource
+import com.android.systemui.screenrecord.shared.model.ScreenRecordingParameters
 import com.android.systemui.settings.UserTracker
 import javax.inject.Inject
 
@@ -45,22 +46,11 @@ constructor(
     private val userContext: Context
         get() = context.createContextAsUser(userTracker.userHandle, 0)
 
-    private val defaultAudioSource: ScreenRecordingAudioSource =
-        when {
-            recordingUiParameters.micAudio.isEnabled &&
-                recordingUiParameters.deviceAudio.isEnabled ->
-                ScreenRecordingAudioSource.MIC_AND_INTERNAL
-
-            recordingUiParameters.micAudio.isEnabled -> ScreenRecordingAudioSource.MIC
-            recordingUiParameters.deviceAudio.isEnabled -> ScreenRecordingAudioSource.INTERNAL
-
-            else -> ScreenRecordingAudioSource.NONE
-        }
-
     val maxFpsSupported: Boolean
         get() = context.resources.getBoolean(R.bool.config_screenRecorderHighRefreshRate)
 
-    private val audioSourceState = mutableStateOf(loadAudioSource())
+    private val audioSourceState =
+        mutableStateOf(loadAudioSource(userContext, recordingUiParameters))
     var audioSource: ScreenRecordingAudioSource
         get() = audioSourceState.value
         set(value) {
@@ -168,15 +158,6 @@ constructor(
             Prefs.putInt(userContext, PREF_MAX_FPS, if (value) 1 else 0)
         }
 
-    private fun loadAudioSource(): ScreenRecordingAudioSource {
-        val useAudio = Prefs.getInt(userContext, PREF_AUDIO, -1)
-        if (useAudio == -1) return defaultAudioSource
-        if (useAudio != 1) return ScreenRecordingAudioSource.NONE
-        val pos = Prefs.getInt(userContext, PREF_AUDIO_SOURCE, 0)
-        val values = ScreenRecordingAudioSource.values()
-        return if (pos >= 0 && pos < values.size) values[pos] else ScreenRecordingAudioSource.NONE
-    }
-
     private fun saveAudioSource(value: ScreenRecordingAudioSource) {
         val useAudio = value != ScreenRecordingAudioSource.NONE
         Prefs.putInt(userContext, PREF_AUDIO, if (useAudio) 1 else 0)
@@ -196,5 +177,58 @@ constructor(
         private const val PREF_KEEP_AWAKE = "screenrecord_keep_screen_awake"
         private const val PREF_SKIP = "screenrecord_skip_timer"
         private const val PREF_MAX_FPS = "screenrecord_max_fps"
+
+        /** The options last chosen in the recording UI, for a recording started without it. */
+        @JvmStatic
+        fun lastParameters(userContext: Context, displayId: Int): ScreenRecordingParameters {
+            val defaults = RecordingUiParameters()
+            fun isOn(key: String, default: Boolean = false): Boolean =
+                Prefs.getInt(userContext, key, if (default) 1 else 0) == 1
+            val lowQuality = isOn(PREF_LOW, defaults.lowQuality.isEnabled)
+            val maxFpsSupported =
+                userContext.resources.getBoolean(R.bool.config_screenRecorderHighRefreshRate)
+            return ScreenRecordingParameters(
+                captureTarget = null,
+                audioSource = loadAudioSource(userContext, defaults),
+                displayId = displayId,
+                shouldShowTaps = isOn(PREF_TAPS, defaults.touches.isEnabled),
+                lowQuality = lowQuality,
+                longerDuration = isOn(PREF_LONGER, defaults.longerDuration.isEnabled),
+                hevc = isOn(PREF_HEVC, defaults.hevc.isEnabled),
+                keepScreenAwake = isOn(PREF_KEEP_AWAKE),
+                maxFps = maxFpsSupported && !lowQuality && isOn(PREF_MAX_FPS, default = true),
+            )
+        }
+
+        /** Whether the recording UI was last set to start without the countdown. */
+        @JvmStatic
+        fun lastSkipTime(userContext: Context): Boolean =
+            Prefs.getInt(userContext, PREF_SKIP, 0) == 1
+
+        private fun loadAudioSource(
+            userContext: Context,
+            defaults: RecordingUiParameters,
+        ): ScreenRecordingAudioSource {
+            val useAudio = Prefs.getInt(userContext, PREF_AUDIO, -1)
+            if (useAudio == -1) return defaultAudioSource(defaults)
+            if (useAudio != 1) return ScreenRecordingAudioSource.NONE
+            val pos = Prefs.getInt(userContext, PREF_AUDIO_SOURCE, 0)
+            val values = ScreenRecordingAudioSource.values()
+            return if (pos >= 0 && pos < values.size) values[pos]
+            else ScreenRecordingAudioSource.NONE
+        }
+
+        private fun defaultAudioSource(
+            parameters: RecordingUiParameters
+        ): ScreenRecordingAudioSource =
+            when {
+                parameters.micAudio.isEnabled && parameters.deviceAudio.isEnabled ->
+                    ScreenRecordingAudioSource.MIC_AND_INTERNAL
+
+                parameters.micAudio.isEnabled -> ScreenRecordingAudioSource.MIC
+                parameters.deviceAudio.isEnabled -> ScreenRecordingAudioSource.INTERNAL
+
+                else -> ScreenRecordingAudioSource.NONE
+            }
     }
 }

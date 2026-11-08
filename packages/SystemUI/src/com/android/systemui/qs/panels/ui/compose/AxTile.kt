@@ -149,7 +149,9 @@ fun ContentScope.AxTile(
                 tile.state.collect { value = it.toIconProvider() }
             }
 
-        val isDualTarget = uiState.handlesToggleClick
+        // A round ColorOS tile records at once, its chevron opens the recording options.
+        val isDualTarget =
+            uiState.handlesToggleClick || recordsAtOnce(tile.spec.spec, span)
         val is2x2 = span.columns == 2 && span.rows == 2
         val isOneByOne = span.columns == 1 && span.rows == 1
         val look = LocalModularQsLook.current
@@ -395,6 +397,17 @@ fun ContentScope.AxTile(
         }
     }
 }
+
+/** Whether a tap on the tile records with the last used options instead of asking for them. */
+@Composable
+@ReadOnlyComposable
+internal fun recordsAtOnce(spec: String, span: AxQsSpan): Boolean =
+    LocalModularQsLook.current.cosTouch &&
+        spec == SCREEN_RECORD_TILE_SPEC &&
+        span.columns == 1 &&
+        span.rows == 1
+
+private const val SCREEN_RECORD_TILE_SPEC = "screenrecord"
 
 @Composable
 private fun AxTileExpandable(
