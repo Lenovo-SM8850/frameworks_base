@@ -57,6 +57,7 @@ import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.longPressLabelSettings
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileColors
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileLabelLineBreak
 import com.android.systemui.qs.panels.ui.viewmodel.AccessibilityUiState
 import com.android.systemui.qs.ui.compose.borderOnFocus
 
@@ -186,7 +187,7 @@ fun AxLargeTileContent(
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(lineBreak = TileLabelLineBreak),
                     color = colors.label,
                     maxLines = LocalModularQsLook.current.tileTitleLines,
                     overflow = TextOverflow.Ellipsis,
@@ -234,7 +235,7 @@ fun AxLargeTileContent(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(lineBreak = TileLabelLineBreak),
                 color = colors.label,
                 maxLines = LocalModularQsLook.current.tileTitleLines,
                 overflow = TextOverflow.Ellipsis,

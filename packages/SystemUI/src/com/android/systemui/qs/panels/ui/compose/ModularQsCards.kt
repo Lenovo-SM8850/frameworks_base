@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.systemui.common.ui.compose.PagerDots
 import com.android.systemui.qs.panels.shared.model.AxQsGridItem
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileLabelLineBreak
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toIconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.toUiState
@@ -111,7 +112,7 @@ internal fun ModularDevicesPill(onClick: (() -> Unit)?, modifier: Modifier = Mod
         Text(
             text = stringResource(R.string.modular_qs_devices),
             color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleSmall.copy(lineBreak = TileLabelLineBreak),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )

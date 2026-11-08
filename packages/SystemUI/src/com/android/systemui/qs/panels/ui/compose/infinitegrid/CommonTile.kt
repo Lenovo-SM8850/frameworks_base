@@ -85,6 +85,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.compose.interaction.rememberCancellablePressInteractionSource
@@ -581,3 +582,11 @@ private fun NonClippedImage(
         layout(constraints.minWidth, constraints.minHeight) {}
     }
 }
+
+/** Wraps a tile label between words, in the languages that could otherwise break inside one. */
+internal val TileLabelLineBreak =
+    LineBreak(
+        strategy = LineBreak.Strategy.Simple,
+        strictness = LineBreak.Strictness.Default,
+        wordBreak = LineBreak.WordBreak.Phrase,
+    )
