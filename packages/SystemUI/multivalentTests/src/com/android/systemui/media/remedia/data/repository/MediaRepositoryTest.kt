@@ -188,6 +188,19 @@ class MediaRepositoryTest : SysuiTestCase() {
     }
 
     @Test
+    fun addCurrentUserMediaEntry_inactiveSessions_onlyFirstIsShown() = testScope.runTest {
+        val firstInstanceId = InstanceId.fakeInstanceId(123)
+        val secondInstanceId = InstanceId.fakeInstanceId(321)
+        val firstData = createMediaData("app1", false, LOCAL, false, firstInstanceId)
+        val secondData = createMediaData("app2", false, LOCAL, false, secondInstanceId)
+
+        addCurrentUserMediaEntry(firstData.copy(active = false))
+        addCurrentUserMediaEntry(secondData.copy(active = false))
+
+        assertThat(underTest.currentMedia.map { it.instanceId }).containsExactly(firstInstanceId)
+    }
+
+    @Test
     fun addMediaControlPlayingThenRemote() = testScope.runTest {
         val playingInstanceId = InstanceId.fakeInstanceId(123)
         val remoteInstanceId = InstanceId.fakeInstanceId(321)

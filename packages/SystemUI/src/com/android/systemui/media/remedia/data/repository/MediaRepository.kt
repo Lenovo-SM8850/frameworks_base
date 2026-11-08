@@ -349,7 +349,7 @@ constructor(
                     }
                 }
                 currentMedia.clear()
-                if (isNewToCurrentMedia && active) {
+                if (isNewToCurrentMedia && (active || currentList.isEmpty())) {
                     // New media added is at the top of the current media given its priority.
                     // Media carousel should show the first card in the current media list.
                     shouldScrollToFirst = true
