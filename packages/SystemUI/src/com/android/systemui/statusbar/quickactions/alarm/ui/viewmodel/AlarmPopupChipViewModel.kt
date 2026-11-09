@@ -19,10 +19,13 @@ package com.android.systemui.statusbar.quickactions.alarm.ui.viewmodel
 import androidx.compose.runtime.getValue
 import android.app.AlarmManager
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.UserInfo
 import android.text.format.DateFormat
 import android.util.SparseArray
+import com.android.internal.annotations.VisibleForTesting
 import com.android.systemui.ActivityIntentHelper
 import com.android.systemui.common.shared.model.ContentDescription
 import com.android.systemui.common.shared.model.Icon
@@ -173,10 +176,11 @@ constructor(
                     keyguardStateController = keyguardStateController,
                 )
 
+        val alarmActions = activeNotification?.sbn?.notification?.alarmPopupActions()
         val model =
             AlarmPopupModel(
                 title =
-                    if (activeNotification?.hasSnoozeAction() == true) {
+                    if (alarmActions?.snooze != null) {
                         context.getString(R.string.dynamic_island_alarm_active_title)
                     } else {
                         context.getString(R.string.dynamic_island_alarm_title)
@@ -188,13 +192,18 @@ constructor(
                 onOpen = onOpen,
                 actions =
                     listOfNotNull(
-                        activeNotification
-                            ?.snoozeAction()
+                        alarmActions
+                            ?.snooze
                             .toSendPopupAction(
                                 context.getString(R.string.dynamic_island_action_snooze),
                                 emphasized = true,
                             )
                     ),
+                dismissAction =
+                    alarmActions?.dismiss?.let { action ->
+                        val label = action.title?.toString()?.takeIf { it.isNotBlank() }
+                        label?.let { action.actionIntent.toSendPopupAction(it) }
+                    },
             )
         val contentDescription =
             alarm?.let {
@@ -279,17 +288,41 @@ private fun NotificationEntry.notificationText(): String? {
     return sbn.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
 }
 
-private fun NotificationEntry.hasSnoozeAction(): Boolean {
-    return snoozeAction() != null
-}
+data class AlarmPopupActions(val snooze: PendingIntent?, val dismiss: Notification.Action?)
 
-private fun NotificationEntry.snoozeAction() =
-    sbn.notification.actions.orEmpty().firstOrNull { action ->
-        action.title?.toString()?.contains("snooze", ignoreCase = true) == true
-    }?.actionIntent
-        ?: sbn.notification.actions.orEmpty()
-            .takeIf {
-                sbn.notification.category == Notification.CATEGORY_ALARM && it.size > 1
-            }
-            ?.firstOrNull()
-            ?.actionIntent
+@VisibleForTesting
+fun Notification.alarmPopupActions(
+    intentFor: (PendingIntent) -> Intent? = { runCatching { it.intent }.getOrNull() },
+): AlarmPopupActions {
+    val snoozes = mutableListOf<PendingIntent>()
+    val dismissals = mutableListOf<Notification.Action>()
+    for (action in actions.orEmpty()) {
+        val pending = action.actionIntent ?: continue
+        val intent = intentFor(pending)
+        val name = intent?.action?.substringAfterLast('.')?.lowercase(Locale.ROOT)
+        // DeskClock sends the same change-state action with different categories.
+        val snooze =
+            intent?.hasCategory("SNOOZE_TAG") == true ||
+                name == "snooze" || name == "snooze_alarm" || name == "alarm_snooze"
+        val dismiss =
+            action.semanticAction == Notification.Action.SEMANTIC_ACTION_DELETE ||
+                intent?.hasCategory("DISMISS_TAG") == true ||
+                name == "dismiss" || name == "dismiss_alarm" || name == "alarm_dismiss" ||
+                name == "stop" || name == "stop_alarm" || name == "alarm_stop"
+        if (snooze && dismiss) continue
+        when {
+            snooze -> snoozes.add(pending)
+            dismiss -> dismissals.add(action)
+            action.semanticAction == Notification.Action.SEMANTIC_ACTION_NONE ->
+                when (action.title?.toString()?.trim()?.lowercase(Locale.ROOT)) {
+                    "snooze" -> snoozes.add(pending)
+                    "dismiss", "stop" -> dismissals.add(action)
+                }
+        }
+    }
+    // Never send one pending intent for two different buttons.
+    return AlarmPopupActions(
+        snoozes.singleOrNull()?.takeUnless { pi -> dismissals.any { it.actionIntent == pi } },
+        dismissals.singleOrNull()?.takeUnless { it.actionIntent in snoozes },
+    )
+}
