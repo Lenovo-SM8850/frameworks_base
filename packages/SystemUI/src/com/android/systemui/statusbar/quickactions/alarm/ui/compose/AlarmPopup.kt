@@ -24,19 +24,22 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Snooze
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.android.systemui.common.shared.model.ContentDescription
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.common.ui.compose.Icon as StatusBarIcon
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.alarm.shared.model.AlarmPopupModel
+import com.android.systemui.statusbar.quickactions.popups.shared.model.PopupActionModel
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandAccents
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandGlassCard
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.LocalHidePopup
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberPopupActions
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberPopupLaunchAction
 
@@ -49,6 +52,7 @@ fun AlarmPopup(
     val onOpen = rememberPopupLaunchAction(model.onOpen)
     val actions = rememberPopupActions(model.actions)
     val accent = IslandAccents.Alarm
+    val hidePopup = LocalHidePopup.current
     val breathe = rememberInfiniteTransition(label = "alarm_breathe")
     val breatheScale by
         breathe.animateFloat(
@@ -72,7 +76,7 @@ fun AlarmPopup(
                         contentDescription = ContentDescription.Resource(R.string.status_bar_alarm),
                     ),
                 modifier =
-                    Modifier.size(32.dp).graphicsLayer {
+                    Modifier.size(40.dp).graphicsLayer {
                         scaleX = breatheScale
                         scaleY = breatheScale
                     },
@@ -81,7 +85,27 @@ fun AlarmPopup(
         },
         modifier = modifier,
         onClick = onOpen,
-        primaryAction =
-            actions.getOrNull(0)?.let { it.copy(vector = it.vector ?: Icons.Rounded.Snooze) },
+        // The snooze action has no icon, so the card draws it as a pill.
+        primaryAction = actions.getOrNull(0),
+        // The close button ends the alarm with the app's own action. Without one it only
+        // hides the card.
+        secondaryAction =
+            model.dismissAction?.let { dismiss ->
+                val send = dismiss.onClick
+                dismiss.copy(
+                    onClick = {
+                        send()
+                        hidePopup()
+                    },
+                    vector = Icons.Rounded.Close,
+                )
+            }
+                ?: actions.getOrNull(0)?.let {
+                    PopupActionModel(
+                        label = stringResource(android.R.string.cancel),
+                        onClick = hidePopup,
+                        vector = Icons.Rounded.Close,
+                    )
+                },
     )
 }
