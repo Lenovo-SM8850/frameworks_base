@@ -16,6 +16,9 @@
 
 package com.android.systemui.statusbar.quickactions.dynamicisland.media.domain.interactor
 
+import com.android.systemui.media.controls.shared.model.MediaAction
+import org.mockito.kotlin.mock
+import android.graphics.drawable.Drawable
 import android.content.applicationContext
 import android.platform.test.flag.junit.FlagsParameterization
 import android.provider.Settings
@@ -99,6 +102,49 @@ class MediaControlChipInteractorTest(flags: FlagsParameterization) : SysuiTestCa
     init {
         mSetFlagsRule.setFlagsParameterization(flags)
     }
+
+    @Test
+    fun mediaControlChipModel_playPauseActionChanges_emitsUpdatedModel() =
+        kosmos.runTest {
+            val model by collectLastValue(underTest.mediaControlChipModel)
+
+            val mockDrawable = mock<Drawable>()
+
+            val initialAction =
+                MediaAction(
+                    icon = mockDrawable,
+                    action = {},
+                    contentDescription = "Initial Action",
+                    background = mockDrawable,
+                )
+            val favorite = initialAction.copy(contentDescription = "Favorite")
+            val shuffle = initialAction.copy(contentDescription = "Shuffle")
+            val mediaButton = MediaButton(
+                playOrPause = initialAction,
+                custom0 = favorite,
+                custom1 = shuffle,
+            )
+            val userMedia = MediaData(active = true, semanticActions = mediaButton)
+            updateMedia(userMedia)
+
+            assertThat(model).isNotNull()
+            assertThat(model?.playOrPause).isEqualTo(initialAction)
+            assertThat(model?.customActions).containsExactly(favorite, shuffle).inOrder()
+
+            val newAction =
+                MediaAction(
+                    icon = mockDrawable,
+                    action = {},
+                    contentDescription = "New Action",
+                    background = mockDrawable,
+                )
+            val updatedMediaButton = MediaButton(playOrPause = newAction)
+            val updatedUserMedia = userMedia.copy(semanticActions = updatedMediaButton)
+            updateMedia(updatedUserMedia)
+
+            assertThat(model?.playOrPause).isEqualTo(newAction)
+            assertThat(model?.customActions).isEmpty()
+        }
 
     @Test
     fun mediaControlChipModel_visibleApp_retainsModelAndTracksPlayback() =
