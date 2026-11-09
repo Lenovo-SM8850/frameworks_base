@@ -168,7 +168,9 @@ fun StatusBarDynamicIslandContainer(
                         stackChips.any { it.chipId == shownChip.chipId }
             }
             // A popup opened from the peek chip leaves the main chip where it is.
-            if (peekOriginBounds == null) selectedChipId = shownChip.chipId
+            if (peekOriginBounds == null && popupAnchorChip?.chipId != shownChip.chipId) {
+                selectedChipId = shownChip.chipId
+            }
             popupAnchorChip = shownChip
             popupVisible = true
         } else if (popupAnchorChip != null) {
@@ -449,6 +451,11 @@ fun StatusBarDynamicIslandContainer(
                 sideEdge = sideEdge,
                 cos = cos,
                 stackedChips = if (stacked) stackChips else null,
+                onCardUsed = { card ->
+                    if (pagedChips.any { it.chipId == card.chipId }) {
+                        selectedChipId = card.chipId
+                    }
+                },
                 onHidden = {
                     popupAnchorChip = null
                     peekOriginBounds = null

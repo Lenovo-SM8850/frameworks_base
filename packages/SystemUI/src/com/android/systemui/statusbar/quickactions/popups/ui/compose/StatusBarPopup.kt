@@ -164,6 +164,7 @@ fun StatusBarPopup(
     /** Every live activity as a stack of cards, when the island opened as one. */
     stackedChips: List<QuickActionChipModel.PopupChip>? = null,
     onHidden: () -> Unit = {},
+    onCardUsed: (QuickActionChipModel.PopupChip) -> Unit = {},
 ) {
     val currentOnHidden by rememberUpdatedState(onHidden)
     var launchAfterClose by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -704,6 +705,7 @@ fun StatusBarPopup(
                             chips = stackedChips,
                             isVisible = isVisible,
                             onTopCardHeight = { stackTopCardHeight = it },
+                            onCardUsed = onCardUsed,
                         )
                     } else {
                         IslandPopupContent(viewModel)

@@ -16,6 +16,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,6 +90,7 @@ internal fun IslandCardStack(
     chips: List<QuickActionChipModel.PopupChip>,
     isVisible: Boolean,
     onTopCardHeight: (Float) -> Unit,
+    onCardUsed: (QuickActionChipModel.PopupChip) -> Unit,
 ) {
     val config = LocalConfiguration.current
     val cardWidth = min(config.screenWidthDp.dp - StackSideMargin * 2, StackMaxWidth)
@@ -132,6 +135,7 @@ internal fun IslandCardStack(
                         stackVisible = isVisible,
                         onTopCardHeight = if (index == 0) onTopCardHeight else null,
                         onRemoved = { rendered.remove(id) },
+                        onUsed = { onCardUsed(chip) },
                         onDismiss = {
                             // Hiding the chip that holds the popup open would close the stack, so
                             // hand the popup to a card that stays first.
@@ -157,6 +161,7 @@ private fun StackedCard(
     onTopCardHeight: ((Float) -> Unit)?,
     onRemoved: () -> Unit,
     onDismiss: () -> Unit,
+    onUsed: () -> Unit,
 ) {
     val visibleState = remember { MutableTransitionState(!entering) }
     visibleState.targetState = present
@@ -179,6 +184,8 @@ private fun StackedCard(
     val swipe = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentOnUsed by rememberUpdatedState(onUsed)
+    val interactive by rememberUpdatedState(stackVisible && present)
     var cardWidth by remember { mutableFloatStateOf(0f) }
     val cardAlpha = remember {
         {
@@ -257,7 +264,19 @@ private fun StackedCard(
             CompositionLocalProvider(
                 LocalIslandGlassAlpha provides { parentGlassAlpha() * cardAlpha() }
             ) {
-                IslandPopupContent(chip, fillWidth = true)
+                Box(Modifier.pointerInput(Unit) {
+                    awaitEachGesture {
+                        var used = awaitFirstDown(requireUnconsumed = false).isConsumed
+                        while (!used) {
+                            val event = awaitPointerEvent()
+                            used = event.changes.any { it.isConsumed }
+                            if (event.changes.none { it.pressed }) break
+                        }
+                        if (used && interactive) currentOnUsed()
+                    }
+                }) {
+                    IslandPopupContent(chip, fillWidth = true)
+                }
             }
         }
     }
