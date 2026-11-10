@@ -20,9 +20,7 @@ package com.android.systemui.qs.panels.ui.compose.infinitegrid
 
 import android.content.Context
 import android.content.res.Resources
-import android.database.ContentObserver
 import android.os.Trace
-import android.os.UserHandle
 import android.provider.Settings
 import android.service.quicksettings.Tile.STATE_ACTIVE
 import android.service.quicksettings.Tile.STATE_INACTIVE
@@ -51,7 +49,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -59,7 +56,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -473,36 +469,9 @@ fun ContentScope.Tile(
 
 @Composable
 internal fun rememberTileHaptic(): Boolean {
-    val context = LocalContext.current
-    val contentResolver = context.contentResolver
-
-    fun readHapticEnabled(): Boolean =
-        Settings.System.getIntForUser(
-            contentResolver,
-            Settings.System.QS_TILE_HAPTIC,
-            1,
-            UserHandle.USER_CURRENT,
-        ) != 0
-
-    var hapticEnabled by remember { mutableStateOf(readHapticEnabled()) }
-
-    DisposableEffect(contentResolver) {
-        val observer =
-            object : ContentObserver(null) {
-                override fun onChange(selfChange: Boolean) {
-                    context.mainExecutor.execute { hapticEnabled = readHapticEnabled() }
-                }
-            }
-        contentResolver.registerContentObserver(
-            Settings.System.getUriFor(Settings.System.QS_TILE_HAPTIC),
-            false,
-            observer,
-            UserHandle.USER_ALL,
-        )
-        onDispose { contentResolver.unregisterContentObserver(observer) }
-    }
-
-    return hapticEnabled
+    val settings = SharedQsAppearanceSettings.get(LocalContext.current)
+    val value by settings.systemInt(Settings.System.QS_TILE_HAPTIC, 1, 0)
+    return value != 0
 }
 
 @Composable
