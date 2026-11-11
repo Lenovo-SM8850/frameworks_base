@@ -87,6 +87,7 @@ import com.android.systemui.qs.QSHost
 import com.android.systemui.res.R
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.gestures.detectTapGestures
 
 private const val QS_TILES_SETTING = "sysui_qs_tiles"
 private const val QS_TILES_DEFAULT = "default"
@@ -231,7 +232,9 @@ internal fun ColorOSEditor(editViewModel: EditModeViewModel, modifier: Modifier 
 
     val labelColor = MaterialTheme.colorScheme.onSurface
 
-    BoxWithConstraints(modifier.fillMaxWidth()) {
+    BoxWithConstraints(
+        modifier.pointerInput(Unit) { detectTapGestures {} }.fillMaxWidth()
+    ) {
         val columns = 4 // ColorOS standard phone grid is 4 columns
         // The grid lives inside the padded scroll column, so size cells from the inner width,
         // otherwise the last column overflows and gets clipped at the screen edge.
