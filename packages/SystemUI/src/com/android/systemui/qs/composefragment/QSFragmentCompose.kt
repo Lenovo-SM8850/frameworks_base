@@ -187,6 +187,7 @@ import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.QsCirclesMediaRow
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.TileGrid
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSSwitchArc
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.InfiniteGridLayout
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSQsStyle
@@ -1455,10 +1456,21 @@ constructor(
                                     } else {
                                         Dp.Unspecified
                                     }
+                                val largeTileSpecs by
+                                    containerViewModel.editModeViewModel.iconTilesViewModel
+                                        .largeTiles
+                                        .collectAsStateWithLifecycle()
                                 Box {
                                     GridAnchor()
                                     val selectedMedia = currentColorOSMedia()
                                     ColorOSQuickSettingsLayout(
+                                        maximumTileSize =
+                                            if (colorOSHeader) Dp.Infinity
+                                            else CommonTileDefaults.ColorOSTileHeight,
+                                        largeTiles =
+                                            remember(largeTileSpecs) {
+                                                largeTileSpecs.mapTo(HashSet()) { it.spec }
+                                            },
                                         tiles = containerViewModel.tileGridViewModel.tileViewModels,
                                         gridLayout = containerViewModel.tileGridViewModel.gridLayout,
                                         infiniteGridLayout = infiniteGridLayout,

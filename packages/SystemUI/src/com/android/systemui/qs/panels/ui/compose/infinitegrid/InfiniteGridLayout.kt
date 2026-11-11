@@ -19,6 +19,7 @@ package com.android.systemui.qs.panels.ui.compose.infinitegrid
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -111,6 +112,12 @@ const val ColorOSMinGridRows = 2
  * when the screen is too short for all of them.
  */
 internal val LocalColorOSGridRows = compositionLocalOf { ColorOSGridRows }
+
+/** Whether the ColorOS panel is the large screen one, with fixed sizes and resizable tiles. */
+internal val LocalColorOSTablet = compositionLocalOf { false }
+
+/** Gap between the round tiles of the ColorOS grid; a large screen panel has its own. */
+internal val LocalColorOSGap = compositionLocalOf { ColorOSGap }
 
 /** Height of the pager footer (build number or data usage, page dots, edit button). */
 val ColorOSGridFooterHeight = 48.dp
@@ -224,7 +231,7 @@ constructor(
         val spans by remember(sizedTiles) { derivedStateOf { sizedTiles.fastMap { it.width } } }
         VerticalSpannedGrid(
             columns = columns,
-            columnSpacing = if (colorOSStyle) ColorOSGap else qsTileColumnSpacing(columns),
+            columnSpacing = if (colorOSStyle) LocalColorOSGap.current else qsTileColumnSpacing(columns),
             rowSpacing =
                 if (colorOSStyle) colorOSIconRowGap(labelsHidden)
                 else qsTileRowSpacing(columns, classicStyle),
@@ -240,9 +247,8 @@ constructor(
                 Tile(
                     tile = it.tile,
                     iconOnly =
-                        colorOSStyle ||
-                            classicStyle ||
-                            iconTilesViewModel.isIconTile(it.tile.spec),
+                        if (colorOSStyle) it.width == 1
+                        else classicStyle || iconTilesViewModel.isIconTile(it.tile.spec),
                     squishiness = { squishiness },
                     tileHapticsViewModelFactory = tileHapticsViewModelFactory,
                     coroutineScope = scope,
@@ -513,6 +519,8 @@ constructor(
         tile: TileViewModel,
         listening: () -> Boolean,
         modifier: Modifier = Modifier,
+        iconOnly: Boolean = false,
+        shared: Boolean = true,
     ) {
         val context = LocalContext.current
         val textFeedbackViewModel =
@@ -521,10 +529,10 @@ constructor(
             }
         val scope = rememberCoroutineScope()
         val bounceable = remember(tile) { BounceableTileViewModel() }
-        Element(tile.spec.toElementKey(), modifier) {
+        val content: @Composable () -> Unit = {
             Tile(
                 tile = tile,
-                iconOnly = false,
+                iconOnly = iconOnly,
                 squishiness = { 1f },
                 tileHapticsViewModelFactory = tileHapticsViewModelFactory,
                 coroutineScope = scope,
@@ -540,6 +548,11 @@ constructor(
                 requestToggleTextFeedback = textFeedbackViewModel::requestShowFeedback,
                 enableRevealEffect = false,
             )
+        }
+        if (shared) {
+            Element(tile.spec.toElementKey(), modifier) { content() }
+        } else {
+            Box(modifier) { content() }
         }
     }
 

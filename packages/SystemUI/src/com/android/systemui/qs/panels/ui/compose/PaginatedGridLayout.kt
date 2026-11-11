@@ -305,7 +305,8 @@ constructor(
                         .padding(horizontal = { -contentPaddingValue.roundToPx() })
                         .nestedScroll(nestedScrollConnection),
                 contentPadding = contentPadding,
-                pageSpacing = if (pages.size > 1) InterPageSpacing else 0.dp,
+                pageSpacing =
+                    if (pages.size > 1) InterPageSpacing else 0.dp,
                 beyondViewportPageCount = 1,
                 verticalAlignment = Alignment.Top,
             ) {
