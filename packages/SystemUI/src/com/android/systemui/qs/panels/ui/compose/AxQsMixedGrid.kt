@@ -27,12 +27,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height as layoutHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
@@ -233,7 +235,7 @@ internal fun ContentScope.AxQsMixedGrid(
 
     val look = LocalModularQsLook.current
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        if (maxWidth + inset * 2 >= WideMinWidth) {
+        if (!axQsViewModel.isLargeScreen && maxWidth + inset * 2 >= WideMinWidth) {
             if (compact) {
                 AxQsWideCompactGrid(maxWidth, allControlItems, controlColumns, itemContent)
             } else {
@@ -270,22 +272,40 @@ internal fun ContentScope.AxQsMixedGrid(
             ((maxWidth + inset * 2) * look.sidePaddingFraction - inset).coerceAtLeast(0.dp)
         val gridWidth = (maxWidth - sidePadding * 2).coerceAtLeast(0.dp)
         val spacing = AxTileDefaults.TileSpacing * LocalTileScale.current
+        val tileSize = AxTileDefaults.TileHeight * LocalTileScale.current
+        val largeScreen = axQsViewModel.isLargeScreen
+        if (largeScreen) {
+            SideEffect { axQsViewModel.setGridWidth(gridWidth, tileSize, spacing) }
+        }
+        // Large screens keep the tile size: a grid is as wide as its columns, and centred.
+        fun widthOf(columns: Int): Dp =
+            if (largeScreen) {
+                (tileSize * columns + spacing * (columns - 1)).coerceAtMost(gridWidth)
+            } else {
+                gridWidth
+            }
+        val controlWidth = widthOf(controlColumns)
+        val tileWidth = widthOf(tileColumns)
         val circleCells =
             useAxQsCircleCells(
-                gridWidth = gridWidth,
+                gridWidth = tileWidth,
                 tileColumns = tileColumns,
                 spacing = spacing,
                 allowCircles = controlColumns == tileColumns,
             )
         val rowHeight =
-            if (circleCells) axQsGridCellWidth(gridWidth, controlColumns, spacing) / look.cellAspect
-            else AxTileDefaults.TileHeight * LocalTileScale.current
+            if (circleCells) {
+                axQsGridCellWidth(controlWidth, controlColumns, spacing) / look.cellAspect
+            } else {
+                tileSize
+            }
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = sidePadding),
             verticalArrangement = Arrangement.spacedBy(spacing),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (!compact) {
-                ModularQsToolbar(toolbarViewModel)
+                ModularQsToolbar(toolbarViewModel, Modifier.width(max(controlWidth, tileWidth)))
                 // The media control in the grid takes over when it was added to it.
                 if (
                     AxQsControl.MEDIA.id !in controlIds &&
@@ -296,7 +316,7 @@ internal fun ContentScope.AxQsMixedGrid(
                         viewModel = mediaViewModel,
                         span = AxQsSpan(controlColumns, 2),
                         mediaViewModelFactory = mediaViewModelFactory,
-                        modifier = Modifier.fillMaxWidth().layoutHeight(nonQsGridMediaHeight),
+                        modifier = Modifier.width(controlWidth).layoutHeight(nonQsGridMediaHeight),
                     )
                 }
             }
@@ -306,7 +326,7 @@ internal fun ContentScope.AxQsMixedGrid(
                     columns = controlColumns,
                     rowHeight = rowHeight,
                     spacing = spacing,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.width(controlWidth),
                     content = itemContent,
                 )
             }
@@ -318,7 +338,7 @@ internal fun ContentScope.AxQsMixedGrid(
                     spacing = spacing,
                     showLabels = showTileLabels,
                     circleCells = circleCells,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.width(tileWidth),
                     content = itemContent,
                     label = { item ->
                         (item.value as? AxQsGridValue.Tile)?.let { AxTileGridLabel(it.viewModel, item.span) }
@@ -613,7 +633,7 @@ private fun AxTileGridLabel(tile: TileViewModel, span: AxQsSpan) {
 
 private const val COMPACT_ROWS = 2
 
-/** From this width on, the grid of the full screen shade is laid out for landscape. */
+/** From this width on, the full screen shade of a phone is laid out for landscape. */
 private val WideMinWidth = 600.dp
 private const val WIDE_MAX_ROWS = 4
 private val PaneSpacing = 20.dp

@@ -8,6 +8,9 @@ package com.android.systemui.qs.panels.ui.viewmodel
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.Dp
 import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.lifecycle.Hydrator
 import com.android.systemui.qs.QSHost
@@ -34,7 +37,7 @@ class AxQsViewModel
 constructor(
     @Assisted val style: ModularQsStyle,
     private val repository: AxQsSettingsRepository,
-    @ShadeDisplayAware context: Context,
+    @ShadeDisplayAware private val context: Context,
 ) : ExclusiveActivatable() {
     private val hydrator = Hydrator("AxQsViewModel")
     private val defaultTileIds = QSHost.getDefaultSpecs(context.resources)
@@ -60,6 +63,18 @@ constructor(
             source = repository.colorOsArtFill,
         )
 
+    /** Large screens keep the tile size and show as many columns as fit. */
+    val isLargeScreen: Boolean
+        get() = context.resources.configuration.smallestScreenWidthDp >= 600
+
+    // What the panel has room for, which the editor follows.
+    private var columnsFit by mutableIntStateOf(LARGE_SCREEN_COLUMNS.last)
+
+    fun setGridWidth(width: Dp, tileSize: Dp, spacing: Dp) {
+        columnsFit =
+            ((width + spacing) / (tileSize + spacing)).toInt().coerceIn(LARGE_SCREEN_COLUMNS)
+    }
+
     fun columns(layout: AxQsGridLayout): Int {
         val saved =
             if (layout.section == AxQsGridSection.CONTROLS) config.controlColumns
@@ -68,7 +83,11 @@ constructor(
     }
 
     fun columnRange(layout: AxQsGridLayout): IntRange =
-        if (layout.section == AxQsGridSection.CONTROLS) 2..4 else 3..5
+        when {
+            isLargeScreen -> LARGE_SCREEN_COLUMNS.first..columnsFit
+            layout.section == AxQsGridSection.CONTROLS -> 2..4
+            else -> 3..5
+        }
 
     fun showTileLabels(): Boolean = config.showTileLabels ?: style.showTileLabels
 
@@ -151,6 +170,7 @@ constructor(
 
     private companion object {
         const val DEFAULT_COLUMNS = 4
+        val LARGE_SCREEN_COLUMNS = 4..6
         val NETWORK_TILE_IDS = listOf("wifi", "internet")
     }
 }

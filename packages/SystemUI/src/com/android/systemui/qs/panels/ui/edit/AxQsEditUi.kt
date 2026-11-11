@@ -34,9 +34,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -421,6 +423,7 @@ private fun AxEditableGrid(
                     columns = controlColumns,
                     maxRows = null,
                     rowHeight = rowHeight,
+                    fixedTileSize = axQsViewModel.isLargeScreen,
                     spacing = spacing,
                     animateItemBounds = animateItemBounds && listState.dragInProgress,
                     selectedId = selectedId,
@@ -448,6 +451,7 @@ private fun AxEditableGrid(
                     columns = tileColumns,
                     maxRows = null,
                     rowHeight = rowHeight,
+                    fixedTileSize = axQsViewModel.isLargeScreen,
                     spacing = spacing,
                     animateItemBounds = animateItemBounds && listState.dragInProgress,
                     selectedId = selectedId,
@@ -538,6 +542,7 @@ private fun AxEditableGridSection(
     columns: Int,
     maxRows: Int?,
     rowHeight: Dp,
+    fixedTileSize: Boolean,
     spacing: Dp,
     animateItemBounds: Boolean,
     selectedId: String?,
@@ -552,8 +557,14 @@ private fun AxEditableGridSection(
     hapticFeedback: HapticFeedback,
 ) {
     val items = listState.items.filter { it.section == section }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val gridPadding = if (section == AxQsGridSection.CONTROLS) EditGridPadding else 0.dp
+    val gridPadding = if (section == AxQsGridSection.CONTROLS) EditGridPadding else 0.dp
+    // Large screens keep the tile size of the panel, so the grid is as wide as its columns.
+    val maxSectionWidth =
+        if (fixedTileSize) rowHeight * columns + spacing * (columns - 1) + gridPadding * 2
+        else Dp.Unspecified
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = maxSectionWidth).fillMaxWidth()
+    ) {
         val availableWidth = (maxWidth - gridPadding * 2).coerceAtLeast(0.dp)
         val cellWidth = axQsGridCellWidth(availableWidth, columns, spacing)
         val measuredRowHeight = rowHeight
