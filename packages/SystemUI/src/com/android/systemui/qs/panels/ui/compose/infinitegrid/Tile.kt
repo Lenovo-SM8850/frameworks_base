@@ -220,6 +220,8 @@ private fun colorOSRoundTileLabel(spec: String, uiState: TileUiState): String =
  * @param detailsViewModel An optional [DetailsViewModel] used to handle navigation to a detailed
  *   view when a tile is clicked, if applicable.
  * @param enableRevealEffect If `true`, the tiles will animate using the reveal animation.
+ * @param hideLabel If `true`, hides the label below a ColorOS icon tile so it fits in
+ *   one row of the collapsed tablet grid. Defaults to false.
  */
 @Composable
 fun ContentScope.Tile(
@@ -236,6 +238,7 @@ fun ContentScope.Tile(
     enableRevealEffect: Boolean = false,
     rows: Int = 1,
     height: Dp? = null,
+    hideLabel: Boolean = false,
 ) {
     // The Remix panel style draws its own tiles.
     if (LocalRemixQsStyle.current) {
@@ -304,9 +307,9 @@ fun ContentScope.Tile(
         val userIconShapeKey = rememberQSTileIconShapeKey()
         val iconShapeKey =
             if (colorOSStyle || nothingStyle) QSTileIconShapes.DEFAULT_KEY else userIconShapeKey
-        // The label below an icon tile follows the user setting in every panel style.
+        // Follow the user setting. Collapsed ColorOS tablet tiles can also hide the label.
         val userLabelHide = rememberQSTileLabelHide()
-        val labelHide = classicStyle && userLabelHide
+        val labelHide = classicStyle && (userLabelHide || (colorOSStyle && hideLabel))
         val tileHeight = if (!classicStyle || labelHide) {
             CommonTileDefaults.TileHeight
         } else {

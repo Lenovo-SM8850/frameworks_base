@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
@@ -195,6 +196,10 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.InfiniteGridLayout
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSQsStyle
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSSwitchArc
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsBrightness
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSTablet
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSGlassBlur
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberColorOSGlassBlur
+import com.android.systemui.qs.panels.ui.compose.LocalColorOSTabletItemContent
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsOsColors
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsStyle
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingSliderContent
@@ -922,6 +927,7 @@ constructor(
 
     @Composable
     private fun ContentScope.QuickQuickSettingsElement(modifier: Modifier = Modifier) {
+        val launchProgress by shadeAnimationInteractor.launchProgress.collectAsStateWithLifecycle()
         val qqsPadding = viewModel.qqsHeaderHeight
         val bottomPadding = viewModel.qqsBottomPadding
         // The ColorOS collapsed header runs below its fixed height with the large clock and the
@@ -934,6 +940,47 @@ constructor(
                 }
             } else {
                 0
+            }
+        val colorOSStyle = LocalColorOSQsStyle.current
+        // A large screen keeps its own header; its ColorOS panel has fixed sizes.
+        val colorOSTablet = colorOSStyle && qqsPadding <= 0
+        val colorOSMetrics = rememberColorOSTabletMetrics()
+        // The items of the large screen panel that are not tiles, as the collapsed panel shows them.
+        val colorOSItemContent: @Composable (ColorOSTabletEntry, Boolean, Modifier) -> Unit =
+            { entry, wide, itemModifier ->
+                val glass = colorOSGlass(blurred = LocalColorOSGlassBlur.current != null)
+                val openDevices = {
+                    activityStarter.postStartActivityDismissingKeyguard(
+                        Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+                        /* delay= */ 0,
+                    )
+                }
+                when (entry.key) {
+                    ColorOSTabletItem.RINGER ->
+                        ColorOSRingerSwitch(
+                            audioVolumeInteractor,
+                            glass,
+                            colorOSMetrics.tile,
+                            itemModifier.fillMaxWidth(),
+                        )
+                    ColorOSTabletItem.MY_DEVICES ->
+                        if (wide) {
+                            ColorOSMyDevices(
+                                glass,
+                                colorOSMetrics.tile,
+                                openDevices,
+                                itemModifier.fillMaxWidth(),
+                            )
+                        } else {
+                            ColorOSMyDevicesToggle(
+                                glass,
+                                colorOSMetrics.tile,
+                                labelsHidden = true,
+                                onClick = openDevices,
+                                modifier = itemModifier,
+                            )
+                        }
+                }
             }
         DisposableEffect(Unit) {
             qqsVisible.value = true
@@ -987,12 +1034,35 @@ constructor(
                             }
                         }
                         .let { state -> { state.value } }
+                // One glass for the round tiles and the media card of the ColorOS style.
+                val qqsGlassBlur =
+                    if (colorOSTablet) {
+                        rememberColorOSGlassBlur {
+                            if (isListening()) {
+                                viewModel.viewAlpha * colorOSLaunchGlassFade(launchProgress) *
+                                    (1f - viewModel.expansionState.progress.coerceIn(0f, 1f)) *
+                                    (QuickQuickSettings.rootElementKey.currentAlpha() ?: 1f)
+                            } else {
+                                0f
+                            }
+                        }
+                    } else {
+                        null
+                    }
                 val Tiles =
                     @Composable {
-                        QuickQuickSettings(
-                            viewModel = viewModel.quickQuickSettingsViewModel,
-                            listening = isListening,
-                        )
+                        CompositionLocalProvider(LocalColorOSGlassBlur provides qqsGlassBlur) {
+                            // The large screen panel's tiles keep to its four columns, centred.
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                                QuickQuickSettings(
+                                    viewModel = viewModel.quickQuickSettingsViewModel,
+                                    modifier =
+                                        if (colorOSTablet) Modifier.width(colorOSMetrics.width)
+                                        else Modifier,
+                                    listening = isListening,
+                                )
+                            }
+                        }
                     }
                 val Media =
                     @Composable {
@@ -1052,9 +1122,8 @@ constructor(
                     ) {
                         // The MyUI and Harmony panels keep their header on screen while QS
                         // collapses, so the collapsed shade is the top of the panel. The ColorOS
-                        // one has nothing under its header, in the combined shade as in the dual
-                        // shade: as on ColorOS, its tiles only go in the expanded panel, which
-                        // is the control center of its own.
+                        // phone panel keeps its tiles in the control center. The large-screen
+                        // combined shade uses the collapsed tablet grid.
                         val headerStyle = styledHeaderStyle()
                         if (headerStyle != null) {
                             // As with ColorOS, the notifications side of the dual shade has no
@@ -1062,14 +1131,20 @@ constructor(
                             if (!dualShadeLayout) {
                                 PanelStyleHeader(headerStyle, title = false)
                             }
-                        } else if (!LocalColorOSQsStyle.current) {
-                            QuickQuickSettingsLayout(
-                                brightness =
-                                    if (viewModel.brightnessInGrid) { {} } else BrightnessSlider,
-                                tiles = Tiles,
-                                media = Media,
-                                mediaInRow = viewModel.qqsMediaInRow,
-                            )
+                        } else if (!colorOSStyle || (colorOSTablet && !dualShadeLayout)) {
+                            CompositionLocalProvider(
+                                LocalColorOSTablet provides colorOSTablet,
+                                LocalColorOSTabletItemContent provides colorOSItemContent,
+                            ) {
+                                QuickQuickSettingsLayout(
+                                    brightness =
+                                        if (viewModel.brightnessInGrid) { {} } else BrightnessSlider,
+                                    tiles = Tiles,
+                                    media = Media,
+                                    mediaInRow = viewModel.qqsMediaInRow,
+                                    spacing = if (colorOSTablet) colorOSMetrics.gap else null,
+                                )
+                            }
                         }
                     }
                 }
@@ -2258,12 +2333,17 @@ fun QuickQuickSettingsLayout(
     tiles: @Composable () -> Unit,
     media: @Composable () -> Unit,
     mediaInRow: Boolean,
+    /** Gap between the parts, the tile gap of a panel style that has its own. */
+    spacing: Dp? = null,
 ) {
     val brightnessSettings = rememberQsBrightnessSettings()
     val sliderAtTop = brightnessSettings.sliderAtTop
     val showSlider = brightnessSettings.showSlider
 
-    Column(verticalArrangement = spacedBy(dimensionResource(R.dimen.qs_tile_margin_vertical))) {
+    Column(
+        verticalArrangement =
+            spacedBy(spacing ?: dimensionResource(R.dimen.qs_tile_margin_vertical))
+    ) {
         if (showSlider == 2 && sliderAtTop) {
             brightness()
         }
