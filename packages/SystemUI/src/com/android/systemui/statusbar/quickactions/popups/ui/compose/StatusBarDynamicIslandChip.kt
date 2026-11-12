@@ -23,6 +23,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -96,6 +97,7 @@ import com.android.systemui.statusbar.quickactions.shared.model.PopupContentMode
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipModel
 import com.android.systemui.statusbar.quickactions.shared.model.chipText
 import kotlin.math.ceil
+import com.android.systemui.statusbar.quickactions.ui.compose.rememberAppIconBitmap
 import kotlinx.coroutines.coroutineScope
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -118,7 +120,8 @@ fun StatusBarDynamicIslandChip(
     /** Draw for the ColorOS island shell, which supplies the capsule, instead of our own. */
     cos: Boolean = false,
 ) {
-    val isMediaChip = viewModel.popupContent is PopupContentModel.Media
+    val media = (viewModel.popupContent as? PopupContentModel.Media)?.model
+    val isMediaChip = media != null
     val chipShape = RoundedCornerShape(50)
     val cosMedia = (viewModel.popupContent as? PopupContentModel.Media)?.takeIf { cos }?.model
     val cosArtTint =
@@ -295,7 +298,25 @@ fun StatusBarDynamicIslandChip(
                         viewModel.popupContent is PopupContentModel.LiveScore)
             // The ColorOS capsule shows the album art as a disc that shakes with the track.
             val cosArtwork =
-                (cosMedia?.artworkIcon as? IconModel.Loaded)?.drawable?.takeIf { isArtworkLike }
+                (cosMedia?.artworkIcon as? IconModel.Loaded)?.drawable?.takeIf {
+                    isArtworkLike && cosMedia.artworkIcon !== cosMedia.appIcon
+                }
+            if (index == 0 && media != null &&
+                (media.artworkIcon == null || media.artworkIcon === media.appIcon)) {
+                val iconSize = if (cos) CosIsland.IconSize else 18.dp
+                val appIcon = rememberAppIconBitmap(media.packageName, fallback = null, size = iconSize)
+                UprightContent {
+                    if (appIcon != null) {
+                        Image(bitmap = appIcon, contentDescription = null, modifier = Modifier.size(iconSize))
+                    } else {
+                        Box(Modifier.size(iconSize), contentAlignment = Alignment.Center) {
+                            Icon(icon = chipIcon.icon, modifier = Modifier.size(iconSize * 0.8f),
+                                tint = chipContentColor)
+                        }
+                    }
+                }
+                return@forEachIndexed
+            }
             if (cosArtwork != null) {
                 UprightContent {
                     CosCapsuleArtwork(cosArtwork, cosMedia?.artworkIcon, CosIsland.IconSize)
