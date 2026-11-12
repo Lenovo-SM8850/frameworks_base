@@ -133,7 +133,16 @@ internal object CosIsland {
     }
 
     val ContentPadding = 5.dp
+    val TextMargin = 4.dp
+    val TextGoneMargin = 5.dp
+    val NormalIconMargin = 3.dp
+    val IconListGap = 14.dp
     val IconSize = 20.dp
+
+    /** Artwork keeps the gap of the content padding to the top, bottom and rounded end. */
+    fun artworkSize(capsuleHeight: Dp): Dp =
+        (capsuleHeight - ContentPadding * 2).coerceAtLeast(IconSize / 2)
+
     val TextSize = 14.sp
     val TextColor = Color(0xE6FFFFFF)
 

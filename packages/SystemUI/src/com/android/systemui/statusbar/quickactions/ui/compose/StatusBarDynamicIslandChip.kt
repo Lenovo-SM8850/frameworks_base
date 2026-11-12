@@ -202,6 +202,7 @@ fun StatusBarDynamicIslandChip(
         return
     }
 
+    val leadingTextMargin = if (cos && viewModel.icons.size == 1) CosIsland.TextMargin * 2 else 0.dp
     val isStartAnchored = cutoutSpec.anchor == DynamicIslandAnchor.START
     val startGap = if (isStartAnchored) cutoutSpec.embeddedGapWidth else 0.dp
     val cameraGap =
@@ -209,6 +210,7 @@ fun StatusBarDynamicIslandChip(
             !isStartAnchored && (cos || cutoutSpec.cutoutCenterX != null)
         }
 
+    val cosHeight = CosIsland.height(cutoutSpec.holeHeight, heightScale, viewModel.isCallChip())
     BoxWithConstraints(modifier = modifier, propagateMinConstraints = true) {
         val textHeight = with(LocalDensity.current) {
             val height = (32.dp * heightScale)
@@ -231,8 +233,7 @@ fun StatusBarDynamicIslandChip(
             viewModel.icons.firstOrNull()?.let {
                 CapsuleEnd.Round(
                     when {
-                        cos && largeLeading -> CosIsland.IconSize
-                        cos -> CosIsland.IconSize * 0.8f
+                        cos -> CosIsland.IconSize
                         largeLeading -> IslandGlyphSize
                         else -> 16.dp
                     }
@@ -250,8 +251,6 @@ fun StatusBarDynamicIslandChip(
                     .then(boundsModifier)
                     .then(
                         if (cos) {
-                            val cosHeight =
-                                CosIsland.height(cutoutSpec.holeHeight, heightScale, viewModel.isCallChip())
                             Modifier.height(cosHeight)
                                 .widthIn(
                                     min =
@@ -309,7 +308,22 @@ fun StatusBarDynamicIslandChip(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier =
+                    Modifier.padding(
+                        start =
+                            if (
+                                cos &&
+                                    !isMediaChip &&
+                                    !mediaArtwork &&
+                                    viewModel.icons.size == 1 &&
+                                    viewModel.popupContent !is PopupContentModel.LiveScore
+                            )
+                                CosIsland.NormalIconMargin
+                            else 0.dp,
+                        end = leadingTextMargin,
+                    ),
+                horizontalArrangement =
+                    Arrangement.spacedBy(if (cos) CosIsland.IconListGap else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 viewModel.icons.forEachIndexed { index, chipIcon ->
@@ -324,6 +338,7 @@ fun StatusBarDynamicIslandChip(
                                 chipContentColor,
                                 contentMotion,
                                 cos,
+                                cosSize = CosIsland.artworkSize(cosHeight),
                             )
                         } else {
                             Icon(
@@ -331,8 +346,7 @@ fun StatusBarDynamicIslandChip(
                                 modifier =
                                     Modifier.size(
                                             when {
-                                                cos && isArtworkLike -> CosIsland.IconSize
-                                                cos -> CosIsland.IconSize * 0.8f
+                                                cos -> CosIsland.IconSize
                                                 isArtworkLike -> 18.dp
                                                 else -> 16.dp
                                             }
@@ -368,7 +382,13 @@ fun StatusBarDynamicIslandChip(
                             isPlaying = popupContent.model.isPlaying,
                             color = chipContentColor,
                             artworkDrawable = artworkDrawable,
-                            modifier = contentMotion,
+                            modifier =
+                                if (cos) {
+                                    Modifier.padding(
+                                        start = CosIsland.TextMargin * 2,
+                                        end = CosIsland.NormalIconMargin,
+                                    ).then(contentMotion)
+                                } else contentMotion,
                             maxBarHeight = MediaBarsHeight,
                             centered = cos,
                         )
@@ -379,12 +399,19 @@ fun StatusBarDynamicIslandChip(
                     UprightContent {
                         Text(
                             text = text,
+                            modifier =
+                                if (cos)
+                                    Modifier.padding(
+                                            start = CosIsland.TextMargin,
+                                            end = CosIsland.TextGoneMargin,
+                                        )
+                                        .then(contentMotion)
+                                else Modifier.then(contentMotion),
                             style = textStyle,
                             color = if (cos) CosIsland.TextColor else chipContentColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.End,
-                            modifier = Modifier.then(contentMotion),
                         )
                     }
                 }
@@ -401,9 +428,10 @@ private fun CollapsedMediaArtwork(
     glyphTint: Color,
     modifier: Modifier = Modifier,
     cos: Boolean = false,
+    cosSize: Dp = CosIsland.IconSize,
 ) {
     if (!isArtwork) {
-        val boxSize = if (cos) CosIsland.IconSize else 18.dp
+        val boxSize = if (cos) cosSize else 18.dp
         // Without artwork, the app icon of the expanded card, already in the icon mask shape.
         val appIcon = rememberAppIconBitmap(packageName, fallback = null, size = boxSize)
         Box(modifier.size(boxSize), contentAlignment = Alignment.Center) {
@@ -435,7 +463,7 @@ private fun CollapsedMediaArtwork(
         alignment = Alignment.Center,
         modifier =
             modifier.layout { measurable, constraints ->
-                val size = minOf((if (cos) CosIsland.IconSize else 18.dp).roundToPx(), constraints.maxWidth, constraints.maxHeight)
+                val size = minOf((if (cos) cosSize else 18.dp).roundToPx(), constraints.maxWidth, constraints.maxHeight)
                 val child = measurable.measure(Constraints.fixed(size, size))
                 val width = constraints.constrainWidth(size)
                 val height = constraints.constrainHeight(size)
