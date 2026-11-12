@@ -9,6 +9,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -151,6 +153,7 @@ internal fun CosIslandShell(
     val blur = remember { Animatable(blurPx) }
     val press = remember { Animatable(1f) }
     val surfaceAlpha = remember { Animatable(1f) }
+    val motionMutex = remember { MutatorMutex() }
 
     var natural by remember { mutableStateOf(IntSize.Zero) }
     var shownKey by remember { mutableStateOf(key) }
@@ -223,46 +226,44 @@ internal fun CosIslandShell(
     LaunchedEffect(Unit) {
         snapshotFlow { currentVisible to currentKey }
             .collectLatest { (shown, newKey) ->
-                busy = true
-                try {
-                    val reducedMotion =
-                        currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f
-                    if (!reducedMotion) surfaceAlpha.snapTo(1f)
-                    when {
-                        !shown -> {
-                            if (reducedMotion && width.value > 0f) fadeSurfaceTo(0f)
-                            disappear()
-                            currentOnGone()
+                motionMutex.mutate(MutatePriority.UserInput) {
+                    busy = true
+                    try {
+                        val reducedMotion =
+                            currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f
+                        if (!reducedMotion) surfaceAlpha.snapTo(1f)
+                        when {
+                            !shown -> {
+                                if (reducedMotion && width.value > 0f) fadeSurfaceTo(0f)
+                                disappear()
+                                currentOnGone()
+                            }
+                            newKey != shownKey && alpha.value > 0.5f -> switchTo(newKey)
+                            else -> {
+                                shownKey = newKey
+                                if (reducedMotion && width.value < 1f) surfaceAlpha.snapTo(0f)
+                                if (alpha.value < 1f || width.value < 1f) appear()
+                            }
                         }
-                        newKey != shownKey && alpha.value > 0.5f -> switchTo(newKey)
-                        else -> {
-                            shownKey = newKey
-                            if (reducedMotion && width.value < 1f) surfaceAlpha.snapTo(0f)
-                            if (alpha.value < 1f || width.value < 1f) appear()
+                        if (shown && reducedMotion && surfaceAlpha.value < 1f) fadeSurfaceTo(1f)
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
+    }
+
+    // Resize only when the primary transition is idle, under the same mutation lock.
+    LaunchedEffect(Unit) {
+        snapshotFlow { Triple(natural.width, currentHeightPx, busy) }
+            .collectLatest { (w, h, isBusy) ->
+                if (!isBusy && currentVisible && w > 0 && height.value > 0f) {
+                    motionMutex.mutate {
+                        if (!busy && currentVisible) coroutineScope {
+                            launch { width.animateTo(w.toFloat(), tween(300, easing = CosIsland.Move)) }
+                            height.animateTo(h, tween(300, easing = CosIsland.Move))
                         }
                     }
-                    if (shown && reducedMotion && surfaceAlpha.value < 1f) fadeSurfaceTo(1f)
-                } finally {
-                    busy = false
-                }
-            }
-    }
-
-    // Follow the height scale live while the island is up.
-    LaunchedEffect(Unit) {
-        snapshotFlow { currentHeightPx to busy }
-            .collectLatest { (h, isBusy) ->
-                if (!isBusy && currentVisible && height.value > 0f) {
-                    height.animateTo(h, tween(300, easing = CosIsland.Move))
-                }
-            }
-    }
-
-    LaunchedEffect(Unit) {
-        snapshotFlow { natural.width to busy }
-            .collectLatest { (w, isBusy) ->
-                if (!isBusy && w > 0 && currentVisible) {
-                    width.animateTo(w.toFloat(), tween(300, easing = CosIsland.Move))
                 }
             }
     }
