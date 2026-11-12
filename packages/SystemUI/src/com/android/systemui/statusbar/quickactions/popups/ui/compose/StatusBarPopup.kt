@@ -17,7 +17,15 @@
 package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
 import com.android.systemui.statusbar.quickactions.media.ui.compose.RedesignedMediaPopup
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Region
+import android.os.UserHandle
+import android.view.View
 import android.view.ViewTreeObserver
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
 import androidx.compose.animation.AnimatedVisibility
@@ -76,6 +84,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.android.systemui.Dependency
+import com.android.systemui.broadcast.BroadcastDispatcher
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.alarm.ui.compose.AlarmPopup
 import com.android.systemui.statusbar.quickactions.charging.ui.compose.ChargingPopup
@@ -163,6 +173,7 @@ fun StatusBarPopup(
     cos: Boolean = false,
     /** Every live activity as a stack of cards, when the island opened as one. */
     stackedChips: List<QuickActionChipModel.PopupChip>? = null,
+    appHandleBounds: List<android.graphics.Rect> = emptyList(),
     onHidden: () -> Unit = {},
     onCardUsed: (QuickActionChipModel.PopupChip) -> Unit = {},
 ) {
@@ -293,13 +304,16 @@ fun StatusBarPopup(
             PopupProperties(
                 // Keep Back dismissal without taking IME focus from the app below the popup.
                 flags =
-                    WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                        WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
                         WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
                 dismissOnBackPress = true,
                 dismissOnClickOutside = true,
             ),
     ) {
         val popupView = LocalView.current
+        IslandPopupSystemDialogs { viewModel.hidePopup() }
+        IslandPopupGestureInsets(appHandleBounds)
         // Let the popup window reach into the camera cutout so it can open from the island.
         DisposableEffect(popupView) {
             val root = popupView.rootView
@@ -579,19 +593,6 @@ fun StatusBarPopup(
             if (!isVisible) finishClose()
         }
 
-        DisposableEffect(popupView) {
-            val listener =
-                ViewTreeObserver.OnComputeInternalInsetsListener { info ->
-                    info.setTouchableInsets(
-                        ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_FRAME
-                    )
-                }
-            popupView.viewTreeObserver.addOnComputeInternalInsetsListener(listener)
-            onDispose {
-                popupView.viewTreeObserver.removeOnComputeInternalInsetsListener(listener)
-            }
-        }
-
         AnimatedVisibility(
             visible = isVisible,
             enter = if (cos) EnterTransition.None else fadeIn(animationSpec = tween(60)),
@@ -842,5 +843,65 @@ internal fun IslandPopupContent(
         is PopupContentModel.Charging -> ChargingPopup(model = popupContent.model)
         is PopupContentModel.SystemEvent -> SystemEventPopup(model = popupContent)
         PopupContentModel.None -> Unit
+    }
+}
+
+internal fun islandPopupTouchableBottom(view: View): Int {
+    val metrics = view.context.getSystemService(WindowManager::class.java).maximumWindowMetrics
+    val insets =
+        metrics.windowInsets.getInsets(
+            WindowInsets.Type.systemGestures() or WindowInsets.Type.navigationBars()
+        )
+    val location = IntArray(2)
+    view.getLocationOnScreen(location)
+    return (metrics.bounds.bottom - insets.bottom - location[1]).coerceIn(0, view.height)
+}
+
+@Composable
+internal fun IslandPopupSystemDialogs(onDismiss: () -> Unit) {
+    val view = LocalView.current
+    val dismiss by rememberUpdatedState(onDismiss)
+    DisposableEffect(view) {
+        val dispatcher = Dependency.get(BroadcastDispatcher::class.java)
+        val receiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    if (intent.action == Intent.ACTION_CLOSE_SYSTEM_DIALOGS) dismiss()
+                }
+            }
+        dispatcher.registerReceiver(
+            receiver,
+            IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS),
+            executor = view.context.mainExecutor,
+            user = UserHandle.ALL,
+        )
+        onDispose { dispatcher.unregisterReceiver(receiver) }
+    }
+}
+
+internal fun excludeIslandAppHandles(region: Region, view: View, bounds: List<android.graphics.Rect>) {
+    val location = IntArray(2)
+    view.getLocationOnScreen(location)
+    bounds.forEach { handle ->
+        val local = android.graphics.Rect(handle)
+        local.offset(-location[0], -location[1])
+        region.op(local, Region.Op.DIFFERENCE)
+    }
+}
+
+@Composable
+internal fun IslandPopupGestureInsets(appHandleBounds: List<android.graphics.Rect>) {
+    val view = LocalView.current
+    val handles by rememberUpdatedState(appHandleBounds)
+    DisposableEffect(view) {
+        val listener =
+            ViewTreeObserver.OnComputeInternalInsetsListener { info ->
+                // Home starts below the popup even when the window covers the whole screen.
+                info.setTouchableInsets(ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_REGION)
+                info.touchableRegion.set(0, 0, view.width, islandPopupTouchableBottom(view))
+                excludeIslandAppHandles(info.touchableRegion, view, handles)
+            }
+        view.viewTreeObserver.addOnComputeInternalInsetsListener(listener)
+        onDispose { view.viewTreeObserver.removeOnComputeInternalInsetsListener(listener) }
     }
 }

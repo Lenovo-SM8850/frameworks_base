@@ -456,6 +456,7 @@ fun StatusBarDynamicIslandContainer(
                         selectedChipId = card.chipId
                     }
                 },
+                appHandleBounds = appHandleBounds,
                 onHidden = {
                     popupAnchorChip = null
                     peekOriginBounds = null
