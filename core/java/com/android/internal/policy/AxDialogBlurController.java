@@ -95,7 +95,8 @@ public final class AxDialogBlurController {
             return null;
         }
         final WindowManager wm = window.getWindowManager();
-        if (wm == null) {
+        if (wm == null
+                || window.getAttributes().type == WindowManager.LayoutParams.TYPE_INPUT_METHOD) {
             return null;
         }
         return new AxDialogBlurController(window.getContext(), decor, window, null, wm);
