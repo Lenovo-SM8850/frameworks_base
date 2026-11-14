@@ -401,6 +401,7 @@ public class NotificationStackScrollLayoutController implements Dumpable {
     private float mMaxAlphaForDualShade = 1.0f;
     private float mTranslationX;
     private float mDualShadeTranslationX;
+    private float mMaxAlphaForPrimaryBouncer = 1.0f;
 
     /**
      * Maximum alpha when to and from or sitting idle on the glanceable hub. Will be 1.0f when the
@@ -1616,6 +1617,12 @@ public class NotificationStackScrollLayoutController implements Dumpable {
         }
     }
 
+    /** Caps the legacy transition fade by the PIN view's actual expansion-driven reveal. */
+    public void setMaxAlphaForPrimaryBouncer(float alpha) {
+        mMaxAlphaForPrimaryBouncer = alpha;
+        updateAlpha();
+    }
+
     private void updateAlpha() {
         if (mView != null) {
             float newAlpha = mMaxAlphaFromView;
@@ -1625,6 +1632,7 @@ public class NotificationStackScrollLayoutController implements Dumpable {
             newAlpha = Math.min(newAlpha, mMaxAlphaForKeyguard);
             newAlpha = Math.min(newAlpha, mMaxAlphaForQsExpand);
             newAlpha = Math.min(newAlpha, mMaxAlphaForDualShade);
+            newAlpha = Math.min(newAlpha, mMaxAlphaForPrimaryBouncer);
             mView.setAlpha(newAlpha);
         }
     }
@@ -2080,6 +2088,7 @@ public class NotificationStackScrollLayoutController implements Dumpable {
     @Override
     public void dump(@NonNull PrintWriter pw, @NonNull String[] args) {
         pw.println("mMaxAlphaFromView=" + mMaxAlphaFromView);
+        pw.println("mMaxAlphaForPrimaryBouncer=" + mMaxAlphaForPrimaryBouncer);
         pw.println("mMaxAlphaForUnhide=" + mMaxAlphaForUnhide);
         pw.println("mMaxAlphaForRebind=" + mMaxAlphaForRebind);
         pw.println("mMaxAlphaForQsExpand=" + mMaxAlphaForQsExpand);
