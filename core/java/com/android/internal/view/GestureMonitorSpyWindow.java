@@ -63,7 +63,7 @@ public class GestureMonitorSpyWindow {
      * Creates a new spy window for gesture monitoring.
      */
     public GestureMonitorSpyWindow(IBinder token, String name, int displayId, int pid, int uid,
-            SurfaceControl sc, IBinder inputChannelToken) {
+            SurfaceControl sc, IBinder inputChannelToken, boolean doNotPilfer) {
         mMonitorToken = token;
         mInputSurface = sc;
 
@@ -80,6 +80,9 @@ public class GestureMonitorSpyWindow {
         mWindowHandle.scaleFactor = 1.0f;
         mWindowHandle.replaceTouchableRegionWithCrop(null /* use this surface's bounds */);
         mWindowHandle.inputConfig = InputConfig.NOT_FOCUSABLE | InputConfig.SPY;
+        if (doNotPilfer) {
+            mWindowHandle.inputConfig |= InputConfig.DO_NOT_PILFER;
+        }
 
         try (SurfaceControl.Transaction t = new SurfaceControl.Transaction()) {
             mWindowHandle.setTrustedOverlay(t, mInputSurface, true);

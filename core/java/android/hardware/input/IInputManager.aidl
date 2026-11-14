@@ -439,4 +439,7 @@ interface IInputManager {
                     + "android.Manifest.permission.MANAGE_PERIPHERAL_CUSTOMIZATION)")
     List<AidlPeripheralCustomizationData> getAllPeripheralCustomizations(int vendorId,
             int productId);
+
+    // Appended to preserve existing Binder transaction IDs. Permission checked in the service.
+    InputMonitor monitorGestureInputWithFlags(IBinder token, String name, int displayId, int flags);
 }
