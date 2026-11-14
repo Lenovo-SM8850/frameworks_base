@@ -604,4 +604,10 @@
     <string name="oneui_play_music">Play music</string>
     <string name="oneui_expandable_area">Expandable area</string>
     <string name="oneui_edit_all">Edit all tiles</string>
+
+    <!-- Alternate power menu -->
+    <string name="global_actions_slide_to_power_off">Slide to power off</string>
+    <string name="global_actions_slide_to_restart">Slide to restart</string>
+    <string name="global_actions_add_actions">Add actions</string>
+    <string name="global_actions_arrange_tiles">Arrange tiles</string>
 </resources>
