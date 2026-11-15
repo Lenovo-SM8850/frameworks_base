@@ -109,6 +109,7 @@ import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toIconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.toUiState
 import com.android.systemui.qs.pipeline.shared.TileSpec
+import com.android.systemui.qs.shared.style.shadeGlassOn
 import com.android.systemui.qs.tileimpl.QSTileImpl
 import com.android.systemui.qs.tiles.RemixSoundTile
 import com.android.systemui.qs.tiles.ringer.QuietSoundEffect
@@ -592,7 +593,9 @@ object AxTileColorsDefaults {
     @ReadOnlyComposable
     fun unavailableTileColors(): TileColors {
         val bgColor = ModularQsColors.unavailableSurface()
-        val textColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
+        // On glass the usual 38% disappears.
+        val alpha = if (shadeGlassOn) .55f else .38f
+        val textColor = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
         return TileColors(
             background = bgColor,
             iconBackground = ModularQsColors.palette.unavailableChip ?: bgColor,
