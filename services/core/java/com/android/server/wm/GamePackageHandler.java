@@ -21,11 +21,19 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.database.ContentObserver;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.UserHandle;
 import android.provider.Settings;
 
+import java.util.Collection;
+import java.util.List;
+
 class GamePackageHandler {
+    private static final String AUTO_DETECT_KEY = "gamespace_auto_game_detect";
+
     private final Context mContext;
     private final PackageManager mPackageManager;
     private final GameListManager mGameListManager;
@@ -38,10 +46,9 @@ class GamePackageHandler {
         mHandler = handler;
     }
 
-    private boolean isAutoDetectEnabled() {
+    private boolean isAutoDetectEnabled(int userId) {
         return Settings.System.getIntForUser(mContext.getContentResolver(),
-                "gamespace_auto_game_detect", 1,
-                UserHandle.USER_CURRENT) != 0;
+                AUTO_DETECT_KEY, 1, userId) != 0;
     }
 
     void registerPackageReceiver() {
@@ -49,29 +56,56 @@ class GamePackageHandler {
         filter.addAction(Intent.ACTION_PACKAGE_ADDED);
         filter.addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED);
         filter.addDataScheme("package");
-        mContext.registerReceiver(new PackageReceiver(), filter, Context.RECEIVER_NOT_EXPORTED);
+        mContext.registerReceiverAsUser(new PackageReceiver(), UserHandle.ALL, filter,
+                null, mHandler, Context.RECEIVER_NOT_EXPORTED);
+
+        mContext.getContentResolver().registerContentObserver(
+                Settings.System.getUriFor(AUTO_DETECT_KEY),
+                false,
+                new ContentObserver(mHandler) {
+                    @Override
+                    public void onChange(boolean selfChange, Collection<Uri> uris, int flags,
+                            int userId) {
+                        // Listed games are skipped, so a repeated scan changes nothing.
+                        if (userId >= 0 && isAutoDetectEnabled(userId)) {
+                            scanInstalledGames(userId);
+                        }
+                    }
+                },
+                UserHandle.USER_ALL);
     }
 
-    private void handlePackageChanged(String action, String packageName) {
+    private void handlePackageChanged(String action, String packageName, int userId) {
         if (Intent.ACTION_PACKAGE_ADDED.equals(action)) {
-            if (!isAutoDetectEnabled()) return;
-            if (mGameListManager.isDenied(packageName)) return;
-            if (mGameListManager.isGame(packageName)) return;
-            if (isGame(packageName)) {
-                mGameListManager.addGame(packageName);
+            if (!isAutoDetectEnabled(userId)) return;
+            try {
+                final ApplicationInfo info = mPackageManager.getApplicationInfoAsUser(packageName,
+                        PackageManager.GET_META_DATA, userId);
+                addIfGame(info, userId);
+            } catch (PackageManager.NameNotFoundException ignored) {
+                // The package may have been removed before the broadcast was handled.
             }
         } else if (Intent.ACTION_PACKAGE_FULLY_REMOVED.equals(action)) {
-            mGameListManager.removeGame(packageName);
+            mGameListManager.removeGame(packageName, userId);
         }
     }
 
-    private boolean isGame(String packageName) {
-        try {
-            final ApplicationInfo info = mPackageManager.getApplicationInfo(packageName,
-                    PackageManager.ApplicationInfoFlags.of(PackageManager.GET_META_DATA));
-            return info.category == ApplicationInfo.CATEGORY_GAME;
-        } catch (PackageManager.NameNotFoundException e) {
-            return false;
+    private void addIfGame(ApplicationInfo app, int userId) {
+        if (app != null && app.category == ApplicationInfo.CATEGORY_GAME) {
+            mGameListManager.addGame(app.packageName, userId);
+        }
+    }
+
+    // Adds the launchable games that were installed while detection was off.
+    private void scanInstalledGames(int userId) {
+        final Intent launcher = new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER);
+        final List<ResolveInfo> apps = mPackageManager.queryIntentActivitiesAsUser(launcher,
+                PackageManager.ResolveInfoFlags.of(0), userId);
+        for (ResolveInfo app : apps) {
+            if (app.activityInfo != null) {
+                addIfGame(app.activityInfo.applicationInfo, userId);
+            }
         }
     }
 
@@ -83,10 +117,11 @@ class GamePackageHandler {
             }
             final String packageName = intent.getData().getSchemeSpecificPart();
             final String action = intent.getAction();
-            if (packageName == null || action == null) {
+            final int userId = intent.getIntExtra(Intent.EXTRA_USER_HANDLE, UserHandle.USER_NULL);
+            if (packageName == null || action == null || userId < 0) {
                 return;
             }
-            mHandler.post(() -> handlePackageChanged(action, packageName));
+            handlePackageChanged(action, packageName, userId);
         }
     }
 }

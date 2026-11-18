@@ -164,8 +164,7 @@ public final class GameSpaceService extends SystemService {
             }
             mCurrentUserId = userId;
             mThreeFingerController.setSession(userId, null);
-            mGameListManager.loadGameList();
-            mGameListManager.loadDeniedList();
+            mGameListManager.setUser(userId);
         });
     }
 
@@ -272,6 +271,7 @@ public final class GameSpaceService extends SystemService {
         }, screenFilter, null, mHandler);
         mGamePackageHandler.registerPackageReceiver();
         mGameListManager.registerGameListObserver(mHandler);
+        mGameListManager.setUser(mCurrentUserId);
         mGameListManager.addListener(() -> mHandler.post(() -> {
             updateGameTask(mCurrentGameTask, null);
             if (mOverlayStarted && !mSuspended && mManagedSession) {
@@ -293,6 +293,7 @@ public final class GameSpaceService extends SystemService {
             return;
         }
         final int userId = ActivityManager.getCurrentUser();
+        if (userId != mCurrentUserId) return;
         // Snapshot task identities under WM, classify outside it, then select from
         // the still-valid tasks using only immutable set membership under the lock.
         final Set<String> candidates = new HashSet<>();
