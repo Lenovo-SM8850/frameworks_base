@@ -15,16 +15,17 @@
  */
 package com.android.server.wm;
 
-import android.app.ActivityManager;
 import android.app.GameManager;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.database.ContentObserver;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.UserHandle;
 import android.provider.Settings;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -48,16 +49,22 @@ class GameListManager {
 
     private final Set<String> mDeniedList =
             Collections.synchronizedSet(new HashSet<>());
+    // Only lists for the foreground user are cached. Changes run on the GameSpace handler.
+    private int mUserId = UserHandle.USER_NULL;
 
     GameListManager(Context context) {
         mContext = context;
-        loadGameList();
-        loadDeniedList();
     }
 
-    void loadGameList() {
+    void setUser(int userId) {
+        mUserId = userId;
+        loadDeniedList(userId);
+        loadGameList(userId);
+    }
+
+    private void loadGameList(int userId) {
         final String raw = Settings.System.getStringForUser(mContext.getContentResolver(),
-                GAME_LIST_KEY, UserHandle.USER_CURRENT);
+                GAME_LIST_KEY, userId);
         final Map<String, String> parsed = parseGameList(raw);
         synchronized (mGameList) {
             mGameList.clear();
@@ -66,14 +73,17 @@ class GameListManager {
         notifyListeners();
     }
 
-    void loadDeniedList() {
-        String raw = Settings.System.getStringForUser(mContext.getContentResolver(),
-                DENIED_LIST_KEY, UserHandle.USER_CURRENT);
-        Set<String> parsed = parseDeniedList(raw);
+    private void loadDeniedList(int userId) {
+        final Set<String> parsed = readDeniedList(userId);
         synchronized (mDeniedList) {
             mDeniedList.clear();
             mDeniedList.addAll(parsed);
         }
+    }
+
+    private Set<String> readDeniedList(int userId) {
+        return parseDeniedList(Settings.System.getStringForUser(mContext.getContentResolver(),
+                DENIED_LIST_KEY, userId));
     }
 
     private Set<String> parseDeniedList(String raw) {
@@ -97,7 +107,7 @@ class GameListManager {
             }
         }
         Settings.System.putStringForUser(mContext.getContentResolver(),
-                DENIED_LIST_KEY, sb.toString(), UserHandle.USER_CURRENT);
+                DENIED_LIST_KEY, sb.toString(), mUserId);
     }
 
     boolean isDenied(String packageName) {
@@ -133,35 +143,27 @@ class GameListManager {
     }
 
     void registerGameListObserver(Handler handler) {
-        mContext.getContentResolver().registerContentObserver(
-                Settings.System.getUriFor(GAME_LIST_KEY),
-                false,
-                new ContentObserver(handler) {
-                    @Override
-                    public void onChange(boolean selfChange) {
-                        loadGameList();
-                    }
-                },
-                UserHandle.USER_ALL);
-
-        mContext.getContentResolver().registerContentObserver(
-                Settings.System.getUriFor(DENIED_LIST_KEY),
-                false,
-                new ContentObserver(handler) {
-                    @Override
-                    public void onChange(boolean selfChange) {
-                        loadDeniedList();
-                    }
-                },
-                UserHandle.USER_ALL);
+        final Uri games = Settings.System.getUriFor(GAME_LIST_KEY);
+        final Uri denied = Settings.System.getUriFor(DENIED_LIST_KEY);
+        final ContentObserver observer = new ContentObserver(handler) {
+            @Override
+            public void onChange(boolean selfChange, Collection<Uri> uris, int flags, int userId) {
+                if (userId != mUserId) return;
+                if (uris.contains(denied)) loadDeniedList(userId);
+                if (uris.contains(games)) loadGameList(userId);
+            }
+        };
+        final ContentResolver resolver = mContext.getContentResolver();
+        resolver.registerContentObserver(games, false, observer, UserHandle.USER_ALL);
+        resolver.registerContentObserver(denied, false, observer, UserHandle.USER_ALL);
     }
 
-    void addGame(String packageName) {
-        updateGameList(packageName, true);
+    void addGame(String packageName, int userId) {
+        updateGameList(packageName, userId, true);
     }
 
-    void removeGame(String packageName) {
-        updateGameList(packageName, false);
+    void removeGame(String packageName, int userId) {
+        updateGameList(packageName, userId, false);
     }
 
     void addListener(GameListChangeListener listener) {
@@ -170,38 +172,32 @@ class GameListManager {
         }
     }
 
-    private void updateGameList(String packageName, boolean add) {
+    private void updateGameList(String packageName, int userId, boolean add) {
         final ContentResolver resolver = mContext.getContentResolver();
-        final int userId = ActivityManager.getCurrentUser();
-        int defaultMode = Settings.Secure.getIntForUser(resolver, DEFAULT_GAME_MODE_KEY,
-                GameManager.GAME_MODE_STANDARD, userId);
-        if (defaultMode < 0 || defaultMode > GameManager.GAME_MODE_BATTERY) {
-            defaultMode = GameManager.GAME_MODE_STANDARD;
-        }
-        final String modeValue = Integer.toString(defaultMode);
-        final String raw = Settings.System.getStringForUser(resolver, GAME_LIST_KEY,
-                userId);
-        final Map<String, String> gameMap = parseGameList(raw);
+        final Map<String, String> gameMap = parseGameList(
+                Settings.System.getStringForUser(resolver, GAME_LIST_KEY, userId));
 
-        final boolean modified;
         if (add) {
-            modified = !modeValue.equals(gameMap.get(packageName));
-            if (modified) {
-                gameMap.put(packageName, modeValue);
+            if (gameMap.containsKey(packageName) || readDeniedList(userId).contains(packageName)) {
+                return;
             }
-        } else {
-            modified = gameMap.remove(packageName) != null;
-        }
-
-        if (!modified) {
+            int defaultMode = Settings.Secure.getIntForUser(resolver, DEFAULT_GAME_MODE_KEY,
+                    GameManager.GAME_MODE_STANDARD, userId);
+            if (defaultMode < 0 || defaultMode > GameManager.GAME_MODE_BATTERY) {
+                defaultMode = GameManager.GAME_MODE_STANDARD;
+            }
+            gameMap.put(packageName, Integer.toString(defaultMode));
+        } else if (gameMap.remove(packageName) == null) {
             return;
         }
 
-        Settings.System.putStringForUser(resolver, GAME_LIST_KEY, formatGameList(gameMap),
-                userId);
+        if (!Settings.System.putStringForUser(resolver, GAME_LIST_KEY, formatGameList(gameMap),
+                userId) || userId != mUserId) {
+            return;
+        }
         synchronized (mGameList) {
             if (add) {
-                mGameList.put(packageName, modeValue);
+                mGameList.put(packageName, gameMap.get(packageName));
             } else {
                 mGameList.remove(packageName);
             }
