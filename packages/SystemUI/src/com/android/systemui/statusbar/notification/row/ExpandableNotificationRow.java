@@ -1388,6 +1388,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         mChildrenContainer.addNotification(row, childIndex);
         onAttachedChildrenCountChanged();
         row.setIsChildInGroup(true, this);
+        row.setDozing(mDozing);
     }
 
     public void removeChildNotification(ExpandableNotificationRow row) {
@@ -3531,6 +3532,16 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     }
 
     @Override
+    public void setDozing(boolean dozing) {
+        super.setDozing(dozing);
+        if (mIsSummaryWithChildren) {
+            for (ExpandableNotificationRow child : mChildrenContainer.getAttachedChildren()) {
+                child.setDozing(dozing);
+            }
+        }
+    }
+
+    @Override
     public void setIsStackLayoutVisible(boolean isVisible) {
         super.setIsStackLayoutVisible(isVisible);
 
@@ -5569,6 +5580,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     @Override
     protected boolean usesTransparentBackground() {
+        if (mDozing) return false;
         if (mHeadsUpGlass) return true;
         if (mOnKeyguard) return mIsLockscreenBlurSupported;
         // If the parent check determines that the background is opaque, it should be opaque.

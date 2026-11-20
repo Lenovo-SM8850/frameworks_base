@@ -3604,6 +3604,7 @@ public class NotificationStackScrollLayout
                 row.setOnKeyguard(mIsOnLockscreen);
             }
             row.setIsStackLayoutVisible(getVisibility() == View.VISIBLE);
+            row.setDozing(mAmbientState.isDozing());
         }
         generateAddAnimation(child, false /* fromMoreCard */);
         updateAnimationState(child);
@@ -5739,6 +5740,11 @@ public class NotificationStackScrollLayout
             return;
         }
         mAmbientState.setDozing(dozing);
+        for (int i = 0; i < getChildCount(); i++) {
+            if (getChildAt(i) instanceof ExpandableNotificationRow row) {
+                row.setDozing(dozing);
+            }
+        }
         requestChildrenUpdate();
         notifyHeightChangeListener(mShelf);
     }
