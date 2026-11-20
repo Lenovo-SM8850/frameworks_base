@@ -159,8 +159,11 @@ class PinnedLayerController(
     fun moveMini(task: TaskInfo, bounds: Rect) { miniInteractions?.move(task, bounds) }
     fun getMiniStashTarget(task: TaskInfo, bounds: Rect): FloatingMiniState.Edge =
         miniInteractions?.getStashTarget(task, bounds) ?: FloatingMiniState.Edge.NONE
-    fun endMiniDrag(task: TaskInfo, start: Rect, end: Rect) {
-        miniInteractions?.onDragEnded(task, start, end)
+    /** Ends a mini drag; the release velocity is in px/s. */
+    @JvmOverloads
+    fun endMiniDrag(task: TaskInfo, start: Rect, end: Rect, velocityX: Float = 0f,
+        velocityY: Float = 0f) {
+        miniInteractions?.onDragEnded(task, start, end, null, velocityX, velocityY)
     }
     fun enterMiniAfterResize(task: TaskInfo, restore: Rect, logical: Rect, restoreScale: Float,
         bounds: Rect, scale: Float) {
@@ -1143,6 +1146,18 @@ class PinnedLayerController(
             .setFloatingWindowPresentation(taskInfo.token,
                 android.graphics.Point(destination.left, destination.top), taskInfo.floatingWindowScale))
         return true
+    }
+
+    /** Whether a caption release here would make the expanded floating window a mini window. */
+    fun isCaptionDropToMini(task: TaskInfo, dragStartBounds: Rect, dragEndBounds: Rect,
+        pointerTravel: android.graphics.PointF?): Boolean =
+        miniInteractions?.acceptsCaptionDrop(task, dragStartBounds, dragEndBounds, pointerTravel) == true
+
+    /** Commits an expanded floating move after its release inertia settled; never enters mini. */
+    fun onCaptionInertiaEnded(leash: SurfaceControl, taskInfo: TaskInfo,
+        dragStartBounds: Rect, dragEndBounds: Rect): Boolean {
+        if (!taskInfo.isFloatingWindow || isMini(taskInfo)) return false
+        return finishFloatingMove(leash, taskInfo, dragStartBounds, dragEndBounds)
     }
 
     /** Handles expanded floating captions; other releases use the ordinary drag handler. */
