@@ -182,7 +182,7 @@ fun RedesignedMediaPopup(
             view.bind(state, reveal)
         },
         modifier =
-            Modifier.widthIn(max = maxWidth).fillMaxWidth().clickable(
+            Modifier.fillMaxWidth().clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 enabled = openApp != null,

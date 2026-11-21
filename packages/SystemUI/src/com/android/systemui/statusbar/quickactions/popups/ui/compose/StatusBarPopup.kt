@@ -37,6 +37,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -800,8 +802,14 @@ internal fun IslandPopupContent(
             val seekBarStyle = popupContent.seekBarStyle
             val redesigned = popupContent.useRedesignedMedia
             val hasLyrics = !model.lyrics.isNullOrBlank() || !model.syncedLines.isNullOrEmpty()
+            val openApp = rememberPopupLaunchAction(model.openApp)
+            val cardClick = Modifier.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null, enabled = openApp != null,
+            ) { openApp?.invoke() }
             if (hasLyrics) {
                 Column(
+                    modifier = cardModifier.then(cardClick),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -824,24 +832,44 @@ internal fun IslandPopupContent(
                         useRedesignedMedia = redesigned,
                     )
                 }
-            } else if (redesigned) {
-                RedesignedMediaPopup(model = model, seekBarStyle = seekBarStyle)
             } else {
-                MediaControlPopup(model = model, seekBarStyle = seekBarStyle)
+                Box(modifier = cardModifier.then(cardClick)) {
+                    if (redesigned) {
+                        RedesignedMediaPopup(
+                            model = model,
+                            seekBarStyle = seekBarStyle,
+                            modifier = cardModifier,
+                        )
+                    } else {
+                        MediaControlPopup(
+                            model = model,
+                            seekBarStyle = seekBarStyle,
+                            modifier = cardModifier,
+                        )
+                    }
+                }
             }
         }
-        is PopupContentModel.ScreenRecord -> ScreenRecordPopup(model = popupContent.model)
-        is PopupContentModel.LiveScore -> LiveScorePopup(model = popupContent.model)
+        is PopupContentModel.ScreenRecord ->
+            ScreenRecordPopup(model = popupContent.model, modifier = cardModifier)
+        is PopupContentModel.LiveScore ->
+            LiveScorePopup(model = popupContent.model, modifier = cardModifier)
         is PopupContentModel.Flashlight ->
             FlashlightPopup(
                 model = popupContent.model,
                 hapticsViewModelFactory = popupContent.hapticsViewModelFactory,
+                modifier = cardModifier,
             )
-        is PopupContentModel.Stopwatch -> StopwatchPopup(model = popupContent.model)
-        is PopupContentModel.Timer -> TimerPopup(model = popupContent.model)
-        is PopupContentModel.Alarm -> AlarmPopup(model = popupContent.model)
-        is PopupContentModel.Charging -> ChargingPopup(model = popupContent.model)
-        is PopupContentModel.SystemEvent -> SystemEventPopup(model = popupContent)
+        is PopupContentModel.Stopwatch ->
+            StopwatchPopup(model = popupContent.model, modifier = cardModifier)
+        is PopupContentModel.Timer ->
+            TimerPopup(model = popupContent.model, modifier = cardModifier)
+        is PopupContentModel.Alarm ->
+            AlarmPopup(model = popupContent.model, modifier = cardModifier)
+        is PopupContentModel.Charging ->
+            ChargingPopup(model = popupContent.model, modifier = cardModifier)
+        is PopupContentModel.SystemEvent ->
+            SystemEventPopup(model = popupContent, modifier = cardModifier)
         PopupContentModel.None -> Unit
     }
 }
