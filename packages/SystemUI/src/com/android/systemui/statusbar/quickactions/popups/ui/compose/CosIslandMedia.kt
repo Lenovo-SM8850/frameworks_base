@@ -5,6 +5,10 @@
 
 package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -13,6 +17,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -107,12 +112,40 @@ internal fun rememberCosArtTint(artwork: Drawable?): Color {
 }
 
 @Composable
+private fun rememberVoiceprintMotionEnabled(): Boolean {
+    val context = LocalContext.current
+    fun readEnabled() =
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) > 0f
+    var enabled by remember(context) { mutableStateOf(readEnabled()) }
+    DisposableEffect(context) {
+        val observer =
+            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    enabled = readEnabled()
+                }
+            }
+        context.contentResolver.registerContentObserver(
+            Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+            false,
+            observer,
+        )
+        enabled = readEnabled()
+        onDispose { context.contentResolver.unregisterContentObserver(observer) }
+    }
+    return enabled
+}
+
+@Composable
 internal fun CosVoicePrint(playing: Boolean, size: Dp) {
     val context = LocalContext.current
     var composition by remember { mutableStateOf<LottieComposition?>(null) }
     LaunchedEffect(Unit) { composition = CosIslandMedia.voiceprint(context) }
     val loaded = composition
-    if (playing && loaded != null) {
+    if (playing && loaded != null && rememberVoiceprintMotionEnabled()) {
         LottieAnimation(
             composition = loaded,
             iterations = LottieConstants.IterateForever,
