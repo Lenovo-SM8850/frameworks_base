@@ -64,6 +64,11 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -79,6 +84,7 @@ import com.airbnb.lottie.compose.LottieConstants
 import com.android.systemui.common.shared.model.Icon as UiIcon
 import com.android.systemui.common.ui.compose.Icon as UiIconView
 import com.android.systemui.media.controls.shared.model.MediaAction
+import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.media.shared.model.MediaControlChipModel
 import com.android.systemui.statusbar.quickactions.media.ui.compose.cosSeekGlow
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
@@ -213,9 +219,9 @@ private fun CosMediaCardContent(
                 Arrangement.spacedBy(CosMediaCard.ButtonSpacing, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CosLottieButton(model.previousAction, "previous_anim.json")
+            CosLottieButton(model.previousAction, "previous_anim.json", R.drawable.ic_skip_previous_filled)
             CosPlayPause(model)
-            CosLottieButton(model.nextAction, "next_anim.json")
+            CosLottieButton(model.nextAction, "next_anim.json", R.drawable.ic_skip_next_filled)
         }
     }
 }
@@ -447,23 +453,26 @@ private fun Modifier.cosPress(enabled: Boolean, onClick: () -> Unit): Modifier {
 }
 
 @Composable
-private fun CosLottieButton(action: MediaAction?, animation: String) {
+private fun CosLottieButton(action: MediaAction?, animation: String, fallback: Int) {
     val composition = rememberCosLottie(animation)
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val enabled = action?.action != null
+    val click: () -> Unit = {
+        action?.action?.run()
+        composition?.let { playing ->
+            scope.launch {
+                progress.snapTo(0f)
+                progress.animateTo(1f, tween(playing.duration.toInt(), easing = LinearEasing))
+                progress.snapTo(0f)
+            }
+        }
+    }
     Box(
         Modifier.size(CosMediaCard.ButtonArea)
             .graphicsLayer { alpha = if (enabled) 1f else 0.3f }
-            .cosPress(enabled) {
-                action?.action?.run()
-                val playing = composition ?: return@cosPress
-                scope.launch {
-                    progress.snapTo(0f)
-                    progress.animateTo(1f, tween(playing.duration.toInt(), easing = LinearEasing))
-                    progress.snapTo(0f)
-                }
-            },
+            .cosPress(enabled, click)
+            .transportSemantics(action, click),
         contentAlignment = Alignment.Center,
     ) {
         if (composition != null) {
@@ -472,6 +481,8 @@ private fun CosLottieButton(action: MediaAction?, animation: String) {
                 progress = { progress.value },
                 modifier = Modifier.size(CosMediaCard.ButtonSize),
             )
+        } else {
+            TransportFallback(fallback)
         }
     }
 }
@@ -493,9 +504,9 @@ private fun CosPlayPause(model: MediaControlChipModel) {
     // The action decides between pause and play when it runs, so it is safe to call as is.
     val action = model.playOrPause
     Box(
-        Modifier.size(CosMediaCard.ButtonArea).cosPress(action?.action != null) {
-            action?.action?.run()
-        },
+        Modifier.size(CosMediaCard.ButtonArea)
+            .cosPress(action?.action != null) { action?.action?.run() }
+            .transportSemantics(action) { action?.action?.run() },
         contentAlignment = Alignment.Center,
     ) {
         if (composition != null) {
@@ -504,6 +515,33 @@ private fun CosPlayPause(model: MediaControlChipModel) {
                 progress = { progress.value },
                 modifier = Modifier.size(CosMediaCard.ButtonSize),
             )
+        } else {
+            TransportFallback(
+                if (model.isPlaying) R.drawable.ic_coloros_media_pause else R.drawable.ic_coloros_media_play,
+            )
         }
     }
+}
+
+private fun Modifier.transportSemantics(action: MediaAction?, click: () -> Unit): Modifier =
+    semantics {
+        role = Role.Button
+        action?.contentDescription?.let { contentDescription = it.toString() }
+        if (action?.action == null) {
+            disabled()
+        } else {
+            onClick {
+                click()
+                true
+            }
+        }
+    }
+
+@Composable
+private fun TransportFallback(drawable: Int) {
+    UiIconView(
+        icon = UiIcon.Resource(drawable, contentDescription = null),
+        modifier = Modifier.size(24.dp),
+        tint = Color.White,
+    )
 }
