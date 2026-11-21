@@ -63,6 +63,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -363,6 +367,16 @@ private fun CosSeekBar(
             Modifier.weight(1f)
                 .height(14.dp)
                 .padding(horizontal = 4.dp)
+                .semantics {
+                    progressBarRangeInfo = ProgressBarRangeInfo(shownFraction, 0f..1f)
+                    val seekTo = model.seekTo
+                    if (model.canBeScrubbed && seekTo != null) {
+                        setProgress { fraction ->
+                            seekTo((fraction.coerceIn(0f, 1f) * duration).toLong())
+                            true
+                        }
+                    }
+                }
                 .cosSeekGlow(shownFraction, model.isPlaying, dragging, glow)
                 .then(
                     if (model.canBeScrubbed && model.seekTo != null) {
