@@ -40,4 +40,21 @@ object HandleDropZones {
         if (y < top && (!allowMini || (!left && !right))) return Target(Zone.FULLSCREEN)
         return Target(Zone.FLOATING)
     }
+
+    /** Drop zones of an expanded floating window drag; [NONE] keeps the window floating. */
+    enum class FloatingZone { NONE, FULLSCREEN }
+
+    /**
+     * Zones of an expanded floating window drag, used only without a mini target. Judged by the
+     * held handle (top centre of the window), not the pointer: fullscreen when the handle is in
+     * the top band and within [zoneWidth] of the display centre.
+     */
+    @JvmStatic
+    fun pickFloating(handleX: Float, handleY: Float, width: Int, top: Int, zoneWidth: Int):
+        FloatingZone {
+        if (handleY < top && Math.abs(handleX - width / 2f) <= zoneWidth / 2f) {
+            return FloatingZone.FULLSCREEN
+        }
+        return FloatingZone.NONE
+    }
 }

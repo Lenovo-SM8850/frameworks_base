@@ -3,6 +3,7 @@ package com.android.wm.shell.desktopmode
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
+import com.android.wm.shell.desktopmode.HandleDropZones.FloatingZone
 import com.android.wm.shell.desktopmode.HandleDropZones.Target
 import com.android.wm.shell.desktopmode.HandleDropZones.Zone
 import com.android.wm.shell.pinnedlayer.phone.FloatingMiniState.Corner
@@ -94,9 +95,41 @@ class HandleDropZonesTest {
         assertEquals(Zone.FLOATING, pick(10f, 800f, allowSplit = false, allowMini = false).zone)
     }
 
+    private fun pickFloating(handleX: Float, handleY: Float) =
+        HandleDropZones.pickFloating(handleX, handleY, WIDTH, TOP, FLOATING_ZONE_WIDTH)
+
+    @Test
+    fun floating_handleInsideCentreZone_picksFullscreen() {
+        assertEquals(FloatingZone.FULLSCREEN, pickFloating(1280f, 0f))
+        assertEquals(FloatingZone.FULLSCREEN, pickFloating(1280f, 99f))
+        assertEquals(FloatingZone.FULLSCREEN, pickFloating(1180f, 50f))
+        assertEquals(FloatingZone.FULLSCREEN, pickFloating(1380f, 50f))
+    }
+
+    @Test
+    fun floating_handleJustOutsideZoneWidth_staysFloating() {
+        assertEquals(FloatingZone.NONE, pickFloating(1179f, 50f))
+        assertEquals(FloatingZone.NONE, pickFloating(1381f, 50f))
+    }
+
+    @Test
+    fun floating_handleAtTopEdge_staysFloating() {
+        assertEquals(FloatingZone.NONE, pickFloating(1280f, TOP.toFloat()))
+        assertEquals(FloatingZone.NONE, pickFloating(1280f, 800f))
+    }
+
+    @Test
+    fun floating_wideOffCentreWindow_handleOutsideZone_staysFloating() {
+        // A 1200 px wide window dragged so the pointer is at the display centre while its top
+        // centre, the held handle, is 400 px to the right.
+        val windowCentre = 1680f
+        assertEquals(FloatingZone.NONE, pickFloating(windowCentre, 10f))
+    }
+
     private companion object {
         const val WIDTH = 2560
         const val HEIGHT = 1600
         const val TOP = 100
+        const val FLOATING_ZONE_WIDTH = 200
     }
 }
