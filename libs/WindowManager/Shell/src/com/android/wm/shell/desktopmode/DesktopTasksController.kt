@@ -8169,7 +8169,19 @@ class DesktopTasksController(
                     snapController,
                     displayId,
                 )
-        if (visualIndicator == null) visualIndicator = indicator
+        if (visualIndicator == null) {
+            visualIndicator = indicator
+            val controller = pinnedLayerController.getOrNull()
+            if (
+                controller != null &&
+                    (dragStartState == DragStartState.FROM_FULLSCREEN ||
+                        dragStartState == DragStartState.FROM_SPLIT)
+            ) {
+                indicator.setMiniTargetProvider { corner ->
+                    controller.getMiniEntryTarget(taskInfo, corner)
+                }
+            }
+        }
         return indicator
     }
 
@@ -8284,6 +8296,7 @@ class DesktopTasksController(
                 }
             }
             IndicatorType.NO_INDICATOR,
+            IndicatorType.TO_MINI_INDICATOR,
             IndicatorType.TO_BUBBLE_LEFT_INDICATOR,
             IndicatorType.TO_BUBBLE_RIGHT_INDICATOR -> {
                 // TODO(b/391928049): add support fof dragging desktop apps to a bubble
@@ -8466,11 +8479,13 @@ class DesktopTasksController(
         val indicator = getVisualIndicator() ?: return IndicatorType.NO_INDICATOR
         val indicatorType = indicator.updateIndicatorType(inputCoordinates)
         when (indicatorType) {
+            IndicatorType.TO_MINI_INDICATOR,
             IndicatorType.TO_DESKTOP_INDICATOR -> {
                 desktopModeUiEventLogger.log(
                     taskInfo,
                     DesktopUiEventEnum.DESKTOP_WINDOW_APP_HANDLE_DRAG_TO_DESKTOP_MODE,
                 )
+                val miniCorner = indicator.miniCorner
                 if (useMixpatcher()) {
                     dragAppHandleTransition.finishDragToDesktop(taskInfo)
                 } else {
@@ -8502,6 +8517,9 @@ class DesktopTasksController(
                         interactionJankMonitor.begin(jankConfigBuilder)
                     }
                     finalizeDragToDesktop(taskInfo)
+                }
+                if (indicatorType == IndicatorType.TO_MINI_INDICATOR && miniCorner != null) {
+                    pinnedLayerController.getOrNull()?.enterMiniAtCorner(taskInfo.taskId, miniCorner)
                 }
             }
             IndicatorType.NO_INDICATOR,

@@ -35,6 +35,7 @@ import com.android.wm.shell.TestShellExecutor
 import com.android.wm.shell.common.DisplayController
 import com.android.wm.shell.common.DisplayLayout
 import com.android.wm.shell.common.SyncTransactionQueue
+import com.android.wm.shell.pinnedlayer.phone.FloatingMiniController
 import com.android.wm.shell.shared.R as sharedR
 import com.android.wm.shell.shared.ShellSharedConstants.SMALL_TABLET_MAX_EDGE_DP
 import com.android.wm.shell.shared.bubbles.BubbleDropTargetBoundsProvider
@@ -299,7 +300,36 @@ class DesktopModeVisualIndicatorTest : ShellTestCase() {
     }
 
     @Test
-    @EnableFlags(com.android.wm.shell.Flags.FLAG_ENABLE_BUBBLE_TO_FULLSCREEN)
+    @EnableFlags(
+        com.android.wm.shell.Flags.FLAG_ENABLE_BUBBLE_TO_FULLSCREEN,
+    )
+    fun testHandleDrop_miniCornerWinsOverBubble() {
+        createVisualIndicator(DesktopModeVisualIndicator.DragStartState.FROM_FULLSCREEN)
+        visualIndicator.setMiniTargetProvider { corner ->
+            FloatingMiniController.DragTarget(Rect(0, 1400, 200, 1600), .5f, 0f, corner)
+        }
+        val result = visualIndicator.updateIndicatorType(
+            PointF(10f, TABLET_DISPLAY_BOUNDS.height() - 10f))
+        assertThat(result).isEqualTo(DesktopModeVisualIndicator.IndicatorType.TO_MINI_INDICATOR)
+    }
+
+    @Test
+    @EnableFlags(
+        com.android.wm.shell.Flags.FLAG_ENABLE_BUBBLE_TO_FULLSCREEN,
+    )
+    fun testHandleDrop_cornerWithoutMiniTargetShowsBubble() {
+        createVisualIndicator(DesktopModeVisualIndicator.DragStartState.FROM_FULLSCREEN)
+        visualIndicator.setMiniTargetProvider { null }
+        val result = visualIndicator.updateIndicatorType(
+            PointF(10f, TABLET_DISPLAY_BOUNDS.height() - 10f))
+        assertThat(result)
+            .isEqualTo(DesktopModeVisualIndicator.IndicatorType.TO_BUBBLE_LEFT_INDICATOR)
+    }
+
+    @Test
+    @EnableFlags(
+        com.android.wm.shell.Flags.FLAG_ENABLE_BUBBLE_TO_FULLSCREEN,
+    )
     fun testDefaultIndicators_enableBubbleToFullscreen() {
         createVisualIndicator(DesktopModeVisualIndicator.DragStartState.FROM_FULLSCREEN)
         var result = visualIndicator.updateIndicatorType(PointF(10f, 1500f))
