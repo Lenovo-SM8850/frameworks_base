@@ -407,7 +407,8 @@ constructor(
                     if (model != null && lyricsEnabled && !song.isNullOrBlank() &&
                         !artist.isNullOrBlank()
                     ) {
-                        LyricsTrack(model.packageName.orEmpty(), song, artist, durationMs) to language
+                        LyricsTrack(model.packageName.orEmpty(), song, artist, durationMs) to
+                            LyricsRequest(state.token, artist, song, durationMs / 1000L, language)
                     } else {
                         null
                     }
@@ -416,10 +417,11 @@ constructor(
                 .collectLatest { request ->
                     currentLyrics.value = null
                     lyricAudioOffset.value = 0L
-                    val (track, language) = request ?: return@collectLatest
-                    val lyrics = lookUpLyrics(track, language) ?: return@collectLatest
+                    val (track, key) = request ?: return@collectLatest
+                    val lyrics = lookUpLyrics(track, key.language) ?: return@collectLatest
+                    if (mediaControlState.first().token != key.session) return@collectLatest
                     currentLyrics.value = lyrics
-                    calibrateLyrics(track, lyrics)
+                    calibrateLyrics(track, lyrics, key.session)
                 }
         }
     }
@@ -451,11 +453,15 @@ constructor(
      * Times the synced lyrics of [lyrics] on an eligible output route, using the first window with
      * enough line starts at normal playback speed. An offset found on that route can be reused.
      */
-    private suspend fun calibrateLyrics(track: LyricsTrack, lyrics: IslandLyrics) {
+    private suspend fun calibrateLyrics(
+        track: LyricsTrack, lyrics: IslandLyrics, session: MediaSession.Token?,
+    ) {
         val parsed = ParsedLyrics(lyrics.lines.orEmpty().map { LyricLine(it.timeMs, it.text) })
         if (parsed.lines.isEmpty()) return
+        // The lyrics are timed only while the session they were looked up for still plays.
         val state = mediaControlState.first()
-        val uid = state.token?.uid ?: return
+        if (state.token != session) return
+        val uid = session?.uid ?: return
         val key =
             LyricTrackKey(
                 UserHandle.getUserId(uid),
@@ -1187,6 +1193,8 @@ private fun lyricTimeline(
         delay(nextMs)
     }
 }
+
+private typealias LyricsRequest = LyricLookupKey<MediaSession.Token>
 
 private data class MediaControlState(
     val model: MediaControlChipModel?,
