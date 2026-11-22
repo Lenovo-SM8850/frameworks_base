@@ -42,7 +42,7 @@ internal object CosTileLottie {
             "bt" -> "qs_bluetooth_lottie"
             "cell" -> "qs_cellular_lottie"
             "airplane" -> "qs_airplane_lottie"
-            "dnd" -> "qs_dnd_lottie"
+            "dnd", "modes_dnd" -> "qs_dnd_lottie"
             "location" -> "qs_location_lottie"
             "rotation" -> "qs_rotation_lottie"
             "flashlight" -> "qs_flashlight_lottie"
@@ -92,14 +92,20 @@ internal fun cosTileLottie(
     onColor: Color,
     size: Dp,
     current: Color? = null,
+    enabled: Boolean = true,
 ): Boolean {
     if (spec == null) return false
     val context = LocalContext.current
     var shown by remember(spec) { mutableStateOf<LottieComposition?>(null) }
-    var from by remember(spec) { mutableStateOf(active) }
+    var from by remember(spec) { mutableStateOf(active && enabled) }
     var playing by remember(spec) { mutableStateOf(false) }
     val progress = remember(spec) { Animatable(1f) }
-    LaunchedEffect(spec, active) {
+    LaunchedEffect(spec, active, enabled) {
+        if (!enabled) {
+            playing = false
+            from = false
+            return@LaunchedEffect
+        }
         val forward = CosTileLottie.composition(context, spec, true) ?: run {
             shown = null
             return@LaunchedEffect
@@ -117,6 +123,7 @@ internal fun cosTileLottie(
         shown = forward
         progress.snapTo(if (active) 1f else 0f)
     }
+    if (!enabled) return false
     val composition = shown ?: return false
     if (!playing && CosTileLottie.keepsOwnIcon(spec)) return false
     val start =

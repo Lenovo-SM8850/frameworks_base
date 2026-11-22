@@ -183,7 +183,36 @@ private const val ColorOSUnavailableAlpha = 0.6f
 private const val ColorOSUnavailableContentAlpha = 0.55f
 
 /** Tiles whose icon is dark ink on the white bubble of a dark panel, instead of blue. */
-private val COLOROS_INK_TILES = setOf("dnd", "dark", "night")
+private val COLOROS_INK_TILES = setOf("dark", "night")
+
+/** Tile dedicated to Do Not Disturb. */
+private val COLOROS_DND_TILES = setOf("modes_dnd")
+
+/** The modes tile, which only looks like a do not disturb tile while it shows that mode. */
+private const val COLOROS_MODES_TILE = "dnd"
+
+/** The icon of the do not disturb mode. */
+private val ZenDndModeIcon = com.android.internal.R.drawable.ic_zen_mode_type_special_dnd
+
+/**
+ * Whether the tile [spec] with the icon resource [iconResId] gets the do not disturb animation
+ * and color. The modes tile only does while its icon is the one of the do not disturb mode; for
+ * the other modes it keeps their icon and the blue of the other tiles.
+ */
+internal fun colorOSDndStyle(spec: String, iconResId: Int?): Boolean =
+    spec in COLOROS_DND_TILES || (spec == COLOROS_MODES_TILE && iconResId == ZenDndModeIcon)
+
+/** Whether the ColorOS animation of the tile [spec] is drawn, given its [colorOSDndStyle]. */
+internal fun colorOSLottieEnabled(spec: String, dndStyle: Boolean): Boolean =
+    spec != COLOROS_MODES_TILE || dndStyle
+
+/** The drawable resource the icon is drawn from, or null when it has none. */
+private fun IconProvider.iconResId(): Int? =
+    when (val tileIcon = icon) {
+        is QSTileImpl.DrawableIconWithRes -> tileIcon.resourceId
+        is QSTileImpl.ResourceIcon -> tileIcon.resId
+        else -> null
+    }
 
 /** Tiles that ColorOS marks with a small down chevron after the label, as they open more. */
 private val COLOROS_DROPDOWN_TILES =
@@ -283,11 +312,19 @@ fun ContentScope.Tile(
         val nothingStyle = LocalNothingQsStyle.current
         val isQuadTile = nothingStyle && LocalQSQuadTiles.current.contains(tile.spec)
         val tileGradient = rememberQSTileGradient()
+        // Only the modes tile reads its icon for this, so the other tiles do not depend on it.
+        val colorOSDnd =
+            colorOSStyle &&
+                colorOSDndStyle(
+                    tile.spec.spec,
+                    if (tile.spec.spec == COLOROS_MODES_TILE) icon.iconResId() else null,
+                )
+        val colorOSLottie = colorOSLottieEnabled(tile.spec.spec, colorOSDnd)
         val colors =
             if (nothingStyle) {
                 TileDefaults.nothingColorsForState(uiState, isQuadTile)
             } else if (colorOSStyle) {
-                TileDefaults.colorOSColorsForState(uiState, iconOnly, tile.spec.spec)
+                TileDefaults.colorOSColorsForState(uiState, iconOnly, tile.spec.spec, colorOSDnd)
             } else {
                 TileDefaults.getColorForState(uiState, iconOnly, tileGradient)
             }
@@ -620,6 +657,7 @@ fun ContentScope.Tile(
                                             }.takeIf { isClickable },
                                         pressSource = interactionSource.takeIf { colorOSStyle },
                                         lottieSpec = tile.spec.spec.takeIf { colorOSStyle },
+                                        lottieEnabled = colorOSLottie,
                                         active = uiState.visualState == STATE_ACTIVE,
                                         modifier =
                                             Modifier.align(Alignment.TopCenter)
@@ -722,6 +760,7 @@ fun ContentScope.Tile(
                                 toggleClick = secondaryClick,
                                 onLongClick = longClick,
                                 lottieSpec = tile.spec.spec.takeIf { colorOSStyle },
+                                lottieEnabled = colorOSLottie,
                                 active = uiState.visualState == STATE_ACTIVE,
                                 accessibilityUiState = uiState.accessibilityUiState,
                                 squishiness = squishiness,
@@ -1307,22 +1346,25 @@ private object TileDefaults {
     }
 
     /**
-     * ColorOS style: translucent "glass" tiles that let the shade blur show through. On a dark
-     * panel an active tile shows a white bubble with a coloured icon; on a light panel the bubble
-     * is filled with the colour and the icon is white. Mobile data uses green, auto rotate red,
-     * and everything else blue, except do not disturb and dark mode, whose icon is dark ink on the
-     * white bubble of a dark panel.
+     * ColorOS style uses translucent tiles over the shade blur. An active tile uses a white
+     * bubble with a colored icon on a dark panel, and the inverse on a light panel. The dark
+     * panel uses dark ink for Do Not Disturb ([dnd]), dark mode, and night light.
      */
     @Composable
     @ReadOnlyComposable
-    fun colorOSColorsForState(uiState: TileUiState, iconOnly: Boolean, spec: String): TileColors {
+    fun colorOSColorsForState(
+        uiState: TileUiState,
+        iconOnly: Boolean,
+        spec: String,
+        dnd: Boolean = spec in COLOROS_DND_TILES,
+    ): TileColors {
         val onSurface = MaterialTheme.colorScheme.onSurface
         val darkPanel = MaterialTheme.colorScheme.surface.luminance() < 0.5f
         val accent =
             when {
                 spec in COLOROS_DATA_TILES -> ColorOSGreen
                 spec == "rotation" -> ColorOSRed
-                darkPanel && spec in COLOROS_INK_TILES -> ColorOSInk
+                darkPanel && (dnd || spec in COLOROS_INK_TILES) -> ColorOSInk
                 else -> ColorOSBlue
             }
         val glass =

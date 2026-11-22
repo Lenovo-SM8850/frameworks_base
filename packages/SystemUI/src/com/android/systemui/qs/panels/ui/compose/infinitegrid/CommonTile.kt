@@ -227,6 +227,7 @@ fun ClassicTileContent(
     chevron: Boolean = false,
     pressSource: InteractionSource? = null,
     lottieSpec: String? = null,
+    lottieEnabled: Boolean = true,
     active: Boolean = false,
     onChevronClick: (() -> Unit)? = null,
 ) {
@@ -347,6 +348,7 @@ fun ClassicTileContent(
                         offColor = MaterialTheme.colorScheme.onSurface,
                         onColor = colors.icon,
                         size = iconSize,
+                        enabled = lottieEnabled,
                     )
             if (!animated) {
                 SmallTileContent(
@@ -450,6 +452,7 @@ fun LargeTileContent(
     toggleClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     lottieSpec: String? = null,
+    lottieEnabled: Boolean = true,
     active: Boolean = false,
     labelMaxLines: Int = 1,
     // Remix QS styles: the clip and size of the icon target, the icon's size and label styles.
@@ -558,6 +561,7 @@ fun LargeTileContent(
                     offColor = MaterialTheme.colorScheme.onSurface,
                     onColor = colors.icon,
                     size = iconSize,
+                    enabled = lottieEnabled,
                 )
             if (!animated) {
                 SmallTileContent(
