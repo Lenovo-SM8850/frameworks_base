@@ -359,6 +359,11 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
         }
     }
 
+    /** Whether the window can blur, which the glass card needs behind it. */
+    public void setGlassBlurAvailable(boolean available) {
+        mBackgroundNormal.setGlassBlurAvailable(available);
+    }
+
     protected void updateBackgroundClipping() {
         mBackgroundNormal.setBottomAmountClips(!isChildInGroup());
     }
