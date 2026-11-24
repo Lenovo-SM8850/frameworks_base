@@ -16,6 +16,7 @@
 
 package com.android.systemui.statusbar.quickactions.ui.compose
 
+import android.view.View
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -109,6 +110,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -674,6 +676,34 @@ private val CardShape = RoundedCornerShape(28.dp)
 private val GlassShade = Brush.verticalGradient(listOf(Color.Black, Color(0x05000000)))
 private val GlassNoBlurFill = Color(0xFF262626)
 
+/**
+ * Bottom of the camera the cards open below: the cutout in the top edge, or in landscape the hole
+ * the island keeps at the top for a camera on a side edge. A rotation recomposes before the window
+ * has its new insets, so it is read again after every layout of the window.
+ */
+@Composable
+private fun rememberIslandCameraBottom(view: View): Int {
+    var bottom by remember(view) { mutableIntStateOf(readIslandCameraBottom(view)) }
+    DisposableEffect(view) {
+        val root = view.rootView
+        val listener =
+            View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                bottom = readIslandCameraBottom(view)
+            }
+        root.addOnLayoutChangeListener(listener)
+        bottom = readIslandCameraBottom(view)
+        onDispose { root.removeOnLayoutChangeListener(listener) }
+    }
+    return bottom
+}
+
+private fun readIslandCameraBottom(view: View): Int =
+    maxOf(
+        view.rootWindowInsets?.displayCutout?.boundingRectTop?.takeUnless { it.isEmpty }?.bottom
+            ?: 0,
+        resolveDynamicIslandTopCutout(view)?.bottom ?: 0,
+    )
+
 @Composable
 internal fun CosIslandPopup(
     chip: QuickActionChipModel.PopupChip,
@@ -688,9 +718,14 @@ internal fun CosIslandPopup(
 ) {
     val density = LocalDensity.current
     val config = LocalConfiguration.current
+    // The cards open below the status bar and below a camera in the top edge, which can reach
+    // further down than the status bar.
+    val view = LocalView.current
+    val cameraBottom = rememberIslandCameraBottom(view)
     val status = maxOf(
         LocalContext.current.resources.getDimensionPixelSize(R.dimen.status_bar_height),
         appHandleBounds.maxOfOrNull { it.bottom } ?: 0,
+        cameraBottom,
     )
     val statusDp = with(density) { status.toDp() }
     val gapPx = with(density) { 8.dp.toPx() }
