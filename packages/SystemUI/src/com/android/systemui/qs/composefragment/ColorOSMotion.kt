@@ -99,6 +99,13 @@ internal fun Modifier.colorOSModuleReveal(index: Int, reveal: () -> Float): Modi
 }
 
 /**
+ * Fades content in and out with the module at [index] without moving it, for the header buttons,
+ * which keep their place above the panel.
+ */
+internal fun Modifier.colorOSModuleFade(index: Int, reveal: () -> Float): Modifier =
+    graphicsLayer { alpha = colorOSCascadeAlpha(reveal(), index) }
+
+/**
  * The glass under a module is a window blur, which takes neither the fade nor the movement of the
  * module: it fades with the module here, so each tile keeps its outline while it shows.
  */

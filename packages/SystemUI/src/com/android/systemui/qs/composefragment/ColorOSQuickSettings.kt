@@ -335,10 +335,15 @@ internal fun ContentScope.ColorOSQuickSettingsLayout(
     val reveal: () -> Float = { colorOSExpansionReveal(expansion()) }
     // The glass is a blur region of the window, so it does not follow the alpha the scene
     // transition gives the content. The content fades in later than the panel is revealed, and
-    // without its alpha the glass would show up before the tiles do.
+    // without its alpha the glass would show up before the tiles do. The alpha is not known yet
+    // while the content has not been placed in the transition, the content is not drawn then, and
+    // neither is the glass. A panel that is not in a transition is fully there.
     val glassBlur =
         rememberColorOSGlassBlur {
-            glassAlpha() * (QuickSettings.Elements.QuickSettingsContent.currentAlpha() ?: 1f)
+            val sceneAlpha =
+                QuickSettings.Elements.QuickSettingsContent.currentAlpha()
+                    ?: if (layoutState.currentTransition == null) 1f else 0f
+            glassAlpha() * sceneAlpha
         }
     val glass = colorOSGlass(blurred = glassBlur != null)
 
@@ -356,29 +361,43 @@ internal fun ContentScope.ColorOSQuickSettingsLayout(
             // their own at the top of the panel, taken from the height of the grid.
             val headerRow = ColorOSHeaderButtonSize + ColorOSGap
             val fullWidth = maxWidth
-            Column(Modifier.fillMaxWidth(), verticalArrangement = spacedBy(ColorOSGap)) {
-                Box(Modifier.fillMaxWidth().height(ColorOSHeaderButtonSize)) { header() }
-                ColorOSTabletLayout(
-                    mediaHost = mediaHost,
-                    tiles = tiles,
-                    largeTiles = largeTiles,
-                    infiniteGridLayout = infiniteGridLayout,
-                    brightnessViewModel = brightnessViewModel,
-                    audioVolumeInteractor = audioVolumeInteractor,
-                    showMedia = showMedia,
-                    media = media,
-                    listening = listening,
-                    glass = glass,
-                    glassBlur = glassBlur,
-                    labelHeight = labelHeight,
-                    labelsHidden = labelsHidden,
-                    availableHeight =
-                        if (availableHeight == Dp.Unspecified) Dp.Unspecified
-                        else availableHeight - headerRow,
-                    fullWidth = fullWidth,
-                    onOpenDevices = onOpenDevices,
-                    reveal = { m -> m.colorOSModuleReveal(2, reveal) },
-                )
+            // The tablet grid is one module: its glass fades with the cells, like the others.
+            CompositionLocalProvider(LocalColorOSGlassBlur provides glassBlur) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = spacedBy(ColorOSGap)) {
+                    // The buttons show with the grid below them, not with the panel before it.
+                    ColorOSModuleGlass(2, reveal) {
+                        Box(
+                            Modifier.fillMaxWidth()
+                                .height(ColorOSHeaderButtonSize)
+                                .colorOSModuleFade(2, reveal)
+                        ) {
+                            header()
+                        }
+                    }
+                    ColorOSModuleGlass(2, reveal) {
+                        ColorOSTabletLayout(
+                            mediaHost = mediaHost,
+                            tiles = tiles,
+                            largeTiles = largeTiles,
+                            infiniteGridLayout = infiniteGridLayout,
+                            brightnessViewModel = brightnessViewModel,
+                            audioVolumeInteractor = audioVolumeInteractor,
+                            showMedia = showMedia,
+                            media = media,
+                            listening = listening,
+                            glass = glass,
+                            glassBlur = LocalColorOSGlassBlur.current,
+                            labelHeight = labelHeight,
+                            labelsHidden = labelsHidden,
+                            availableHeight =
+                                if (availableHeight == Dp.Unspecified) Dp.Unspecified
+                                else availableHeight - headerRow,
+                            fullWidth = fullWidth,
+                            onOpenDevices = onOpenDevices,
+                            reveal = { m -> m.colorOSModuleReveal(2, reveal) },
+                        )
+                    }
+                }
             }
             SideEffect { onFitChanged(true) }
             return@BoxWithConstraints
@@ -399,8 +418,17 @@ internal fun ContentScope.ColorOSQuickSettingsLayout(
                 // The room the shade header keeps above the panel, with the two buttons at the top.
                 // The status line in it is drawn by the shade header. The gap of the column is
                 // part of the height, so the panel ends up where it was without the buttons.
+                // The buttons show with the top module, not with the panel before it.
                 if (headerHeight > gap) {
-                    Box(Modifier.fillMaxWidth().height(headerHeight - gap)) { header() }
+                    ColorOSModuleGlass(1, reveal) {
+                        Box(
+                            Modifier.fillMaxWidth()
+                                .height(headerHeight - gap)
+                                .colorOSModuleFade(1, reveal)
+                        ) {
+                            header()
+                        }
+                    }
                 }
 
                 ColorOSTopModules(
