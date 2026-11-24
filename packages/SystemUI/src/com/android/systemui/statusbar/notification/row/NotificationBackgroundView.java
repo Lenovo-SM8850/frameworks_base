@@ -127,6 +127,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
     // Liquid Glass
     private boolean mHeadsUpGlass;
     private boolean mGlassCard;
+    private boolean mGlassBlurAvailable = true;
     private int mHeadsUpMaterial = BackgroundBlurDrawable.MATERIAL_NONE;
     private final RectF mGlassBounds = new RectF();
 
@@ -246,8 +247,16 @@ public class NotificationBackgroundView extends View implements Dumpable,
      */
     private boolean isGlassCard() {
         return mIsBlurSupported
+                && mGlassBlurAvailable
                 && mTintColor == SurfaceEffectColors.surfaceEffect1(getContext())
                 && (mHeadsUpGlass || LiquidGlassShade.ownsShade(getContext()));
+    }
+
+    /** Without window blur the card keeps its own color, as there is nothing to frost. */
+    public void setGlassBlurAvailable(boolean available) {
+        if (mGlassBlurAvailable == available) return;
+        mGlassBlurAvailable = available;
+        if (mBackground != null) setTint(mTintColor);
     }
 
     private void drawGlassRim(Canvas canvas, Rect bounds) {
