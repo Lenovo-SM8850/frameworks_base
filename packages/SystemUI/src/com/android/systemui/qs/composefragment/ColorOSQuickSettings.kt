@@ -76,9 +76,12 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.booleanResource
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -114,7 +117,9 @@ import com.android.systemui.grid.ui.compose.GridSpan
 import com.android.systemui.grid.ui.compose.PlacedGridItem
 import com.android.systemui.grid.ui.compose.TwoDimensionalSpannedGrid
 import com.android.systemui.grid.ui.compose.calculate2DPlacements
+import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.footer.ui.compose.rememberSystemSettingEnabled
+import com.android.systemui.qs.panels.ui.viewmodel.QSColumnsViewModel
 import com.android.systemui.shade.QsHeaderImageTint
 import com.android.systemui.qs.panels.ui.compose.GridLayout
 import com.android.systemui.qs.panels.ui.compose.TileListener
@@ -301,6 +306,7 @@ internal fun ContentScope.ColorOSQuickSettingsLayout(
     tiles: List<TileViewModel>,
     gridLayout: GridLayout,
     infiniteGridLayout: InfiniteGridLayout,
+    columnsViewModelFactory: QSColumnsViewModel.Factory,
     brightnessViewModel: BrightnessSliderViewModel,
     audioVolumeInteractor: AudioVolumeInteractor,
     showMedia: Boolean,
@@ -380,6 +386,7 @@ internal fun ContentScope.ColorOSQuickSettingsLayout(
                             tiles = tiles,
                             largeTiles = largeTiles,
                             infiniteGridLayout = infiniteGridLayout,
+                            columnsViewModelFactory = columnsViewModelFactory,
                             brightnessViewModel = brightnessViewModel,
                             audioVolumeInteractor = audioVolumeInteractor,
                             showMedia = showMedia,
@@ -1321,7 +1328,8 @@ private fun ColorOSHeaderButton(
 
 /**
  * The large screen ColorOS panel: every tile, the media card, the sliders, the ringer switch and My
- * Devices on one four column grid, in the order and sizes of the editor, in pages.
+ * Devices on one grid of [rememberColorOSTabletColumns], in the order and sizes of the editor, in
+ * pages.
  */
 @Composable
 private fun ContentScope.ColorOSTabletLayout(
@@ -1329,6 +1337,7 @@ private fun ContentScope.ColorOSTabletLayout(
     tiles: List<TileViewModel>,
     largeTiles: Set<String>,
     infiniteGridLayout: InfiniteGridLayout,
+    columnsViewModelFactory: QSColumnsViewModel.Factory,
     brightnessViewModel: BrightnessSliderViewModel,
     audioVolumeInteractor: AudioVolumeInteractor,
     showMedia: Boolean,
@@ -1343,7 +1352,8 @@ private fun ContentScope.ColorOSTabletLayout(
     onOpenDevices: () -> Unit,
     reveal: @Composable (Modifier) -> Modifier,
 ) {
-    val metrics = rememberColorOSTabletMetrics()
+    val columns = rememberColorOSTabletColumns(columnsViewModelFactory)
+    val metrics = rememberColorOSTabletMetrics(columns)
     val saved by rememberColorOSTabletLayout()
     val bySpec = remember(tiles) { tiles.associateBy { it.spec.spec } }
     val entries =
@@ -1537,18 +1547,52 @@ internal fun colorOSTabletSpan(entry: ColorOSTabletEntry, large: Set<String>): G
         else -> GridSpan(colSpan = if (entry.key in large) 2 else 1, rowSpan = 1)
     }
 
-/** Sizes of the large screen panel: its tile (pill height, slider width) and its gap. */
-internal data class ColorOSTabletMetrics(val tile: Dp, val gap: Dp) {
+/** Sizes of the large screen panel: its tile (pill height, slider width), its gap and columns. */
+internal data class ColorOSTabletMetrics(
+    val tile: Dp,
+    val gap: Dp,
+    val columns: Int = ColorOSTabletColumns,
+) {
     val width: Dp
-        get() = tile * ColorOSTabletColumns + gap * (ColorOSTabletColumns - 1)
+        get() = tile * columns + gap * (columns - 1)
 }
 
+/** Fewest and most columns of the large screen panel. */
 internal const val ColorOSTabletColumns = 4
+internal const val ColorOSTabletMaxColumns = 6
 
-/** The panel has the tile and the gap of its editor, the same everywhere. */
+/** The panel has the tile and the gap of its editor, the same everywhere, on [columns]. */
 @Composable
-internal fun rememberColorOSTabletMetrics(): ColorOSTabletMetrics =
-    ColorOSTabletMetrics(CommonTileDefaults.ColorOSTileHeight, ColorOSGap)
+internal fun rememberColorOSTabletMetrics(columns: Int): ColorOSTabletMetrics =
+    ColorOSTabletMetrics(CommonTileDefaults.ColorOSTileHeight, ColorOSGap, columns)
+
+/**
+ * Columns of the large screen panel: those of the grid of the other styles, so the column setting
+ * and the orientation change them the same way, from [ColorOSTabletColumns] to
+ * [ColorOSTabletMaxColumns].
+ */
+@Composable
+internal fun rememberColorOSTabletColumns(factory: QSColumnsViewModel.Factory): Int {
+    val columns =
+        rememberViewModel(traceName = "ColorOSTabletColumns", key = factory) {
+            factory.createWithoutMediaTracking()
+        }
+    // The tiles keep their size: a pane too narrow for the columns gets fewer of them. The pane is
+    // half the screen in split shade, less the margin on each side. Six columns in landscape can
+    // reach into the side inset of the panel, see ColorOSTabletGrid.
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val splitShade =
+        booleanResource(R.bool.config_use_split_notification_shade) ||
+            booleanResource(R.bool.force_config_use_split_notification_shade)
+    val paneWidth =
+        (if (splitShade) screenWidth / 2 else screenWidth) -
+            dimensionResource(R.dimen.qs_horizontal_margin) * 2
+    val tile = CommonTileDefaults.ColorOSTileHeight
+    var fit = columns.columns.coerceIn(ColorOSTabletColumns, ColorOSTabletMaxColumns)
+    while (fit > ColorOSTabletColumns && tile * fit + ColorOSGap * (fit - 1) > paneWidth) fit--
+    return fit
+}
+
 /** Height of the rows of a page, with the labelled ones taller by [label]. */
 private fun pageHeight(
     placements: List<PlacedGridItem>,
@@ -1571,7 +1615,7 @@ internal data class ColorOSTabletPage(val indices: List<Int>, val placements: Li
 
 /**
  * The pages of the panel: as many rows a page as fit [available], at least two, flowing [spans] in
- * order over the four columns. Each placement is reindexed to its page.
+ * order over the columns of [metrics]. Each placement is reindexed to its page.
  */
 internal fun colorOSTabletPages(
     spans: List<GridSpan>,
@@ -1580,7 +1624,7 @@ internal fun colorOSTabletPages(
     available: Dp,
 ): List<ColorOSTabletPage> {
     fun paged(rows: Int): List<ColorOSTabletPage> {
-        val placed = calculate2DPlacements(spans, ColorOSTabletColumns, maxRowsPerPage = rows)
+        val placed = calculate2DPlacements(spans, metrics.columns, maxRowsPerPage = rows)
         return placed
             .groupBy { it.row / rows }
             .toSortedMap()
@@ -1614,9 +1658,9 @@ private const val ColorOSTabletMaxRows = 10
 private val ColorOSTabletDotsHeight = 20.dp
 
 /**
- * The grid of the large screen panel: every tile and item on four columns, in pages. [item] draws
- * one entry in the cells it is given. The pager spans the width it is given so the next page slides
- * in whole, and each page keeps to the four columns in its middle.
+ * The grid of the large screen panel: every tile and item on the columns of [metrics], in pages.
+ * [item] draws one entry in the cells it is given. The pager spans the width it is given so the
+ * next page slides in whole, and each page keeps to the columns in its middle.
  */
 @Composable
 internal fun ColorOSTabletGrid(
@@ -1650,7 +1694,7 @@ internal fun ColorOSTabletGrid(
             val page = pages[pageIndex]
             val pageSpans = page.indices.map { spans[it] }
             TwoDimensionalSpannedGrid(
-                columns = ColorOSTabletColumns,
+                columns = metrics.columns,
                 columnSpacing = metrics.gap,
                 rowSpacing = colorOSTabletRowGap(metrics, label),
                 spans = pageSpans,

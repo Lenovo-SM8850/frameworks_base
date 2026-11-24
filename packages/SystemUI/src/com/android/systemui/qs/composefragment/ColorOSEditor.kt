@@ -273,10 +273,14 @@ internal fun ColorOSEditor(editViewModel: EditModeViewModel, modifier: Modifier 
 
     val labelColor = MaterialTheme.colorScheme.onSurface
 
+    val tabletColumns =
+        if (tablet) rememberColorOSTabletColumns(editViewModel.columnsViewModelFactory)
+        else ColorOSTabletColumns
     BoxWithConstraints(
         modifier.pointerInput(Unit) { detectTapGestures {} }.fillMaxWidth()
     ) {
-        val columns = 4 // ColorOS standard phone grid is 4 columns
+        // 4 columns on a phone, those of the panel on a tablet.
+        val columns = tabletColumns
         // The grid lives inside the padded scroll column, so size cells from the inner width,
         // otherwise the last column overflows and gets clipped at the screen edge.
         val cellW = (maxWidth - EditorHorizontalPadding * 2) / columns
