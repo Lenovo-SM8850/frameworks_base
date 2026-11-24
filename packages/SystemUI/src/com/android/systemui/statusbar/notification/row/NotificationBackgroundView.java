@@ -285,7 +285,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
      * shade colors are never touched, those stay with ShadeColors and shade_color_style.
      */
     private int surfaceFor(int tintColor) {
-        if (mDozing || tintColor != mNormalColor) return tintColor;
+        if (mDozing || !mPlainCard || !mGlassBlurAvailable) return tintColor;
         // The ColorOS material frosts the card itself, so the fill stays clear. The light card
         // material is too bright for the dark text, it gets a light frost under it.
         if (mCosMaterial != 0) {
@@ -306,6 +306,20 @@ public class NotificationBackgroundView extends View implements Dumpable,
     }
 
     private boolean mHeadsUpGlass;
+
+    // Set by the row for a plain translucent card, the only card that gets the glass fill.
+    private boolean mPlainCard;
+
+    private boolean mGlassBlurAvailable = true;
+
+    /** Without window blur the card keeps its own color, as there is no material behind it. */
+    public void setGlassBlurAvailable(boolean available) {
+        if (mGlassBlurAvailable == available) return;
+        mGlassBlurAvailable = available;
+        if (mBackground != null) {
+            setTint(mTintColor != 0 ? mTintColor : mNormalColor);
+        }
+    }
 
     private int mCosMaterial;
 
@@ -342,7 +356,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private void updateCosMaterial() {
         mCosMaterial = 0;
         if (mBackgroundBlurDrawable == null) return;
-        if (LiquidGlassShade.isCosStyle(getContext())) {
+        if (mPlainCard && mGlassBlurAvailable && LiquidGlassShade.isCosStyle(getContext())) {
             final boolean dark = (getResources().getConfiguration().uiMode
                     & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
             if (mHeadsUpGlass) {
@@ -682,6 +696,12 @@ public class NotificationBackgroundView extends View implements Dumpable,
     }
 
     public void setTint(int tintColor) {
+        setTint(tintColor, mPlainCard);
+    }
+
+    /** @param plain whether this is the plain translucent card color, not a tinted or opaque one */
+    public void setTint(int tintColor, boolean plain) {
+        mPlainCard = plain;
         updateCosMaterial();
         Drawable baseLayer = getBaseBackgroundLayer();
         final int surface = surfaceFor(tintColor);

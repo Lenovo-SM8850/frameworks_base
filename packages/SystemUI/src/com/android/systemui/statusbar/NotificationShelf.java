@@ -1189,7 +1189,9 @@ public class NotificationShelf extends ActivatableNotificationView {
     }
 
     /** Whether window blur is available for the lock screen glass pill. */
+    @Override
     public void setGlassBlurAvailable(boolean available) {
+        super.setGlassBlurAvailable(available);
         if (mGlassBlurAvailable == available) return;
         mGlassBlurAvailable = available;
         updateIfNeeded();
