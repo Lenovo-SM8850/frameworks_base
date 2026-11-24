@@ -181,13 +181,17 @@ internal fun ContentScope.AxQsMixedGrid(
                 connectivityTiles)
             .distinct()
 
+    // An element that is not placed yet in a transition is not drawn, and neither is its glass.
+    fun glassAlpha(key: ElementKey): Float =
+        key.currentAlpha() ?: if (layoutState.currentTransition == null) 1f else 0f
+
     val tileContent: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit = { item ->
         (item.value as? AxQsGridValue.Tile)?.let { value ->
             // The same element in both panels of the combined shade, so that a tile moves from its
             // place in one to its place in the other.
             val key = value.viewModel.spec.toElementKey(enableRevealEffect = false)
             Element(key, Modifier.fillMaxSize()) {
-                GlassFade({ key.currentAlpha() ?: 1f }) {
+                GlassFade({ glassAlpha(key) }) {
                     this@AxQsMixedGrid.AxLiveTile(
                         tile = value.viewModel,
                         item = item,
@@ -206,7 +210,7 @@ internal fun ContentScope.AxQsMixedGrid(
             is AxQsGridValue.Control -> {
                 val key = CONTROL_ELEMENTS.getValue(value.control)
                 Element(key, Modifier.fillMaxSize()) {
-                    GlassFade({ key.currentAlpha() ?: 1f }) {
+                    GlassFade({ glassAlpha(key) }) {
                         AxLiveControl(
                             control = value.control,
                             span = item.span,
