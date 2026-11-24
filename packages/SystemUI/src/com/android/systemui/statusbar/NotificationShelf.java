@@ -44,6 +44,7 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.policy.SystemBarUtils;
 import com.android.systemui.animation.ShadeInterpolation;
 import com.android.systemui.qs.shared.style.LiquidGlass;
+import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.shade.transition.LargeScreenShadeInterpolator;
@@ -578,10 +579,11 @@ public class NotificationShelf extends ActivatableNotificationView {
 
         // TODO(b/172289889) transition last icon in shelf to notification icon and vice versa.
         setVisibility(isHidden ? View.INVISIBLE : View.VISIBLE);
-        // The lock screen pill is glass over the wallpaper, so its icons stay white there.
+        // The lock screen pill is glass over the wallpaper, so its icons stay white there. The
+        // light glass card makes the pill light, so there they keep the text color.
         mShelfIcons.setForcedOverrideIconColor(
                 mAmbientState.isOnKeyguard() && LiquidGlass.isEnabled(getContext())
-                        ? Color.WHITE : 0);
+                        && !isLightGlassPill() ? Color.WHITE : 0);
         mShelfIcons.calculateIconXTranslations();
         mShelfIcons.applyIconStates();
         for (int i = 0; i < getHostLayoutChildCount(); i++) {
@@ -711,6 +713,13 @@ public class NotificationShelf extends ActivatableNotificationView {
 
     private int getHostLayoutTransientViewCount() {
         return mHostLayout.getTransientViewCount();
+    }
+
+    /** Whether the pill takes the light ColorOS card material, see NotificationBackgroundView. */
+    private boolean isLightGlassPill() {
+        return LiquidGlassShade.isCosStyle(getContext())
+                && (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                        != Configuration.UI_MODE_NIGHT_YES;
     }
 
     private void updateIconClipAmount(ExpandableNotificationRow row) {
