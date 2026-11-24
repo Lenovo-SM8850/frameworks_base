@@ -1650,7 +1650,15 @@ constructor(
                                         listening = isListening,
                                         // ColorOS 17 uses ~39dp side margins; the stock QS
                                         // margin already gives ~16dp, so add the rest.
-                                        modifier = Modifier.padding(horizontal = 23.dp),
+                                        // Closing on the lockscreen, the modules fade out with
+                                        // their glass before the notifications clip them.
+                                        modifier =
+                                            Modifier.padding(horizontal = 23.dp).graphicsLayer {
+                                                alpha =
+                                                    colorOSKeyguardCloseFade(
+                                                        viewModel.keyguardCloseExpansion
+                                                    )
+                                            },
                                         availableHeight = colorOSAvailableHeight,
                                         onFitChanged = { colorOSContentFits = it },
                                         headerHeight = if (colorOSHeader) qsExtraPadding else 0.dp,
@@ -1693,7 +1701,10 @@ constructor(
                                                 !viewModel.isEditing
                                             ) {
                                                 viewModel.glassAlpha *
-                                                    colorOSLaunchGlassFade(launchProgress)
+                                                    colorOSLaunchGlassFade(launchProgress) *
+                                                    colorOSKeyguardCloseFade(
+                                                        viewModel.keyguardCloseExpansion
+                                                    )
                                             } else {
                                                 0f
                                             }

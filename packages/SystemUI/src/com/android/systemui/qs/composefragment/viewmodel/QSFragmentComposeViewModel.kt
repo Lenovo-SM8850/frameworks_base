@@ -57,6 +57,7 @@ import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.qs.FooterActionsController
 import com.android.systemui.qs.QSEvent
+import com.android.systemui.qs.composefragment.ColorOSKeyguardCloseFadeStart
 import com.android.systemui.qs.composefragment.dagger.QSFragmentComposeLog
 import com.android.systemui.qs.composefragment.dagger.QSFragmentComposeModule
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsViewModel
@@ -276,6 +277,22 @@ constructor(
     }
 
     val isQsFullyExpanded by derivedStateOf { expansionState.progress >= 1f && isQsExpanded }
+
+    /**
+     * Whether the quick settings held open on the lockscreen have been out as far as
+     * [ColorOSKeyguardCloseFadeStart] since they were held, so that going back under it is them
+     * closing and not them still opening.
+     */
+    private var isKeyguardCloseArmed by mutableStateOf(false)
+
+    /**
+     * How far out the quick settings held open on the lockscreen really are while they close.
+     * [expansionState] stays at 1 there until they are closed, while their height, and the
+     * notifications that clip them from below, follow this. 1 when they are not closing there.
+     */
+    val keyguardCloseExpansion by derivedStateOf {
+        if (forceQs && isKeyguardCloseArmed && qsExpansion >= 0f) qsExpansion else 1f
+    }
 
     /**
      * Accessibility action for collapsing/expanding QS. The provided runnable is responsible for
@@ -579,6 +596,7 @@ constructor(
         remixDefaultTilesInteractor.start()
         coroutineScope {
             launch { hydrateSquishinessInteractor() }
+            launch { hydrateKeyguardCloseArmed() }
             if (usingMedia && !MediaControlsInComposeFlag.isEnabled) {
                 launch { hydrateQqsMediaExpansion() }
                 launch { hydrateMediaSquishiness() }
@@ -610,6 +628,15 @@ constructor(
     private suspend fun hydrateSquishinessInteractor() {
         snapshotFlow { constrainedSquishinessFraction }
             .collect { squishinessInteractor.setSquishinessValue(it) }
+    }
+
+    private suspend fun hydrateKeyguardCloseArmed() {
+        snapshotFlow {
+                forceQs &&
+                    qsExpansion >= 0f &&
+                    (isKeyguardCloseArmed || qsExpansion >= ColorOSKeyguardCloseFadeStart)
+            }
+            .collect { isKeyguardCloseArmed = it }
     }
 
     private suspend fun hydrateQqsMediaExpansion() {
