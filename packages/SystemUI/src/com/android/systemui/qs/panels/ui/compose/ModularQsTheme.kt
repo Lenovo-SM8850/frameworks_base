@@ -60,6 +60,11 @@ data class ModularQsPalette(
     val rim: Brush? = null,
     /** The colors of the tiles that don't have the ones of the others while they are on. */
     val tileAccents: Map<String, ModularQsAccent> = emptyMap(),
+    /**
+     * The colors of the sound mode tile, of the ring mode and of the other modes, where the style
+     * draws it lit in every mode. Null where it is on in the ring mode only.
+     */
+    val soundAccents: Pair<ModularQsAccent, ModularQsAccent>? = null,
 )
 
 data class ModularQsAccent(val active: Color, val content: Color)
@@ -208,8 +213,13 @@ object ModularQsColors {
     /** Gives a tile that is on the colors it has instead of the ones of the others. */
     @Composable
     @ReadOnlyComposable
-    fun accented(spec: String, colors: TileColors, isSmall: Boolean): TileColors {
-        val accent = palette.tileAccents[spec] ?: return colors
+    fun accented(
+        spec: String,
+        colors: TileColors,
+        isSmall: Boolean,
+        soundAccent: ModularQsAccent? = null,
+    ): TileColors {
+        val accent = soundAccent ?: palette.tileAccents[spec] ?: return colors
         return if (isSmall) {
             colors.copy(background = accent.active, label = accent.content, icon = accent.content)
         } else {
@@ -327,6 +337,12 @@ private fun colorOsPalette(): ModularQsPalette {
                 "dark" to ink,
                 "night" to ink,
             ),
+        soundAccents =
+            if (dark) {
+                accent(ColorOsRed).let { it to it }
+            } else {
+                accent(ColorOsRingBlue) to accent(ColorOsRed)
+            },
     )
 }
 
@@ -398,6 +414,8 @@ private val HarmonyBlue = Color(0xFF0A59F7)
 private val ColorOsBlue = Color(0xFF0068FF)
 private val ColorOsGreen = Color(0xFF16A34A)
 private val ColorOsRed = Color(0xFFF2453D)
+/** The ring mode has a blue circle on the light panel, as it does in MiraCLO. */
+private val ColorOsRingBlue = Color(0xFF1A7CFF)
 private val ColorOsInk = Color(0xFF1C1C1E)
 private val ColorOsActive = Color(0xF2FFFFFF)
 

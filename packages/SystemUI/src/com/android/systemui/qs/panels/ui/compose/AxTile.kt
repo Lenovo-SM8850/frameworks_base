@@ -109,6 +109,7 @@ import com.android.systemui.qs.panels.ui.viewmodel.toIconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.toUiState
 import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.qs.tileimpl.QSTileImpl
+import com.android.systemui.qs.tiles.RemixSoundTile
 import com.android.systemui.qs.ui.compose.borderOnFocus
 import com.android.systemui.res.R
 import kotlinx.coroutines.CoroutineScope
@@ -138,16 +139,33 @@ fun ContentScope.AxTile(
         val currentBounceableInfo by rememberUpdatedState(bounceableInfo)
         val res = axResources()
 
-        val uiState by
+        val tileUiState by
             produceState(tile.currentState.toUiState(res), tile, res) {
                 tile.state.collect { value = it.toUiState(res) }
             }
-        val isClickable = uiState.visualState != STATE_UNAVAILABLE
 
         val icon by
             produceState(tile.currentState.toIconProvider(), tile) {
                 tile.state.collect { value = it.toIconProvider() }
             }
+
+        // A style may draw the sound mode tile lit in every mode, the mode is in its icon and
+        // colors.
+        val soundAccent =
+            if (tile.spec.spec == RemixSoundTile.TILE_SPEC) {
+                ModularQsColors.palette.soundAccents?.let { (ring, other) ->
+                    if (icon.showsSilencedRinger()) other else ring
+                }
+            } else {
+                null
+            }
+        val uiState =
+            if (soundAccent != null) {
+                tileUiState.copy(visualState = STATE_ACTIVE)
+            } else {
+                tileUiState
+            }
+        val isClickable = uiState.visualState != STATE_UNAVAILABLE
 
         // A round ColorOS tile records at once, its chevron opens the recording options.
         val isDualTarget =
@@ -165,7 +183,7 @@ fun ContentScope.AxTile(
             )
         val colors =
             if (uiState.visualState == STATE_ACTIVE) {
-                ModularQsColors.accented(tile.spec.spec, stateColors, isOneByOne)
+                ModularQsColors.accented(tile.spec.spec, stateColors, isOneByOne, soundAccent)
             } else {
                 stateColors
             }
@@ -681,6 +699,17 @@ object AxTileColorsDefaults {
             mutableStateOf(RoundedCornerShape(corner))
         }
     }
+}
+
+/** Whether the sound mode tile shows one of the icons of a ringer that does not ring. */
+private fun IconProvider.showsSilencedRinger(): Boolean {
+    val resId =
+        when (val tileIcon = icon) {
+            is QSTileImpl.DrawableIconWithRes -> tileIcon.resourceId
+            is QSTileImpl.ResourceIcon -> tileIcon.resId
+            else -> null
+        }
+    return resId == R.drawable.ic_volume_ringer_vibrate || resId == R.drawable.ic_volume_ringer_mute
 }
 
 @Composable
