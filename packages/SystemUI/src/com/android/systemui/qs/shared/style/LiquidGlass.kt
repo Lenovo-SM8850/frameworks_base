@@ -1101,7 +1101,12 @@ val LocalGlassClipWindow =
     compositionLocalOf<() -> androidx.compose.ui.geometry.Rect?> { { null } }
 
 @Composable
-fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0, clipSideways: Boolean = false): Modifier {
+fun Modifier.glassBlurRegion(
+    shape: Shape,
+    material: Int = 0,
+    clipSideways: Boolean = false,
+    fadeRadius: Boolean = false,
+): Modifier {
     val view = LocalView.current
     val drawable = remember(view) { arrayOfNulls<BackgroundBlurDrawable>(1) }
     // Light text would disappear over bright content, so its glass is toned down there.
@@ -1147,14 +1152,17 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0, clipSideways: Bool
     val rimRect = remember { RectF() }
     val rimRadii = remember { FloatArray(8) }
     val overArtPath = remember { Path() }
-    LaunchedEffect(fade, allowed) {
+    LaunchedEffect(fade, allowed, radius, fadeRadius) {
         androidx.compose.runtime.snapshotFlow {
                 if (allowed()) (fade() * ShadeLaunchFade.alpha).coerceIn(0f, 1f) else 0f
             }
             .collect { alpha ->
                 val blur = drawable[0] ?: return@collect
                 if (alpha < 0.01f) blur.setVisible(false, false)
-                else blur.setAlpha((alpha * 255).toInt())
+                else {
+                    blur.setAlpha((alpha * 255).toInt())
+                    if (fadeRadius) blur.setBlurRadius((radius * alpha).toInt())
+                }
             }
     }
     fun visibleBounds(): androidx.compose.ui.geometry.Rect {
@@ -1286,7 +1294,7 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0, clipSideways: Bool
                 blur.setVisible(true, false)
                 blur.setMaterial(glassMaterial)
                 blur.setColor(0)
-                blur.setBlurRadius(radius)
+                blur.setBlurRadius(if (fadeRadius) (radius * alpha).toInt() else radius)
                 blur.setCornerRadius(
                     rimRadii[0],
                     rimRadii[1],
