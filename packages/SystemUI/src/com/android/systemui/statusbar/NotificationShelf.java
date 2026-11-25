@@ -91,6 +91,7 @@ public class NotificationShelf extends ActivatableNotificationView {
     @VisibleForTesting
     public NotificationShelfBackgroundView mBackgroundNormal;
     private boolean mHideBackground;
+    private boolean mGlassBlurAvailable;
     private int mStatusBarHeight;
     private boolean mEnableNotificationClipping;
     private AmbientState mAmbientState;
@@ -530,9 +531,13 @@ public class NotificationShelf extends ActivatableNotificationView {
                 int ownColorUntinted = expandableRow.getBackgroundColorWithoutTint();
                 if (viewStart >= shelfStart && mNotGoneIndex == -1) {
                     mNotGoneIndex = notGoneIndex;
-                    setTintColor(previousColor);
-                    setOverrideTintColor(colorTwoBefore, transitionAmount);
-                    needsToResetOverrideTint = false;
+                    // The glass pill keeps the plain card color: a tint makes it a tinted card,
+                    // which does not get the card material.
+                    if (!usesKeyguardGlass()) {
+                        setTintColor(previousColor);
+                        setOverrideTintColor(colorTwoBefore, transitionAmount);
+                        needsToResetOverrideTint = false;
+                    }
 
                 } else if (mNotGoneIndex == -1) {
                     colorTwoBefore = previousColor;
@@ -715,9 +720,10 @@ public class NotificationShelf extends ActivatableNotificationView {
         return mHostLayout.getTransientViewCount();
     }
 
-    /** Whether the pill takes the light ColorOS card material, see NotificationBackgroundView. */
+    /** Whether the pill takes the light card color in NotificationBackgroundView. */
     private boolean isLightGlassPill() {
-        return LiquidGlassShade.isCosStyle(getContext())
+        return (LiquidGlassShade.isCosStyle(getContext())
+                || LiquidGlassShade.ownsShade(getContext()))
                 && (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                         != Configuration.UI_MODE_NIGHT_YES;
     }
@@ -1182,10 +1188,31 @@ public class NotificationShelf extends ActivatableNotificationView {
         }
     }
 
+    /** Whether window blur is available for the lock screen glass pill. */
+    public void setGlassBlurAvailable(boolean available) {
+        if (mGlassBlurAvailable == available) return;
+        mGlassBlurAvailable = available;
+        updateIfNeeded();
+    }
+
     @Override
     protected boolean usesTransparentBackground() {
         return super.usesTransparentBackground()
                 && mAmbientState != null
-                && !mAmbientState.isOnKeyguard();
+                && (!mAmbientState.isOnKeyguard() || usesKeyguardGlass());
+    }
+
+    /**
+     * Whether the pill on the lock screen is glass like the cards: it needs the translucent card
+     * color for the card material, which the shelf otherwise does not use on the lock screen.
+     * It is glass only where the cards themselves can be transparent, so without window blur it
+     * keeps the tint of the row it covers.
+     */
+    private boolean usesKeyguardGlass() {
+        return mGlassBlurAvailable && mAmbientState != null && mAmbientState.isOnKeyguard()
+                && !mAmbientState.isDozing()
+                && (LiquidGlassShade.ownsShade(getContext())
+                        || LiquidGlassShade.isColorOsShade(getContext()))
+                && super.usesTransparentBackground();
     }
 }
