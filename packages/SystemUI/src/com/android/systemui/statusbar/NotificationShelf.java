@@ -43,6 +43,7 @@ import com.android.internal.policy.SystemBarUtils;
 import com.android.systemui.animation.ShadeInterpolation;
 import com.android.systemui.dump.util.DumpUtilsKt;
 import com.android.systemui.qs.shared.style.LiquidGlass;
+import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.notification.shared.DualShadePinnedHunFix;
@@ -89,6 +90,7 @@ public class NotificationShelf extends ActivatableNotificationView {
     @VisibleForTesting
     public NotificationShelfBackgroundView mBackgroundNormal;
     private boolean mHideBackground;
+    private boolean mGlassBlurAvailable;
     private int mStatusBarHeight;
     private boolean mEnableNotificationClipping;
     private AmbientState mAmbientState;
@@ -551,9 +553,13 @@ public class NotificationShelf extends ActivatableNotificationView {
                 int ownColorUntinted = expandableRow.getBackgroundColorWithoutTint();
                 if (viewStart >= shelfStart && mNotGoneIndex == -1) {
                     mNotGoneIndex = notGoneIndex;
-                    setTintColor(previousColor);
-                    setOverrideTintColor(colorTwoBefore, transitionAmount);
-                    needsToResetOverrideTint = false;
+                    // The glass pill keeps the plain card color: a tint makes it a tinted card,
+                    // which does not get the card material.
+                    if (!usesKeyguardGlass()) {
+                        setTintColor(previousColor);
+                        setOverrideTintColor(colorTwoBefore, transitionAmount);
+                        needsToResetOverrideTint = false;
+                    }
 
                 } else if (mNotGoneIndex == -1) {
                     colorTwoBefore = previousColor;
@@ -1184,5 +1190,25 @@ public class NotificationShelf extends ActivatableNotificationView {
             setHasItemsInStableShelf(hasItemsInStableShelf);
             mShelfIcons.setAnimationsEnabled(mAnimationsEnabled);
         }
+    }
+
+    /** Whether window blur is available for the lock screen glass pill. */
+    public void setGlassBlurAvailable(boolean available) {
+        if (mGlassBlurAvailable == available) return;
+        mGlassBlurAvailable = available;
+        updateIfNeeded();
+    }
+
+    /**
+     * Whether the pill on the lock screen is glass like the cards. It is glass only where the
+     * cards themselves can be transparent, so without window blur it keeps the tint of the row
+     * it covers.
+     */
+    private boolean usesKeyguardGlass() {
+        return mGlassBlurAvailable && mAmbientState != null && mAmbientState.isOnKeyguard()
+                && !mAmbientState.isDozing()
+                && (LiquidGlassShade.ownsShade(getContext())
+                        || LiquidGlassShade.isColorOsShade(getContext()))
+                && usesTransparentBackground();
     }
 }
