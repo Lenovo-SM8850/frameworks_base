@@ -209,8 +209,8 @@ public class ScrimView extends View {
         }
         mGlass.setVisible(true, false);
         mGlass.setMaterial(mGlassMaterial);
-        mGlass.setBlurRadius(Math.round(mGlassRadiusPx > 0f ? mGlassRadiusPx
-                : GLASS_BLUR_RADIUS_DP * getResources().getDisplayMetrics().density));
+        mGlass.setBlurRadius(Math.round((mGlassRadiusPx > 0f ? mGlassRadiusPx
+                : GLASS_BLUR_RADIUS_DP * getResources().getDisplayMetrics().density) * alpha));
         mGlass.setCornerRadius(0f);
         mGlass.setAlpha(Math.round(alpha * 255));
         mGlass.setBounds(0, 0, getWidth(), getHeight());
