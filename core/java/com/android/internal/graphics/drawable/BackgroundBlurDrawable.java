@@ -48,6 +48,7 @@ import com.android.internal.annotations.VisibleForTesting;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 
 /**
  * A drawable that keeps track of a blur region, pokes a hole under it, and propagates its state
@@ -317,8 +318,12 @@ public final class BackgroundBlurDrawable extends Drawable {
      */
     public static final class Aggregator {
         private final Object mRtLock = new Object();
-        // Maintains a list of all *visible* blur drawables. Confined to  UI thread
-        private final ArraySet<BackgroundBlurDrawable> mDrawables = new ArraySet();
+        // Maintains a list of all *visible* blur drawables. Confined to  UI thread.
+        // Kept in insertion order: that is the order the regions are sent to the compositor, which
+        // draws a later region over an earlier one. A drawable that becomes visible later (e.g. a
+        // child added after its parent) therefore ends up on top of the ones registered before it.
+        // A drawable that is hidden and shown again is re-appended, i.e. moves to the top.
+        private final LinkedHashSet<BackgroundBlurDrawable> mDrawables = new LinkedHashSet<>();
         @GuardedBy("mRtLock")
         private final LongSparseArray<ArrayList<Runnable>> mFrameRtUpdates =
                 new LongSparseArray<>();
@@ -466,12 +471,13 @@ public final class BackgroundBlurDrawable extends Drawable {
                 final int size = mDrawables.size();
                 mDrawablesForFrame = new BackgroundBlurDrawable[size];
                 mBlurRegionsForFrame = new BlurRegion[size];
-                for (int i = 0; i < size; i++) {
-                    BackgroundBlurDrawable drawable = mDrawables.valueAt(i);
+                int i = 0;
+                for (BackgroundBlurDrawable drawable : mDrawables) {
                     mDrawablesForFrame[i] = drawable;
                     mBlurRegionsForFrame[i] = new RoundedRectBlurRegion(EMPTY_RECT_F,
                             drawable.mCornerRadii, drawable.mAlpha / 255f, drawable.mBlurRadius);
                     mBlurRegionsForFrame[i].setMaterial(drawable.mMaterial);
+                    i++;
                 }
                 mHasUiUpdates = false;
             }
