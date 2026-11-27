@@ -915,4 +915,7 @@ interface IAudioService {
 
     @EnforcePermission("BLUETOOTH_PRIVILEGED")
     void closeBluetoothHeadTracker(in IBinder owner);
+
+    @EnforcePermission("BLUETOOTH_PRIVILEGED")
+    boolean setBluetoothSpatialAudioState(String address, boolean enabled, boolean headTracking);
 }
