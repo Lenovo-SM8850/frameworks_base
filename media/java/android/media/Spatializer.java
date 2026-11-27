@@ -112,6 +112,20 @@ public class Spatializer {
     }
 
     /**
+     * Updates the spatial audio preference of a connected Bluetooth headset across profiles.
+     * @hide
+     */
+    @RequiresPermission(android.Manifest.permission.BLUETOOTH_PRIVILEGED)
+    public boolean setBluetoothSpatialAudioState(@NonNull String address, boolean enabled,
+            boolean headTracking) {
+        try {
+            return mAm.getService().setBluetoothSpatialAudioState(address, enabled, headTracking);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    /**
      * @hide
      * Constructor with AudioManager acting as proxy to AudioService
      * @param am a non-null AudioManager
