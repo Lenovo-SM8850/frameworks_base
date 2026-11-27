@@ -278,6 +278,8 @@ public class AudioSystem
     public static final int AUDIO_FORMAT_OPUS           = 0x08000000;
     /** @hide */
     public static final int AUDIO_FORMAT_OPUS_HI_RES    = 0x08000001;
+    /** @hide */
+    public static final int AUDIO_FORMAT_SSC            = 0x70000000;
 
     /** @hide */
     @IntDef(
@@ -295,6 +297,7 @@ public class AudioSystem
                 AUDIO_FORMAT_LC3,
                 AUDIO_FORMAT_OPUS,
                 AUDIO_FORMAT_OPUS_HI_RES,
+                AUDIO_FORMAT_SSC,
             })
     @Retention(RetentionPolicy.SOURCE)
     public @interface AudioFormatNativeEnumForBtCodec {}
@@ -328,6 +331,9 @@ public class AudioSystem
 
     // BluetoothCodecType.CODEC_ID_LHDCV3, which is not part of the module's API surface
     private static final long CODEC_ID_LHDCV3 = 0x4c33_053a_ffL;
+
+    // A2DP vendor codec 0x0103 of company 0x0075, encoded in software
+    private static final long CODEC_ID_SSC = 0x0103_0075_ffL;
 
     /**
      * @hide
@@ -370,6 +376,7 @@ public class AudioSystem
             }
             case AUDIO_FORMAT_OPUS -> BluetoothCodecType.CODEC_ID_OPUS;
             case AUDIO_FORMAT_LHDC -> BluetoothCodecType.CODEC_ID_LHDCV5;
+            case AUDIO_FORMAT_SSC -> CODEC_ID_SSC;
             default -> {
                 Log.e(
                         TAG,
@@ -430,6 +437,9 @@ public class AudioSystem
         }
         if (codecId == BluetoothCodecType.CODEC_ID_LHDCV5 || codecId == CODEC_ID_LHDCV3) {
             return AudioSystem.AUDIO_FORMAT_LHDC;
+        }
+        if (codecId == CODEC_ID_SSC) {
+            return AudioSystem.AUDIO_FORMAT_SSC;
         }
         Log.e(TAG, "Unknown A2DP BT codec: " + codecId + " for conversion to audio format");
         return AudioSystem.AUDIO_FORMAT_DEFAULT;
@@ -678,6 +688,8 @@ public class AudioSystem
                 return "AUDIO_FORMAT_IAMF_BASE_ENHANCED_PCM";
             case /* AUDIO_FORMAT_APTX_ADAPTIVE_PLUS */ 0x35000000:
                 return "AUDIO_FORMAT_APTX_ADAPTIVE_PLUS";
+            case /* AUDIO_FORMAT_SSC             */ 0x70000000:
+                return "AUDIO_FORMAT_SSC";
             default:
                 return "AUDIO_FORMAT_(" + audioFormat + ")";
         }
