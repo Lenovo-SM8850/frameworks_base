@@ -27,6 +27,7 @@ namespace android {
 int register_android_server_ActivityTriggerService(JNIEnv* env);
 int register_android_server_BatteryStatsService(JNIEnv* env);
 int register_android_server_InputManager(JNIEnv* env);
+int register_android_server_audio_BluetoothHeadTracker(JNIEnv* env);
 int register_android_server_input_VirtualInputDeviceController(JNIEnv* env);
 int register_android_server_PowerManagerService(JNIEnv* env);
 int register_android_server_PowerStatsService(JNIEnv* env);
@@ -99,6 +100,7 @@ extern "C" jint JNI_OnLoad(JavaVM* vm, void* /* reserved */)
     register_android_server_power_stats_CpuPowerStatsCollector(env);
     register_android_server_HintManagerService(env);
     register_android_server_InputManager(env);
+    register_android_server_audio_BluetoothHeadTracker(env);
     register_android_server_input_VirtualInputDeviceController(env);
     register_android_server_UsbDeviceManager(vm, env);
     register_android_server_UsbAlsaDevice(env);

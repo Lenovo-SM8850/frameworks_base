@@ -30,6 +30,7 @@ import android.annotation.SystemApi;
 import android.media.CallbackUtil.ListenerInfo;
 import android.media.permission.ClearCallingIdentityContext;
 import android.media.permission.SafeCloseable;
+import android.os.IBinder;
 import android.os.RemoteException;
 import android.util.Log;
 
@@ -57,6 +58,58 @@ public class Spatializer {
     private final @NonNull AudioManager mAm;
 
     private static final String TAG = "Spatializer";
+
+    /**
+     * Opens a head tracker for a connected Bluetooth device.
+     * @hide
+     */
+    @RequiresPermission(android.Manifest.permission.BLUETOOTH_PRIVILEGED)
+    public boolean openBluetoothHeadTracker(@NonNull IBinder owner, @NonNull String address) {
+        try {
+            return mAm.getService().openBluetoothHeadTracker(owner, address);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    /**
+     * Returns 1 when the sensor requests reports, 0 when idle, or -1 when absent.
+     * @hide
+     */
+    @RequiresPermission(android.Manifest.permission.BLUETOOTH_PRIVILEGED)
+    public int getBluetoothHeadTrackerStatus(@NonNull IBinder owner) {
+        try {
+            return mAm.getService().getBluetoothHeadTrackerStatus(owner);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    /**
+     * Sends the 13-byte Bluetooth head tracker HID pose, excluding the report ID.
+     * @hide
+     */
+    @RequiresPermission(android.Manifest.permission.BLUETOOTH_PRIVILEGED)
+    public void sendBluetoothHeadTrackerPose(@NonNull IBinder owner, @NonNull byte[] pose) {
+        try {
+            mAm.getService().sendBluetoothHeadTrackerPose(owner, pose);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    /**
+     * Closes the tracker owned by this token.
+     * @hide
+     */
+    @RequiresPermission(android.Manifest.permission.BLUETOOTH_PRIVILEGED)
+    public void closeBluetoothHeadTracker(@NonNull IBinder owner) {
+        try {
+            mAm.getService().closeBluetoothHeadTracker(owner);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
 
     /**
      * @hide
