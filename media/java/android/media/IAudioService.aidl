@@ -899,4 +899,16 @@ interface IAudioService {
 
     @EnforcePermission("MODIFY_AUDIO_ROUTING")
     int setAppMute(String packageName, boolean mute, int userId);
+
+    @EnforcePermission("BLUETOOTH_PRIVILEGED")
+    boolean openBluetoothHeadTracker(in IBinder owner, String address);
+
+    @EnforcePermission("BLUETOOTH_PRIVILEGED")
+    int getBluetoothHeadTrackerStatus(in IBinder owner);
+
+    @EnforcePermission("BLUETOOTH_PRIVILEGED")
+    oneway void sendBluetoothHeadTrackerPose(in IBinder owner, in byte[] pose);
+
+    @EnforcePermission("BLUETOOTH_PRIVILEGED")
+    void closeBluetoothHeadTracker(in IBinder owner);
 }
