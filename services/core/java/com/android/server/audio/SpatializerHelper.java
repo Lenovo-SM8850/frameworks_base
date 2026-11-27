@@ -143,6 +143,7 @@ public class SpatializerHelper {
      *  {@link Spatializer#HEAD_TRACKING_MODE_DISABLED}.
      */
     private int mDesiredHeadTrackingModeWhenEnabled = Spatializer.HEAD_TRACKING_MODE_RELATIVE_WORLD;
+    private @Nullable Pair<String, String> mBluetoothHeadTrackingDisabledFor;
     private int mSpatOutput = 0;
     private @Nullable ISpatializer mSpat;
     private @Nullable SpatializerCallback mSpatCallback;
@@ -370,6 +371,15 @@ public class SpatializerHelper {
             return;
         }
         final AudioDeviceAttributes currentDevice = sRoutingDevices.get(0);
+        if (mBluetoothHeadTrackingDisabledFor != null
+                && !matchesBluetoothSpatialAudioDevice(currentDevice,
+                        mBluetoothHeadTrackingDisabledFor.first,
+                        mBluetoothHeadTrackingDisabledFor.second)) {
+            mBluetoothHeadTrackingDisabledFor = null;
+            if (mDesiredHeadTrackingMode == Spatializer.HEAD_TRACKING_MODE_DISABLED) {
+                setDesiredHeadTrackingMode(mDesiredHeadTrackingModeWhenEnabled);
+            }
+        }
 
         // is media routed to a new device?
         if (isBluetoothDevice(currentDevice.getInternalType())) {
@@ -584,6 +594,70 @@ public class SpatializerHelper {
             mDeviceBroker.postPersistAudioDeviceSettings();
             logDeviceState(updatedDevice, "addCompatibleAudioDevice");
         }
+    }
+
+    synchronized boolean setBluetoothSpatialAudioState(String address, String identityAddress,
+            boolean enabled, boolean headTracking) {
+        if (!mBinauralSupported || (headTracking && !mIsHeadTrackingSupported)) {
+            return false;
+        }
+        final ArrayList<AudioDeviceAttributes> routingDevices = getRoutingDevices(DEFAULT_ATTRIBUTES);
+        final AudioDeviceAttributes routed = routingDevices.isEmpty() ? null : routingDevices.get(0);
+        final boolean routedHeadset = routed != null
+                && matchesBluetoothSpatialAudioDevice(routed, address, identityAddress);
+        final ArrayList<AudioDeviceAttributes> devices = new ArrayList<>();
+        devices.add(new AudioDeviceAttributes(AudioDeviceAttributes.ROLE_OUTPUT,
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, address));
+        devices.add(new AudioDeviceAttributes(AudioDeviceAttributes.ROLE_OUTPUT,
+                AudioDeviceInfo.TYPE_BLE_HEADSET, address));
+        if (routedHeadset) {
+            // The routed profile may use a different address for the same headset.
+            devices.add(routed);
+        }
+        boolean changed = false;
+        for (AudioDeviceAttributes device : devices) {
+            AdiDeviceState state = findSACompatibleDeviceStateForAudioDeviceAttributes(device);
+            if (state == null) {
+                state = new AdiDeviceState(device.getType(), device.getInternalType(),
+                        device.getAddress());
+                state.setSAEnabled(enabled);
+                state.setHeadTrackerEnabled(headTracking);
+                mDeviceBroker.addOrUpdateDeviceSAStateInInventory(state, true /*syncInventory*/);
+            } else if (state.isSAEnabled() != enabled
+                    || state.isHeadTrackerEnabled() != headTracking) {
+                state.setSAEnabled(enabled);
+                state.setHeadTrackerEnabled(headTracking);
+            } else {
+                continue;
+            }
+            logDeviceState(state, "setBluetoothSpatialAudioState");
+            changed = true;
+        }
+        if (changed) {
+            mDeviceBroker.postPersistAudioDeviceSettings();
+            onRoutingUpdated();
+        }
+        if (enabled && mSpat != null && routedHeadset && mIsHeadTrackingSupported
+                && !sRoutingDevices.isEmpty() && routed.equals(sRoutingDevices.get(0))) {
+            final int mode = headTracking ? mDesiredHeadTrackingModeWhenEnabled
+                    : Spatializer.HEAD_TRACKING_MODE_DISABLED;
+            if (mode != mDesiredHeadTrackingMode) {
+                setDesiredHeadTrackingMode(mode);
+                mBluetoothHeadTrackingDisabledFor = headTracking ? null
+                        : new Pair<>(address, identityAddress);
+                postInitSensors();
+            }
+        }
+        return true;
+    }
+
+    private boolean matchesBluetoothSpatialAudioDevice(AudioDeviceAttributes device,
+            String address, String identityAddress) {
+        return (device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                || device.getType() == AudioDeviceInfo.TYPE_BLE_HEADSET)
+                && (address.equals(device.getAddress())
+                        || mAudioService.getDeviceIdentityAddresses(device)
+                                .contains(identityAddress));
     }
 
     private void initSAState(AdiDeviceState device) {
