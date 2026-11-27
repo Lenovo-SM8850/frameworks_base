@@ -263,6 +263,8 @@ public class AudioSystem
     /** @hide */
     public static final int AUDIO_FORMAT_AAC            = 0x04000000;
     /** @hide */
+    public static final int AUDIO_FORMAT_AAC_ELD        = 0x04000200;
+    /** @hide */
     public static final int AUDIO_FORMAT_SBC            = 0x1F000000;
     /** @hide */
     public static final int AUDIO_FORMAT_APTX           = 0x20000000;
@@ -289,6 +291,7 @@ public class AudioSystem
                 AUDIO_FORMAT_INVALID,
                 AUDIO_FORMAT_DEFAULT,
                 AUDIO_FORMAT_AAC,
+                AUDIO_FORMAT_AAC_ELD,
                 AUDIO_FORMAT_SBC,
                 AUDIO_FORMAT_APTX,
                 AUDIO_FORMAT_APTX_HD,
@@ -335,6 +338,9 @@ public class AudioSystem
     // A2DP vendor codec 0x0103 of company 0x0075, encoded in software
     private static final long CODEC_ID_SSC = 0x0103_0075_ffL;
 
+    // A2DP vendor codec 0x8001 of company 0x004C, encoded in software
+    private static final long CODEC_ID_AAC_ELD = 0x8001_004c_ffL;
+
     /**
      * @hide
      * Convert audio format enum values to Bluetooth codec values
@@ -365,6 +371,7 @@ public class AudioSystem
             @AudioFormatNativeEnumForBtCodec int audioFormat) {
         return switch (audioFormat) {
             case AUDIO_FORMAT_AAC -> BluetoothCodecType.CODEC_ID_AAC;
+            case AUDIO_FORMAT_AAC_ELD -> CODEC_ID_AAC_ELD;
             case AUDIO_FORMAT_SBC -> BluetoothCodecType.CODEC_ID_SBC;
             case AUDIO_FORMAT_APTX -> BluetoothCodecType.CODEC_ID_APTX;
             case AUDIO_FORMAT_APTX_HD -> BluetoothCodecType.CODEC_ID_APTX_HD;
@@ -418,6 +425,9 @@ public class AudioSystem
         }
         if (codecId == BluetoothCodecType.CODEC_ID_AAC) {
             return AudioSystem.AUDIO_FORMAT_AAC;
+        }
+        if (codecId == CODEC_ID_AAC_ELD) {
+            return AudioSystem.AUDIO_FORMAT_AAC_ELD;
         }
         if (codecId == BluetoothCodecType.CODEC_ID_APTX) {
             return AudioSystem.AUDIO_FORMAT_APTX;
@@ -612,7 +622,7 @@ public class AudioSystem
                 return "AUDIO_FORMAT_AAC_LD";  // (AAC | AAC_SUB_LD)
             case /* AUDIO_FORMAT_AAC_HE_V2         */ 0x4000100:
                 return "AUDIO_FORMAT_AAC_HE_V2";  // (AAC | AAC_SUB_HE_V2)
-            case /* AUDIO_FORMAT_AAC_ELD           */ 0x4000200:
+            case AUDIO_FORMAT_AAC_ELD:
                 return "AUDIO_FORMAT_AAC_ELD";  // (AAC | AAC_SUB_ELD)
             case /* AUDIO_FORMAT_AAC_XHE           */ 0x4000300:
                 return "AUDIO_FORMAT_AAC_XHE";  // (AAC | AAC_SUB_XHE)
