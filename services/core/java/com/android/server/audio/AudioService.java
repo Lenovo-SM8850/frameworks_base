@@ -136,8 +136,10 @@ import android.app.PropertyInvalidatedCache;
 import android.app.UidObserver;
 import android.app.role.OnRoleHoldersChangedListener;
 import android.app.role.RoleManager;
+import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothHeadset;
+import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
 import android.content.AttributionSource;
 import android.content.BroadcastReceiver;
@@ -243,6 +245,7 @@ import android.media.projection.IMediaProjection;
 import android.media.projection.IMediaProjectionCallback;
 import android.media.projection.IMediaProjectionManager;
 import android.media.session.MediaSessionManager;
+import android.net.MacAddress;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.Build;
@@ -1653,6 +1656,7 @@ public class AudioService extends IAudioService.Stub
         mContentResolver = context.getContentResolver();
         mAppOps = appOps;
         mCurrentUserId = getCurrentUserId();
+        mBluetoothHeadTracker.setUser(mCurrentUserId);
 
         mPermissionProvider = permissionProvider;
         mAudioStatsLog = audioStatsLogAdapter;
@@ -13375,6 +13379,7 @@ public class AudioService extends IAudioService.Stub
                 }
                 mUserSwitchedReceived = true;
                 mCurrentUserId = getCurrentUserId();
+                mBluetoothHeadTracker.setUser(mCurrentUserId);
                 Slog.w(TAG, "ACTION_USER_SWITCHED CurrentUserId: " + mCurrentUserId);
 
                 if (mSupportsMicPrivacyToggle) {
@@ -14197,6 +14202,60 @@ public class AudioService extends IAudioService.Stub
 
     //==========================================================================================
     private final @NonNull SpatializerHelper mSpatializerHelper;
+    private final BluetoothHeadTracker mBluetoothHeadTracker = new BluetoothHeadTracker();
+
+    @Override
+    public boolean openBluetoothHeadTracker(IBinder owner, String address) {
+        super.openBluetoothHeadTracker_enforcePermission();
+        final int uid = Binder.getCallingUid();
+        if (owner == null || address == null || !BluetoothAdapter.checkBluetoothAddress(address)
+                || UserHandle.getUserId(uid) != getCurrentUserIdFromCache()) {
+            return false;
+        }
+        final long identity = Binder.clearCallingIdentity();
+        try {
+            final BluetoothManager manager = mContext.getSystemService(BluetoothManager.class);
+            final BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
+            if (adapter == null) {
+                return false;
+            }
+            final BluetoothDevice device = adapter.getRemoteDevice(address);
+            if (device.getBondState() != BluetoothDevice.BOND_BONDED || !device.isConnected()) {
+                return false;
+            }
+            String deviceIdentity = device.getIdentityAddress();
+            if (deviceIdentity == null || !BluetoothAdapter.checkBluetoothAddress(deviceIdentity)) {
+                deviceIdentity = address;
+            }
+            return mBluetoothHeadTracker.open(owner, uid, deviceIdentity,
+                    MacAddress.fromString(deviceIdentity).toByteArray());
+        } finally {
+            Binder.restoreCallingIdentity(identity);
+        }
+    }
+
+    @Override
+    public int getBluetoothHeadTrackerStatus(IBinder owner) {
+        super.getBluetoothHeadTrackerStatus_enforcePermission();
+        final int uid = Binder.getCallingUid();
+        return UserHandle.getUserId(uid) == getCurrentUserIdFromCache()
+                ? mBluetoothHeadTracker.getStatus(owner, uid) : -1;
+    }
+
+    @Override
+    public void sendBluetoothHeadTrackerPose(IBinder owner, byte[] pose) {
+        super.sendBluetoothHeadTrackerPose_enforcePermission();
+        final int uid = Binder.getCallingUid();
+        if (UserHandle.getUserId(uid) == getCurrentUserIdFromCache()) {
+            mBluetoothHeadTracker.sendPose(owner, uid, pose);
+        }
+    }
+
+    @Override
+    public void closeBluetoothHeadTracker(IBinder owner) {
+        super.closeBluetoothHeadTracker_enforcePermission();
+        mBluetoothHeadTracker.close(owner, Binder.getCallingUid());
+    }
     /**
      * Initialized from property ro.audio.spatializer_enabled
      * Should only be 1 when the device ships with a Spatializer effect
