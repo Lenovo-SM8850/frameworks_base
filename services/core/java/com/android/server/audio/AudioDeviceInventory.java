@@ -418,10 +418,32 @@ public class AudioDeviceInventory {
         if (updatedDevice.getInternalDeviceType() == AudioSystem.DEVICE_OUT_BLE_BROADCAST) {
             return false;
         }
+        final boolean updatedIsSco =
+                AudioSystem.isBluetoothScoOutDevice(updatedDevice.getInternalDeviceType());
         for (AdiDeviceState ads : mDeviceInventory.values()) {
             if (updatedDevice.getInternalDeviceType() == ads.getInternalDeviceType()
                     || !updatedDevice.getDeviceAddress().equals(ads.getDeviceAddress())) {
                 continue;
+            }
+            // setBluetoothAudioDeviceCategory() only writes the A2DP and LE Audio entries, and a
+            // SCO connection adds its entry as unknown: a SCO entry takes the category of the
+            // other profiles instead of resetting theirs.
+            if (updatedIsSco) {
+                final int peerType = ads.getInternalDeviceType();
+                final int category = ads.getAudioDeviceCategory();
+                if ((!isBluetoothA2dpOutDevice(peerType) && !isBluetoothLeOutUnicastDevice(peerType))
+                        || category == AUDIO_DEVICE_CATEGORY_UNKNOWN) {
+                    continue;
+                }
+                if (updatedDevice.getAudioDeviceCategory() == category) {
+                    return false;
+                }
+                updatedDevice.setAudioDeviceCategory(category);
+                mDeviceBroker.postUpdatedAdiDeviceState(updatedDevice, false /*initSA*/);
+                AudioService.sDeviceLogger.enqueue(new EventLogger.StringEvent(
+                        "synchronizeDeviceProfilesInInventory synced SCO device ads1="
+                                + updatedDevice + " from ads2=" + ads).printLog(TAG));
+                return true;
             }
             ads.setAudioDeviceCategory(updatedDevice.getAudioDeviceCategory());
 
