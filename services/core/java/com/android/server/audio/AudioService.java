@@ -13780,6 +13780,36 @@ public class AudioService extends IAudioService.Stub
         super.closeBluetoothHeadTracker_enforcePermission();
         mBluetoothHeadTracker.close(owner, Binder.getCallingUid());
     }
+
+    @Override
+    public boolean setBluetoothSpatialAudioState(String address, boolean enabled,
+            boolean headTracking) {
+        super.setBluetoothSpatialAudioState_enforcePermission();
+        if (address == null || !BluetoothAdapter.checkBluetoothAddress(address)
+                || UserHandle.getUserId(Binder.getCallingUid()) != getCurrentUserIdFromCache()) {
+            return false;
+        }
+        final long identity = Binder.clearCallingIdentity();
+        try {
+            final BluetoothManager manager = mContext.getSystemService(BluetoothManager.class);
+            final BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
+            if (adapter == null) {
+                return false;
+            }
+            final BluetoothDevice device = adapter.getRemoteDevice(address);
+            if (device.getBondState() != BluetoothDevice.BOND_BONDED || !device.isConnected()) {
+                return false;
+            }
+            final String deviceIdentity = device.getIdentityAddress();
+            return mSpatializerHelper.setBluetoothSpatialAudioState(address,
+                    deviceIdentity != null && BluetoothAdapter.checkBluetoothAddress(deviceIdentity)
+                            ? deviceIdentity : address,
+                    enabled, enabled && headTracking);
+        } finally {
+            Binder.restoreCallingIdentity(identity);
+        }
+    }
+
     /**
      * Initialized from property ro.audio.spatializer_enabled
      * Should only be 1 when the device ships with a Spatializer effect
