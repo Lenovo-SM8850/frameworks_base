@@ -639,6 +639,7 @@ public final class NotificationPanelViewController implements
     private final ActiveNotificationsInteractor mActiveNotificationsInteractor;
     private final NotifPipeline mNotifPipeline;
     private final KeyguardNotificationVisibilityProvider mKeyguardNotificationVisibilityProvider;
+    private boolean mNotificationsVisibleOnKeyguard;
     private final KeyguardTransitionInteractor mKeyguardTransitionInteractor;
     private final KeyguardInteractor mKeyguardInteractor;
     private final PowerInteractor mPowerInteractor;
@@ -1374,6 +1375,16 @@ public final class NotificationPanelViewController implements
      * SMALL for a moment on both edges.
      */
     private boolean hasNotificationsVisibleOnKeyguard() {
+        // A pulse can end during a pipeline run, and the shade list cannot be read until the
+        // run finishes; keep the result of the last read until then.
+        if (mNotifPipeline.isShadeListBuilding()) {
+            return mNotificationsVisibleOnKeyguard;
+        }
+        mNotificationsVisibleOnKeyguard = computeNotificationsVisibleOnKeyguard();
+        return mNotificationsVisibleOnKeyguard;
+    }
+
+    private boolean computeNotificationsVisibleOnKeyguard() {
         for (PipelineEntry entry : mNotifPipeline.getShadeList()) {
             ListEntry listEntry = entry.asListEntry();
             NotificationEntry representative =
