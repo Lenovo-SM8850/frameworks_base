@@ -170,7 +170,13 @@ object ShadeColors {
     @JvmStatic
     fun glassDualToneScrim(context: Context): Int {
         val alpha = (LIQUID_GLASS_DUAL_TONE.coerceIn(0f, 1f) * 255).roundToInt()
-        return ColorUtils.setAlphaComponent(context.getColor(R.color.notification_scrim_base), alpha)
+        // The tint sets the notifications apart by moving the area behind them away from the
+        // cards. The light scrim base is a pale accent that lightens that area towards the light
+        // cards, so the light theme darkens it with the deeper accent instead.
+        val base =
+            if (isNight(context)) context.getColor(R.color.notification_scrim_base)
+            else context.getColor(android.R.color.system_accent1_600)
+        return ColorUtils.setAlphaComponent(base, alpha)
     }
 
     @JvmStatic
