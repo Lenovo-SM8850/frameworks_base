@@ -341,6 +341,11 @@ public class ShadeListBuilder implements Dumpable, PipelineDumpable {
         }
     }
 
+    /** Whether a pipeline run is in progress; {@link #getShadeList()} throws until it ends. */
+    boolean isBuilding() {
+        return mPipelineState.getState() != STATE_IDLE;
+    }
+
     List<PipelineEntry> getShadeList() {
         // NOTE: Accessing this method when the pipeline is running is generally going to provide
         //  incorrect results, and indicates a poorly behaved component of the pipeline.

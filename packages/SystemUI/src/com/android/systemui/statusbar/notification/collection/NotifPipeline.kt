@@ -107,6 +107,11 @@ constructor(
         return mShadeListBuilder.shadeList
     }
 
+    /** Whether a pipeline run is in progress; [getShadeList] may only be read when it is not. */
+    fun isShadeListBuilding(): Boolean {
+        return mShadeListBuilder.isBuilding
+    }
+
     override fun addCollectionListener(listener: NotifCollectionListener) {
         mNotifCollection.addCollectionListener(listener)
     }
