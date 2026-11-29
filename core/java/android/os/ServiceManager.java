@@ -45,6 +45,13 @@ import java.util.Map;
 @RavenwoodRedirectionClass("ServiceManager_ravenwood")
 public final class ServiceManager {
     private static final String TAG = "ServiceManager";
+
+    // The wuji vendor IMS client initializes this optional VT service synchronously on the
+    // com.qti.phone main thread. The current vendor image has no provider for it, so an
+    // unbounded wait blocks every IMS operation, including voice-call disconnect and rebinding.
+    private static final String OPTIONAL_QTI_IMS_VT_SERVICE =
+            "vendor.qti.ImsVtService.IImsVtRequest/ImsVtService";
+
     private static final Object sLock = new Object();
 
     @UnsupportedAppUsage
@@ -295,6 +302,11 @@ public final class ServiceManager {
      * @hide
      */
     public static IBinder waitForService(@NonNull String name) {
+        if (OPTIONAL_QTI_IMS_VT_SERVICE.equals(name)) {
+            // Let the QTI client take its existing null/isAlive failure path. Do not trade an
+            // unavailable video-media service for a device whose voice calls cannot be ended.
+            return getService(name);
+        }
         return Binder.allowBlocking(waitForServiceNative(name));
     }
 
