@@ -707,6 +707,40 @@ public class CachedBluetoothDevice implements Comparable<CachedBluetoothDevice> 
         }
     }
 
+    private static boolean isAudioProfile(LocalBluetoothProfile profile) {
+        return profile instanceof A2dpProfile || profile instanceof A2dpSinkProfile
+                || profile instanceof HeadsetProfile || profile instanceof HfpClientProfile
+                || profile instanceof HearingAidProfile || profile instanceof LeAudioProfile;
+    }
+
+    private boolean isAudioProfileConnected() {
+        for (LocalBluetoothProfile profile : getProfiles()) {
+            if (isAudioProfile(profile) && getProfileConnectionState(profile)
+                    == BluetoothProfile.STATE_CONNECTED) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a profile in transition is shown as connecting or disconnecting. The LE Audio
+     * set coordinator and volume control follow LE Audio, which reports its own state, and can
+     * keep trying to reach the LE side long after classic audio connected or disconnected. While
+     * any audio profile is connected, the device is shown as connected.
+     */
+    private boolean isTransitionShown(LocalBluetoothProfile profile, int state) {
+        if (state != BluetoothProfile.STATE_CONNECTING
+                && state != BluetoothProfile.STATE_DISCONNECTING) {
+            return false;
+        }
+        if (profile instanceof CsipSetCoordinatorProfile
+                || profile instanceof VolumeControlProfile) {
+            return false;
+        }
+        return !isAudioProfileConnected();
+    }
+
     public int getProfileConnectionState(LocalBluetoothProfile profile) {
         return profile != null
                 ? profile.getConnectionStatus(mDevice)
@@ -1043,9 +1077,7 @@ public class CachedBluetoothDevice implements Comparable<CachedBluetoothDevice> 
     public boolean isBusy() {
         synchronized (mProfileLock) {
             for (LocalBluetoothProfile profile : mProfiles) {
-                int status = getProfileConnectionState(profile);
-                if (status == BluetoothProfile.STATE_CONNECTING
-                        || status == BluetoothProfile.STATE_DISCONNECTING) {
+                if (isTransitionShown(profile, getProfileConnectionState(profile))) {
                     return true;
                 }
             }
@@ -1476,8 +1508,7 @@ public class CachedBluetoothDevice implements Comparable<CachedBluetoothDevice> 
         synchronized (mProfileLock) {
             for (LocalBluetoothProfile profile : getProfiles()) {
                 int connectionStatus = getProfileConnectionState(profile);
-                if (connectionStatus == BluetoothProfile.STATE_CONNECTING
-                        || connectionStatus == BluetoothProfile.STATE_DISCONNECTING) {
+                if (isTransitionShown(profile, connectionStatus)) {
                     return mContext.getString(
                             BluetoothUtils.getConnectionStateSummary(connectionStatus));
                 }
@@ -1670,6 +1701,9 @@ public class CachedBluetoothDevice implements Comparable<CachedBluetoothDevice> 
                 switch (connectionStatus) {
                     case BluetoothProfile.STATE_CONNECTING:
                     case BluetoothProfile.STATE_DISCONNECTING:
+                        if (!isTransitionShown(profile, connectionStatus)) {
+                            break;
+                        }
                         return mContext.getString(
                                 BluetoothUtils.getConnectionStateSummary(connectionStatus));
 
@@ -2268,6 +2302,9 @@ public class CachedBluetoothDevice implements Comparable<CachedBluetoothDevice> 
                 switch (connectionStatus) {
                     case BluetoothProfile.STATE_CONNECTING:
                     case BluetoothProfile.STATE_DISCONNECTING:
+                        if (!isTransitionShown(profile, connectionStatus)) {
+                            break;
+                        }
                         return mContext.getString(
                                 BluetoothUtils.getConnectionStateSummary(connectionStatus));
 
