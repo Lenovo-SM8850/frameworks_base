@@ -106,6 +106,7 @@ class VariableDateViewController(
 
     private var isQsExpanded = false
     private var lastWidth = Integer.MAX_VALUE
+    private var lastZeroWidthRetry = -1
     private var lastText = ""
     private var currentTime = Date()
 
@@ -154,14 +155,19 @@ class VariableDateViewController(
     private val onMeasureListener =
         object : VariableDateView.OnMeasureListener {
             override fun onMeasureAction(availableWidth: Int, widthMeasureSpec: Int) {
-                if (
-                    !isQsExpanded &&
-                        MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST &&
-                        // if expanding the shade and previous width was zero, update the format
-                        !(lastWidth == 0 && shadeInteractor.isAnyExpanded.value)
-                ) {
-                    // ignore measured width from AT_MOST passes when in QQS (b/289489856)
-                    return
+                if (!isQsExpanded && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
+                    // ignore measured width from AT_MOST passes when in QQS (b/289489856),
+                    // except to update the format if expanding the shade and previous width was
+                    // zero. On keyguard the shade stays expanded and the exact pass can squeeze
+                    // the date back to zero every frame, so only retry once per width.
+                    if (
+                        lastWidth != 0 ||
+                            !shadeInteractor.isAnyExpanded.value ||
+                            availableWidth == lastZeroWidthRetry
+                    ) {
+                        return
+                    }
+                    lastZeroWidthRetry = availableWidth
                 }
                 if (availableWidth != lastWidth) {
                     // maybeChangeFormat will post if the pattern needs to change.
@@ -206,6 +212,7 @@ class VariableDateViewController(
 
     override fun onViewDetached() {
         dateFormat = null
+        lastZeroWidthRetry = -1
         mView.onAttach(null)
         broadcastDispatcher.unregisterReceiver(intentReceiver)
     }
