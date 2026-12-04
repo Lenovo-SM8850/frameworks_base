@@ -1032,8 +1032,8 @@ constructor(
             val progress = getTransformationProgress()
             // If either of the hosts are invisible, let's keep them at the other host location to
             // have a nicer disappear animation. Otherwise the currentBounds of the state might
-            // be undefined. A QQS host that fades the player in place keeps it there too.
-            if (!endHost.visible || qsExpansionFadeInPlace() != null) {
+            // be undefined. A player faded in place stays at the start host too.
+            if (!endHost.visible || guidedFadeInPlace() != null) {
                 endHost = starthost
             } else if (!starthost.visible) {
                 starthost = endHost
@@ -1131,13 +1131,18 @@ constructor(
     }
 
     /**
-     * The alpha function of the QQS host while QS is expanding from it in a guided transformation
-     * and the host keeps the player in place ([MediaHost.qsExpansionFadeInPlace]), null otherwise.
+     * The alpha function of the player while a guided transformation takes it from QQS as QS
+     * expands, or from the lock screen as the split shade expands, to a QS host that keeps it in
+     * place ([MediaHost.guidedFadeInPlace]), null otherwise.
      */
-    private fun qsExpansionFadeInPlace(): ((Float) -> Float)? {
+    private fun guidedFadeInPlace(): ((Float) -> Float)? {
         if (!isCurrentlyInGuidedTransformation() || isCurrentlyFading()) return null
-        if (getQSTransformationProgress() < 0) return null
-        return getHost(LOCATION_QQS)?.qsExpansionFadeInPlace
+        val fromLockscreen =
+            isSplitShadeExpanding() &&
+                previousLocation == LOCATION_LOCKSCREEN &&
+                desiredLocation == LOCATION_QS
+        if (getQSTransformationProgress() < 0 && !fromLockscreen) return null
+        return getHost(LOCATION_QS)?.guidedFadeInPlace
     }
 
     private fun getQSTransformationProgress(): Float {
@@ -1179,7 +1184,7 @@ constructor(
 
             currentBounds.set(bounds)
             currentClipping = clipBounds
-            val fadeInPlace = qsExpansionFadeInPlace()
+            val fadeInPlace = guidedFadeInPlace()
             carouselAlpha =
                 when {
                     isCurrentlyFading() -> alpha

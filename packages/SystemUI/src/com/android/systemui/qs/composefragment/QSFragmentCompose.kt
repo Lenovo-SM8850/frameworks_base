@@ -962,10 +962,10 @@ constructor(
                     )
                 else ColorOSTabletColumns
             )
-        // The large screen panel has no stock player to move to, so the collapsed one fades out
-        // where it is, with the tiles.
+        // The large screen panel has no stock player to move to, so the collapsed or lock screen
+        // one fades out where it is, with the tiles.
         SideEffect {
-            viewModel.qqsMediaHost.qsExpansionFadeInPlace =
+            viewModel.qsMediaHost.guidedFadeInPlace =
                 if (colorOSTablet) ::quickQuickSettingsTilesFadeAlpha else null
         }
         // The items of the large screen panel that are not tiles, as the collapsed panel shows them.
@@ -1348,7 +1348,7 @@ constructor(
         val colorOSLargeScreen = LocalColorOSQsStyle.current && qqsPadding <= 0
         // As in the collapsed panel, for a style change while only the panel is composed.
         SideEffect {
-            viewModel.qqsMediaHost.qsExpansionFadeInPlace =
+            viewModel.qsMediaHost.guidedFadeInPlace =
                 if (colorOSLargeScreen) ::quickQuickSettingsTilesFadeAlpha else null
         }
         val colorOSSameTop = colorOSLargeScreen
