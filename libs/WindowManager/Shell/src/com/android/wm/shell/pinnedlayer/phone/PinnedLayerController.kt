@@ -718,7 +718,8 @@ class PinnedLayerController(
 
     @JvmOverloads
     fun prepareFloatingTask(task: TaskInfo, wct: WindowContainerTransaction,
-        visibleBounds: Rect?, minimized: Boolean, right: Boolean = true): Boolean {
+        visibleBounds: Rect?, minimized: Boolean, right: Boolean = true,
+        manualOrientation: Boolean = true): Boolean {
         if (!isPinningSupported(task)) return false
         val mini = presentationController.miniState.get(task.userId, task.taskId)
             ?: presentationController.recoverMini(task)
@@ -733,7 +734,7 @@ class PinnedLayerController(
         removeMinimizeHandle(task.taskId)
         wct.merge(getLayerPinnedWct(task.token), true)
         val scale = presentationController.entryScale(task)
-        if (visibleBounds != null) {
+        if (visibleBounds != null && manualOrientation) {
             presentationController.setManualOrientation(task, bounds.width() > bounds.height(), bounds)
         }
         presentationController.applyPresentation(task, bounds, wct, scale)

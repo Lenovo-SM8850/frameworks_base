@@ -156,6 +156,7 @@ import com.android.wm.shell.desktopmode.multidesks.OnDeskRemovedListener
 import com.android.wm.shell.desktopmode.multidesks.PreserveDisplayRequestHandler
 import com.android.wm.shell.draganddrop.DragAndDropController
 import com.android.wm.shell.freeform.FreeformTaskTransitionStarter
+import com.android.wm.shell.pinnedlayer.phone.FloatingWindowGeometry
 import com.android.wm.shell.pinnedlayer.phone.PinnedLayerController
 import com.android.wm.shell.pip2.phone.PipScheduler
 import com.android.wm.shell.pip2.phone.PipTransitionState
@@ -2135,10 +2136,17 @@ class DesktopTasksController(
      * The second part of the animated drag to desktop transition, called after
      * [startDragToDesktop].
      */
-    private fun finalizeDragToDesktop(taskInfo: RunningTaskInfo) {
+    private fun finalizeDragToDesktop(taskInfo: RunningTaskInfo, visibleBounds: Rect? = null) {
         val controller = pinnedLayerController
         val wct = WindowContainerTransaction()
-        if (controller == null || !controller.prepareFloatingTask(taskInfo, wct)) {
+        val prepared = controller != null &&
+            if (visibleBounds != null) {
+                controller.prepareFloatingTask(taskInfo, wct, visibleBounds, false,
+                    manualOrientation = false)
+            } else {
+                controller.prepareFloatingTask(taskInfo, wct)
+            }
+        if (!prepared) {
             cancelDragToDesktop(taskInfo)
             return
         }
@@ -2150,6 +2158,33 @@ class DesktopTasksController(
         } else {
             dragToDesktopTransitionHandler.finishDragToDesktopTransition(wct)
         }
+    }
+
+    /**
+     * Bounds of the desktop preview a dragged task lands in, or null to keep the entry bounds of a
+     * task that a fixed orientation keeps from taking the preview shape.
+     */
+    private fun getDragToDesktopPreviewBounds(taskInfo: RunningTaskInfo, displayId: Int): Rect? {
+        val layout = displayController.getDisplayLayout(displayId)
+        if (layout == null) {
+            logW("getDragToDesktopPreviewBounds: no layout for displayId=%d", displayId)
+            return null
+        }
+        val preview = VisualIndicatorViewContainer.VisualIndicatorAnimator.getIndicatorBounds(
+            layout, IndicatorType.TO_DESKTOP_INDICATOR, null, displayId, snapController)
+        // The app's own frame decides, so a portrait-letterboxed app is not judged by its task.
+        val appBounds =
+            taskInfo.appCompatTaskInfo.topActivityLetterboxBounds?.takeUnless { it.isEmpty }
+                ?: taskInfo.topActivityMainWindowFrame?.takeUnless { it.isEmpty }
+                ?: taskInfo.configuration.windowConfiguration.bounds
+        val fixedLandscape = FloatingWindowGeometry.fixedLandscape(
+            taskInfo.topActivityRequestedOrientation, appBounds)
+        if (fixedLandscape != null && fixedLandscape != (preview.width() > preview.height())) {
+            logW("getDragToDesktopPreviewBounds: taskId=%d orientation disagrees with preview",
+                taskInfo.taskId)
+            return null
+        }
+        return preview
     }
 
     /**
@@ -7127,7 +7162,14 @@ class DesktopTasksController(
                     DesktopUiEventEnum.DESKTOP_WINDOW_APP_HANDLE_DRAG_TO_DESKTOP_MODE,
                 )
                 val miniCorner = indicator.miniCorner
-                finalizeDragToDesktop(taskInfo)
+                if (indicatorType == IndicatorType.TO_DESKTOP_INDICATOR) {
+                    finalizeDragToDesktop(
+                        taskInfo,
+                        getDragToDesktopPreviewBounds(taskInfo, displayId),
+                    )
+                } else {
+                    finalizeDragToDesktop(taskInfo)
+                }
                 if (indicatorType == IndicatorType.TO_MINI_INDICATOR && miniCorner != null) {
                     pinnedLayerController?.enterMiniAtCorner(taskInfo.taskId, miniCorner)
                 }
