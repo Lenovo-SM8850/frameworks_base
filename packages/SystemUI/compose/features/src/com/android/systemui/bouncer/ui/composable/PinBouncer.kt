@@ -249,6 +249,7 @@ fun DigitButton(
     scaling: () -> Float,
     isAnimationEnabled: Boolean,
     backgroundColor: Color,
+    glassAllowed: Boolean = true,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -268,6 +269,7 @@ fun DigitButton(
         backgroundColor = backgroundColor,
         foregroundColor = colorResource(PinBouncerConstants.Color.digit),
         isAnimationEnabled = isAnimationEnabled,
+        glassAllowed = glassAllowed,
         onPointerDown = onPointerDown,
         modifier =
             Modifier.graphicsLayer {
@@ -297,12 +299,17 @@ fun ActionButton(
     appearance: ActionButtonAppearance,
     scaling: () -> Float,
     backgroundColor: Color,
+    glassAllowed: Boolean = true,
 ) {
     val isHidden = appearance == ActionButtonAppearance.Hidden
     val hiddenAlpha by animateFloatAsState(if (isHidden) 0f else 1f, label = "Action button alpha")
 
     val foregroundColor =
-        if (liquidGlassEnabled()) Color.White else colorResource(PinBouncerConstants.Color.action)
+        if (glassAllowed && liquidGlassEnabled()) {
+            Color.White
+        } else {
+            colorResource(PinBouncerConstants.Color.action)
+        }
 
     val backgroundColorOrTransparentWhenHidden =
         when (appearance) {
@@ -317,6 +324,7 @@ fun ActionButton(
         backgroundColor = backgroundColorOrTransparentWhenHidden,
         foregroundColor = foregroundColor,
         isAnimationEnabled = true,
+        glassAllowed = glassAllowed,
         elementId = elementId,
         onPointerDown = onPointerDown,
         onLongClickLabel = onLongClickLabel,
@@ -339,6 +347,7 @@ private fun PinPadButton(
     backgroundColor: Color,
     foregroundColor: Color,
     isAnimationEnabled: Boolean,
+    glassAllowed: Boolean,
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     onPointerDown: () -> Unit,
@@ -348,7 +357,7 @@ private fun PinPadButton(
     content: @Composable (contentColor: () -> Color) -> Unit,
 ) {
     val isPressed by interactionSource.collectIsPressedAsState()
-    val glass = liquidGlassEnabled() && backgroundColor.alpha > 0f
+    val glass = glassAllowed && liquidGlassEnabled() && backgroundColor.alpha > 0f
     val indication = LocalIndication.current.takeUnless { isPressed || glass }
 
     // Pin button animation specification is asymmetric: fast animation to the pressed state, and a
