@@ -108,7 +108,7 @@ class DragAppHandleTransitionTest : ShellTestCase() {
     fun setUp() {
         desktopState = FakeDesktopState()
         desktopState.canEnterDesktopMode = true
-        whenever(desktopTasksController.prepareDragToFloating(any(), any())).thenReturn(true)
+        whenever(desktopTasksController.prepareDragToFloating(any(), any(), org.mockito.kotlin.isNull())).thenReturn(true)
         mDragAppHandleTransition =
             DragAppHandleTransition(
                     context,

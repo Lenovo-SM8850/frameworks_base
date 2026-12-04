@@ -7773,42 +7773,42 @@ class DesktopTasksControllerTest : ShellTestCase() {
     @Test
     fun dragToFloating_landscapeDevice_resizable_undefinedOrientation_delegatesEntry() {
         val floatingController = pinnedLayerController
-        whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
+        stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task = setUpFullscreenTask()
         setUpLandscapeDisplay()
 
         spyController.onDragPositioningEndThroughStatusBar(PointF(800f, 1280f), task, mockSurface)
-        verify(floatingController).prepareFloatingTask(eq(task), any())
+        verifyPreviewEntry(floatingController, task)
     }
 
     @Test
     fun dragToFloating_landscapeDevice_resizable_landscapeOrientation_delegatesEntry() {
         val floatingController = pinnedLayerController
-        whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
+        stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task = setUpFullscreenTask(screenOrientation = SCREEN_ORIENTATION_LANDSCAPE)
         setUpLandscapeDisplay()
 
         spyController.onDragPositioningEndThroughStatusBar(PointF(800f, 1280f), task, mockSurface)
-        verify(floatingController).prepareFloatingTask(eq(task), any())
+        verifyPreviewEntry(floatingController, task)
     }
 
     @Test
     fun dragToFloating_landscapeDevice_resizable_portraitOrientation_delegatesEntry() {
         val floatingController = pinnedLayerController
-        whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
+        stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task =
@@ -7819,16 +7819,16 @@ class DesktopTasksControllerTest : ShellTestCase() {
         setUpLandscapeDisplay()
 
         spyController.onDragPositioningEndThroughStatusBar(PointF(800f, 1280f), task, mockSurface)
-        verify(floatingController).prepareFloatingTask(eq(task), any())
+        verifyPreviewEntry(floatingController, task)
     }
 
     @Test
     fun dragToFloating_landscapeDevice_unResizable_landscapeOrientation_delegatesEntry() {
         val floatingController = pinnedLayerController
-        whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
+        stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task =
@@ -7839,16 +7839,16 @@ class DesktopTasksControllerTest : ShellTestCase() {
         setUpLandscapeDisplay()
 
         spyController.onDragPositioningEndThroughStatusBar(PointF(800f, 1280f), task, mockSurface)
-        verify(floatingController).prepareFloatingTask(eq(task), any())
+        verifyPreviewEntry(floatingController, task)
     }
 
     @Test
     fun dragToFloating_landscapeDevice_unResizable_portraitOrientation_delegatesEntry() {
         val floatingController = pinnedLayerController
-        whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
+        stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task =
@@ -7859,32 +7859,32 @@ class DesktopTasksControllerTest : ShellTestCase() {
             )
         setUpLandscapeDisplay()
         spyController.onDragPositioningEndThroughStatusBar(PointF(800f, 1280f), task, mockSurface)
-        verify(floatingController).prepareFloatingTask(eq(task), any())
+        verifyPreviewEntry(floatingController, task)
     }
 
     @Test
     fun dragToFloating_portraitDevice_resizable_undefinedOrientation_delegatesEntry() {
         val floatingController = pinnedLayerController
-        whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
+        stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task = setUpFullscreenTask(deviceOrientation = ORIENTATION_PORTRAIT)
         setUpPortraitDisplay()
 
         spyController.onDragPositioningEndThroughStatusBar(PointF(800f, 1280f), task, mockSurface)
-        verify(floatingController).prepareFloatingTask(eq(task), any())
+        verifyPreviewEntry(floatingController, task)
     }
 
     @Test
     fun dragToFloating_portraitDevice_resizable_portraitOrientation_delegatesEntry() {
         val floatingController = pinnedLayerController
-        whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
+        stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task =
@@ -7895,16 +7895,16 @@ class DesktopTasksControllerTest : ShellTestCase() {
         setUpPortraitDisplay()
 
         spyController.onDragPositioningEndThroughStatusBar(PointF(800f, 1280f), task, mockSurface)
-        verify(floatingController).prepareFloatingTask(eq(task), any())
+        verifyPreviewEntry(floatingController, task)
     }
 
     @Test
     fun dragToFloating_portraitDevice_resizable_landscapeOrientation_delegatesEntry() {
         val floatingController = pinnedLayerController
-        whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
+        stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task =
@@ -7916,16 +7916,16 @@ class DesktopTasksControllerTest : ShellTestCase() {
         setUpPortraitDisplay()
 
         spyController.onDragPositioningEndThroughStatusBar(PointF(800f, 1280f), task, mockSurface)
-        verify(floatingController).prepareFloatingTask(eq(task), any())
+        verifyPreviewEntry(floatingController, task)
     }
 
     @Test
     fun dragToFloating_portraitDevice_unResizable_portraitOrientation_delegatesEntry() {
         val floatingController = pinnedLayerController
-        whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
+        stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task =
@@ -7937,16 +7937,16 @@ class DesktopTasksControllerTest : ShellTestCase() {
         setUpPortraitDisplay()
 
         spyController.onDragPositioningEndThroughStatusBar(PointF(800f, 1280f), task, mockSurface)
-        verify(floatingController).prepareFloatingTask(eq(task), any())
+        verifyPreviewEntry(floatingController, task)
     }
 
     @Test
     fun dragToFloating_portraitDevice_unResizable_landscapeOrientation_delegatesEntry() {
         val floatingController = pinnedLayerController
-        whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
+        stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task =
@@ -7958,33 +7958,58 @@ class DesktopTasksControllerTest : ShellTestCase() {
             )
         setUpPortraitDisplay()
 
-        spyController.onDragPositioningEndThroughStatusBar(PointF(200f, 200f), task, mockSurface)
+        spyController.onDragPositioningEndThroughStatusBar(
+            PointF(200f, 200f),
+            task,
+            mockSurface,
+        )
+        verifyPreviewEntry(floatingController, task)
+    }
+
+    @Test
+    fun dragToFloating_orientationDisagreesWithPreview_keepsEntryBounds() {
+        val floatingController = pinnedLayerController
+        whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
+        val spyController = spy(controller)
+        whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
+        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull(), eq(false)))
+            .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
+        val task = setUpFullscreenTask()
+        task.topActivityRequestedOrientation = SCREEN_ORIENTATION_PORTRAIT
+        setUpLandscapeDisplay()
+
+        spyController.onDragPositioningEndThroughStatusBar(
+            PointF(800f, 1280f),
+            task,
+            mockSurface,
+        )
+
         verify(floatingController).prepareFloatingTask(eq(task), any())
     }
 
     @Test
     fun dragToFloating_doesNotMoveTaskToDesk() {
         val floatingController = pinnedLayerController
-        whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
+        stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
         val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
 
         spyController.onDragPositioningEndThroughStatusBar(PointF(200f, 200f), task, mockSurface)
 
-        verify(floatingController).prepareFloatingTask(eq(task), any())
+        verifyPreviewEntry(floatingController, task)
         verify(desksOrganizer, never()).moveTaskToDesk(any(), any(), any(), any())
     }
 
     @Test
     fun dragToFloating_doesNotActivateDesk() {
         val floatingController = pinnedLayerController
-        whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
+        stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
         val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
 
@@ -7996,10 +8021,10 @@ class DesktopTasksControllerTest : ShellTestCase() {
     @Test
     fun dragToFloating_doesNotNotifyDesktopEntry() {
         val floatingController = pinnedLayerController
-        whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
+        stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
         val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
 
@@ -8012,12 +8037,12 @@ class DesktopTasksControllerTest : ShellTestCase() {
     fun dragToFloating_multipleDesks_doesNotAddDeskTransition() {
         val transition = Binder()
         val floatingController = pinnedLayerController
-        whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
+        stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(dragToDesktopTransitionHandler.finishDragToDesktopTransition(any()))
             .thenReturn(transition)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
         val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
 
@@ -12982,6 +13007,19 @@ class DesktopTasksControllerTest : ShellTestCase() {
             runningTasks.add(task)
         }
         return task
+    }
+
+    /** The desktop-preview entry of a handle drag: preview bounds, orientation left unset. */
+    private fun stubPreviewEntry(floating: PinnedLayerController) {
+        whenever(
+                floating.prepareFloatingTask(
+                    any(), any(), any(), eq(false), anyBoolean(), eq(false)))
+            .thenReturn(true)
+    }
+
+    private fun verifyPreviewEntry(floating: PinnedLayerController, task: RunningTaskInfo) {
+        verify(floating)
+            .prepareFloatingTask(eq(task), any(), any(), eq(false), anyBoolean(), eq(false))
     }
 
     private fun setUpLandscapeDisplay() {

@@ -50,6 +50,7 @@ import com.android.wm.shell.desktopmode.DesktopTasksController
 import com.android.wm.shell.desktopmode.DesktopTransitionPlanner
 import com.android.wm.shell.desktopmode.DesktopUserRepositories
 import com.android.wm.shell.mixed.DragAppHandleTransition.TransitionState
+import com.android.wm.shell.pinnedlayer.phone.FloatingMiniState
 import com.android.wm.shell.protolog.ShellProtoLogGroup
 import com.android.wm.shell.protolog.ShellProtoLogGroup.WM_SHELL_DESKTOP_MODE
 import com.android.wm.shell.shared.TransitionUtil
@@ -297,7 +298,12 @@ constructor(
     }
 
     /** Finish the ongoing drag operation into desktop. */
-    fun finishDragToDesktop(taskInfo: ActivityManager.RunningTaskInfo) {
+    @JvmOverloads
+    fun finishDragToDesktop(
+        taskInfo: ActivityManager.RunningTaskInfo,
+        preview: Rect? = null,
+        miniCorner: FloatingMiniState.Corner? = null,
+    ) {
         val state = planned?.state ?: active?.state
         if (state == null) {
             logV("finishDragToDesktop: not in progress, returning")
@@ -311,7 +317,9 @@ constructor(
         latencyTracker.onActionStart(LatencyTracker.ACTION_DESKTOP_MODE_ENTER_APP_HANDLE_DRAG)
         requestEnd { _ ->
             val wct = WindowContainerTransaction()
-            if (!desktopTasksController.prepareDragToFloating(taskInfo, wct)) {
+            val miniPrepared = miniCorner != null &&
+                desktopTasksController.prepareDragToMini(taskInfo, wct, miniCorner)
+            if (!miniPrepared && !desktopTasksController.prepareDragToFloating(taskInfo, wct, preview)) {
                 cancelDrag()
                 return@requestEnd
             }
@@ -321,6 +329,9 @@ constructor(
                     wct,
                     null, /* interest */
                 )
+            if (miniCorner != null) {
+                desktopTasksController.onMiniEntryStarted(taskInfo, miniCorner, miniPrepared, transition)
+            }
             desktopTransitionPlanner.trackLatency(
                 transition,
                 LatencyTracker.ACTION_DESKTOP_MODE_ENTER_APP_HANDLE_DRAG,

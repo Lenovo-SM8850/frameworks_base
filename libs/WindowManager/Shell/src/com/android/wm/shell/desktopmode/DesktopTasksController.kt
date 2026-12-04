@@ -168,6 +168,8 @@ import com.android.wm.shell.draganddrop.DragAndDropController
 import com.android.wm.shell.freeform.FreeformTaskTransitionStarter
 import com.android.wm.shell.fullscreen.FullscreenHideAndRemoveTransitionHandler
 import com.android.wm.shell.mixed.DragAppHandleTransition
+import com.android.wm.shell.pinnedlayer.phone.FloatingMiniState
+import com.android.wm.shell.pinnedlayer.phone.FloatingWindowGeometry
 import com.android.wm.shell.pinnedlayer.phone.PinnedLayerController
 import com.android.wm.shell.pip2.phone.PipScheduler
 import com.android.wm.shell.pip2.phone.PipTransitionState
@@ -413,6 +415,9 @@ class DesktopTasksController(
 
     private var visualIndicator: DesktopModeVisualIndicator? = null
 
+    /** The end transition of a drag to a mini window and its task; the mini state waits on it. */
+    private var pendingMiniEntry: Pair<IBinder, RunningTaskInfo>? = null
+
     private val wallpaperTouchReceiver =
         object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
@@ -548,8 +553,30 @@ class DesktopTasksController(
         desktopFullscreenRequestHandler.desktopTasksController = this
         if (useMixpatcher()) {
             dragAppHandleTransition.setDesktopController(this)
+            // Mixpatcher reports even empty transitions as finished without an abort flag.
+            transitions.registerObserver(object : Transitions.TransitionObserver {
+                override fun onTransitionReady(
+                    transition: IBinder,
+                    info: TransitionInfo,
+                    startTransaction: Transaction,
+                    finishTransaction: Transaction,
+                ) {
+                    val (token, task) = pendingMiniEntry ?: return
+                    if (token != transition) return
+                    pendingMiniEntry = null
+                    if (info.changes.none { it.taskInfo?.taskId == task.taskId }) {
+                        pinnedLayerController.getOrNull()?.discardMiniEntry(task)
+                    }
+                }
+            })
         } else {
             dragToDesktopTransitionHandler.dragToDesktopStateListener = dragToDesktopStateListener
+            dragToDesktopTransitionHandler.onEndTransitionAborted = { transition ->
+                pendingMiniEntry?.takeIf { it.first == transition }?.let { (_, task) ->
+                    pendingMiniEntry = null
+                    pinnedLayerController.getOrNull()?.discardMiniEntry(task)
+                }
+            }
         }
         recentsTransitionHandler.addTransitionStateListener(
             object : RecentsTransitionStateListener {
@@ -2620,6 +2647,7 @@ class DesktopTasksController(
         dragInterruptedCallback: Runnable,
     ) {
         ProtoLog.v(WM_SHELL_DESKTOP_MODE, "startDragToDesktop taskId=%d", taskInfo.taskId)
+        pendingMiniEntry = null
         if (useMixpatcher()) {
             dragAppHandleTransition.startDragTransition(
                 taskInfo,
@@ -2652,23 +2680,100 @@ class DesktopTasksController(
      * The second part of the animated drag to desktop transition, called after
      * [startDragToDesktop].
      */
-    private fun finalizeDragToDesktop(taskInfo: RunningTaskInfo) {
+    private fun finalizeDragToDesktop(
+        taskInfo: RunningTaskInfo,
+        visibleBounds: Rect?,
+        miniCorner: FloatingMiniState.Corner?,
+    ) {
         val wct = WindowContainerTransaction()
-        if (!prepareDragToFloating(taskInfo, wct)) {
+        if (miniCorner != null && !dragToDesktopTransitionHandler.canFinishDragToDesktop) {
+            dragToDesktopTransitionHandler.finishDragToDesktopTransition(wct)
+            return
+        }
+        val miniPrepared = miniCorner != null && prepareDragToMini(taskInfo, wct, miniCorner)
+        if (!miniPrepared && !prepareDragToFloating(taskInfo, wct, visibleBounds)) {
             cancelDragToDesktop(taskInfo)
             return
         }
-        dragToDesktopTransitionHandler.finishDragToDesktopTransition(wct)
+        val transition = dragToDesktopTransitionHandler.finishDragToDesktopTransition(wct)
+        if (miniCorner != null) onMiniEntryStarted(taskInfo, miniCorner, miniPrepared, transition)
     }
 
-    fun prepareDragToFloating(taskInfo: RunningTaskInfo, wct: WindowContainerTransaction): Boolean {
+    fun prepareDragToMini(
+        taskInfo: RunningTaskInfo,
+        wct: WindowContainerTransaction,
+        corner: FloatingMiniState.Corner,
+    ): Boolean {
         val floating = WindowContainerTransaction()
-        if (pinnedLayerController.getOrNull()?.prepareFloatingTask(taskInfo, floating) != true) {
+        val controller = pinnedLayerController.getOrNull() ?: return false
+        if (!controller.prepareFloatingMiniTask(taskInfo, floating, corner)) {
+            ProtoLog.w(WM_SHELL_DESKTOP_MODE,
+                "finalizeDragToMini: taskId=%d cannot enter mini directly", taskInfo.taskId)
             return false
         }
         addExitSplitForFloating(wct, taskInfo)
         wct.merge(floating, true)
         return true
+    }
+
+    fun onMiniEntryStarted(
+        taskInfo: RunningTaskInfo,
+        corner: FloatingMiniState.Corner,
+        prepared: Boolean,
+        transition: IBinder?,
+    ) {
+        val controller = pinnedLayerController.getOrNull() ?: return
+        if (!prepared) {
+            controller.enterMiniAtCorner(taskInfo.taskId, corner)
+        } else if (transition == null) {
+            controller.discardMiniEntry(taskInfo)
+        } else {
+            pendingMiniEntry = transition to taskInfo
+        }
+    }
+
+    @JvmOverloads
+    fun prepareDragToFloating(taskInfo: RunningTaskInfo, wct: WindowContainerTransaction,
+        visibleBounds: Rect? = null): Boolean {
+        val floating = WindowContainerTransaction()
+        val controller = pinnedLayerController.getOrNull() ?: return false
+        val prepared = if (visibleBounds != null) {
+            controller.prepareFloatingTask(taskInfo, floating, visibleBounds, false,
+                manualOrientation = false)
+        } else {
+            controller.prepareFloatingTask(taskInfo, floating)
+        }
+        if (!prepared) return false
+        addExitSplitForFloating(wct, taskInfo)
+        wct.merge(floating, true)
+        return true
+    }
+
+    /**
+     * Bounds of the desktop preview a dragged task lands in, or null to keep the entry bounds of a
+     * task that a fixed orientation keeps from taking the preview shape.
+     */
+    private fun getDragToDesktopPreviewBounds(taskInfo: RunningTaskInfo, displayId: Int): Rect? {
+        val layout = displayController.getDisplayLayout(displayId)
+        if (layout == null) {
+            ProtoLog.w(WM_SHELL_DESKTOP_MODE, "getDragToDesktopPreviewBounds: no layout for displayId=%d", displayId)
+            return null
+        }
+        val preview = VisualIndicatorViewContainer.VisualIndicatorAnimator.getIndicatorBounds(
+            layout, IndicatorType.TO_DESKTOP_INDICATOR, null, displayId, snapController)
+        // The app's own frame decides, so a portrait-letterboxed app is not judged by its task.
+        val appBounds =
+            taskInfo.appCompatTaskInfo.topActivityLetterboxBounds?.takeUnless { it.isEmpty }
+                ?: taskInfo.topActivityMainWindowFrame?.takeUnless { it.isEmpty }
+                ?: taskInfo.configuration.windowConfiguration.bounds
+        val fixedLandscape = FloatingWindowGeometry.fixedLandscape(
+            taskInfo.topActivityRequestedOrientation, appBounds)
+        if (fixedLandscape != null && fixedLandscape != (preview.width() > preview.height())) {
+            ProtoLog.w(WM_SHELL_DESKTOP_MODE, "getDragToDesktopPreviewBounds: taskId=%d orientation disagrees with preview",
+                taskInfo.taskId)
+            return null
+        }
+        return preview
     }
 
     /**
@@ -8539,8 +8644,11 @@ class DesktopTasksController(
                     DesktopUiEventEnum.DESKTOP_WINDOW_APP_HANDLE_DRAG_TO_DESKTOP_MODE,
                 )
                 val miniCorner = indicator.miniCorner
+                val preview = if (indicatorType == IndicatorType.TO_DESKTOP_INDICATOR) {
+                    getDragToDesktopPreviewBounds(taskInfo, indicator.displayId)
+                } else null
                 if (useMixpatcher()) {
-                    dragAppHandleTransition.finishDragToDesktop(taskInfo)
+                    dragAppHandleTransition.finishDragToDesktop(taskInfo, preview, miniCorner)
                 } else {
                     latencyTracker.onActionStart(
                         LatencyTracker.ACTION_DESKTOP_MODE_ENTER_APP_HANDLE_DRAG
@@ -8569,10 +8677,7 @@ class DesktopTasksController(
                                 .setTag("to_desktop")
                         interactionJankMonitor.begin(jankConfigBuilder)
                     }
-                    finalizeDragToDesktop(taskInfo)
-                }
-                if (indicatorType == IndicatorType.TO_MINI_INDICATOR && miniCorner != null) {
-                    pinnedLayerController.getOrNull()?.enterMiniAtCorner(taskInfo.taskId, miniCorner)
+                    finalizeDragToDesktop(taskInfo, preview, miniCorner)
                 }
             }
             IndicatorType.NO_INDICATOR,
