@@ -1186,8 +1186,13 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
                         mNotificationsAlpha = mState.getNotifAlpha() * mPanelExpansionFraction;
                         mNotificationsTint = mState.getNotifTint();
                     } else {
+                        // With the shade blur switch off, the default scrim alpha still follows
+                        // the blurred bouncer surface, which can be clear. The shade then has
+                        // its solid color instead, so draw it opaque.
+                        final float shadeAlpha = Flags.notificationShadeBlur()
+                                ? BUSY_SCRIM_ALPHA : getDefaultScrimAlpha();
                         mBehindAlpha = mLargeScreenShadeInterpolator.getBehindScrimAlpha(
-                                mPanelExpansionFraction * getDefaultScrimAlpha());
+                                mPanelExpansionFraction * shadeAlpha);
                         mNotificationsAlpha =
                                 mLargeScreenShadeInterpolator.getNotificationScrimAlpha(
                                         mPanelExpansionFraction);
@@ -1309,7 +1314,14 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             }
         }
         if (mQsExpansion > 0) {
-            behindAlpha = MathUtils.lerp(behindAlpha, getDefaultScrimAlpha(), mQsExpansion);
+            // With the shade blur switch off, QS expanded from the lock screen or its shade gets
+            // the opaque scrim of the shade, not the blurred bouncer surface, which can be clear.
+            final boolean lockScreenQs =
+                    state == ScrimState.KEYGUARD || state == ScrimState.SHADE_LOCKED;
+            final float qsAlpha = lockScreenQs && Flags.notificationShadeBlur()
+                    && !isShadeBlurCurrentlySupported()
+                    ? BUSY_SCRIM_ALPHA : getDefaultScrimAlpha();
+            behindAlpha = MathUtils.lerp(behindAlpha, qsAlpha, mQsExpansion);
             float tintProgress = mQsExpansion;
             if (mStatusBarKeyguardViewManager.isPrimaryBouncerInTransit()) {
                 // this is case of - on lockscreen - going from expanded QS to bouncer.
