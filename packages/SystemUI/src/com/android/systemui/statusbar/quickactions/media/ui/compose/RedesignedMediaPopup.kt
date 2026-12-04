@@ -19,6 +19,8 @@ package com.android.systemui.statusbar.quickactions.media.ui.compose
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.widget.SeekBar
 import androidx.compose.foundation.clickable
@@ -35,9 +37,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.drawable.toBitmap
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.media.controls.shared.MediaSeekBarStyle
 import com.android.systemui.media.controls.shared.model.MediaAction
+import com.android.systemui.media.controls.shared.model.MediaDeviceData
 import com.android.systemui.media.controls.ui.drawable.SquigglyProgress
 import com.android.systemui.media.controls.ui.view.CometTrailSeekBar
 import com.android.systemui.media.controls.ui.view.CosSeekBar
@@ -48,8 +52,10 @@ import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.media.shared.model.MediaControlChipModel
 import com.android.systemui.statusbar.quickactions.media.ui.view.RedesignedMediaView
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.LocalIslandCardPadding
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.LocalLaunchAfterPopupHidden
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberAlbumArtAccent
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberPopupLaunchAction
 
 @Composable
 fun RedesignedMediaPopup(
@@ -72,8 +78,11 @@ fun RedesignedMediaPopup(
         }
     val accent =
         rememberAlbumArtAccent(artwork, fallback = androidx.compose.ui.graphics.Color.White).toArgb()
+    val launchAfterHide = LocalLaunchAfterPopupHidden.current
+    val openApp = rememberPopupLaunchAction(model.openApp)
+    val configuration = LocalConfiguration.current
     val state =
-        remember(model, artwork, appIcon) {
+        remember(model, artwork, appIcon, launchAfterHide, configuration) {
             RedesignedMediaView.State(
                 title = model.songName,
                 artist = model.artistName,
@@ -99,7 +108,21 @@ fun RedesignedMediaPopup(
                 next =
                     model.nextAction
                         .toViewAction(context.getString(R.string.controls_media_button_next)),
-                custom = model.customActions.take(2).map { it.toViewAction() },
+                custom =
+                    model.openOutputSwitcher?.let { open ->
+                        // The switcher takes the right slot; the slot on the left holds the
+                        // first app action, or stays empty so the switcher keeps its place.
+                        listOf(
+                            model.customActions.firstOrNull { it.action != null }?.toViewAction()
+                                ?: RedesignedMediaView.Action(null, null, null),
+                            model.outputDevice.toOutputAction(
+                                context,
+                                context.getString(R.string.media_seamless_other_device),
+                            ) {
+                                open(launchAfterHide)
+                            },
+                        )
+                    } ?: model.customActions.take(2).map { it.toViewAction() },
             )
         }
     val reveal = Float.POSITIVE_INFINITY
@@ -162,9 +185,9 @@ fun RedesignedMediaPopup(
             Modifier.fillMaxWidth().clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                enabled = model.openApp != null,
+                enabled = openApp != null,
             ) {
-                model.openApp?.invoke()
+                openApp?.invoke()
             },
     )
     }
@@ -189,6 +212,34 @@ private fun MediaAction?.toViewAction(fallbackLabel: String? = null): Redesigned
         label = this?.contentDescription ?: fallbackLabel,
         run = this?.action,
     )
+
+private fun MediaDeviceData?.toOutputAction(
+    context: Context,
+    fallbackLabel: String,
+    run: Runnable,
+): RedesignedMediaView.Action {
+    val deviceIcon = this?.icon
+    val source =
+        (if (deviceIcon is AdaptiveIconDrawable) deviceIcon.foreground else deviceIcon)
+            ?: context.getDrawable(R.drawable.ic_media_home_devices)
+    return RedesignedMediaView.Action(
+        icon =
+            source?.let {
+                // The source is shared, so tint a copy; snapshot it when it cannot be copied.
+                (it.constantState?.newDrawable(context.resources)?.mutate()
+                        ?: BitmapDrawable(
+                            context.resources,
+                            it.toBitmap(
+                                it.intrinsicWidth.takeIf { w -> w > 0 } ?: 96,
+                                it.intrinsicHeight.takeIf { h -> h > 0 } ?: 96,
+                            ),
+                        ))
+                    .apply { setTint(Color.WHITE) }
+            },
+        label = this?.name ?: fallbackLabel,
+        run = run,
+    )
+}
 
 private fun createSeekBar(context: Context, style: MediaSeekBarStyle): SeekBar =
     when (style) {
