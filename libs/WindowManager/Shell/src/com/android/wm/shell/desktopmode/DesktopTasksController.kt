@@ -6760,9 +6760,34 @@ class DesktopTasksController(
         inputX: Float,
         taskTop: Float,
         dragStartState: DragStartState,
+    ): IndicatorType =
+        updateVisualIndicator(
+            taskInfo,
+            taskSurface,
+            displayId,
+            inputX,
+            taskTop,
+            dragStartState,
+            feedback = true,
+        )
+
+    /** [feedback] false follows the zone without a cue, for updates that are not a drag move. */
+    fun updateVisualIndicator(
+        taskInfo: RunningTaskInfo,
+        taskSurface: SurfaceControl?,
+        displayId: Int,
+        inputX: Float,
+        taskTop: Float,
+        dragStartState: DragStartState,
+        feedback: Boolean,
     ): IndicatorType {
         return getOrCreateVisualIndicator(taskInfo, taskSurface, displayId, dragStartState)
-            .updateIndicatorType(displayId, PointF(inputX, taskTop))
+            .updateIndicatorType(displayId, PointF(inputX, taskTop), feedback)
+    }
+
+    /** Forgets the zone a reused indicator entered during an earlier, aborted drag. */
+    fun resetVisualIndicatorFeedback() {
+        visualIndicator?.resetZoneFeedback()
     }
 
     fun getDesktopScrimController(): DesktopScrimController {

@@ -38,8 +38,11 @@ import android.content.Context;
 import android.graphics.PointF;
 import android.graphics.Rect;
 import android.graphics.Region;
+import android.os.VibrationAttributes;
+import android.os.Vibrator;
 import android.util.Pair;
 import android.view.Display;
+import android.view.HapticFeedbackConstants;
 import android.view.SurfaceControl;
 import android.window.DesktopExperienceFlags;
 
@@ -60,6 +63,7 @@ import com.android.wm.shell.shared.annotations.ShellMainThread;
 import com.android.wm.shell.shared.bubbles.BubbleDropTargetBoundsProvider;
 import com.android.wm.shell.shared.bubbles.BubbleFlagHelper;
 import com.android.wm.shell.shared.desktopmode.DesktopState;
+import com.android.wm.shell.windowdecor.FloatingTargetFeedback;
 import com.android.wm.shell.windowdecor.tiling.SnapEventHandler;
 
 import java.util.ArrayList;
@@ -67,6 +71,8 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.function.Function;
+
+import kotlin.Unit;
 
 /**
  * Animated visual indicator for Desktop Mode windowing transitions.
@@ -157,6 +163,9 @@ public class DesktopModeVisualIndicator {
     private FloatingMiniController.DragTarget mMiniCandidate;
     @Nullable
     private FloatingMiniState.Corner mMiniCorner;
+    // Cues entering a zone or mini corner; the indicator has no window to give view haptics.
+    private final FloatingTargetFeedback mZoneFeedback = new FloatingTargetFeedback(
+            FloatingTargetFeedback.REENTRY_QUIET_MS);
 
     public DesktopModeVisualIndicator(@ShellDesktopThread ShellExecutor desktopExecutor,
             @ShellMainThread ShellExecutor mainExecutor,
@@ -266,9 +275,15 @@ public class DesktopModeVisualIndicator {
         );
     }
 
+    /** Forget the zone entered by an earlier drag, so the next drag cues its first zone. */
+    void resetZoneFeedback() {
+        mZoneFeedback.reset();
+    }
+
     /** Release the visual indicator view and its viewhost. */
     public void releaseVisualIndicator() {
         mIsReleased = true;
+        mZoneFeedback.reset();
         mVisualIndicatorViewContainer.releaseVisualIndicator();
     }
 
@@ -291,8 +306,17 @@ public class DesktopModeVisualIndicator {
      */
     @NonNull
     IndicatorType updateIndicatorType(int displayId, PointF inputCoordinates) {
+        return updateIndicatorType(displayId, inputCoordinates, true);
+    }
+
+    /**
+     * Like {@link #updateIndicatorType(int, PointF)}; {@code feedback} false follows the zone
+     * without a cue, for updates that do not come from a drag move.
+     */
+    @NonNull
+    IndicatorType updateIndicatorType(int displayId, PointF inputCoordinates, boolean feedback) {
         final IndicatorType result = calculateIndicatorType(displayId, inputCoordinates);
-        updateIndicatorWithType(displayId, result);
+        updateIndicatorWithType(displayId, result, feedback);
         return result;
     }
 
@@ -321,6 +345,10 @@ public class DesktopModeVisualIndicator {
      */
     @NonNull
     void updateIndicatorWithType(int displayId, IndicatorType type) {
+        updateIndicatorWithType(displayId, type, true);
+    }
+
+    private void updateIndicatorWithType(int displayId, IndicatorType type, boolean feedback) {
         if (!mIsReleased && mDragStartState != DragStartState.DRAGGED_INTENT) {
             if (type == TO_MINI_INDICATOR) {
                 final FloatingMiniController.DragTarget target = mMiniCandidate;
@@ -328,6 +356,19 @@ public class DesktopModeVisualIndicator {
                 mVisualIndicatorViewContainer.setMiniTarget(
                         target != null ? target.getBounds() : null,
                         target != null ? target.getRadius() : 0f);
+            }
+            if (!mUseSmallTabletRegions && DragStartState.isDragToDesktopStartState(
+                    mDragStartState)) {
+                final Object zone = type == NO_INDICATOR ? null
+                        : (type == TO_MINI_INDICATOR && mMiniCorner != null ? mMiniCorner : type);
+                mZoneFeedback.update(zone, feedback, () -> {
+                    final Vibrator vibrator = mContext.getSystemService(Vibrator.class);
+                    if (vibrator != null) {
+                        vibrator.performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK,
+                                VibrationAttributes.USAGE_TOUCH, "handle drop zone", 0, 0);
+                    }
+                    return Unit.INSTANCE;
+                });
             }
             mVisualIndicatorViewContainer.transitionIndicator(
                     displayId, mDisplayController, mCurrentType, type

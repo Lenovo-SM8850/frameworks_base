@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.wm.shell.ShellTestCase
 import com.android.wm.shell.TestRunningTaskInfoBuilder
+import com.android.wm.shell.desktopmode.DesktopTasksController
 import com.android.wm.shell.desktopmode.VisualIndicatorViewContainer
 import com.android.wm.shell.pinnedlayer.phone.FloatingMiniController.DragTarget
 import org.junit.Test
@@ -48,7 +49,9 @@ class FloatingMiniPreviewTest : ShellTestCase() {
     }
 
     @Test fun feedback_tracksSemanticCornerRatherThanBoundsAndResetsOnClose() {
-        val preview = FloatingMiniPreview { _, _ -> null }
+        var now = 0L
+        val preview = FloatingMiniPreview({ _, _ -> null },
+            FloatingTargetFeedback(FloatingTargetFeedback.REENTRY_QUIET_MS) { now })
         val task = TestRunningTaskInfoBuilder().build()
         var cues = 0
         val target = DragTarget(Rect(8, 108, 368, 648), .45f, 24f,
@@ -57,6 +60,7 @@ class FloatingMiniPreviewTest : ShellTestCase() {
         preview.updateFeedback(task, target.copy(bounds = Rect(8, 656, 368, 1196)), true) { cues++ }
         org.junit.Assert.assertEquals(1, cues)
         preview.updateFeedback(task, null, true) { cues++ }
+        now += FloatingTargetFeedback.REENTRY_QUIET_MS
         preview.updateFeedback(task, target, true) { cues++ }
         org.junit.Assert.assertEquals(2, cues)
         preview.close()
@@ -79,5 +83,77 @@ class FloatingMiniPreviewTest : ShellTestCase() {
         state.reset()
         state.update("right", true) { cues++ }
         org.junit.Assert.assertEquals(3, cues)
+    }
+
+    @Test fun feedback_reentryWithinQuietPeriodIsSilentAndLaterReentryCues() {
+        var now = 1000L
+        val state = FloatingTargetFeedback(FloatingTargetFeedback.REENTRY_QUIET_MS) { now }
+        var cues = 0
+        state.update("a", true) { cues++ }
+        state.update(null, true) { cues++ }
+        now += FloatingTargetFeedback.REENTRY_QUIET_MS - 1
+        state.update("a", true) { cues++ }
+        org.junit.Assert.assertEquals(1, cues)
+        state.update(null, true) { cues++ }
+        now += FloatingTargetFeedback.REENTRY_QUIET_MS
+        state.update("a", true) { cues++ }
+        org.junit.Assert.assertEquals(2, cues)
+    }
+
+    @Test fun feedback_defaultHasNoQuietPeriod() {
+        val state = FloatingTargetFeedback { 1000L }
+        var cues = 0
+        state.update("a", true) { cues++ }
+        state.update(null, true) { cues++ }
+        state.update("a", true) { cues++ }
+        org.junit.Assert.assertEquals(2, cues)
+    }
+
+    @Test fun feedback_changeToAnotherTargetCuesAndKeepsEachQuietPeriod() {
+        var now = 1000L
+        val state = FloatingTargetFeedback(FloatingTargetFeedback.REENTRY_QUIET_MS) { now }
+        var cues = 0
+        state.update("a", true) { cues++ }
+        state.update("b", true) { cues++ }
+        org.junit.Assert.assertEquals(2, cues)
+        now += 100
+        state.update("a", true) { cues++ }
+        org.junit.Assert.assertEquals(2, cues)
+        state.update("b", true) { cues++ }
+        org.junit.Assert.assertEquals(2, cues)
+        now += FloatingTargetFeedback.REENTRY_QUIET_MS
+        state.update("c", true) { cues++ }
+        state.update("a", true) { cues++ }
+        org.junit.Assert.assertEquals(4, cues)
+    }
+
+    @Test fun feedback_resetClearsQuietPeriod() {
+        var now = 1000L
+        val state = FloatingTargetFeedback(FloatingTargetFeedback.REENTRY_QUIET_MS) { now }
+        var cues = 0
+        state.update("a", true) { cues++ }
+        state.update(null, true) { cues++ }
+        state.reset()
+        now += 1
+        state.update("a", true) { cues++ }
+        org.junit.Assert.assertEquals(2, cues)
+    }
+
+    @Test fun feedback_zoneAndMiniCornerAreDistinctTargets() {
+        var now = 0L
+        val preview = FloatingMiniPreview({ _, _ -> null },
+            FloatingTargetFeedback(FloatingTargetFeedback.REENTRY_QUIET_MS) { now })
+        val task = TestRunningTaskInfoBuilder().build()
+        val corner = DragTarget(Rect(8, 108, 368, 648), .45f, 24f,
+            com.android.wm.shell.pinnedlayer.phone.FloatingMiniState.Corner.TOP_LEFT)
+        val zone = DesktopTasksController.FloatingDropZone(Rect(0, 0, 100, 100), 8f)
+        var cues = 0
+        preview.updateFeedback(task, null, zone, true) { cues++ }
+        preview.updateFeedback(task, null, zone.copy(bounds = Rect(0, 0, 90, 90)), true) { cues++ }
+        org.junit.Assert.assertEquals(1, cues)
+        preview.updateFeedback(task, corner, zone, true) { cues++ }
+        org.junit.Assert.assertEquals(2, cues)
+        preview.updateFeedback(task, null, null, true) { cues++ }
+        org.junit.Assert.assertEquals(2, cues)
     }
 }
