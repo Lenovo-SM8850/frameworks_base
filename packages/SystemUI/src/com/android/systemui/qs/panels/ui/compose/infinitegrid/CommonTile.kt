@@ -466,6 +466,7 @@ fun LargeTileContent(
     lottieEnabled: Boolean = true,
     active: Boolean = false,
     labelMaxLines: Int = 1,
+    labelEllipsis: Boolean = false,
     // Remix QS styles: the clip and size of the icon target, the icon's size and label styles.
     iconClip: Shape = iconShape,
     alwaysBacked: Boolean = false,
@@ -590,6 +591,7 @@ fun LargeTileContent(
             accessibilityUiState = accessibilityUiState,
             isVisible = isVisible,
             labelMaxLines = labelMaxLines,
+            labelEllipsis = labelEllipsis,
             labelStyle = labelStyle,
             secondaryLabelStyle = secondaryLabelStyle,
             modifier = Modifier.weight(1f).bounceScale(TransformOrigin(0f, .5f), textScale),
@@ -624,6 +626,8 @@ fun LargeTileLabels(
     isVisible: () -> Boolean = { true },
     accessibilityUiState: AccessibilityUiState? = null,
     labelMaxLines: Int = 1,
+    // Labels that do not fit end in an ellipsis instead of scrolling.
+    labelEllipsis: Boolean = false,
     labelStyle: TextStyle? = null,
     secondaryLabelStyle: TextStyle? = null,
 ) {
@@ -643,6 +647,7 @@ fun LargeTileLabels(
             color = { animatedLabelColor },
             isVisible = isVisible,
             maxLines = labelMaxLines,
+            ellipsis = labelEllipsis,
         )
         if (!TextUtils.isEmpty(secondaryLabel)) {
             TileLabel(
@@ -654,6 +659,7 @@ fun LargeTileLabels(
                             fontWeight = FontWeight.Normal,
                         ),
                 isVisible = isVisible,
+                ellipsis = labelEllipsis,
                 modifier =
                     Modifier.thenIf(
                         accessibilityUiState?.stateDescription?.contains(secondaryLabel ?: "") ==
@@ -907,12 +913,13 @@ private fun TileLabel(
     modifier: Modifier = Modifier,
     isVisible: () -> Boolean = { true },
     maxLines: Int = 1,
+    ellipsis: Boolean = false,
 ) {
     var textSize by remember { mutableIntStateOf(0) }
 
-    // A label that wraps has nothing to scroll or fade, the marquee would give it unbounded width
-    // and keep it on one line.
-    val wraps = maxLines > 1
+    // A label that wraps or ends in an ellipsis has nothing to scroll or fade, the marquee would
+    // give it unbounded width and keep it on one line.
+    val wraps = maxLines > 1 || ellipsis
     val iterations = if (isVisible()) TILE_MARQUEE_ITERATIONS else 0
 
     BasicText(

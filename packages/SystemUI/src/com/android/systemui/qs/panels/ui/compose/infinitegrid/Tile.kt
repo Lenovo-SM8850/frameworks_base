@@ -817,7 +817,10 @@ fun ContentScope.Tile(
                                     if (networkAsLabel) uiState.secondaryLabel else uiState.label,
                                 secondaryLabel =
                                     if (networkAsLabel) connectedLabel else uiState.secondaryLabel,
-                                labelMaxLines = if (networkAsLabel) 2 else 1,
+                                // A ColorOS pill wraps its title over up to two lines and keeps
+                                // the status on one, both ending in an ellipsis when too long.
+                                labelMaxLines = if (colorOSStyle) 2 else 1,
+                                labelEllipsis = colorOSStyle,
                                 iconProvider = iconProvider,
                                 sideDrawable = uiState.sideDrawable,
                                 colors = colors,
