@@ -214,6 +214,10 @@ public class NotificationHeaderViewWrapper extends NotificationViewWrapper imple
         // Reinspect the notification.
         resolveHeaderViews();
         NotificationGlass.styleAppName(mAppNameText);
+        // The text of the minimized header takes the place of the title.
+        if (mIsLowPriority && mView instanceof NotificationHeaderView) {
+            NotificationGlass.styleTitle(mHeaderText);
+        }
         updateTransformedTypes();
         addRemainingTransformTypes();
         updateCropToPaddingForImageViews();
