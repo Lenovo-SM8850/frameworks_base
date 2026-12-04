@@ -45,14 +45,16 @@ object HandleDropZones {
     enum class FloatingZone { NONE, FULLSCREEN }
 
     /**
-     * Zones of an expanded floating window drag by pointer position, used only without a mini
-     * target. The middle half of the top band is fullscreen.
+     * Zones of an expanded floating window drag, used only without a mini target. Judged by the
+     * held handle (top centre of the window), not the pointer: fullscreen when the handle is in
+     * the top band and within [zoneWidth] of the display centre.
      */
     @JvmStatic
-    fun pickFloating(x: Float, y: Float, width: Int, top: Int): FloatingZone {
-        val left = x < width * .25f
-        val right = x > width * .75f
-        if (y < top && !left && !right) return FloatingZone.FULLSCREEN
+    fun pickFloating(handleX: Float, handleY: Float, width: Int, top: Int, zoneWidth: Int):
+        FloatingZone {
+        if (handleY < top && Math.abs(handleX - width / 2f) <= zoneWidth / 2f) {
+            return FloatingZone.FULLSCREEN
+        }
         return FloatingZone.NONE
     }
 }

@@ -449,7 +449,7 @@ class MultiDisplayVeiledResizeTaskPositioner(
                     allowFloatingFeedback && inputMethod == InputMethod.TOUCH,
                     windowDecoration::performFloatingTargetHapticFeedback)
                 floatingDropZone = if (miniTarget == null && floatingDragMoved) {
-                    getFloatingDropZone(displayId, x, y)
+                    getFloatingDropZone(displayId)
                 } else null
             }
             scheduleFloatingMove()
@@ -654,7 +654,7 @@ class MultiDisplayVeiledResizeTaskPositioner(
             val zone = if (floatingDragMoved &&
                 windowDecoration.pinnedLayerController?.getMiniDragTarget(
                     windowDecoration.taskInfo, taskBoundsAtDragStart, repositionTaskBounds) == null)
-                getFloatingDropZone(displayId, x, y) else null
+                getFloatingDropZone(displayId) else null
             if (zone != null) {
                 // Skip the release inertia and the caption mini drop; commit the clamped drop
                 // position so the zone transition starts where the window is.
@@ -798,12 +798,15 @@ class MultiDisplayVeiledResizeTaskPositioner(
 
     override fun isReleaseDeferred() = floatingInertiaActive
 
-    /** Zones apply to caption drags on the task's display; edge moves keep their own release. */
-    private fun getFloatingDropZone(displayId: Int, x: Float, y: Float):
-        DesktopTasksController.FloatingDropZone? {
+    /**
+     * Zones apply to caption drags on the task's display; edge moves keep their own release. The
+     * zone is judged by the held handle, the top centre of the dragged window bounds.
+     */
+    private fun getFloatingDropZone(displayId: Int): DesktopTasksController.FloatingDropZone? {
         val task = windowDecoration.taskInfo
         if (floatingEdgeMove || displayId != task.displayId) return null
-        return desktopTasksController.getFloatingDropZone(task, x, y)
+        return desktopTasksController.getFloatingDropZone(task,
+            repositionTaskBounds.centerX().toFloat(), repositionTaskBounds.top.toFloat())
     }
 
     /** Restores the surface scale, then commits the move once and ends the drag state. */

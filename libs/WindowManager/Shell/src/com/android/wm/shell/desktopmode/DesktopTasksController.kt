@@ -4212,17 +4212,22 @@ class DesktopTasksController(
     /** Drop zone of an expanded floating window drag and the outline that previews it. */
     data class FloatingDropZone(val bounds: Rect, val radius: Float)
 
-    /** Zone under the pointer of an expanded floating window caption drag, or null. */
-    fun getFloatingDropZone(task: RunningTaskInfo, x: Float, y: Float): FloatingDropZone? {
+    /** Zone of an expanded floating window caption drag by its held handle point, or null. */
+    fun getFloatingDropZone(task: RunningTaskInfo, handleX: Float, handleY: Float):
+        FloatingDropZone? {
         val controller = pinnedLayerController ?: return null
         if (!task.isFloatingWindow || task.displayId != DEFAULT_DISPLAY || controller.isMini(task) ||
             !controller.isPinned(task.taskId)) return null
         val layout = displayController.getDisplayLayout(task.displayId) ?: return null
         val resources = displayController.getDisplayContext(task.displayId)?.resources ?: return null
-        if (HandleDropZones.pickFloating(x, y, layout.width(), 2 * layout.stableInsets().top) !=
+        val zoneWidth =
+            resources.getDimensionPixelSize(R.dimen.handle_zone_floating_fullscreen_width)
+        if (HandleDropZones.pickFloating(handleX, handleY, layout.width(),
+                2 * layout.stableInsets().top, zoneWidth) !=
             HandleDropZones.FloatingZone.FULLSCREEN) return null
-        val bounds = VisualIndicatorViewContainer.VisualIndicatorAnimator.getIndicatorBounds(
-            layout, IndicatorType.TO_FULLSCREEN_INDICATOR, null, task.displayId, snapController)
+        // Same 8 dp edge margin as mini windows (FloatingMiniController).
+        val margin = (8 * resources.displayMetrics.density).toInt()
+        val bounds = Rect().also { layout.getStableBounds(it) }.apply { inset(margin, margin) }
         return FloatingDropZone(bounds,
             resources.getDimension(SharedR.dimen.desktop_windowing_freeform_rounded_corner_radius))
     }
