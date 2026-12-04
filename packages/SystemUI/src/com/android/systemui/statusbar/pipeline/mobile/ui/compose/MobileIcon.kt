@@ -307,10 +307,10 @@ private val mobileSignalFiveBarsDimensions =
 
 // The ColorOS bars take their heights from their width, see MobileSignalIcon.
 private val cosSignalFourBarsDimensions =
-    mobileSignalFourBarsDimensions.copy(totalWidth = 13.8.sp, barsHorizontalPadding = 1.5.sp)
+    mobileSignalFourBarsDimensions.copy(totalWidth = 17.sp, barsHorizontalPadding = 2.55.sp)
 
 private val cosSignalFiveBarsDimensions =
-    mobileSignalFiveBarsDimensions.copy(totalWidth = 15.5.sp, barsHorizontalPadding = 1.25.sp)
+    mobileSignalFiveBarsDimensions.copy(totalWidth = 18.5.sp, barsHorizontalPadding = 2.sp)
 
 private object MobileSignalDimensions {
     val ExclamationCutoutRadiusSp = 5.sp

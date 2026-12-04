@@ -472,10 +472,10 @@ private object StackedMobileIconDimensions {
     val IconWidthFourBarsSp = 16.sp
     val HorizontalPaddingFiveBarsSp = 1.5.sp
     val HorizontalPaddingFourBarsSp = 2.sp
-    val CosIconWidthFiveBarsSp = 15.5.sp
-    val CosIconWidthFourBarsSp = 13.8.sp
-    val CosHorizontalPaddingFiveBarsSp = 1.25.sp
-    val CosHorizontalPaddingFourBarsSp = 1.5.sp
+    val CosIconWidthFiveBarsSp = 18.5.sp
+    val CosIconWidthFourBarsSp = 16.sp
+    val CosHorizontalPaddingFiveBarsSp = 2.sp
+    val CosHorizontalPaddingFourBarsSp = 2.25.sp
 
     // ColorOS-style network type label
     val RatLabelFontSp = 6.5.sp

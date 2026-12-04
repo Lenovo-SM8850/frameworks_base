@@ -189,7 +189,7 @@ class CosSignalDrawable(private val context: Context, private val heightSp: Floa
             canvas.scale(-1f, 1f, intrinsicWidth / 2f, 0f)
         }
         val n = bars
-        val gap = context.sp(if (n >= 5) 1.25f else 1.5f)
+        val gap = context.sp(if (n >= 5) COS_GAP_FIVE_SP else COS_GAP_FOUR_SP)
         val width = intrinsicWidth.toFloat()
         val barWidth = (width - gap * (n - 1)) / n
         val band = context.sp(COS_ICON_BAND_SP)
@@ -247,7 +247,11 @@ class CosSignalDrawable(private val context: Context, private val heightSp: Floa
 
     companion object {
         private const val STATE_CUT = 2
-        const val COS_WIDTH_FOUR_SP = 13.8f
-        const val COS_WIDTH_FIVE_SP = 15.5f
+        // The widths of the stock four and five bar icons. The gaps fill what the bars
+        // (about 2.3sp and 2.1sp wide) leave.
+        const val COS_WIDTH_FOUR_SP = 17f
+        const val COS_WIDTH_FIVE_SP = 21f
+        const val COS_GAP_FOUR_SP = 2.55f
+        const val COS_GAP_FIVE_SP = 2.6f
     }
 }
