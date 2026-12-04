@@ -244,52 +244,56 @@ constructor(
                     .blur("QS-Overlay") { animatedBlurRadiusPx }
                     .thenIf(showBrightnessMirror) { Modifier.gesturesDisabled() }
         ) {
-            OverlayPanel(
-                panelElement = QuickSettingsShade.Elements.Panel,
-                alignmentOnWideScreens =
-                    if (LocalResources.current.getBoolean(R.bool.config_dualShadeSidesSwapped)) Alignment.Start
-                    else Alignment.End,
-                statusBarHeightPx = contentViewModel.statusBarHeightPx,
-                dimensions = shadeDimensions,
-                enableTransparency = contentViewModel.isTransparencyEnabled,
-                addShadow = contentViewModel.addShadow,
-                onScrimClicked = contentViewModel::onScrimClicked,
-                glassAlpha = { contentAlphaFromBrightnessMirror },
-                fillHeight = modularPanel != null,
-                backdrop = {
-                    QsHeaderImagePanelLayer(
-                        quickSettingsContainerViewModel.shadeHeaderViewModel.qsHeaderImageInteractor
-                    )
-                },
-                onBackgroundPlaced = { bounds, topRadius, bottomRadius ->
-                    contentViewModel.onShadeOverlayBoundsChanged(bounds)
-                    contentViewModel.onPanelShapeInWindowChanged(
-                        ShadeScrimShape(
-                            bounds = ShadeScrimBounds(bounds),
-                            topRadius = topRadius.roundToInt(),
-                            bottomRadius = bottomRadius.roundToInt(),
+            // The blur regions of the glass do not follow the blur the content gets under the
+            // bouncer.
+            GlassFade({ if (targetBlurRadiusPx > 0f) 0f else 1f }) {
+                OverlayPanel(
+                    panelElement = QuickSettingsShade.Elements.Panel,
+                    alignmentOnWideScreens =
+                        if (LocalResources.current.getBoolean(R.bool.config_dualShadeSidesSwapped)) Alignment.Start
+                        else Alignment.End,
+                    statusBarHeightPx = contentViewModel.statusBarHeightPx,
+                    dimensions = shadeDimensions,
+                    enableTransparency = contentViewModel.isTransparencyEnabled,
+                    addShadow = contentViewModel.addShadow,
+                    onScrimClicked = contentViewModel::onScrimClicked,
+                    glassAlpha = { contentAlphaFromBrightnessMirror },
+                    fillHeight = modularPanel != null,
+                    backdrop = {
+                        QsHeaderImagePanelLayer(
+                            quickSettingsContainerViewModel.shadeHeaderViewModel.qsHeaderImageInteractor
                         )
-                    )
-                },
-                header = {
-                    if (contentViewModel.showHeader) {
-                        val headerViewModel = quickSettingsContainerViewModel.shadeHeaderViewModel
-                        OverlayShadeHeader(
-                            viewModel = headerViewModel,
-                            notificationsHighlight = headerViewModel.inactiveChipHighlight,
-                            quickSettingsHighlight = ChipHighlightModel.Strong,
-                            showClock = true,
-                            modifier = Modifier.element(QuickSettingsShade.Elements.StatusBar),
+                    },
+                    onBackgroundPlaced = { bounds, topRadius, bottomRadius ->
+                        contentViewModel.onShadeOverlayBoundsChanged(bounds)
+                        contentViewModel.onPanelShapeInWindowChanged(
+                            ShadeScrimShape(
+                                bounds = ShadeScrimBounds(bounds),
+                                topRadius = topRadius.roundToInt(),
+                                bottomRadius = bottomRadius.roundToInt(),
+                            )
+                        )
+                    },
+                    header = {
+                        if (contentViewModel.showHeader) {
+                            val headerViewModel = quickSettingsContainerViewModel.shadeHeaderViewModel
+                            OverlayShadeHeader(
+                                viewModel = headerViewModel,
+                                notificationsHighlight = headerViewModel.inactiveChipHighlight,
+                                quickSettingsHighlight = ChipHighlightModel.Strong,
+                                showClock = true,
+                                modifier = Modifier.element(QuickSettingsShade.Elements.StatusBar),
+                            )
+                        }
+                    },
+                ) {
+                    RemixQsTheme(modularQsPanelFactory.remixQsInteractor) {
+                        QuickSettingsContainer(
+                            contentViewModel = contentViewModel,
+                            containerViewModel = quickSettingsContainerViewModel,
+                            modularPanel = modularPanel,
                         )
                     }
-                },
-            ) {
-                RemixQsTheme(modularQsPanelFactory.remixQsInteractor) {
-                    QuickSettingsContainer(
-                        contentViewModel = contentViewModel,
-                        containerViewModel = quickSettingsContainerViewModel,
-                        modularPanel = modularPanel,
-                    )
                 }
             }
             SnoozableHeadsUpPlaceholder(

@@ -138,6 +138,7 @@ import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
 import com.android.systemui.qs.panels.ui.compose.remixPlayerInQqs
 import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
+import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.style.ShadeGlass
 import com.android.systemui.qs.shared.ui.QuickSettings
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements.SplitShadeQuickSettings
@@ -237,18 +238,22 @@ constructor(
         val animatedBlurRadiusPxState: Float by
             animateFloatAsState(targetValue = targetBlur, label = "Shade-blurRadius")
         ShadeGlass(viewModel.isTransparencyEnabled) {
-            RemixQsTheme(modularQsPanelFactory.remixQsInteractor) {
-                ShadeScene(
-                    notificationStackScrollView.get(),
-                    viewModel = viewModel,
-                    headerViewModel = headerViewModel,
-                    notificationsPlaceholderViewModel = notificationsPlaceholderViewModel,
-                    notificationRulesParentViewModel = notificationRulesParentViewModel,
-                    modularPanel = rememberModularQsPanel(modularQsPanelFactory),
-                    jankMonitor = jankMonitor,
-                    modifier = modifier.blur("shade-Scene") { animatedBlurRadiusPxState },
-                    shadeSession = shadeSession,
-                )
+            // The blur regions of the glass do not follow the blur the content gets under the
+            // bouncer.
+            GlassFade({ if (targetBlur > 0f) 0f else 1f }) {
+                RemixQsTheme(modularQsPanelFactory.remixQsInteractor) {
+                    ShadeScene(
+                        notificationStackScrollView.get(),
+                        viewModel = viewModel,
+                        headerViewModel = headerViewModel,
+                        notificationsPlaceholderViewModel = notificationsPlaceholderViewModel,
+                        notificationRulesParentViewModel = notificationRulesParentViewModel,
+                        modularPanel = rememberModularQsPanel(modularQsPanelFactory),
+                        jankMonitor = jankMonitor,
+                        modifier = modifier.blur("shade-Scene") { animatedBlurRadiusPxState },
+                        shadeSession = shadeSession,
+                    )
+                }
             }
         }
     }
