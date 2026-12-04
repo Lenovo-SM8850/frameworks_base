@@ -287,6 +287,11 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
     private float mInFrontAlpha = NOT_INITIALIZED;
     private float mBehindAlpha = NOT_INITIALIZED;
     private float mNotificationsAlpha = NOT_INITIALIZED;
+    /**
+     * Whether the notifications scrim is not drawn although {@link #mNotificationsAlpha} is set,
+     * see {@link #getNotificationsScrimDrawnAlpha()}.
+     */
+    private boolean mHideNotificationsScrimFill;
 
     private int mInFrontTint;
     private int mBehindTint;
@@ -748,7 +753,8 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             if (mScrimBehind != null) {
                 updateScrimColor(mScrimBehind, mBehindAlpha, mBehindTint);
             }
-            updateScrimColor(mNotificationsScrim, mNotificationsAlpha, mNotificationsTint);
+            updateScrimColor(mNotificationsScrim, getNotificationsScrimDrawnAlpha(),
+                    mNotificationsTint);
         }
 
         if (mCallback != null) {
@@ -1148,6 +1154,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         mInFrontAlpha = mState.getFrontAlpha();
         mBehindAlpha = mState.getBehindAlpha();
         mNotificationsAlpha = mState.getNotifAlpha();
+        mHideNotificationsScrimFill = false;
 
         assertAlphasValid();
 
@@ -1274,6 +1281,14 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             if (mKeyguardOccluded || hideNotificationScrim) {
                 mNotificationsAlpha = 0;
             }
+
+            // While the shade or QS is pulled down on the lock screen, the ColorOS panel shows
+            // its own glass, as the locked shade does once open, and the rounded notifications
+            // fill would cover it. Only its drawing is dropped: the alpha above still decides
+            // the keyguard clipping and touches.
+            mHideNotificationsScrimFill = mState == ScrimState.KEYGUARD
+                    && (mTransitionToFullShadeProgress > 0 || mQsExpansion > 0)
+                    && isColorOSBackdrop();
         }
         if (mState != ScrimState.UNLOCKED) {
             mAnimatingPanelExpansionOnUnlock = false;
@@ -1481,7 +1496,8 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
 
         setScrimAlpha(mScrimInFront, mInFrontAlpha);
         setScrimAlpha(mScrimBehind, mBehindAlpha);
-        setScrimAlpha(mNotificationsScrim, mNotificationsAlpha);
+        setScrimAlpha(mNotificationsScrim, mNotificationsAlpha,
+                getNotificationsScrimDrawnAlpha());
 
         // The animation could have all already finished, let's call onFinished just in case
         onFinished(mState);
@@ -1524,13 +1540,23 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
     }
 
     private void setScrimAlpha(ScrimView scrim, float alpha) {
+        setScrimAlpha(scrim, alpha, alpha);
+    }
+
+    /** Takes touches by {@code alpha} and draws the scrim at {@code drawnAlpha}. */
+    private void setScrimAlpha(ScrimView scrim, float alpha, float drawnAlpha) {
         if (alpha == 0f) {
             scrim.setClickable(false);
         } else {
             // Eat touch events (unless dozing).
             scrim.setClickable(mState != ScrimState.AOD);
         }
-        updateScrim(scrim, alpha);
+        updateScrim(scrim, drawnAlpha);
+    }
+
+    /** The alpha the notifications scrim is drawn at, see {@link #mHideNotificationsScrimFill}. */
+    private float getNotificationsScrimDrawnAlpha() {
+        return mHideNotificationsScrimFill ? 0f : mNotificationsAlpha;
     }
 
     private String getScrimName(ScrimView scrim) {
@@ -1624,7 +1650,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         } else if (scrim == mScrimBehind) {
             return mBehindAlpha;
         } else if (scrim == mNotificationsScrim) {
-            return mNotificationsAlpha;
+            return getNotificationsScrimDrawnAlpha();
         } else {
             throw new IllegalArgumentException("Unknown scrim view");
         }
@@ -1735,7 +1761,8 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             if (mScrimBehind != null) {
                 updateScrimColor(mScrimBehind, mBehindAlpha, mBehindTint);
             }
-            updateScrimColor(mNotificationsScrim, mNotificationsAlpha, mNotificationsTint);
+            updateScrimColor(mNotificationsScrim, getNotificationsScrimDrawnAlpha(),
+                    mNotificationsTint);
         }
     }
 
