@@ -1064,7 +1064,7 @@ constructor(
                     if (colorOSTablet) {
                         rememberColorOSGlassBlur {
                             if (isListening()) {
-                                viewModel.viewAlpha * colorOSLaunchGlassFade(launchProgress) *
+                                viewModel.glassAlpha * colorOSLaunchGlassFade(launchProgress) *
                                     quickQuickSettingsTilesFadeAlpha(
                                         viewModel.expansionState.progress
                                     ) *
@@ -1692,7 +1692,7 @@ constructor(
                                             if (viewModel.isQsVisibleAndAnyShadeExpanded &&
                                                 !viewModel.isEditing
                                             ) {
-                                                viewModel.viewAlpha *
+                                                viewModel.glassAlpha *
                                                     colorOSLaunchGlassFade(launchProgress)
                                             } else {
                                                 0f

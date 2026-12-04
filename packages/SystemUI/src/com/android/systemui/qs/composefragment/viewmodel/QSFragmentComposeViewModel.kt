@@ -31,11 +31,13 @@ import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.internal.logging.UiEventLogger
 import com.android.keyguard.BouncerPanelExpansionCalculator
 import com.android.systemui.Dumpable
+import com.android.systemui.Flags
 import com.android.systemui.animation.ShadeInterpolation
 import com.android.systemui.classifier.Classifier
 import com.android.systemui.classifier.domain.interactor.FalsingInteractor
 import com.android.systemui.common.ui.domain.interactor.ConfigurationInteractor
 import com.android.systemui.deviceentry.domain.interactor.DeviceEntryBypassInteractor
+import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor
 import com.android.systemui.keyguard.shared.model.Edge
 import com.android.systemui.keyguard.shared.model.KeyguardState
@@ -112,6 +114,7 @@ constructor(
     private val sysuiStatusBarStateController: SysuiStatusBarStateController,
     deviceEntryBypassInteractor: DeviceEntryBypassInteractor,
     keyguardTransitionInteractor: KeyguardTransitionInteractor,
+    keyguardInteractor: KeyguardInteractor,
     private val largeScreenShadeInterpolator: LargeScreenShadeInterpolator,
     @ShadeDisplayAware configurationInteractor: ConfigurationInteractor,
     private val largeScreenHeaderHelper: LargeScreenHeaderHelper,
@@ -309,6 +312,15 @@ constructor(
             else -> largeScreenShadeInterpolator.getQsAlpha(alphaProgress)
         }
     }
+
+    /**
+     * The alpha of the glass of the ColorOS panel. Its blur regions are drawn by SurfaceFlinger,
+     * which neither the alpha of the view nor the blur the shade gets under the bouncer reaches.
+     * They follow [viewAlpha], and are hidden while the bouncer is up instead of standing out sharp
+     * over the blurred tiles.
+     */
+    val glassAlpha: Float
+        get() = if (Flags.bouncerUiRevamp() && isPrimaryBouncerShowing) 0f else viewAlpha
 
     val showingMirror: Boolean
         get() = containerViewModel.brightnessSliderViewModel.showMirror
@@ -528,6 +540,13 @@ constructor(
                     Edge.create(to = Overlays.Bouncer),
                     Edge.create(to = KeyguardState.PRIMARY_BOUNCER),
                 ),
+        )
+
+    /** Whether the primary bouncer is up, when the shade view is blurred under it. */
+    private val isPrimaryBouncerShowing by
+        hydrator.hydratedStateOf(
+            traceName = "isPrimaryBouncerShowing",
+            source = keyguardInteractor.primaryBouncerShowing,
         )
 
     fun applyNewQsScrollerBounds(left: Float, top: Float, right: Float, bottom: Float) {

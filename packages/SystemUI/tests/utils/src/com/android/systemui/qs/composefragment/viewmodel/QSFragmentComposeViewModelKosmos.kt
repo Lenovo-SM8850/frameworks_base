@@ -22,6 +22,7 @@ import com.android.internal.logging.uiEventLoggerFake
 import com.android.systemui.classifier.domain.interactor.falsingInteractor
 import com.android.systemui.common.ui.domain.interactor.configurationInteractor
 import com.android.systemui.deviceentry.domain.interactor.deviceEntryBypassInteractor
+import com.android.systemui.keyguard.domain.interactor.keyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardTransitionInteractor
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.log.table.logcatTableLogBuffer
@@ -58,6 +59,7 @@ val Kosmos.qsFragmentComposeViewModelFactory by
                     sysuiStatusBarStateController,
                     deviceEntryBypassInteractor,
                     keyguardTransitionInteractor,
+                    keyguardInteractor,
                     largeScreenShadeInterpolator,
                     configurationInteractor,
                     largeScreenHeaderHelper,
