@@ -460,12 +460,13 @@ class MultiDisplayVeiledResizeTaskPositioner(
             if (!miniPreviewCancelled) {
                 val miniTarget = windowDecoration.pinnedLayerController?.getMiniDragTarget(
                     windowDecoration.taskInfo, taskBoundsAtDragStart, repositionTaskBounds)
-                miniPreview.updateFeedback(windowDecoration.taskInfo, miniTarget,
-                    allowFloatingFeedback && inputMethod == InputMethod.TOUCH,
-                    windowDecoration::performFloatingTargetHapticFeedback)
                 floatingDropZone = if (miniTarget == null && floatingDragMoved) {
                     getFloatingDropZone(displayId)
                 } else null
+                miniPreview.updateFeedback(windowDecoration.taskInfo, miniTarget,
+                    floatingDropZone,
+                    allowFloatingFeedback && inputMethod == InputMethod.TOUCH,
+                    windowDecoration::performFloatingTargetHapticFeedback)
             }
             scheduleFloatingMove()
             return onDragPositioningResult

@@ -168,6 +168,7 @@ import com.android.wm.shell.windowdecor.common.WindowDecorTaskResourceLoader;
 import com.android.wm.shell.windowdecor.common.WindowDecorationGestureExclusionTracker;
 import com.android.wm.shell.windowdecor.common.viewhost.WindowDecorViewHost;
 import com.android.wm.shell.windowdecor.common.viewhost.WindowDecorViewHostSupplier;
+import com.android.wm.shell.windowdecor.dragresize.DragPositioningCallback;
 import com.android.wm.shell.windowdecor.dragresize.DragPositioningCallbackUtility;
 import com.android.wm.shell.windowdecor.dragresize.FixedAspectRatioTaskPositionerDecorator;
 import com.android.wm.shell.windowdecor.dragresize.FluidTaskResizer;
@@ -1971,6 +1972,8 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
                                 || DesktopModeFlags.ENABLE_HANDLE_INPUT_FIX.isTrue();
                 if (dragFromStatusBarAllowed && shouldStartTransitionDrag) {
                     mTransitionDragActive = true;
+                    // An indicator left by an aborted drag must not carry its zone into this one.
+                    mDesktopTasksController.resetVisualIndicatorFeedback();
                 }
                 break;
             }
@@ -1981,9 +1984,10 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
                             DesktopModeVisualIndicator.DragStartState
                                     .getDragStartState(relevantDecor.getTaskInfo());
                     if (dragStartState == null) return;
+                    // A zone first reached by the release itself gives no cue.
                     mDesktopTasksController.updateVisualIndicator(relevantDecor.getTaskInfo(),
                             relevantDecor.getTaskSurface(), ev.getDisplayId(), ev.getRawX(),
-                            ev.getRawY(), dragStartState);
+                            ev.getRawY(), dragStartState, /* feedback= */ false);
                     mTransitionDragActive = false;
                     if (mMoveToDesktopAnimator != null) {
                         // Though this isn't a hover event, we need to update handle's hover state
@@ -2029,7 +2033,9 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
                     mDesktopTasksController.updateVisualIndicator(
                             relevantDecor.getTaskInfo(), relevantDecor.getTaskSurface(),
                             ev.getDisplayId(), ev.getRawX(), ev.getRawY(),
-                            dragStartState);
+                            dragStartState, /* feedback= */
+                            DragPositioningCallbackUtility.getInputMethodFromMotionEvent(ev)
+                                    == DragPositioningCallback.INPUT_METHOD_TYPE_TOUCH);
                     if (mMoveToDesktopAnimator == null) {
                         Context displayContext = mDisplayController.getDisplayContext(
                                 ev.getDisplayId());
