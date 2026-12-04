@@ -190,11 +190,27 @@ constructor(
 
     private fun updateBackground(
         viewModel: KeyguardQuickAffordanceViewModel,
-        view: View,
+        view: ImageView,
         isBlurSupported: Boolean,
         cosGlass: Boolean,
     ) {
-        if (isLockscreenBlurEnabled && view.background is LayerDrawable) {
+        val blurred = isLockscreenBlurEnabled && view.background is LayerDrawable
+        val glass = cosGlass && isBlurSupported && !viewModel.isSelected
+        // The glass has no fill of its own, so an inactive icon needs a light foreground.
+        view.drawable?.setTint(
+            if (blurred && glass && !viewModel.isActivated) {
+                Color.WHITE
+            } else {
+                view.context.getColor(
+                    if (viewModel.isActivated) {
+                        com.android.internal.R.color.materialColorOnPrimaryFixed
+                    } else {
+                        com.android.internal.R.color.materialColorOnSurface
+                    }
+                )
+            }
+        )
+        if (blurred) {
             val blurDrawable =
                 (view.background as LayerDrawable).getDrawable(0) as BackgroundBlurDrawable
             blurDrawable.setVisible(
@@ -204,7 +220,7 @@ constructor(
             (view.background as LayerDrawable)
                 .getDrawable(1)
                 .setTintList(
-                    if (cosGlass && isBlurSupported && !viewModel.isSelected) {
+                    if (glass) {
                         // The glass is all there is behind the icon, unless the shortcut is on.
                         ColorStateList.valueOf(
                             if (viewModel.isActivated) COS_ACTIVE_FILL else Color.TRANSPARENT
@@ -260,15 +276,6 @@ constructor(
         }
 
         view.isActivated = viewModel.isActivated
-        view.drawable.setTint(
-            view.context.getColor(
-                if (viewModel.isActivated) {
-                    com.android.internal.R.color.materialColorOnPrimaryFixed
-                } else {
-                    com.android.internal.R.color.materialColorOnSurface
-                }
-            )
-        )
         updateBackground(
             viewModel,
             view,

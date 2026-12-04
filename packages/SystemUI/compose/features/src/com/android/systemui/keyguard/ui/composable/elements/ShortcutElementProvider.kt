@@ -203,7 +203,10 @@ constructor(
 
         // Tint of the foreground drawable
         val foregroundTint =
-            if (quickAffordanceViewModel.isActivated) {
+            if (showsGlass(quickAffordanceViewModel)) {
+                // The glass has no fill of its own, so the icon needs a light foreground.
+                Color.White
+            } else if (quickAffordanceViewModel.isActivated) {
                 MaterialTheme.colorScheme.onPrimaryFixed
             } else {
                 MaterialTheme.colorScheme.onSurface
@@ -381,17 +384,25 @@ constructor(
         return this
     }
 
+    /** Whether the shortcut is drawn on glass instead of a fill of its own. */
+    @Composable
+    private fun showsGlass(viewModel: KeyguardQuickAffordanceViewModel): Boolean {
+        val glass = liquidGlassEnabled()
+        val isBlurSupported by
+            windowRootViewBlurInteractor.isBlurCurrentlySupported.collectAsStateWithLifecycle()
+        return glass &&
+            isLockscreenBlurEnabled &&
+            isBlurSupported &&
+            !viewModel.isSelected &&
+            !viewModel.isActivated
+    }
+
     @Composable
     private fun Modifier.shortcutBackground(viewModel: KeyguardQuickAffordanceViewModel): Modifier {
         if (!viewModel.isSelected) {
             val isBlurSupported by
                 windowRootViewBlurInteractor.isBlurCurrentlySupported.collectAsStateWithLifecycle()
-            if (
-                liquidGlassEnabled() &&
-                    isLockscreenBlurEnabled &&
-                    isBlurSupported &&
-                    !viewModel.isActivated
-            ) {
+            if (showsGlass(viewModel)) {
                 return this.background(
                         color = Color(LockscreenGlass.surface(LocalContext.current)),
                         shape = CircleShape,
