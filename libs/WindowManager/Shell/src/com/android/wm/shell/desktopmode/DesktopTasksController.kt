@@ -156,6 +156,7 @@ import com.android.wm.shell.desktopmode.multidesks.OnDeskRemovedListener
 import com.android.wm.shell.desktopmode.multidesks.PreserveDisplayRequestHandler
 import com.android.wm.shell.draganddrop.DragAndDropController
 import com.android.wm.shell.freeform.FreeformTaskTransitionStarter
+import com.android.wm.shell.pinnedlayer.phone.FloatingMiniState
 import com.android.wm.shell.pinnedlayer.phone.FloatingWindowGeometry
 import com.android.wm.shell.pinnedlayer.phone.PinnedLayerController
 import com.android.wm.shell.pip2.phone.PipScheduler
@@ -511,6 +512,9 @@ class DesktopTasksController(
 
     private var visualIndicator: DesktopModeVisualIndicator? = null
 
+    /** The end transition of a drag to a mini window and its task; the mini state waits on it. */
+    private var pendingMiniEntry: Pair<IBinder, RunningTaskInfo>? = null
+
     private val wallpaperTouchReceiver =
         object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
@@ -643,6 +647,12 @@ class DesktopTasksController(
         updateCurrentUser(ActivityManager.getCurrentUser())
         desktopFullscreenRequestHandler.desktopTasksController = this
         dragToDesktopTransitionHandler.dragToDesktopStateListener = dragToDesktopStateListener
+        dragToDesktopTransitionHandler.onEndTransitionAborted = { transition ->
+            pendingMiniEntry?.takeIf { it.first == transition }?.let { (_, task) ->
+                pendingMiniEntry = null
+                pinnedLayerController?.discardMiniEntry(task)
+            }
+        }
         recentsTransitionHandler.addTransitionStateListener(
             object : RecentsTransitionStateListener {
                 override fun onTransitionStateChanged(
@@ -2115,6 +2125,7 @@ class DesktopTasksController(
         dragInterruptedCallback: Runnable,
     ) {
         logV("startDragToDesktop taskId=%d", taskInfo.taskId)
+        pendingMiniEntry = null
         val jankConfigBuilder =
             InteractionJankMonitor.Configuration.Builder.withSurface(
                     CUJ_DESKTOP_MODE_ENTER_APP_HANDLE_DRAG_HOLD,
@@ -2150,14 +2161,47 @@ class DesktopTasksController(
             cancelDragToDesktop(taskInfo)
             return
         }
+        finishDragToDesktop(taskInfo, wct)
+    }
+
+    /**
+     * Like [finalizeDragToDesktop], but the end transition itself lands the task as a mini window
+     * at [corner], without a second animation.
+     */
+    private fun finalizeDragToMini(taskInfo: RunningTaskInfo, corner: FloatingMiniState.Corner) {
+        val controller = pinnedLayerController
+        val wct = WindowContainerTransaction()
+        if (!dragToDesktopTransitionHandler.canFinishDragToDesktop) {
+            // Nothing may be recorded for a floating entry that no transition will play. This
+            // only resets the handler's state.
+            dragToDesktopTransitionHandler.finishDragToDesktopTransition(wct)
+            return
+        }
+        if (controller == null || !controller.prepareFloatingMiniTask(taskInfo, wct, corner)) {
+            logW("finalizeDragToMini: taskId=%d cannot enter mini directly", taskInfo.taskId)
+            finalizeDragToDesktop(taskInfo)
+            controller?.enterMiniAtCorner(taskInfo.taskId, corner)
+            return
+        }
+        val transition = finishDragToDesktop(taskInfo, wct)
+        if (transition == null) {
+            controller.discardMiniEntry(taskInfo)
+        } else {
+            // The recorded mini state is only valid if the end transition plays.
+            pendingMiniEntry = transition to taskInfo
+        }
+    }
+
+    /** Starts the end transition of a drag to desktop, leaving split screen first if needed. */
+    private fun finishDragToDesktop(taskInfo: RunningTaskInfo, wct: WindowContainerTransaction):
+        IBinder? {
         if (splitScreenController.isTaskInSplitScreen(taskInfo.taskId)) {
             val splitWct = WindowContainerTransaction()
             addExitSplitForFloating(splitWct, taskInfo)
             splitWct.merge(wct, true)
-            dragToDesktopTransitionHandler.finishDragToDesktopTransition(splitWct)
-        } else {
-            dragToDesktopTransitionHandler.finishDragToDesktopTransition(wct)
+            return dragToDesktopTransitionHandler.finishDragToDesktopTransition(splitWct)
         }
+        return dragToDesktopTransitionHandler.finishDragToDesktopTransition(wct)
     }
 
     /**
@@ -7126,7 +7170,8 @@ class DesktopTasksController(
         // End the drag_hold CUJ interaction.
         interactionJankMonitor.end(CUJ_DESKTOP_MODE_ENTER_APP_HANDLE_DRAG_HOLD)
         val indicator = getVisualIndicator() ?: return IndicatorType.NO_INDICATOR
-        val indicatorType = indicator.updateIndicatorType(displayId, inputCoordinates)
+        val indicatorType =
+            indicator.updateIndicatorType(displayId, inputCoordinates, /* feedback= */ false)
         when (indicatorType) {
             IndicatorType.TO_DESKTOP_INDICATOR,
             IndicatorType.TO_MINI_INDICATOR -> {
@@ -7167,11 +7212,10 @@ class DesktopTasksController(
                         taskInfo,
                         getDragToDesktopPreviewBounds(taskInfo, displayId),
                     )
+                } else if (indicatorType == IndicatorType.TO_MINI_INDICATOR && miniCorner != null) {
+                    finalizeDragToMini(taskInfo, miniCorner)
                 } else {
                     finalizeDragToDesktop(taskInfo)
-                }
-                if (indicatorType == IndicatorType.TO_MINI_INDICATOR && miniCorner != null) {
-                    pinnedLayerController?.enterMiniAtCorner(taskInfo.taskId, miniCorner)
                 }
             }
             IndicatorType.NO_INDICATOR,

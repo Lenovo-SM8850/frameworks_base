@@ -56,6 +56,13 @@ class PinnedLayerPresentationController(
     fun entryScale(task: TaskInfo): Float = entryScales[task.taskId]
         ?: if (task.isFloatingWindow) task.floatingWindowScale else FloatingWindowGeometry.DEFAULT_SCALE
 
+    /** Logical bounds of [task] shown at [visible] with [scale], or null without display bounds. */
+    fun logicalEntryBounds(task: TaskInfo, visible: Rect, scale: Float): Rect? {
+        val stable = getDisplayDetails(task.displayId)?.stableBounds() ?: return null
+        if (stable.isEmpty || visible.isEmpty || scale <= 0f) return null
+        return FloatingWindowGeometry.logicalBounds(visible, stable, scale)
+    }
+
     fun applyPresentation(task: TaskInfo, visible: Rect, wct: android.window.WindowContainerTransaction,
         scale: Float = entryScale(task)) {
         miniState.get(task.userId, task.taskId)?.takeIf { task.isFloatingWindow }?.let { mini ->

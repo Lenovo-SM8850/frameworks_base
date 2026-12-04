@@ -198,6 +198,35 @@ class PinnedLayerController(
             presentationController.entryScale(task), corner)
     }
 
+    /**
+     * Adds a floating entry of [task] that lands as a mini window at [corner] in the same
+     * transition, and records its mini state. Returns false, with nothing recorded, when it cannot.
+     */
+    fun prepareFloatingMiniTask(task: TaskInfo, wct: WindowContainerTransaction,
+        corner: FloatingMiniState.Corner): Boolean {
+        if (keyguardShowing || recentsRunning || overviewShowing ||
+            task.displayId != DEFAULT_DISPLAY || isMini(task) ||
+            !isPinningSupported(task)) return false
+        val mini = miniInteractions ?: return false
+        val visible = presentationController.getPinEntryDestinationBounds(task) ?: return false
+        // Read before prepareFloatingTask, which clears the entry scale.
+        val scale = presentationController.entryScale(task)
+        val target = mini.getEntryTarget(task, visible, scale, corner) ?: return false
+        val logical = presentationController.logicalEntryBounds(task, visible, scale)
+            ?: return false
+        if (!prepareFloatingTask(task, wct)) return false
+        wct.setBounds(task.token, logical)
+            .setFloatingWindowPresentation(task.token,
+                android.graphics.Point(target.bounds.left, target.bounds.top), target.scale)
+        enterMiniAfterResize(task, visible, logical, scale, target.bounds, target.scale)
+        return true
+    }
+
+    /** Drops the mini state [prepareFloatingMiniTask] recorded when its transition did not land. */
+    fun discardMiniEntry(task: TaskInfo) {
+        miniInteractions?.remove(task)
+    }
+
     /** Makes [taskId] a mini window at [corner] once the pending floating entry has finished. */
     fun enterMiniAtCorner(taskId: Int, corner: FloatingMiniState.Corner) {
         // The entry transition is already queued, so this runs after it finishes.

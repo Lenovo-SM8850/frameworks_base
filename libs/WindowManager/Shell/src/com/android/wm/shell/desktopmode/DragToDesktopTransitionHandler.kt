@@ -106,12 +106,19 @@ sealed class DragToDesktopTransitionHandler(
     val inProgress: Boolean
         get() = transitionState != null
 
+    /** Whether [finishDragToDesktopTransition] would start the end transition. */
+    val canFinishDragToDesktop: Boolean
+        get() = transitionState?.let { !it.startAborted && !it.startInterrupted } ?: false
+
     /** The task id of the task currently being dragged from fullscreen/split. */
     val draggingTaskId: Int
         get() = transitionState?.draggedTaskId ?: INVALID_TASK_ID
 
     /** Listener to receive callback about events during the transition animation. */
     var dragToDesktopStateListener: DragToDesktopStateListener? = null
+
+    /** Called with the end transition's token when it is aborted before it plays. */
+    var onEndTransitionAborted: ((IBinder) -> Unit)? = null
 
     /** Task listener for animation start, task bounds resize, and the animation finish */
     lateinit var onTaskResizeAnimationListener: OnTaskResizeAnimationListener
@@ -992,6 +999,7 @@ sealed class DragToDesktopTransitionHandler(
         } else {
             // This transition being aborted is neither the start, nor the cancel transition, so
             // it must be the finish transition (DRAG_RELEASE); cancel its jank interaction.
+            if (state.endTransitionToken == transition) onEndTransitionAborted?.invoke(transition)
             interactionJankMonitor.cancel(CUJ_DESKTOP_MODE_ENTER_APP_HANDLE_DRAG_RELEASE)
             interactionJankMonitor.cancel(CUJ_DESKTOP_MODE_MOVE_FROM_SPLIT_SCREEN)
         }

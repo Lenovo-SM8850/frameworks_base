@@ -6725,7 +6725,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task = setUpFullscreenTask()
@@ -6747,7 +6747,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task = setUpFullscreenTask(screenOrientation = SCREEN_ORIENTATION_LANDSCAPE)
@@ -6769,7 +6769,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task =
@@ -6795,7 +6795,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task =
@@ -6821,7 +6821,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task =
@@ -6847,7 +6847,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task = setUpFullscreenTask(deviceOrientation = ORIENTATION_PORTRAIT)
@@ -6869,7 +6869,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task =
@@ -6895,7 +6895,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task =
@@ -6922,7 +6922,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task =
@@ -6949,7 +6949,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
 
         val task =
@@ -6977,7 +6977,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         whenever(floatingController.prepareFloatingTask(any(), any())).thenReturn(true)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
         val task = setUpFullscreenTask()
         task.topActivityRequestedOrientation = SCREEN_ORIENTATION_PORTRAIT
@@ -7000,7 +7000,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
         val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
 
@@ -7022,7 +7022,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
         val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
 
@@ -7043,7 +7043,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         stubPreviewEntry(floatingController)
         val spyController = spy(controller)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
         val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
 
@@ -7067,7 +7067,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         whenever(dragToDesktopTransitionHandler.finishDragToDesktopTransition(any()))
             .thenReturn(transition)
         whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
-        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull()))
+        whenever(desktopModeVisualIndicator.updateIndicatorType(any(), anyOrNull(), eq(false)))
             .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
         val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
 
