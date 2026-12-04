@@ -184,11 +184,26 @@ constructor(
 
     private fun updateBackground(
         viewModel: KeyguardQuickAffordanceViewModel,
-        view: View,
+        view: ImageView,
         isBlurSupported: Boolean,
         cos: Boolean,
     ) {
-        if (cos && enableLockscreenBlur() && view.background is LayerDrawable) {
+        val glass = cos && enableLockscreenBlur() && view.background is LayerDrawable
+        // The glass has no fill of its own, so an inactive icon needs a light foreground.
+        view.drawable?.setTint(
+            if (glass && !viewModel.isActivated) {
+                Color.WHITE
+            } else {
+                view.context.getColor(
+                    if (viewModel.isActivated) {
+                        com.android.internal.R.color.materialColorOnPrimaryFixed
+                    } else {
+                        com.android.internal.R.color.materialColorOnSurface
+                    }
+                )
+            }
+        )
+        if (glass) {
             val layers = view.background as LayerDrawable
             layers.getDrawable(0).setVisible(isBlurSupported && !viewModel.isActivated, false)
             layers
@@ -257,15 +272,6 @@ constructor(
         }
 
         view.isActivated = viewModel.isActivated
-        view.drawable.setTint(
-            view.context.getColor(
-                if (viewModel.isActivated) {
-                    com.android.internal.R.color.materialColorOnPrimaryFixed
-                } else {
-                    com.android.internal.R.color.materialColorOnSurface
-                }
-            )
-        )
         updateBackground(
             viewModel,
             view,
