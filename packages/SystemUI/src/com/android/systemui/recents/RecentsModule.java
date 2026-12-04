@@ -42,6 +42,11 @@ public abstract class RecentsModule {
     @ClassKey(Recents.class)
     abstract CoreStartable bindRecentsStartable(Recents impl);
 
+    @Binds
+    @IntoMap
+    @ClassKey(GameSpaceOverview.class)
+    abstract CoreStartable bindGameSpaceOverview(GameSpaceOverview impl);
+
     /** Listen to config changes for Recents.  */
     @Binds
     @IntoSet
