@@ -37,6 +37,13 @@ private const val QQS_TILES_FADE_END = 0.3f
 private const val QS_CONTENT_CASCADE_FADE_END = 0.3f
 
 /**
+ * How much of the QQS tiles is left at [progress] of the transition to QS while they fade out early
+ * (see fadeOutQqsTiles), for what has to follow them but is not drawn by their elements.
+ */
+internal fun quickQuickSettingsTilesFadeAlpha(progress: Float): Float =
+    1f - FastOutLinearInEasing.transform((progress / QQS_TILES_FADE_END).coerceIn(0f, 1f))
+
+/**
  * @param animateTilesExpansion whether the tiles morph from QQS to QS.
  * @param fadeOutBrightnessSlider whether the QQS brightness slider just fades out instead of
  *   morphing into the QS one. Used by the ColorOS style, whose QS panel has its own tall slider,

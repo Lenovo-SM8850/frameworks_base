@@ -171,6 +171,7 @@ import com.android.systemui.qs.composefragment.SceneKeys.debugName
 import com.android.systemui.qs.composefragment.SceneKeys.toIdleSceneKey
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.composefragment.ui.NotificationScrimClipParams
+import com.android.systemui.qs.composefragment.ui.quickQuickSettingsTilesFadeAlpha
 import com.android.systemui.qs.composefragment.ui.quickQuickSettingsToQuickSettings
 import com.android.systemui.qs.composefragment.ui.toEditMode
 import com.android.systemui.qs.composefragment.viewmodel.QSFragmentComposeViewModel
@@ -539,7 +540,10 @@ constructor(
                                         (myUiQsStyle && !oneUiQsStyle) ||
                                         nothingSlidersInGrid
                                 },
-                                fadeOutQqsTiles = { myUiQsStyle },
+                                fadeOutQqsTiles = {
+                                    myUiQsStyle ||
+                                        (colorOSQsStyle && viewModel.qqsHeaderHeight <= 0 && !dualShadeLayout)
+                                },
                                 // The modules of the ColorOS panel fade in by themselves.
                                 cascadeQsContent = { colorOSQsStyle },
                             )
@@ -1047,13 +1051,17 @@ constructor(
                             }
                         }
                         .let { state -> { state.value } }
-                // One glass for the round tiles and the media card of the ColorOS style.
+                // One glass for the round tiles and the media card of the ColorOS style. It is a
+                // blur region of the window, which the fade of the tiles does not reach, so it
+                // fades out with them as the panel opens instead of staying behind as empty plates.
                 val qqsGlassBlur =
                     if (colorOSTablet) {
                         rememberColorOSGlassBlur {
                             if (isListening()) {
                                 viewModel.viewAlpha * colorOSLaunchGlassFade(launchProgress) *
-                                    (1f - viewModel.expansionState.progress.coerceIn(0f, 1f)) *
+                                    quickQuickSettingsTilesFadeAlpha(
+                                        viewModel.expansionState.progress
+                                    ) *
                                     (QuickQuickSettings.rootElementKey.currentAlpha() ?: 1f)
                             } else {
                                 0f
