@@ -10,6 +10,7 @@ import android.content.res.Configuration
 import android.database.ContentObserver
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.fonts.FontStyle
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -189,9 +190,21 @@ object NotificationGlass {
     private fun setWeight(text: TextView, value: Int) {
         val weight = value.coerceIn(100, 1000)
         val typeface = text.typeface
+        // A variable font, such as Urbanist, sets the weight on its axis. Override the axis at
+        // draw time: a variation instance of the typeface keeps the requested weight as its
+        // style, and a fallback font without it, such as the CJK one, then gets synthetic bold
+        // on top of the axis.
+        text.paint.setFontVariationOverride("'wght' ${axisWeight(text, weight)}")
+        // A new typeface instance also lays the text out again with the override.
         text.typeface = Typeface.create(typeface, weight, typeface?.isItalic == true)
-        // A variable font, such as Urbanist, sets the weight on its axis.
-        text.fontVariationSettings = "'wght' $weight"
+    }
+
+    /** The axis weight, adjusted for bold text as TextView adjusts its own settings. */
+    private fun axisWeight(text: TextView, weight: Int): Int {
+        val adjustment = text.resources.configuration.fontWeightAdjustment
+        if (adjustment == Configuration.FONT_WEIGHT_ADJUSTMENT_UNDEFINED) return weight
+        return (weight + adjustment)
+            .coerceIn(FontStyle.FONT_WEIGHT_MIN, FontStyle.FONT_WEIGHT_MAX)
     }
 
     private fun isNight(context: Context): Boolean =
