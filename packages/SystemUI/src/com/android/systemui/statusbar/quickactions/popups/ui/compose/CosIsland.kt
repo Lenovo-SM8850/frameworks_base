@@ -42,6 +42,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -60,7 +61,10 @@ import kotlinx.coroutines.withContext
 internal object CosIsland {
     val MinHeight = 30.dp
     val MaxWidth = 202.dp
-    val MinWidth = 100.dp
+    /** Narrowest capsule at a width scale of one, wider on tablets. */
+    val MinWidth: Dp
+        @Composable
+        get() = if (LocalConfiguration.current.smallestScreenWidthDp >= 600) 164.dp else 100.dp
     val Padding = 5.dp
     val IconSize = 20.dp
     val TextSize = 12.sp
@@ -143,7 +147,9 @@ internal fun CosIslandShell(
     val currentHeightPx by rememberUpdatedState(heightPx)
     val extraPx = with(density) { CosIsland.ExtraWidth.toPx() }
     val switchPx = with(density) { CosIsland.SwitchWidth.toPx() }
-    val maxWidthPx = with(density) { (CosIsland.MaxWidth * widthScale).roundToPx() }
+    // The call chip keeps its minimum width at small width scales.
+    val maxWidth = (CosIsland.MaxWidth * widthScale).let { if (tall) maxOf(it, CosIsland.CallMinWidth) else it }
+    val maxWidthPx = with(density) { maxWidth.roundToPx() }
     val blurPx = with(density) { CosIsland.ContentBlur.toPx() }
 
     val width = remember { Animatable(0f) }

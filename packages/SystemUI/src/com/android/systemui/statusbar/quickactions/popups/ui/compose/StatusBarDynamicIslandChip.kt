@@ -200,10 +200,11 @@ fun StatusBarDynamicIslandChip(
     val startGap = if (isStartAnchored) cutoutSpec.embeddedGapWidth else 0.dp
 
     // A chip centred on the camera keeps its icon and text on either side of the lens, so short
-    // labels such as "REC" are not hidden behind it.
+    // labels such as "REC" are not hidden behind it. The ColorOS capsule also splits media chips,
+    // with a gap just wider than the hole.
     val cameraGap =
-        cutoutSpec.embeddedGapWidth.takeIf {
-            !isMediaChip && !isStartAnchored && cutoutSpec.cutoutCenterX != null
+        (if (cos) cutoutSpec.holeSize + 8.dp else cutoutSpec.embeddedGapWidth).takeIf {
+            (cos || !isMediaChip) && !isStartAnchored && cutoutSpec.cutoutCenterX != null
         }
     // The ColorOS capsule skips the utility chip, so it draws the start text (such as the
     // charger's rating) itself, by the icon on the near side of the lens.
@@ -233,9 +234,17 @@ fun StatusBarDynamicIslandChip(
                             )
                             .widthIn(
                                 min =
-                                    (if (viewModel.isCallChip()) CosIsland.CallMinWidth
-                                    else CosIsland.MinWidth) * widthScale,
-                                max = CosIsland.MaxWidth * widthScale,
+                                    if (viewModel.isCallChip()) {
+                                        maxOf(CosIsland.CallMinWidth * widthScale, CosIsland.CallMinWidth)
+                                    } else {
+                                        CosIsland.MinWidth * widthScale
+                                    },
+                                max =
+                                    if (viewModel.isCallChip()) {
+                                        maxOf(CosIsland.MaxWidth * widthScale, CosIsland.CallMinWidth)
+                                    } else {
+                                        CosIsland.MaxWidth * widthScale
+                                    },
                             )
                             // The tint is inside the capsule, not a box over its rounded ends.
                             .background(cosArtTint, RoundedCornerShape(50))
