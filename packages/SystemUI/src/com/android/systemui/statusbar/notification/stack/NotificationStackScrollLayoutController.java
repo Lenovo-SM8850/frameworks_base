@@ -81,6 +81,7 @@ import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.scene.ui.view.WindowRootView;
 import com.android.systemui.shade.QSHeaderBoundsProvider;
+import com.android.systemui.shade.ShadeBlur;
 import com.android.systemui.shade.ShadeController;
 import com.android.systemui.shade.ShadeDisplayAware;
 import com.android.systemui.shade.ShadeViewController;
@@ -120,9 +121,12 @@ import com.android.systemui.statusbar.notification.init.NotificationsController;
 import com.android.systemui.statusbar.notification.row.ActivatableNotificationView;
 import com.android.systemui.statusbar.notification.row.ExpandableNotificationRow;
 import com.android.systemui.statusbar.notification.row.ExpandableView;
+import com.android.systemui.statusbar.notification.row.NotificationContentView;
 import com.android.systemui.statusbar.notification.row.NotificationGuts;
 import com.android.systemui.statusbar.notification.row.NotificationGutsManager;
 import com.android.systemui.statusbar.notification.row.NotificationSnooze;
+import com.android.systemui.statusbar.notification.row.wrapper.NotificationHeaderViewWrapper;
+import com.android.systemui.statusbar.notification.row.wrapper.NotificationViewWrapper;
 import com.android.systemui.statusbar.notification.shared.GroupHunAnimationFix;
 import com.android.systemui.statusbar.notification.shared.NsslTouchDispatchFix;
 import com.android.systemui.statusbar.notification.stack.ui.viewbinder.NotificationListViewBinder;
@@ -221,14 +225,55 @@ public class NotificationStackScrollLayoutController implements Dumpable {
     private final NotificationListContainerImpl mNotificationListContainer =
             new NotificationListContainerImpl();
 
-    /** Liquid Glass recolors the footer buttons and the empty shade, see updateDecorViews(). */
+    /**
+     * Liquid Glass recolors the footer buttons and the empty shade, see updateDecorViews(), and
+     * emphasizes the notification titles, which follow it along with the shade blur.
+     */
     private final ContentObserver mGlassObserver =
             new ContentObserver(new Handler(Looper.getMainLooper())) {
                 @Override
                 public void onChange(boolean selfChange) {
                     mView.updateDecorViews();
+                    // Posted so that the Liquid Glass state has seen the same change first.
+                    mView.post(NotificationStackScrollLayoutController.this::updateGlassEmphasis);
                 }
             };
+
+    private void updateGlassEmphasis() {
+        for (int i = 0; i < mView.getChildCount(); i++) {
+            if (mView.getChildAt(i) instanceof ExpandableNotificationRow row) {
+                updateGlassEmphasis(row);
+            }
+        }
+    }
+
+    private static void updateGlassEmphasis(ExpandableNotificationRow row) {
+        for (NotificationContentView layout : row.getLayouts()) {
+            updateGlassEmphasis(layout.getVisibleWrapper(
+                    NotificationContentView.VISIBLE_TYPE_CONTRACTED));
+            updateGlassEmphasis(layout.getVisibleWrapper(
+                    NotificationContentView.VISIBLE_TYPE_EXPANDED));
+            updateGlassEmphasis(layout.getVisibleWrapper(
+                    NotificationContentView.VISIBLE_TYPE_HEADSUP));
+        }
+        final NotificationChildrenContainer children = row.getChildrenContainer();
+        if (children != null) {
+            updateGlassEmphasis(children.getNotificationViewWrapper());
+            updateGlassEmphasis(children.getMinimizedGroupHeaderWrapper());
+        }
+        final List<ExpandableNotificationRow> childRows = row.getAttachedChildren();
+        if (childRows != null) {
+            for (ExpandableNotificationRow child : childRows) {
+                updateGlassEmphasis(child);
+            }
+        }
+    }
+
+    private static void updateGlassEmphasis(@Nullable NotificationViewWrapper wrapper) {
+        if (wrapper instanceof NotificationHeaderViewWrapper header) {
+            header.updateGlassEmphasis();
+        }
+    }
 
     @VisibleForTesting
     final View.OnAttachStateChangeListener mOnAttachStateChangeListener =
@@ -237,7 +282,8 @@ public class NotificationStackScrollLayoutController implements Dumpable {
                 public void onViewAttachedToWindow(View v) {
                     mColorUpdateLogger.logTriggerEvent("NSSLC.onViewAttachedToWindow()");
                     mConfigurationController.addCallback(mConfigurationListener);
-                    for (String key : new String[] {"liquid_glass", "liquid_glass_style"}) {
+                    for (String key : new String[] {
+                            "liquid_glass", "liquid_glass_style", ShadeBlur.KEY}) {
                         mView.getContext().getContentResolver().registerContentObserver(
                                 Settings.Secure.getUriFor(key), false, mGlassObserver,
                                 UserHandle.USER_ALL);

@@ -25,6 +25,7 @@ import android.app.Notification;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
+import android.graphics.fonts.FontStyle;
 import android.util.ArraySet;
 import android.view.NotificationHeaderView;
 import android.view.NotificationTopLineView;
@@ -158,22 +159,90 @@ public class NotificationHeaderViewWrapper extends NotificationViewWrapper imple
     /**
      * With Liquid Glass, sets the app name and title in semibold over a regular body, as iOS
      * does, so they stand out on the glass; a custom font can lose the template's emphasized
-     * weight. Without Liquid Glass the template text is left as it is.
+     * weight. Without Liquid Glass the template text is left as it is, and turning it off
+     * restores the text that was emphasized.
      */
-    protected void emphasizeForGlass(@Nullable TextView text) {
-        if (text == null || !LiquidGlass.isEnabled(mView.getContext())) return;
-        Typeface typeface = text.getTypeface();
-        if (typeface == null || typeface.getWeight() < GLASS_EMPHASIS_WEIGHT) {
-            text.setTypeface(Typeface.create(typeface, GLASS_EMPHASIS_WEIGHT,
-                    typeface != null && typeface.isItalic()));
-        }
-        // A variable font, such as Urbanist, sets the weight on its axis, between semibold and
-        // bold, which matches how much heavier than the body iOS draws the title.
-        text.setFontVariationSettings(GLASS_EMPHASIS_AXIS);
+    protected void emphasizeForGlass(GlassEmphasis emphasis, @Nullable TextView text) {
+        emphasis.update(text, LiquidGlass.isEnabled(mView.getContext()));
+    }
+
+    /** Brings the emphasis of the views bound last in line with the Liquid Glass state. */
+    public void updateGlassEmphasis() {
+        emphasizeForGlass(mAppNameEmphasis, mAppNameText);
+        emphasizeHeaderTextForGlass();
+    }
+
+    /**
+     * The text of the minimized header, in the place of the title, is emphasized like a title. In
+     * the other headers it is a secondary text, which is left as it is.
+     */
+    private void emphasizeHeaderTextForGlass() {
+        mHeaderTextEmphasis.update(mHeaderText, mIsLowPriority
+                && mView instanceof NotificationHeaderView
+                && LiquidGlass.isEnabled(mView.getContext()));
     }
 
     private static final int GLASS_EMPHASIS_WEIGHT = 600;
-    private static final String GLASS_EMPHASIS_AXIS = "'wght' 650";
+    private static final int GLASS_EMPHASIS_AXIS_WEIGHT = 650;
+
+    /** The glass emphasis of one text view, kept so that it can be undone. */
+    protected static final class GlassEmphasis {
+        @Nullable private TextView mText;
+        @Nullable private Typeface mOriginal;
+        @Nullable private Typeface mEmphasized;
+
+        void update(@Nullable TextView text, boolean glass) {
+            if (text != mText) {
+                // A newly bound view starts out as its template draws it.
+                mText = text;
+                mOriginal = null;
+                mEmphasized = null;
+            }
+            if (text == null) return;
+            if (mEmphasized != null && text.getTypeface() != mEmphasized) {
+                // The typeface was replaced since, so that one is the template's now.
+                text.getPaint().setFontVariationOverride(null);
+                mOriginal = null;
+                mEmphasized = null;
+            }
+            if (glass == (mEmphasized != null)) return;
+            if (glass) {
+                mOriginal = text.getTypeface();
+                final int weight = mOriginal == null ? GLASS_EMPHASIS_WEIGHT
+                        : Math.max(mOriginal.getWeight(), GLASS_EMPHASIS_WEIGHT);
+                mEmphasized = Typeface.create(mOriginal, weight,
+                        mOriginal != null && mOriginal.isItalic());
+                // A variable font, such as Urbanist, sets the weight on its axis, between semibold
+                // and bold, which matches how much heavier than the body iOS draws the title.
+                // It overrides the axis at draw time rather than making a variation instance of
+                // the typeface: a variation instance keeps the requested weight as its style and
+                // a fallback font without that weight, such as the CJK one, then gets synthetic
+                // bold on top of the axis.
+                text.getPaint().setFontVariationOverride(axisFor(text));
+                // A new typeface instance also lays the text out again with the override.
+                text.setTypeface(mEmphasized);
+            } else {
+                text.getPaint().setFontVariationOverride(null);
+                text.setTypeface(mOriginal);
+                mOriginal = null;
+                mEmphasized = null;
+            }
+        }
+
+        /** The emphasized axis, adjusted for bold text as TextView adjusts its own settings. */
+        private static String axisFor(TextView text) {
+            int weight = GLASS_EMPHASIS_AXIS_WEIGHT;
+            final int adjustment = text.getResources().getConfiguration().fontWeightAdjustment;
+            if (adjustment != 0 && adjustment != Configuration.FONT_WEIGHT_ADJUSTMENT_UNDEFINED) {
+                weight = Math.min(Math.max(weight + adjustment, FontStyle.FONT_WEIGHT_MIN),
+                        FontStyle.FONT_WEIGHT_MAX);
+            }
+            return "'wght' " + weight;
+        }
+    }
+
+    private final GlassEmphasis mAppNameEmphasis = new GlassEmphasis();
+    private final GlassEmphasis mHeaderTextEmphasis = new GlassEmphasis();
 
     protected void resolveHeaderViews() {
         mIcon = mView.findViewById(com.android.internal.R.id.icon);
@@ -233,7 +302,8 @@ public class NotificationHeaderViewWrapper extends NotificationViewWrapper imple
 
         // Reinspect the notification.
         resolveHeaderViews();
-        emphasizeForGlass(mAppNameText);
+        emphasizeForGlass(mAppNameEmphasis, mAppNameText);
+        emphasizeHeaderTextForGlass();
         updateTransformedTypes();
         addRemainingTransformTypes();
         updateCropToPaddingForImageViews();

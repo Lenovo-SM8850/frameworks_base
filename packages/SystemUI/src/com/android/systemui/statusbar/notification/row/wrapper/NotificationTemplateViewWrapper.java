@@ -66,6 +66,8 @@ public class NotificationTemplateViewWrapper extends NotificationHeaderViewWrapp
     private ProgressBar mProgressBar;
     private TextView mTitle;
     private TextView mAltTitle;
+    private final GlassEmphasis mTitleEmphasis = new GlassEmphasis();
+    private final GlassEmphasis mAltTitleEmphasis = new GlassEmphasis();
 
     private TextView mText;
     protected View mSmartReplyContainer;
@@ -275,8 +277,8 @@ public class NotificationTemplateViewWrapper extends NotificationHeaderViewWrapp
         // Reinspect the notification. Before the super call, because the super call also updates
         // the transformation types and we need to have our values set by then.
         resolveTemplateViews(row.getEntryAdapter().getSbn());
-        emphasizeForGlass(mTitle);
-        emphasizeForGlass(mAltTitle);
+        emphasizeForGlass(mTitleEmphasis, mTitle);
+        emphasizeForGlass(mAltTitleEmphasis, mAltTitle);
         super.onContentUpdated(row);
         // With the modern templates, a large icon visually overlaps the header, so we can't
         // hide the header, we must show it.
@@ -285,6 +287,13 @@ public class NotificationTemplateViewWrapper extends NotificationHeaderViewWrapp
         if (row.getHeaderVisibleAmount() != DEFAULT_HEADER_VISIBLE_AMOUNT) {
             setHeaderVisibleAmount(row.getHeaderVisibleAmount());
         }
+    }
+
+    @Override
+    public void updateGlassEmphasis() {
+        emphasizeForGlass(mTitleEmphasis, mTitle);
+        emphasizeForGlass(mAltTitleEmphasis, mAltTitle);
+        super.updateGlassEmphasis();
     }
 
     @Override
