@@ -87,11 +87,28 @@ constructor(
     fun refreshBlueprint(type: Type = Type.NoTransition) =
         keyguardBlueprintInteractor.refreshBlueprint(type)
 
+    /**
+     * Layout of the latest refresh that a higher-priority running transition skipped. Applying it
+     * at once would re-lay out the views that transition is animating, so it is applied once no
+     * transition runs. Any later layout supersedes it, as each apply builds the whole layout.
+     */
+    private var deferredApply: (() -> Unit)? = null
+
     fun updateTransitions(data: TransitionData?, mutate: MutableSet<Transition>.() -> Unit) {
         runningTransitions.mutate()
 
-        if (runningTransitions.size <= 0) _currentTransition.value = null
-        else if (data != null) _currentTransition.value = data
+        if (runningTransitions.size <= 0) {
+            _currentTransition.value = null
+            if (deferredApply != null) handler.post { applyDeferred() }
+        } else if (data != null) _currentTransition.value = data
+    }
+
+    private fun applyDeferred() {
+        if (runningTransitions.isNotEmpty()) return
+        val apply = deferredApply ?: return
+        deferredApply = null
+        logger.i("applyDeferred: applying skipped refresh")
+        apply()
     }
 
     /**
@@ -120,26 +137,47 @@ constructor(
             constraintLayout,
             IntraBlueprintTransition(newConfig, clockViewModel, smartspaceViewModel, blueprintLog),
             config,
+            deferIfSkipped = config.rebuildSections.isEmpty(),
             apply,
         )
     }
 
+    /**
+     * Runs [apply] under [transition], or without animation when a higher-priority transition
+     * runs. With [deferIfSkipped], such a skipped [apply] waits until no transition runs.
+     */
     fun runTransition(
         constraintLayout: ConstraintLayout,
         transition: Transition,
         config: Config,
+        deferIfSkipped: Boolean = false,
         apply: () -> Unit,
     ) {
         val currentPriority = currentTransition.value?.let { it.config.type.priority } ?: -1
         if (config.checkPriority && config.type.priority < currentPriority) {
+            if (deferIfSkipped && config.type != Type.Init && canAnimate()) {
+                logger.w({
+                    "runTransition: deferring $str1: currentPriority=$int1; config=$str2"
+                }) {
+                    str1 = transition::class.simpleName
+                    int1 = currentPriority
+                    str2 = "$config"
+                }
+                deferredApply = apply
+                return
+            }
             logger.w({ "runTransition: skipping $str1: currentPriority=$int1; config=$str2" }) {
                 str1 = transition::class.simpleName
                 int1 = currentPriority
                 str2 = "$config"
             }
+            deferredApply = null
             apply()
             return
         }
+
+        // This apply builds the whole layout later than any deferred one
+        deferredApply = null
 
         // Don't allow transitions with animations while in OFF state
         val newConfig =
