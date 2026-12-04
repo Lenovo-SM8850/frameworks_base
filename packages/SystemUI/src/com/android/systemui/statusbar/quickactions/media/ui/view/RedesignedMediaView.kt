@@ -574,11 +574,16 @@ internal class RedesignedMediaView(context: Context) : ViewGroup(context) {
                     val icon = action?.icon
                     if (icon != null) {
                         val half = side * .3f
+                        // Fit the icon's own aspect ratio into the square icon box.
+                        val w = icon.intrinsicWidth
+                        val h = icon.intrinsicHeight
+                        val halfW = if (w > 0 && h > 0 && w < h) half * w / h else half
+                        val halfH = if (w > 0 && h > 0 && h < w) half * h / w else half
                         icon.setBounds(
-                            (cx - half).roundToInt(),
-                            (cy - half).roundToInt(),
-                            (cx + half).roundToInt(),
-                            (cy + half).roundToInt(),
+                            (cx - halfW).roundToInt(),
+                            (cy - halfH).roundToInt(),
+                            (cx + halfW).roundToInt(),
+                            (cy + halfH).roundToInt(),
                         )
                         val oldAlpha = icon.alpha
                         icon.alpha = (opacity * 255).roundToInt()
