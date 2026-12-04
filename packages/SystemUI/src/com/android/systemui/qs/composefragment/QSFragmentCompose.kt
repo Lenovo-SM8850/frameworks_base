@@ -1330,6 +1330,9 @@ constructor(
         // The ColorOS header is taller than the stock one. A large screen header (no qqs padding)
         // is not changed by the style.
         val colorOSHeader = LocalColorOSQsStyle.current && qqsPadding > 0
+        // The tablet panel has its own header in both orientations. Start at the collapsed
+        // panel's top so the grid can use the space otherwise reserved for the stock header.
+        val colorOSSameTop = LocalColorOSQsStyle.current && qqsPadding <= 0
         val qsExtraPadding =
             dimensionResource(
                 if (colorOSHeader) {
@@ -1437,7 +1440,7 @@ constructor(
                                         0
                                     } else {
                                         qqsPadding +
-                                            (if (colorOSHeader || dualShadeLayout) 0
+                                            (if (colorOSHeader || dualShadeLayout || colorOSSameTop) 0
                                             else qsExtraPadding.roundToPx()) +
                                             if (dualShadeLayout) {
                                                 dualShadeTopMargin.roundToPx()
@@ -1519,7 +1522,7 @@ constructor(
                                     .sysuiResTag(ResIdTags.quickSettingsPanel)
                                     .padding(
                                         top =
-                                            if (dualShadeLayout) {
+                                            if (dualShadeLayout || colorOSSameTop) {
                                                 0.dp
                                             } else {
                                                 QuickSettingsShade.Dimensions.VerticalPadding
@@ -1537,9 +1540,12 @@ constructor(
                                         with(density) {
                                             (viewModel.qsScrollHeight -
                                                     qqsPadding -
-                                                    qsExtraPadding.roundToPx() -
-                                                    QuickSettingsShade.Dimensions.VerticalPadding
-                                                        .roundToPx() -
+                                                    (if (colorOSSameTop) 0
+                                                    else
+                                                        qsExtraPadding.roundToPx() +
+                                                            QuickSettingsShade.Dimensions
+                                                                .VerticalPadding
+                                                                .roundToPx()) -
                                                     ColorOSBottomPadding.roundToPx())
                                                 .toDp()
                                         }
@@ -1551,7 +1557,26 @@ constructor(
                                         .largeTiles
                                         .collectAsStateWithLifecycle()
                                 Box {
-                                    GridAnchor()
+                                        if (colorOSSameTop) {
+                                        // At the start of the tile columns, as in the collapsed
+                                        // panel, so the panel opens straight down.
+                                        val anchorWidth =
+                                            rememberColorOSTabletMetrics(
+                                                    rememberColorOSTabletColumns(
+                                                        viewModel.quickQuickSettingsViewModel
+                                                            .qsColumnsViewModelFactory
+                                                    )
+                                                )
+                                                .width
+                                        Box(
+                                            Modifier.fillMaxWidth(),
+                                            contentAlignment = Alignment.TopCenter,
+                                        ) {
+                                            Box(Modifier.width(anchorWidth)) { GridAnchor() }
+                                        }
+                                    } else {
+                                        GridAnchor()
+                                    }
                                     val selectedMedia = currentColorOSMedia()
                                     ColorOSQuickSettingsLayout(
                                         maximumTileSize =
@@ -1626,6 +1651,9 @@ constructor(
                                                 onSettingsLongClick =
                                                     viewModel.footerActionsViewModel
                                                         .onPowerMenuClick,
+                                                // Opening at the top of the scroller, which clips
+                                                // anything above it.
+                                                raised = !colorOSSameTop,
                                             )
                                         },
                                         onOpenDevices = {

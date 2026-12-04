@@ -1208,7 +1208,8 @@ private val ColorOSHeaderIconOnLightImage = Color.Black
  * glass like the tiles that are off. A missing [onSettings], or a button that the footer settings
  * hide, leaves its place empty. The panel has no power button, so a long press on settings opens
  * the power menu ([onSettingsLongClick]), and a long press on edit opens the Evolver settings
- * ([onEditLongClick]), which the long press of the regular settings button does.
+ * ([onEditLongClick]), which the long press of the regular settings button does. A row with no
+ * room above it is not [raised], or the top of the buttons would be cut off.
  */
 @Composable
 internal fun ColorOSHeaderButtons(
@@ -1217,6 +1218,7 @@ internal fun ColorOSHeaderButtons(
     modifier: Modifier = Modifier,
     onEditLongClick: ((Expandable) -> Unit)? = null,
     onSettingsLongClick: ((Expandable) -> Unit)? = null,
+    raised: Boolean = true,
 ) {
     val glass = colorOSGlass(blurred = LocalColorOSGlassBlur.current != null)
     // The same settings that hid the buttons of the footer. A hidden button keeps its place, so
@@ -1227,7 +1229,7 @@ internal fun ColorOSHeaderButtons(
         modifier =
             modifier
                 .fillMaxWidth()
-                .offset(y = -ColorOSHeaderButtonRaise)
+                .offset(y = if (raised) -ColorOSHeaderButtonRaise else 0.dp)
                 .padding(horizontal = ColorOSHeaderButtonInset),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top,
