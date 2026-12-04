@@ -188,7 +188,7 @@ fun AxLargeTileContent(
                     text = label,
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.label,
-                    maxLines = 1,
+                    maxLines = LocalModularQsLook.current.tileTitleLines,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (!secondaryLabel.isNullOrBlank()) {
@@ -236,7 +236,7 @@ fun AxLargeTileContent(
                 text = label,
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.label,
-                maxLines = 1,
+                maxLines = LocalModularQsLook.current.tileTitleLines,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!secondaryLabel.isNullOrBlank()) {

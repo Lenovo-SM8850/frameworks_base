@@ -115,6 +115,8 @@ data class ModularQsLook(
     val tileClips: Boolean = false,
     /** Whether the media card is a plain surface with the album art in its corner. */
     val mediaThumbnail: Boolean = false,
+    /** The lines the title of a wide tile wraps over before it ends in an ellipsis. */
+    val tileTitleLines: Int = 1,
 ) {
     val pillShape: RoundedCornerShape =
         pillCorner?.let { RoundedCornerShape(it) } ?: RoundedCornerShape(percent = 50)
@@ -146,6 +148,7 @@ private val ColorOsLook =
         volumeMutedIcon = R.drawable.ic_coloros_volume_mute,
         cosTouch = true,
         tileClips = true,
+        tileTitleLines = 2,
     )
 
 private val MyUiLook =
