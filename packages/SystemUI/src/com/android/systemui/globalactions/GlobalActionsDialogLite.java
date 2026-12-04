@@ -3384,6 +3384,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             window.setType(WindowManager.LayoutParams.TYPE_VOLUME_OVERLAY);
             window.setTitle(""); // prevent Talkback from speaking first item name twice
             window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+            // The theme disables the dim, but dialog launch animations add FLAG_DIM_BEHIND.
+            window.setDimAmount(0f);
             // If user entered from the lock screen and smart lock was enabled, disable it
             int user = mSelectedUserInteractor.getSelectedUserId();
             boolean userHasTrust = mKeyguardUpdateMonitor.getUserHasTrust(user);
