@@ -1032,8 +1032,8 @@ constructor(
             val progress = getTransformationProgress()
             // If either of the hosts are invisible, let's keep them at the other host location to
             // have a nicer disappear animation. Otherwise the currentBounds of the state might
-            // be undefined
-            if (!endHost.visible) {
+            // be undefined. A QQS host that fades the player in place keeps it there too.
+            if (!endHost.visible || qsExpansionFadeInPlace() != null) {
                 endHost = starthost
             } else if (!starthost.visible) {
                 starthost = endHost
@@ -1130,6 +1130,16 @@ constructor(
         return -1.0f
     }
 
+    /**
+     * The alpha function of the QQS host while QS is expanding from it in a guided transformation
+     * and the host keeps the player in place ([MediaHost.qsExpansionFadeInPlace]), null otherwise.
+     */
+    private fun qsExpansionFadeInPlace(): ((Float) -> Float)? {
+        if (!isCurrentlyInGuidedTransformation() || isCurrentlyFading()) return null
+        if (getQSTransformationProgress() < 0) return null
+        return getHost(LOCATION_QQS)?.qsExpansionFadeInPlace
+    }
+
     private fun getQSTransformationProgress(): Float {
         val currentHost = getHost(desiredLocation)
         val previousHost = getHost(previousLocation)
@@ -1169,10 +1179,22 @@ constructor(
 
             currentBounds.set(bounds)
             currentClipping = clipBounds
-            carouselAlpha = if (isCurrentlyFading()) alpha else 1.0f
+            val fadeInPlace = qsExpansionFadeInPlace()
+            carouselAlpha =
+                when {
+                    isCurrentlyFading() -> alpha
+                    fadeInPlace != null -> fadeInPlace(getTransformationProgress())
+                    else -> 1.0f
+                }
             val onlyUseEndState = !isCurrentlyInGuidedTransformation() || isCurrentlyFading()
             val startLocation = if (onlyUseEndState) LOCATION_UNKNOWN else previousLocation
-            val progress = if (onlyUseEndState) 1.0f else getTransformationProgress()
+            // Faded in place, the player keeps the layout of the host it stays at.
+            val progress =
+                when {
+                    onlyUseEndState -> 1.0f
+                    fadeInPlace != null -> 0.0f
+                    else -> getTransformationProgress()
+                }
             val endLocation = resolveLocationForFading()
             mediaCarouselController.setCurrentState(
                 startLocation,

@@ -59,6 +59,12 @@ class MediaHost(
             if (inited) mediaHierarchyManager.onQsMediaHostChanged()
         }
 
+    /**
+     * Set on the QQS host when the player should not move to the QS host as QS expands from it:
+     * it stays where it is in QQS and its alpha is this function of the expansion. Null moves it.
+     */
+    internal var qsExpansionFadeInPlace: ((Float) -> Float)? = null
+
     /** Are we listening to media data changes? */
     private var listeningToMediaData = false
 
