@@ -36,6 +36,7 @@ import android.Manifest.permission;
 import android.annotation.IntDef;
 import android.app.ActivityManager;
 import android.app.ActivityTaskManager;
+import android.app.AlarmManager;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationManager;
@@ -58,6 +59,7 @@ import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.RemoteException;
+import android.os.SystemClock;
 import android.os.SystemProperties;
 import android.os.UserHandle;
 import android.os.UserManager;
@@ -66,6 +68,7 @@ import android.provider.Settings;
 import android.telephony.PhoneStateListener;
 import android.telephony.TelephonyManager;
 import android.text.TextUtils;
+import android.util.ArraySet;
 import android.util.Log;
 import android.util.Pair;
 import android.util.Slog;
@@ -186,6 +189,15 @@ public final class NotificationAttentionHelper {
     @GuardedBy("mLock")
     ArrayList<String> mLights = new ArrayList<>();
 
+    private final int mNotificationLightTimeoutMs;
+    // Keep expired keys in mLights for the priority call light.
+    @GuardedBy("mLock")
+    private final ArraySet<String> mExpiredNotificationLights = new ArraySet<>();
+    @GuardedBy("mLock")
+    private boolean mTimedNotificationLightActive;
+    @GuardedBy("mLock")
+    private AlarmManager.OnAlarmListener mNotificationLightTimeoutAlarm;
+
     private LogicalLight mNotificationLight;
     private LogicalLight mAttentionLight;
     private LogicalLight mPriorityNotificationLight;
@@ -266,6 +278,8 @@ public final class NotificationAttentionHelper {
 
         Resources resources = context.getResources();
         mUseAttentionLight = resources.getBoolean(R.bool.config_useAttentionLight);
+        mNotificationLightTimeoutMs =
+                resources.getInteger(R.integer.config_notificationLightTimeout);
         mHasLight =
                 resources.getBoolean(com.android.internal.R.bool.config_intrusiveNotificationLed);
         mEnableNotificationAccessibilityEvents =
@@ -292,7 +306,9 @@ public final class NotificationAttentionHelper {
         mLineageNotificationLights = new LineageNotificationLights(mContext,
                  new LineageNotificationLights.LedUpdater() {
             public void update() {
-                updateLightsLocked();
+                synchronized (mLock) {
+                    updateLightsLocked();
+                }
             }
         });
 
@@ -634,9 +650,10 @@ public final class NotificationAttentionHelper {
         // light
         // release the light
         boolean wasShowLights = mLights.remove(key);
+        mExpiredNotificationLights.remove(key);
         if (canShowLightsLocked(record, signals, aboveThreshold)) {
             mLights.add(key);
-            updateLightsLocked();
+            updateLightsLocked(true);
             if (mUseAttentionLight && mAttentionLight != null) {
                 mAttentionLight.pulse();
             }
@@ -1026,6 +1043,7 @@ public final class NotificationAttentionHelper {
         // clear only if lockscreen is not active
         if (!mLineageNotificationLights.isKeyguardLocked()) {
             mLights.clear();
+            mExpiredNotificationLights.clear();
             updateLightsLocked();
         }
     }
@@ -1038,6 +1056,7 @@ public final class NotificationAttentionHelper {
             clearVibrateLocked();
         }
         boolean removed = mLights.remove(key);
+        mExpiredNotificationLights.remove(key);
         if (removed) {
             updateLightsLocked();
         }
@@ -1089,6 +1108,10 @@ public final class NotificationAttentionHelper {
     }
 
     void updateLightsLocked() {
+        updateLightsLocked(false);
+    }
+
+    private void updateLightsLocked(boolean newAlert) {
         // handle notification lights
         NotificationRecord ledNotification = null;
         while (ledNotification == null && !mLights.isEmpty()) {
@@ -1097,6 +1120,7 @@ public final class NotificationAttentionHelper {
             if (ledNotification == null) {
                 Slog.wtfStack(TAG, "LED Notification does not exist: " + owner);
                 mLights.remove(owner);
+                mExpiredNotificationLights.remove(owner);
             }
         }
 
@@ -1112,15 +1136,26 @@ public final class NotificationAttentionHelper {
             return;
         }
 
+        if (ledNotification != null
+                && mExpiredNotificationLights.contains(ledNotification.getKey())) {
+            ledNotification = null;
+            for (int i = mLights.size() - 2; i >= 0 && ledNotification == null; i--) {
+                final String owner = mLights.get(i);
+                if (!mExpiredNotificationLights.contains(owner)) {
+                    ledNotification = mNMP.getNotificationByKey(owner);
+                }
+            }
+        }
         NotificationRecord.Light light = ledNotification != null ?
                 ledNotification.getLight() : null;
         if (ledNotification == null || mLineageNotificationLights == null || light == null) {
-            mNotificationLight.turnOff();
+            stopNotificationLightLocked();
             return;
         }
 
         int ledColor = light.color;
-        if (isLedForcedOn(ledNotification) && ledColor == 0) {
+        final boolean forcedOn = isLedForcedOn(ledNotification);
+        if (forcedOn && ledColor == 0) {
             // User has requested color 0.  However, lineage-sdk interprets
             // color 0 as "supply a default" therefore adjust alpha to make
             // the color still black but non-zero.
@@ -1133,7 +1168,7 @@ public final class NotificationAttentionHelper {
                 ledNotification.getSuppressedVisualEffects());
 
         if (!ledValues.isEnabled()) {
-            mNotificationLight.turnOff();
+            stopNotificationLightLocked();
         } else {
             mNotificationLight.setModes(ledValues.getBrightness());
 
@@ -1144,10 +1179,64 @@ public final class NotificationAttentionHelper {
                 mNotificationLight.setFlashing(ledValues.getColor(), mFlashMode,
                         ledValues.getOnMs(), ledValues.getOffMs());
             }
+            if (mNotificationLightTimeoutMs > 0) {
+                if (forcedOn) {
+                    cancelNotificationLightTimeoutLocked();
+                } else if (newAlert || !mTimedNotificationLightActive) {
+                    startNotificationLightTimeoutLocked();
+                }
+            }
         }
     }
 
-    private void stopNotificationLight() {
+    private void startNotificationLightTimeoutLocked() {
+        cancelNotificationLightTimeoutLocked();
+        mTimedNotificationLightActive = true;
+        final AlarmManager alarmManager = mContext.getSystemService(AlarmManager.class);
+        if (alarmManager == null) {
+            return;
+        }
+        final AlarmManager.OnAlarmListener alarm = new AlarmManager.OnAlarmListener() {
+            @Override
+            public void onAlarm() {
+                synchronized (mLock) {
+                    if (mNotificationLightTimeoutAlarm != this) {
+                        return;
+                    }
+                    mNotificationLightTimeoutAlarm = null;
+                    for (String key : mLights) {
+                        final NotificationRecord record = mNMP.getNotificationByKey(key);
+                        if (record != null && !isLedForcedOn(record)) {
+                            mExpiredNotificationLights.add(key);
+                        }
+                    }
+                    updateLightsLocked();
+                }
+            }
+        };
+        Binder.withCleanCallingIdentity(() -> alarmManager.setExactAndAllowWhileIdle(
+                AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + mNotificationLightTimeoutMs,
+                TAG + ":notificationLightTimeout", mContext.getMainExecutor(), null, alarm));
+        mNotificationLightTimeoutAlarm = alarm;
+    }
+
+    private void cancelNotificationLightTimeoutLocked() {
+        mTimedNotificationLightActive = false;
+        final AlarmManager.OnAlarmListener alarm = mNotificationLightTimeoutAlarm;
+        mNotificationLightTimeoutAlarm = null;
+        if (alarm != null) {
+            final AlarmManager alarmManager = mContext.getSystemService(AlarmManager.class);
+            if (alarmManager != null) {
+                alarmManager.cancel(alarm);
+            }
+        }
+    }
+
+    private void stopNotificationLightLocked() {
+        if (mNotificationLightTimeoutMs > 0) {
+            cancelNotificationLightTimeoutLocked();
+        }
         if (mNotificationLight != null) mNotificationLight.turnOff();
     }
 
@@ -1902,11 +1991,13 @@ public final class NotificationAttentionHelper {
                     updateLightsLocked();
                 }
             } else if (action.equals(Intent.ACTION_USER_PRESENT)) {
-                mUserPresent = true;
-                // turn off LED when user passes through lock screen
-                if (!mLineageNotificationLights.showLightsScreenOn()) {
-                    stopNotificationLight();
-                    stopPriorityNotificationLight();
+                synchronized (mLock) {
+                    mUserPresent = true;
+                    // turn off LED when user passes through lock screen
+                    if (!mLineageNotificationLights.showLightsScreenOn()) {
+                        stopNotificationLightLocked();
+                        stopPriorityNotificationLight();
+                    }
                 }
             } else if (action.equals(Intent.ACTION_USER_ADDED)
                         || action.equals(Intent.ACTION_USER_REMOVED)

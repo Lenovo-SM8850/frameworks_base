@@ -8122,4 +8122,7 @@
     <!-- Use linear brightness ramps except for slow darkening. -->
     <bool name="config_brightnessRampLinearSpace">false</bool>
 
+    <!-- Time in milliseconds to show the notification light. Zero disables the timeout. -->
+    <integer name="config_notificationLightTimeout">0</integer>
+
 </resources>
