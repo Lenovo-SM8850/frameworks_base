@@ -362,6 +362,13 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
         }
     }
 
+    /** Applies the current shade style to the background of a card that is already shown. */
+    public void refreshGlassStyle() {
+        if (mBackgroundNormal != null) {
+            mBackgroundNormal.refreshGlassStyle();
+        }
+    }
+
     protected void updateBackgroundClipping() {
         mBackgroundNormal.setBottomAmountClips(!isChildInGroup());
     }

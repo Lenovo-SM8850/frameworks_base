@@ -5,12 +5,14 @@
 
 package com.android.systemui.qs.shared.style
 
+import android.content.ContentResolver
 import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import com.android.systemui.cos.CosFeature
@@ -24,7 +26,7 @@ import com.android.systemui.cos.CosFeatures
 object LiquidGlassShade {
     private const val QS_PANEL_STYLE_COLOROS = 2
 
-    private var colorOsPanelState: State<Boolean>? = null
+    private var colorOsPanelState: MutableState<Boolean>? = null
 
     /**
      * Whether the ColorOS QS panel is picked. It only picks the ColorOS card material, and keeps
@@ -37,14 +39,7 @@ object LiquidGlassShade {
                 colorOsPanelState
                     ?: run {
                         val resolver = context.applicationContext.contentResolver
-                        val read = {
-                            Settings.System.getIntForUser(
-                                resolver,
-                                Settings.System.QS_PANEL_STYLE,
-                                0,
-                                UserHandle.USER_CURRENT,
-                            ) == QS_PANEL_STYLE_COLOROS
-                        }
+                        val read = { readColorOsPanel(resolver) }
                         val value = mutableStateOf(read())
                         resolver.registerContentObserver(
                             Settings.System.getUriFor(Settings.System.QS_PANEL_STYLE),
@@ -59,6 +54,23 @@ object LiquidGlassShade {
                         value.also { colorOsPanelState = it }
                     }
             }
+
+    /**
+     * Reads the QS panel style again, for a caller that heard of its change before the state
+     * above did.
+     */
+    @JvmStatic
+    fun reloadColorOsPanel(context: Context) {
+        colorOsPanelState?.value = readColorOsPanel(context.applicationContext.contentResolver)
+    }
+
+    private fun readColorOsPanel(resolver: ContentResolver): Boolean =
+        Settings.System.getIntForUser(
+            resolver,
+            Settings.System.QS_PANEL_STYLE,
+            0,
+            UserHandle.USER_CURRENT,
+        ) == QS_PANEL_STYLE_COLOROS
 
     /**
      * Whether the ColorOS shade is up: the ColorOS panel with the Shade part of the COS

@@ -319,6 +319,17 @@ public class NotificationBackgroundView extends View implements Dumpable,
         mBackgroundBlurDrawable.setBlurRadius(blurRadius);
     }
 
+    /** Applies the current shade style to a card that is already shown. */
+    void refreshGlassStyle() {
+        if (mBackground != null) {
+            // An unchanged tint is not applied again by the row, so run it from here.
+            setTint(mTintColor != 0 ? mTintColor : mNormalColor);
+        } else {
+            updateCosMaterial();
+        }
+        invalidate();
+    }
+
     private void drawBlur(Canvas canvas, @Nullable Rect backgroundBounds) {
         final Rect bounds = mBlurBounds;
         if (backgroundBounds != null) {

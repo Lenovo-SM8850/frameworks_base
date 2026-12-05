@@ -67,6 +67,7 @@ import com.android.systemui.ExpandHelper;
 import com.android.systemui.Gefingerpoken;
 import com.android.systemui.classifier.Classifier;
 import com.android.systemui.classifier.FalsingCollector;
+import com.android.systemui.cos.CosFeature;
 import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dump.DumpManager;
 import com.android.systemui.media.controls.ui.controller.KeyguardMediaController;
@@ -77,6 +78,7 @@ import com.android.systemui.plugins.statusbar.NotificationMenuRowPlugin.OnMenuEv
 import com.android.systemui.plugins.statusbar.NotificationSwipeActionHelper;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.power.domain.interactor.PowerInteractor;
+import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.scene.ui.view.WindowRootView;
@@ -234,6 +236,9 @@ public class NotificationStackScrollLayoutController implements Dumpable {
                 @Override
                 public void onChange(boolean selfChange) {
                     mView.updateDecorViews();
+                    // The cards restyle by the panel style, which its own observer may hear of
+                    // after this one.
+                    LiquidGlassShade.reloadColorOsPanel(mView.getContext());
                     // Posted so that the Liquid Glass state has seen the same change first.
                     mView.post(NotificationStackScrollLayoutController.this::updateGlassEmphasis);
                 }
@@ -248,6 +253,7 @@ public class NotificationStackScrollLayoutController implements Dumpable {
     }
 
     private static void updateGlassEmphasis(ExpandableNotificationRow row) {
+        row.refreshGlassStyle();
         for (NotificationContentView layout : row.getLayouts()) {
             updateGlassEmphasis(layout.getVisibleWrapper(
                     NotificationContentView.VISIBLE_TYPE_CONTRACTED));
@@ -283,7 +289,8 @@ public class NotificationStackScrollLayoutController implements Dumpable {
                     mColorUpdateLogger.logTriggerEvent("NSSLC.onViewAttachedToWindow()");
                     mConfigurationController.addCallback(mConfigurationListener);
                     for (String key : new String[] {
-                            "liquid_glass", "liquid_glass_style", ShadeBlur.KEY}) {
+                            "liquid_glass", "liquid_glass_style", ShadeBlur.KEY,
+                            CosFeature.Shade.getKey(), CosFeature.ALL}) {
                         mView.getContext().getContentResolver().registerContentObserver(
                                 Settings.Secure.getUriFor(key), false, mGlassObserver,
                                 UserHandle.USER_ALL);
