@@ -6933,5 +6933,6 @@
   <!-- HBM with no time limit -->
   <java-symbol type="bool" name="config_allowHbmWithoutTimeLimit" />
   <java-symbol type="bool" name="config_brightnessRampLinearSpace" />
+  <java-symbol type="integer" name="config_notificationLightTimeout" />
 </resources>
 

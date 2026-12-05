@@ -42,6 +42,7 @@ import android.annotation.IntDef;
 import android.annotation.UserIdInt;
 import android.app.ActivityManager;
 import android.app.ActivityTaskManager;
+import android.app.AlarmManager;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationManager;
@@ -65,6 +66,7 @@ import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.RemoteException;
+import android.os.SystemClock;
 import android.os.SystemProperties;
 import android.os.UserHandle;
 import android.os.UserManager;
@@ -262,6 +264,13 @@ public final class NotificationAttentionHelper {
     // The key of the notification that is currently using the notification light.
     @GuardedBy("mLock")
     private String mNotificationLightKey;
+    private final int mNotificationLightTimeoutMs;
+    @GuardedBy("mLock")
+    private String mForcedNotificationLightKey;
+    @GuardedBy("mLock")
+    private boolean mNotificationLightExpired;
+    @GuardedBy("mLock")
+    private AlarmManager.OnAlarmListener mNotificationLightTimeoutAlarm;
     // The key of the notification that is currently using the priority notification light.
     @GuardedBy("mLock")
     private String mPriorityNotificationLightKey;
@@ -354,6 +363,8 @@ public final class NotificationAttentionHelper {
                         : LogicalLight.LIGHT_FLASH_TIMED;
 
         Resources resources = context.getResources();
+        mNotificationLightTimeoutMs =
+                resources.getInteger(R.integer.config_notificationLightTimeout);
         mHasNotificationLight =
                 resources.getBoolean(com.android.internal.R.bool.config_intrusiveNotificationLed);
         mEnableNotificationAccessibilityEvents =
@@ -811,6 +822,15 @@ public final class NotificationAttentionHelper {
 
         if (notificationLightReason == LIGHT_REASON_OK) {
             if (!isSilentUpdate(record)) {
+                if (mNotificationLightTimeoutMs > 0) {
+                    cancelNotificationLightTimeoutLocked();
+                    mNotificationLightExpired = false;
+                    if (isLedForcedOn(record)) {
+                        mForcedNotificationLightKey = key;
+                    } else if (key.equals(mForcedNotificationLightKey)) {
+                        mForcedNotificationLightKey = null;
+                    }
+                }
                 mNotificationLightKey = key;
                 updateLightsLocked(LIGHT_REASON_OK);
                 blink = true;
@@ -818,9 +838,13 @@ public final class NotificationAttentionHelper {
                 notificationLightReason = LIGHT_REASON_NOTIFICATION_SILENT_UPDATE;
             }
         } else {
+            if (key.equals(mForcedNotificationLightKey)) {
+                mForcedNotificationLightKey = null;
+            }
             if (wasNotificationLight) {
-                mNotificationLightKey = null;
-                stopNotificationLight();
+                mNotificationLightKey = mForcedNotificationLightKey;
+                mNotificationLightExpired = false;
+                updateNotificationLightLocked();
             }
         }
 
@@ -1227,6 +1251,8 @@ public final class NotificationAttentionHelper {
         // clear only if lockscreen is not active
         if (!mLineageNotificationLights.isKeyguardLocked()) {
             mNotificationLightKey = null;
+            mForcedNotificationLightKey = null;
+            mNotificationLightExpired = false;
             mPriorityNotificationLightKey = null;
             updateLightsLocked(LIGHT_REASON_CLEAR_EFFECTS_ALL);
         }
@@ -1240,8 +1266,13 @@ public final class NotificationAttentionHelper {
             clearVibrateLocked();
         }
         boolean clearLights = false;
+        if (key.equals(mForcedNotificationLightKey)) {
+            mForcedNotificationLightKey = null;
+            clearLights = mNotificationLightExpired;
+        }
         if (key.equals(mNotificationLightKey)) {
-            mNotificationLightKey = null;
+            mNotificationLightKey = mForcedNotificationLightKey;
+            mNotificationLightExpired = false;
             clearLights = true;
         }
         if (key.equals(mPriorityNotificationLightKey)) {
@@ -1315,20 +1346,22 @@ public final class NotificationAttentionHelper {
             return;
         }
 
-        if (mNotificationLightKey == null) {
-            mNotificationLight.turnOff();
+        final String lightKey = mNotificationLightExpired
+                ? mForcedNotificationLightKey : mNotificationLightKey;
+        if (lightKey == null) {
+            stopNotificationLight();
             return;
         }
 
-        NotificationRecord ledNotification = mNMP.getNotificationByKey(mNotificationLightKey);
+        NotificationRecord ledNotification = mNMP.getNotificationByKey(lightKey);
         if (ledNotification == null) {
-            Slog.wtfStack(TAG, "LED Notification does not exist: " + mNotificationLightKey);
+            Slog.wtfStack(TAG, "LED Notification does not exist: " + lightKey);
             return;
         }
 
         NotificationRecord.Light light = ledNotification.getLight();
         if (mLineageNotificationLights == null || light == null) {
-            mNotificationLight.turnOff();
+            stopNotificationLight();
             return;
         }
 
@@ -1346,7 +1379,7 @@ public final class NotificationAttentionHelper {
                 ledNotification.getSuppressedVisualEffects());
 
         if (!ledValues.isEnabled()) {
-            mNotificationLight.turnOff();
+            stopNotificationLight();
             return;
         }
 
@@ -1359,6 +1392,13 @@ public final class NotificationAttentionHelper {
             mNotificationLight.setFlashing(ledValues.getColor(), mFlashMode, ledValues.getOnMs(),
                     ledValues.getOffMs());
         }
+        if (mNotificationLightTimeoutMs > 0) {
+            if (isLedForcedOn(ledNotification)) {
+                cancelNotificationLightTimeoutLocked();
+            } else if (mNotificationLightTimeoutAlarm == null) {
+                startNotificationLightTimeoutLocked();
+            }
+        }
     }
 
     void updateLightsLocked(@LightReason int possibleReason) {
@@ -1368,7 +1408,46 @@ public final class NotificationAttentionHelper {
         }
     }
 
+    private void startNotificationLightTimeoutLocked() {
+        cancelNotificationLightTimeoutLocked();
+        final AlarmManager alarmManager = mContext.getSystemService(AlarmManager.class);
+        if (alarmManager == null) {
+            return;
+        }
+        final AlarmManager.OnAlarmListener alarm = new AlarmManager.OnAlarmListener() {
+            @Override
+            public void onAlarm() {
+                synchronized (mLock) {
+                    if (mNotificationLightTimeoutAlarm != this) {
+                        return;
+                    }
+                    mNotificationLightTimeoutAlarm = null;
+                    // Keep the owner for removal, but only show an active preview until re-alert.
+                    mNotificationLightExpired = true;
+                    updateNotificationLightLocked();
+                }
+            }
+        };
+        Binder.withCleanCallingIdentity(() -> alarmManager.setExactAndAllowWhileIdle(
+                AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + mNotificationLightTimeoutMs,
+                TAG + ":notificationLightTimeout", mContext.getMainExecutor(), null, alarm));
+        mNotificationLightTimeoutAlarm = alarm;
+    }
+
+    private void cancelNotificationLightTimeoutLocked() {
+        final AlarmManager.OnAlarmListener alarm = mNotificationLightTimeoutAlarm;
+        mNotificationLightTimeoutAlarm = null;
+        if (alarm != null) {
+            final AlarmManager alarmManager = mContext.getSystemService(AlarmManager.class);
+            if (alarmManager != null) {
+                alarmManager.cancel(alarm);
+            }
+        }
+    }
+
     private void stopNotificationLight() {
+        cancelNotificationLightTimeoutLocked();
         if (mNotificationLight != null) {
             mNotificationLight.turnOff();
             if (DEBUG) {
@@ -2278,11 +2357,13 @@ public final class NotificationAttentionHelper {
                     updateLightsLocked(LIGHT_REASON_IN_CALL);
                 }
             } else if (action.equals(Intent.ACTION_USER_PRESENT)) {
-                mUserPresent = true;
-                // turn off LED when user passes through lock screen
-                if (!mLineageNotificationLights.showLightsScreenOn()) {
-                    stopNotificationLight();
-                    stopPriorityNotificationLight(LIGHT_REASON_USER_PRESENT);
+                synchronized (mLock) {
+                    mUserPresent = true;
+                    // turn off LED when user passes through lock screen
+                    if (!mLineageNotificationLights.showLightsScreenOn()) {
+                        stopNotificationLight();
+                        stopPriorityNotificationLight(LIGHT_REASON_USER_PRESENT);
+                    }
                 }
             } else if (action.equals(Intent.ACTION_USER_ADDED)
                         || action.equals(Intent.ACTION_USER_REMOVED)

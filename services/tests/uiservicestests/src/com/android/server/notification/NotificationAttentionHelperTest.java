@@ -54,11 +54,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -72,6 +75,7 @@ import android.Manifest.permission;
 import android.annotation.SuppressLint;
 import android.app.ActivityManager;
 import android.app.ActivityTaskManager;
+import android.app.AlarmManager;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.Notification.Builder;
@@ -256,6 +260,8 @@ public class NotificationAttentionHelperTest extends UiServiceTestCase {
         Settings.System.putInt(mContext.getContentResolver(),
                 Settings.System.NOTIFICATION_COOLDOWN_ENABLED, 1);
 
+        mContext.getOrCreateTestableResources().addOverride(
+                R.integer.config_notificationLightTimeout, 0);
         mContext.getOrCreateTestableResources().addOverride(
                 com.android.internal.R.bool.config_intrusiveNotificationLed, true);
         mContext.getOrCreateTestableResources().addOverride(
@@ -1589,6 +1595,141 @@ public class NotificationAttentionHelperTest extends UiServiceTestCase {
         mAttentionHelper.buzzBeepBlinkLocked(r, DEFAULT_SIGNALS);
 
         verifyAccessibilityEvent(0);
+    }
+
+    private AlarmManager initLightTimeout(int timeoutMs) {
+        final AlarmManager alarmManager = mock(AlarmManager.class);
+        mContext.addMockSystemService(AlarmManager.class, alarmManager);
+        mContext.getOrCreateTestableResources().addOverride(
+                R.integer.config_notificationLightTimeout, timeoutMs);
+        initAttentionHelper();
+        return alarmManager;
+    }
+
+    private List<AlarmManager.OnAlarmListener> getLightTimeoutAlarms(
+            AlarmManager alarmManager, int count) {
+        final ArgumentCaptor<AlarmManager.OnAlarmListener> listener =
+                ArgumentCaptor.forClass(AlarmManager.OnAlarmListener.class);
+        verify(alarmManager, times(count)).setExactAndAllowWhileIdle(
+                eq(AlarmManager.ELAPSED_REALTIME_WAKEUP), anyLong(), anyString(), any(), isNull(),
+                listener.capture());
+        return listener.getAllValues();
+    }
+
+    @Test
+    public void testLightsTimeoutDoesNotRelightExpiredNotifications() {
+        final AlarmManager alarmManager = initLightTimeout(1000);
+        final NotificationRecord record = getLightsNotification();
+        mAttentionHelper.buzzBeepBlinkLocked(record, DEFAULT_SIGNALS);
+        verifyLights();
+
+        mAttentionHelper.updateLightsLocked(NotificationAttentionHelper.LIGHT_REASON_OK);
+        final AlarmManager.OnAlarmListener expiry = getLightTimeoutAlarms(alarmManager, 1).get(0);
+        clearInvocations(mLight);
+        expiry.onAlarm();
+        verify(mLight).turnOff();
+
+        mAttentionHelper.setScreenOn(true);
+        mAttentionHelper.updateLightsLocked(NotificationAttentionHelper.LIGHT_REASON_OK);
+        mAttentionHelper.setScreenOn(false);
+        mAttentionHelper.updateLightsLocked(NotificationAttentionHelper.LIGHT_REASON_OK);
+        verifyNeverLights();
+
+        final NotificationRecord update = getLightsNotification();
+        update.isUpdate = true;
+        mAttentionHelper.buzzBeepBlinkLocked(update, DEFAULT_SIGNALS);
+        verifyLights();
+        getLightTimeoutAlarms(alarmManager, 2);
+    }
+
+    @Test
+    public void testLightsUpdateWithoutLightRestoresForcedLight() {
+        initLightTimeout(1000);
+        final NotificationRecord forced = getLightsNotification();
+        forced.getNotification().extras.putBoolean("lineage.forceShowLights", true);
+        mAttentionHelper.buzzBeepBlinkLocked(forced, DEFAULT_SIGNALS);
+
+        final int id = mId + 1;
+        final NotificationRecord ordinary = getNotificationRecord(id, false /* insistent */,
+                false /* once */, false /* noisy */, false /* buzzy */, true /* lights */);
+        mAttentionHelper.buzzBeepBlinkLocked(ordinary, DEFAULT_SIGNALS);
+        clearInvocations(mLight);
+
+        final NotificationRecord update = getNotificationRecord(id, false /* insistent */,
+                false /* once */, false /* noisy */, false /* buzzy */, false /* lights */);
+        mAttentionHelper.buzzBeepBlinkLocked(update, DEFAULT_SIGNALS);
+        verifyLights();
+        verify(mLight, never()).turnOff();
+    }
+
+    @Test
+    public void testLightsTimeoutPreservesForcedLight() {
+        final AlarmManager alarmManager = initLightTimeout(1000);
+        final NotificationRecord forced = getLightsNotification();
+        // Preview extra consumed by LineageNotificationLights.isForcedOn().
+        forced.getNotification().extras.putBoolean("lineage.forceShowLights", true);
+        mAttentionHelper.buzzBeepBlinkLocked(forced, DEFAULT_SIGNALS);
+        verifyLights();
+        clearInvocations(mLight);
+
+        final NotificationRecord ordinary = getNotificationRecord(mId + 1, false /* insistent */,
+                false /* once */, false /* noisy */, false /* buzzy */, true /* lights */);
+        mAttentionHelper.buzzBeepBlinkLocked(ordinary, DEFAULT_SIGNALS);
+        verifyLights();
+        clearInvocations(mLight);
+        getLightTimeoutAlarms(alarmManager, 1).get(0).onAlarm();
+        verifyLights();
+        verify(mLight, never()).turnOff();
+        clearInvocations(mLight);
+
+        mAttentionHelper.clearEffectsLocked(ordinary.getKey());
+        verifyLights();
+        getLightTimeoutAlarms(alarmManager, 1);
+    }
+
+    @Test
+    public void testLightsTimeoutRestartsOnNewAlertAndCancelsOnRemoval() {
+        final AlarmManager alarmManager = initLightTimeout(1000);
+        final NotificationRecord first = getLightsNotification();
+        mAttentionHelper.buzzBeepBlinkLocked(first, DEFAULT_SIGNALS);
+        final NotificationRecord second = getNotificationRecord(mId + 1, false /* insistent */,
+                false /* once */, false /* noisy */, false /* buzzy */, true /* lights */);
+        mAttentionHelper.buzzBeepBlinkLocked(second, DEFAULT_SIGNALS);
+
+        final List<AlarmManager.OnAlarmListener> alarms = getLightTimeoutAlarms(alarmManager, 2);
+        verify(alarmManager).cancel(alarms.get(0));
+        clearInvocations(mLight);
+        alarms.get(0).onAlarm();
+        verify(mLight, never()).turnOff();
+
+        mAttentionHelper.clearEffectsLocked(first.getKey());
+        mAttentionHelper.clearEffectsLocked(second.getKey());
+        verify(alarmManager).cancel(alarms.get(1));
+        verify(mLight).turnOff();
+    }
+
+    @Test
+    public void testLightsTimeoutCancelsWhenScreenTurnsOn() {
+        final AlarmManager alarmManager = initLightTimeout(1000);
+        mAttentionHelper.buzzBeepBlinkLocked(getLightsNotification(), DEFAULT_SIGNALS);
+        final AlarmManager.OnAlarmListener expiry = getLightTimeoutAlarms(alarmManager, 1).get(0);
+
+        mAttentionHelper.setScreenOn(true);
+        mAttentionHelper.updateLightsLocked(NotificationAttentionHelper.LIGHT_REASON_OK);
+        verify(alarmManager).cancel(expiry);
+
+        mAttentionHelper.setScreenOn(false);
+        mAttentionHelper.updateLightsLocked(NotificationAttentionHelper.LIGHT_REASON_OK);
+        getLightTimeoutAlarms(alarmManager, 2);
+    }
+
+    @Test
+    public void testLightsTimeoutDisabled() {
+        final AlarmManager alarmManager = initLightTimeout(0);
+        mAttentionHelper.buzzBeepBlinkLocked(getLightsNotification(), DEFAULT_SIGNALS);
+        verifyLights();
+        verify(alarmManager, never()).setExactAndAllowWhileIdle(
+                anyInt(), anyLong(), anyString(), any(), isNull(), any());
     }
 
     @Test
