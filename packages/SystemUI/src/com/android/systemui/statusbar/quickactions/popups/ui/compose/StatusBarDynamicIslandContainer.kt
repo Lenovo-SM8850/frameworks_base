@@ -288,7 +288,7 @@ fun StatusBarDynamicIslandContainer(
                         visible = selectedChip != null,
                         popupOwnsShell = popupAnchorChip != null && peekOriginBounds == null,
                         hole = cutoutSpec.holeSize,
-                        tall = chip.isCallChip(),
+                        isCall = chip.isCallChip(),
                         onGone = {
                             present = false
                             exiting = false

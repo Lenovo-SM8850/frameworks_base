@@ -85,22 +85,21 @@ internal object CosIsland {
     private val PressUp = CubicBezierEasing(0f, 0f, 0.2f, 1f)
 
     /**
-     * Calls get a taller, wider pill: the proximity sensor sits by the camera, so the bigger pill
-     * lets a tap land away from it instead of blanking the screen mid-call.
+     * Calls get a wider pill: the proximity sensor sits by the camera, so the wider pill lets a
+     * tap land away from it instead of blanking the screen mid-call.
      */
-    val CallExtraHeight = 10.dp
     val CallMinWidth = 150.dp
 
     /** The shortest island that still fits its icons and text. */
     private val ContentMinHeight = 24.dp
 
     /**
-     * Island height around a camera [hole], and taller for a call when [tall]. At 100% it is the
+     * Island height around a camera [hole]. At 100% it is the
      * stock fit, a little taller than the hole. Above that the user's height [scale] multiplies
      * it. Below it the island closes in on the hole, reaching it at the lowest scale, so the
      * whole slider range does something without the island ever being shorter than the camera.
      */
-    fun height(hole: Dp, scale: Float = 1f, tall: Boolean = false): Dp {
+    fun height(hole: Dp, scale: Float = 1f): Dp {
         val base = maxOf(MinHeight, hole + 4.dp)
         val floor = maxOf(hole, ContentMinHeight).coerceAtMost(base)
         val h =
@@ -113,7 +112,7 @@ internal object CosIsland {
                         .coerceIn(0f, 1f)
                 floor + (base - floor) * f
             }
-        return h + if (tall) CallExtraHeight else 0.dp
+        return h
     }
 
     internal suspend fun press(scale: Animatable<Float, *>, down: Boolean) {
@@ -136,19 +135,19 @@ internal fun CosIslandShell(
     hole: Dp,
     onGone: () -> Unit,
     modifier: Modifier = Modifier,
-    tall: Boolean = false,
+    isCall: Boolean = false,
     popupOwnsShell: Boolean,
     content: @Composable (Boolean) -> Unit,
 ) {
     val density = LocalDensity.current
     val holePx = with(density) { hole.toPx() }
     val (widthScale, heightScale) = rememberDynamicIslandSizeScale()
-    val heightPx = with(density) { CosIsland.height(hole, heightScale, tall).toPx() }
+    val heightPx = with(density) { CosIsland.height(hole, heightScale).toPx() }
     val currentHeightPx by rememberUpdatedState(heightPx)
     val extraPx = with(density) { CosIsland.ExtraWidth.toPx() }
     val switchPx = with(density) { CosIsland.SwitchWidth.toPx() }
     // The call chip keeps its minimum width at small width scales.
-    val maxWidth = (CosIsland.MaxWidth * widthScale).let { if (tall) maxOf(it, CosIsland.CallMinWidth) else it }
+    val maxWidth = (CosIsland.MaxWidth * widthScale).let { if (isCall) maxOf(it, CosIsland.CallMinWidth) else it }
     val maxWidthPx = with(density) { maxWidth.roundToPx() }
     val blurPx = with(density) { CosIsland.ContentBlur.toPx() }
 

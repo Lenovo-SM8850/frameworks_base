@@ -229,7 +229,6 @@ fun StatusBarDynamicIslandChip(
                                 CosIsland.height(
                                     cutoutSpec.holeSize,
                                     heightScale,
-                                    viewModel.isCallChip(),
                                 )
                             )
                             .widthIn(
