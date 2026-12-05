@@ -149,6 +149,7 @@ import com.android.wm.shell.desktopmode.compatui.SystemModalsTransitionHandler;
 import com.android.wm.shell.desktopmode.data.DesktopRepositoryInitializer;
 import com.android.wm.shell.desktopmode.data.DesktopRepositoryInitializerImpl;
 import com.android.wm.shell.desktopmode.data.persistence.DesktopPersistentRepository;
+import com.android.wm.shell.desktopmode.desktopfirst.DesktopAccessoryPreferences;
 import com.android.wm.shell.desktopmode.desktopfirst.DesktopDisplayModeController;
 import com.android.wm.shell.desktopmode.desktopfirst.DesktopFirstListenerManager;
 import com.android.wm.shell.desktopmode.desktoptaskshandlers.DesktopTasksTransitionHandler;
@@ -2060,7 +2061,8 @@ public abstract class WMShellModule {
             @ShellMainThread Handler mainHandler,
             @ShellMainThread ShellExecutor mainExecutor,
             DesktopState desktopState,
-            DeviceStateManager deviceStateManager
+            DeviceStateManager deviceStateManager,
+            @ShellBackgroundThread ShellExecutor bgExecutor
     ) {
         if (!desktopState.canEnterDesktopMode()) {
             return Optional.empty();
@@ -2081,7 +2083,8 @@ public abstract class WMShellModule {
                         mainHandler,
                         mainExecutor,
                         desktopState,
-                        deviceStateManager));
+                        deviceStateManager,
+                        new DesktopAccessoryPreferences(context.getFilesDir(), bgExecutor)));
     }
 
     @WMSingleton

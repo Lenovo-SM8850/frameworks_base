@@ -169,6 +169,7 @@ import com.android.wm.shell.recents.RecentsTransitionStateListener.TRANSITION_ST
 import com.android.wm.shell.recents.RecentsTransitionStateListener.TRANSITION_STATE_REQUESTED
 import com.android.wm.shell.shared.R as SharedR
 import com.android.wm.shell.shared.TransactionPool
+import com.android.wm.shell.shared.desktopmode.DesktopModeTransitionSource
 import com.android.wm.shell.shared.desktopmode.DesktopModeTransitionSource.UNKNOWN
 import com.android.wm.shell.shared.desktopmode.FakeDesktopConfig
 import com.android.wm.shell.shared.desktopmode.FakeDesktopState
@@ -2177,6 +2178,235 @@ class DesktopTasksControllerTest : ShellTestCase() {
             verify(desktopRemoteListener)
                 .onEnterDesktopModeTransitionStarted(TO_DESKTOP_ANIM_DURATION)
         }
+
+    @Test
+    fun moveTaskToDefaultDesk_userSources_reportDesktopModeOn() {
+        val choices = recordUserDesktopModeChoices()
+        val sources =
+            listOf(
+                DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON,
+                DesktopModeTransitionSource.KEYBOARD_SHORTCUT,
+                DesktopModeTransitionSource.OVERVIEW_TASK_MENU,
+                DesktopModeTransitionSource.FULLSCREEN_HEADER,
+            )
+
+        sources.forEach { source ->
+            choices.clear()
+            val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
+
+            controller.moveTaskToDefaultDeskAndActivate(task.taskId, transitionSource = source)
+
+            assertWithMessage(source.name).that(choices).containsExactly(DEFAULT_DISPLAY to true)
+        }
+    }
+
+    @Test
+    fun moveTaskToDefaultDesk_otherSources_reportNothing() {
+        val choices = recordUserDesktopModeChoices()
+        val sources =
+            listOf(
+                UNKNOWN,
+                DesktopModeTransitionSource.TASK_DRAG,
+                DesktopModeTransitionSource.ADB_COMMAND,
+                DesktopModeTransitionSource.RECENTS,
+                DesktopModeTransitionSource.TASKBAR,
+                DesktopModeTransitionSource.LAYER_SWITCH,
+            )
+
+        sources.forEach { source ->
+            val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
+
+            controller.moveTaskToDefaultDeskAndActivate(task.taskId, transitionSource = source)
+
+            assertWithMessage(source.name).that(choices).isEmpty()
+        }
+    }
+
+    @Test
+    fun moveTaskToDefaultDesk_deskNotActiveWhenIdle_reportsNothing() {
+        val choices = recordUserDesktopModeChoices()
+        taskRepository.setDeskInactive(deskId = DEFAULT_DISPLAY)
+        val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
+
+        controller.moveTaskToDefaultDeskAndActivate(
+            task.taskId,
+            transitionSource = DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON,
+        )
+
+        assertThat(choices).isEmpty()
+    }
+
+    @Test
+    fun moveTaskToDefaultDesk_reportsOnlyWhenTransitionsAreIdle() {
+        val whenIdle = mutableListOf<Runnable>()
+        val choices = recordUserDesktopModeChoices(whenIdle)
+        taskRepository.setDeskInactive(deskId = DEFAULT_DISPLAY)
+        val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
+
+        controller.moveTaskToDefaultDeskAndActivate(
+            task.taskId,
+            transitionSource = DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON,
+        )
+
+        assertThat(choices).isEmpty()
+        taskRepository.setActiveDesk(displayId = DEFAULT_DISPLAY, deskId = DEFAULT_DISPLAY)
+        whenIdle.forEach { it.run() }
+        assertThat(choices).containsExactly(DEFAULT_DISPLAY to true)
+    }
+
+    @Test
+    fun moveTaskToDefaultDesk_listenerAskedWhenRequested() {
+        val requests = mutableListOf<Pair<Int, Boolean>>()
+        controller.onUserDesktopModeChoice = { displayId, enabled ->
+            requests.add(displayId to enabled)
+            null
+        }
+        val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
+
+        controller.moveTaskToDefaultDeskAndActivate(
+            task.taskId,
+            transitionSource = DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON,
+        )
+
+        assertThat(requests).containsExactly(DEFAULT_DISPLAY to true)
+    }
+
+    @Test
+    fun moveTaskToDefaultDesk_nothingToCommit_doesNotWaitForIdle() {
+        controller.onUserDesktopModeChoice = { _, _ -> null }
+        val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
+
+        controller.moveTaskToDefaultDeskAndActivate(
+            task.taskId,
+            transitionSource = DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON,
+        )
+
+        verify(transitions, times(0)).runOnIdle(any())
+    }
+
+    @Test
+    fun moveTaskToDefaultDesk_noListener_doesNotWaitForIdle() {
+        controller.onUserDesktopModeChoice = null
+        val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
+
+        controller.moveTaskToDefaultDeskAndActivate(
+            task.taskId,
+            transitionSource = DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON,
+        )
+
+        verify(transitions, times(0)).runOnIdle(any())
+    }
+
+    @Test
+    fun moveTaskToDefaultDesk_recordsUserChoiceFalse_reportsNothing() {
+        val choices = recordUserDesktopModeChoices()
+        val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
+
+        controller.moveTaskToDefaultDeskAndActivate(
+            task.taskId,
+            transitionSource = DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON,
+            recordsUserChoice = false,
+        )
+
+        assertThat(choices).isEmpty()
+    }
+
+    @Test
+    fun toggleDesktopMode_on_reportsDesktopModeOn() =
+        testScope.runTest {
+            desktopState.overrideDesktopModeSupportPerDisplay[DEFAULT_DISPLAY] = true
+            val whenIdle = mutableListOf<Runnable>()
+            val choices = recordUserDesktopModeChoices(whenIdle)
+            taskRepository.setDeskInactive(deskId = DEFAULT_DISPLAY)
+            setUpFullscreenTask(displayId = DEFAULT_DISPLAY).apply { isFocused = true }
+
+            controller.toggleDesktopMode(DEFAULT_DISPLAY)
+            runCurrent()
+
+            assertThat(choices).isEmpty()
+            taskRepository.setActiveDesk(displayId = DEFAULT_DISPLAY, deskId = DEFAULT_DISPLAY)
+            whenIdle.forEach { it.run() }
+            assertThat(choices).containsExactly(DEFAULT_DISPLAY to true)
+        }
+
+    @Test
+    fun toggleDesktopMode_off_reportsDesktopModeOff() =
+        testScope.runTest {
+            desktopState.overrideDesktopModeSupportPerDisplay[DEFAULT_DISPLAY] = true
+            val whenIdle = mutableListOf<Runnable>()
+            val choices = recordUserDesktopModeChoices(whenIdle)
+            setUpFreeformTask(displayId = DEFAULT_DISPLAY).apply { isFocused = true }
+
+            controller.toggleDesktopMode(DEFAULT_DISPLAY)
+            runCurrent()
+
+            assertThat(choices).isEmpty()
+            taskRepository.setDeskInactive(deskId = DEFAULT_DISPLAY)
+            whenIdle.forEach { it.run() }
+            assertThat(choices).containsExactly(DEFAULT_DISPLAY to false)
+        }
+
+    @Test
+    fun moveFocusedTaskToDesktop_keyboardShortcut_reportsDesktopModeOn() =
+        testScope.runTest {
+            val choices = recordUserDesktopModeChoices()
+            setUpFullscreenTask().apply { isFocused = true }
+
+            controller.moveFocusedTaskToDesktop(
+                DEFAULT_DISPLAY,
+                transitionSource = DesktopModeTransitionSource.KEYBOARD_SHORTCUT,
+            )
+            runCurrent()
+
+            assertThat(choices).containsExactly(DEFAULT_DISPLAY to true)
+        }
+
+    @Test
+    fun toggleFocusedTaskFullscreenState_keyboardShortcut_reportsNothing() =
+        testScope.runTest {
+            val choices = recordUserDesktopModeChoices()
+            setUpFullscreenTask().apply { isFocused = true }
+
+            controller.toggleFocusedTaskFullscreenState(
+                DEFAULT_DISPLAY,
+                transitionSource = DesktopModeTransitionSource.KEYBOARD_SHORTCUT,
+            )
+            runCurrent()
+
+            verify(desksOrganizer).moveTaskToDesk(any(), eq(0), any())
+            assertThat(choices).isEmpty()
+        }
+
+    @Test
+    fun moveToFullscreen_fromDesk_reportsNothing() {
+        val choices = recordUserDesktopModeChoices()
+        setUpFreeformTask()
+        val task = setUpFreeformTask()
+        rootTaskDisplayAreaOrganizer.setTouchFirst(DEFAULT_DISPLAY)
+        taskRepository.setDeskInactive(deskId = DEFAULT_DISPLAY)
+
+        controller.moveToFullscreen(
+            task.taskId,
+            transitionSource = DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON,
+        )
+
+        assertThat(choices).isEmpty()
+    }
+
+    @Test
+    fun moveToDesk_reportsNothing() {
+        val choices = recordUserDesktopModeChoices()
+        taskRepository.addDesk(DEFAULT_DISPLAY, deskId = 3)
+        val task = setUpFullscreenTask(displayId = DEFAULT_DISPLAY)
+
+        controller.moveTaskToDesk(
+            taskId = task.taskId,
+            deskId = 3,
+            transitionSource = DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON,
+        )
+
+        assertThat(choices).isEmpty()
+    }
 
     @Test
     fun moveToDesk_existingDeskTasksInBackground_cascadeApplied() {
@@ -11142,6 +11372,25 @@ class DesktopTasksControllerTest : ShellTestCase() {
         val arg = argumentCaptor<WindowContainerTransaction>()
         verify(transitions).startTransition(any(), arg.capture(), anyOrNull())
         return arg.lastValue
+    }
+
+    /**
+     * Collects the desktop mode choices the controller commits as the transitions go idle: at once,
+     * or when the callbacks queued in [whenIdle] are run.
+     */
+    private fun recordUserDesktopModeChoices(
+        whenIdle: MutableList<Runnable>? = null
+    ): MutableList<Pair<Int, Boolean>> {
+        val choices = mutableListOf<Pair<Int, Boolean>>()
+        controller.onUserDesktopModeChoice = { displayId, enabled ->
+            val commit: () -> Unit = { choices.add(displayId to enabled) }
+            commit
+        }
+        whenever(transitions.runOnIdle(any())).thenAnswer {
+            val callback = it.arguments[0] as Runnable
+            if (whenIdle != null) whenIdle.add(callback) else callback.run()
+        }
+        return choices
     }
 
     private fun getLatestEnterDesktopWct(): WindowContainerTransaction {

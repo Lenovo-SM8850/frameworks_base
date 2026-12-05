@@ -70,6 +70,7 @@ class DesktopDisplayModeController(
     @ShellMainThread private val mainExecutor: ShellExecutor,
     private val desktopState: DesktopState,
     private val deviceStateManager: DeviceStateManager,
+    private val accessoryPreferences: DesktopAccessoryPreferences,
 ) {
 
     /**
@@ -174,6 +175,24 @@ class DesktopDisplayModeController(
         updateDisplayWindowingMode(DEFAULT_DISPLAY, getTargetWindowingModeForDefaultDisplay())
     }
 
+    /**
+     * Captures the current user and the connected keyboards and displays for the user's desktop
+     * mode choice. Returns the action that stores the choice for them and applies it, or null if
+     * there is nothing to store.
+     */
+    fun onUserDesktopModeChoice(displayId: Int, enabled: Boolean): (() -> Unit)? {
+        if (displayId != DEFAULT_DISPLAY) return null
+        if (!DesktopExperienceFlags.ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING.isTrue) return null
+        val userId = shellController.currentUserId
+        val keys = (keyboardKeys().filterNotNull() + connectedDisplayKeys()).distinct()
+        if (keys.isEmpty()) return null
+        return {
+            logV("onUserDesktopModeChoice enabled=%b keys=%s", enabled, keys)
+            accessoryPreferences.set(userId, keys, enabled)
+            updateDefaultDisplayWindowingMode()
+        }
+    }
+
     private fun updateDisplayWindowingMode(displayId: Int, targetDisplayWindowingMode: Int) {
         val tdaInfo = rootTaskDisplayAreaOrganizer.getDisplayAreaInfo(displayId)
         // A non-organized display (e.g., non-trusted virtual displays used in CTS) doesn't have
@@ -260,7 +279,11 @@ class DesktopDisplayModeController(
                 isExtendedDisplayEnabled,
                 hasExternalDisplay,
             )
-            if (isExtendedDisplayEnabled && hasExternalDisplay) {
+            if (
+                isExtendedDisplayEnabled &&
+                    hasExternalDisplay &&
+                    !isOptedOut(extendedDisplayKeys())
+            ) {
                 return true
             }
             val hasAnyTouchpadDevice = hasAnyTouchpadDevice()
@@ -271,7 +294,18 @@ class DesktopDisplayModeController(
                 hasAnyTouchpadDevice,
                 hasAnyPhysicalKeyboardDevice,
             )
-            if (hasAnyTouchpadDevice && hasAnyPhysicalKeyboardDevice) {
+            if (
+                hasAnyTouchpadDevice &&
+                    hasAnyPhysicalKeyboardDevice &&
+                    !isOptedOut(keyboardKeys())
+            ) {
+                return true
+            }
+            if (isOptedIn(keyboardKeys() + connectedDisplayKeys())) {
+                logV(
+                    "canDesktopFirstModeBeEnabledOnDefaultDisplay: desktop mode was turned on " +
+                        "for a connected keyboard or display"
+                )
                 return true
             }
             if (Flags.enableDesktopFirstLaptopStateBugfix()) {
@@ -331,6 +365,49 @@ class DesktopDisplayModeController(
             } ?: false
         }
 
+    private fun physicalKeyboards(): List<InputDevice> =
+        inputManager.inputDeviceIds.toList().mapNotNull { deviceId ->
+            inputManager.getInputDevice(deviceId)?.takeIf { device ->
+                !device.isVirtual() && device.isFullKeyboard() && device.isEnabled()
+            }
+        }
+
+    private fun keyboardKeys(): List<String?> =
+        physicalKeyboards().map { DesktopAccessoryPreferences.keyboardKey(it) }
+
+    // Keys of the displays that count for the extended display trigger. A display without a key
+    // is kept as null: it can neither be opted in nor out.
+    private fun extendedDisplayKeys(): List<String?> {
+        if (!DesktopExperienceFlags.ENABLE_DISPLAY_CONTENT_MODE_MANAGEMENT.isTrue) return emptyList()
+        return rootTaskDisplayAreaOrganizer.displayIds
+            .filter { it != DEFAULT_DISPLAY && desktopState.isDesktopModeSupportedOnDisplay(it) }
+            .map { displayId ->
+                displayController.getDisplay(displayId)?.let {
+                    DesktopAccessoryPreferences.displayKey(it)
+                }
+            }
+    }
+
+    private fun connectedDisplayKeys(): List<String> =
+        rootTaskDisplayAreaOrganizer.displayIds
+            .filter { it != DEFAULT_DISPLAY }
+            .mapNotNull { displayId ->
+                displayController.getDisplay(displayId)?.let {
+                    DesktopAccessoryPreferences.displayKey(it)
+                }
+            }
+
+    private fun isOptedOut(keys: List<String?>): Boolean {
+        val userId = shellController.currentUserId
+        return keys.isNotEmpty() &&
+            keys.all { it != null && accessoryPreferences.get(userId, it) == false }
+    }
+
+    private fun isOptedIn(keys: List<String?>): Boolean {
+        val userId = shellController.currentUserId
+        return keys.any { it != null && accessoryPreferences.get(userId, it) == true }
+    }
+
     private fun isDefaultDisplayDesktopEligible(): Boolean {
         return desktopState.isDesktopModeSupportedOnDisplay(DEFAULT_DISPLAY)
     }
@@ -369,6 +446,11 @@ class DesktopDisplayModeController(
         )
         pw.println("hasAnyTouchpadDevice=" + hasAnyTouchpadDevice())
         pw.println("hasAnyPhysicalKeyboardDevice=" + hasAnyPhysicalKeyboardDevice())
+        pw.println("keyboardKeys=" + keyboardKeys())
+        pw.println("connectedDisplayKeys=" + connectedDisplayKeys())
+        pw.println(
+            "accessoryPreferences=" + accessoryPreferences.entries(shellController.currentUserId)
+        )
         if (Flags.enableDesktopFirstLaptopStateBugfix()) {
             pw.println("isDesktopFirstDeviceState=" + isDesktopFirstDeviceState)
         }

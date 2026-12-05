@@ -62,11 +62,14 @@ import com.google.common.truth.Truth.assertThat
 import com.google.testing.junit.testparameterinjector.TestParameter
 import com.google.testing.junit.testparameterinjector.TestParameterInjector
 import com.google.testing.junit.testparameterinjector.TestParameterValuesProvider
+import java.util.concurrent.Executor
 import kotlin.test.assertNotNull
 import org.junit.After
 import org.junit.Assert.assertNull
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.isNull
@@ -108,6 +111,9 @@ class DesktopDisplayModeControllerTest(
     private val mainExecutor = mock<ShellExecutor>()
     private val deviceStateManager = mock<DeviceStateManager>()
 
+    @get:Rule val temporaryFolder = TemporaryFolder()
+
+    private lateinit var accessoryPreferences: DesktopAccessoryPreferences
     private lateinit var controller: DesktopDisplayModeController
 
     private val runningTasks = mutableListOf<RunningTaskInfo>()
@@ -137,11 +143,16 @@ class DesktopDisplayModeControllerTest(
         desktopState = FakeDesktopState()
         extendedDisplaySettingsRestoreSession =
             ExtendedDisplaySettingsRestoreSession(context.contentResolver)
+        whenever(shellController.currentUserId).thenReturn(USER_ID)
+        whenever(rootTaskDisplayAreaOrganizer.getDisplayIds())
+            .thenReturn(intArrayOf(DEFAULT_DISPLAY))
         whenever(transitions.startTransition(anyInt(), any(), isNull())).thenReturn(Binder())
         whenever(rootTaskDisplayAreaOrganizer.getDisplayAreaInfo(DEFAULT_DISPLAY))
             .thenReturn(defaultTDA)
         whenever(rootTaskDisplayAreaOrganizer.getDisplayAreaInfo(EXTERNAL_DISPLAY_ID))
             .thenReturn(externalTDA)
+        accessoryPreferences =
+            DesktopAccessoryPreferences(temporaryFolder.root, Executor { it.run() })
         controller =
             DesktopDisplayModeController(
                 context,
@@ -159,6 +170,7 @@ class DesktopDisplayModeControllerTest(
                 mainExecutor,
                 desktopState,
                 deviceStateManager,
+                accessoryPreferences,
             )
         runningTasks.add(freeformTask)
         runningTasks.add(fullscreenTask)
@@ -387,6 +399,244 @@ class DesktopDisplayModeControllerTest(
             .isEqualTo(WINDOWING_MODE_FREEFORM)
     }
 
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING)
+    fun keyboardOptedOut_withTouchpad_isTouchFirst() {
+        useAccessoryKeyboard()
+        setTouchpadConnected(true)
+        setKeyboardConnected(true)
+        accessoryPreferences.set(USER_ID, listOf(KEYBOARD_KEY), false)
+
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FULLSCREEN)
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING)
+    fun keyboardWithoutStoredChoice_withTouchpad_isDesktopFirst() {
+        useAccessoryKeyboard()
+        setTouchpadConnected(true)
+        setKeyboardConnected(true)
+
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FREEFORM)
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING)
+    fun keyboardOptedIn_withoutTouchpad_isDesktopFirst() {
+        useAccessoryKeyboard()
+        setKeyboardConnected(true)
+        accessoryPreferences.set(USER_ID, listOf(KEYBOARD_KEY), true)
+
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FREEFORM)
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING)
+    fun keyboardWithoutStoredChoice_withoutTouchpad_isTouchFirst() {
+        useAccessoryKeyboard()
+        setKeyboardConnected(true)
+
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FULLSCREEN)
+    }
+
+    @Test
+    @EnableFlags(
+        DisplayFlags.FLAG_ENABLE_DISPLAY_CONTENT_MODE_MANAGEMENT,
+        Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING,
+    )
+    fun extendedDisplayOptedOut_isTouchFirst() {
+        useExtendedDisplay()
+        accessoryPreferences.set(USER_ID, listOf(DISPLAY_KEY), false)
+
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FULLSCREEN)
+    }
+
+    @Test
+    @EnableFlags(
+        DisplayFlags.FLAG_ENABLE_DISPLAY_CONTENT_MODE_MANAGEMENT,
+        Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING,
+    )
+    fun extendedDisplayWithoutStoredChoice_isDesktopFirst() {
+        useExtendedDisplay()
+
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FREEFORM)
+    }
+
+    @Test
+    @EnableFlags(
+        DisplayFlags.FLAG_ENABLE_DISPLAY_CONTENT_MODE_MANAGEMENT,
+        Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING,
+    )
+    fun extendedDisplayOptedOut_keyboardWithoutStoredChoice_withTouchpad_isDesktopFirst() {
+        useExtendedDisplay()
+        useAccessoryKeyboard()
+        setTouchpadConnected(true)
+        setKeyboardConnected(true)
+        accessoryPreferences.set(USER_ID, listOf(DISPLAY_KEY), false)
+
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FREEFORM)
+    }
+
+    @Test
+    @EnableFlags(
+        DisplayFlags.FLAG_ENABLE_DISPLAY_CONTENT_MODE_MANAGEMENT,
+        Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING,
+    )
+    fun displayWithoutUniqueId_behavesAsWithoutStoredChoice() {
+        useExtendedDisplay(uniqueId = null)
+
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FREEFORM)
+
+        controller.onUserDesktopModeChoice(DEFAULT_DISPLAY, enabled = false)?.invoke()
+
+        assertThat(accessoryPreferences.entries(USER_ID)).isEmpty()
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FREEFORM)
+    }
+
+    @Test
+    @EnableFlags(
+        DisplayFlags.FLAG_ENABLE_DISPLAY_CONTENT_MODE_MANAGEMENT,
+        Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING,
+    )
+    fun onUserDesktopModeChoice_off_storesKeyboardAndDisplayAndIsTouchFirst() {
+        useExtendedDisplay()
+        useAccessoryKeyboard()
+        setTouchpadConnected(true)
+        setKeyboardConnected(true)
+
+        controller.onUserDesktopModeChoice(DEFAULT_DISPLAY, enabled = false)?.invoke()
+
+        assertThat(accessoryPreferences.entries(USER_ID))
+            .containsExactly(KEYBOARD_KEY to false, DISPLAY_KEY to false)
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FULLSCREEN)
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING)
+    fun onUserDesktopModeChoice_on_storesKeyboardAndIsDesktopFirst() {
+        useAccessoryKeyboard()
+        setKeyboardConnected(true)
+
+        controller.onUserDesktopModeChoice(DEFAULT_DISPLAY, enabled = true)?.invoke()
+
+        assertThat(accessoryPreferences.entries(USER_ID)).containsExactly(KEYBOARD_KEY to true)
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FREEFORM)
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING)
+    fun onUserDesktopModeChoice_noAccessory_storesNothing() {
+        val commit = controller.onUserDesktopModeChoice(DEFAULT_DISPLAY, enabled = false)
+
+        assertNull(commit)
+        assertThat(accessoryPreferences.entries(USER_ID)).isEmpty()
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING)
+    fun onUserDesktopModeChoice_nonDefaultDisplay_storesNothing() {
+        useAccessoryKeyboard()
+        setKeyboardConnected(true)
+
+        val commit = controller.onUserDesktopModeChoice(EXTERNAL_DISPLAY_ID, enabled = false)
+
+        assertNull(commit)
+        assertThat(accessoryPreferences.entries(USER_ID)).isEmpty()
+    }
+
+    @Test
+    @DisableFlags(Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING)
+    fun onUserDesktopModeChoice_flagDisabled_storesNothing() {
+        useAccessoryKeyboard()
+        setKeyboardConnected(true)
+
+        val commit = controller.onUserDesktopModeChoice(DEFAULT_DISPLAY, enabled = false)
+
+        assertNull(commit)
+        assertThat(accessoryPreferences.entries(USER_ID)).isEmpty()
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING)
+    fun onUserDesktopModeChoice_storesNothingUntilCommitted() {
+        useAccessoryKeyboard()
+        setKeyboardConnected(true)
+
+        val commit = controller.onUserDesktopModeChoice(DEFAULT_DISPLAY, enabled = false)
+
+        assertNotNull(commit)
+        assertThat(accessoryPreferences.entries(USER_ID)).isEmpty()
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING)
+    fun onUserDesktopModeChoice_userChangedBeforeCommit_storesForCapturedUser() {
+        useAccessoryKeyboard()
+        setKeyboardConnected(true)
+
+        val commit = controller.onUserDesktopModeChoice(DEFAULT_DISPLAY, enabled = false)
+        whenever(shellController.currentUserId).thenReturn(OTHER_USER_ID)
+        commit!!.invoke()
+
+        assertThat(accessoryPreferences.entries(USER_ID)).containsExactly(KEYBOARD_KEY to false)
+        assertThat(accessoryPreferences.entries(OTHER_USER_ID)).isEmpty()
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING)
+    fun onUserDesktopModeChoice_keyboardChangedBeforeCommit_storesForCapturedKeyboard() {
+        useAccessoryKeyboard()
+        setKeyboardConnected(true)
+
+        val commit = controller.onUserDesktopModeChoice(DEFAULT_DISPLAY, enabled = true)
+        setKeyboardConnected(false)
+        commit!!.invoke()
+
+        assertThat(accessoryPreferences.entries(USER_ID)).containsExactly(KEYBOARD_KEY to true)
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING)
+    fun choiceStoredForOtherUser_isNotApplied() {
+        useAccessoryKeyboard()
+        setTouchpadConnected(true)
+        setKeyboardConnected(true)
+        accessoryPreferences.set(OTHER_USER_ID, listOf(KEYBOARD_KEY), false)
+
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FREEFORM)
+
+        whenever(shellController.currentUserId).thenReturn(OTHER_USER_ID)
+
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FULLSCREEN)
+    }
+
+    private fun useAccessoryKeyboard() {
+        desktopState.overrideDesktopModeSupportPerDisplay[DEFAULT_DISPLAY] = true
+        whenever(keyboardDevice.vendorId).thenReturn(KEYBOARD_VENDOR_ID)
+        whenever(keyboardDevice.productId).thenReturn(KEYBOARD_PRODUCT_ID)
+    }
+
+    private fun useExtendedDisplay(uniqueId: String? = DISPLAY_UNIQUE_ID) {
+        desktopState.overrideDesktopModeSupportPerDisplay[DEFAULT_DISPLAY] = true
+        whenever(externalDisplay.type).thenReturn(Display.TYPE_EXTERNAL)
+        whenever(externalDisplay.uniqueId).thenReturn(uniqueId)
+        connectExternalDisplay()
+        setExtendedMode(true)
+    }
+
     private fun connectExternalDisplay() {
         whenever(rootTaskDisplayAreaOrganizer.getDisplayIds())
             .thenReturn(intArrayOf(DEFAULT_DISPLAY, EXTERNAL_DISPLAY_ID))
@@ -462,6 +712,14 @@ class DesktopDisplayModeControllerTest(
         const val EXTERNAL_DISPLAY_ID = 100
         const val TOUCHPAD_DEVICE_ID = 10
         const val KEYBOARD_DEVICE_ID = 11
+        const val KEYBOARD_VENDOR_ID = 0x12ab
+        const val KEYBOARD_PRODUCT_ID = 0x34
+        const val KEYBOARD_KEY = "keyboard:12ab:0034"
+        const val DISPLAY_UNIQUE_ID = "local:1"
+        const val USER_ID = 0
+        const val OTHER_USER_ID = 10
+        val DISPLAY_KEY =
+            DesktopAccessoryPreferences.displayKey(Display.TYPE_EXTERNAL, DISPLAY_UNIQUE_ID)!!
 
         enum class FormFactorBasedTargetModeTestCase(
             val hasExternalDisplay: Boolean,
