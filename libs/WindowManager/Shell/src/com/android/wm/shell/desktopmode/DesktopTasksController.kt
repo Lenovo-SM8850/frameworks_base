@@ -514,6 +514,11 @@ class DesktopTasksController(
     // A listener that is invoked after a desk has been remove from the system. */
     var onDeskRemovedListener: OnDeskRemovedListener? = null
 
+    // A listener that is invoked when the user turned desktop mode on or off on a display. It
+    // captures what the choice applies to and returns the action that stores it, or null if there
+    // is nothing to store.
+    var onUserDesktopModeChoice: ((displayId: Int, enabled: Boolean) -> (() -> Unit)?)? = null
+
     // A handler for requests to preserve a disconnected display to potentially restore later.
     var preserveDisplayRequestHandler: PreserveDisplayRequestHandler? = null
 
@@ -751,6 +756,27 @@ class DesktopTasksController(
     fun isDesktopModeSupportedOnDisplay(displayId: Int): Boolean =
         desktopState.isDesktopModeSupportedOnDisplay(displayId)
 
+    /**
+     * Reports that the user turned desktop mode on or off on the default display. The listener
+     * captures the user and the connected accessories now; the choice is stored once the
+     * transition has settled and only if the desk state then matches. A null [transitionSource]
+     * is the desktop mode toggle.
+     */
+    private fun notifyUserDesktopModeChoice(
+        displayId: Int,
+        enabled: Boolean,
+        transitionSource: DesktopModeTransitionSource? = null,
+    ) {
+        if (displayId != DEFAULT_DISPLAY) return
+        if (transitionSource != null && transitionSource !in USER_MODE_CHOICE_SOURCES) return
+        val listener = onUserDesktopModeChoice ?: return
+        val commit = listener(displayId, enabled) ?: return
+        transitions.runOnIdle {
+            val active = userRepositories.current.getActiveDeskId(displayId) != null
+            if (active == enabled) commit()
+        }
+    }
+
     /** Toggles a desktop session with the apps currently shown on the display. */
     fun toggleDesktopMode(displayId: Int) {
         if (!desktopState.isDesktopModeSupportedOnDisplay(displayId)) return
@@ -765,6 +791,7 @@ class DesktopTasksController(
                     displayId,
                     DesktopModeTransitionSource.UNKNOWN,
                 )
+                notifyUserDesktopModeChoice(displayId, enabled = false)
                 return
             }
             deactivateDesk(
@@ -773,6 +800,7 @@ class DesktopTasksController(
                 skipWallpaperAndHomeOrdering = false,
                 exitReason = ExitReason.RETURN_HOME_OR_OVERVIEW,
             )
+            notifyUserDesktopModeChoice(displayId, enabled = false)
             return
         }
 
@@ -790,6 +818,7 @@ class DesktopTasksController(
             }
             if (focusedTask != null) {
                 moveFullscreenTaskToDesktop(focusedTask, DesktopModeTransitionSource.UNKNOWN)
+                notifyUserDesktopModeChoice(displayId, enabled = true)
                 return
             }
         } else if (
@@ -839,6 +868,7 @@ class DesktopTasksController(
             }
             // Default Shell animations coordinate both split windows in a single transition.
             val transition = transitions.startTransition(TRANSIT_CHANGE, wct, null)
+            notifyUserDesktopModeChoice(displayId, enabled = true)
             runOnTransitStart(transition)
             if (!desktopState.enableMultipleDesktops) {
                 desktopRemoteListener.onEnterDesktopModeTransitionStarted(
@@ -967,7 +997,12 @@ class DesktopTasksController(
                     )
                     return
                 }
-                moveFullscreenTaskToDesktop(focusedTask, transitionSource)
+                // A fullscreen toggle is not a desktop mode choice.
+                moveFullscreenTaskToDesktop(
+                    focusedTask,
+                    transitionSource,
+                    recordsUserChoice = false,
+                )
             }
             // Split screen -> Fullscreen (the active split screen app is moved into fullscreen).
             2 -> splitScreenController.goToFullscreenFromSplit()
@@ -1049,9 +1084,14 @@ class DesktopTasksController(
     private fun moveFullscreenTaskToDesktop(
         task: RunningTaskInfo,
         transitionSource: DesktopModeTransitionSource,
+        recordsUserChoice: Boolean = true,
     ) {
         if (desktopModeCompatPolicy.shouldDisableDesktopEntryPoints(task)) return
-        moveTaskToDefaultDeskAndActivate(task.taskId, transitionSource = transitionSource)
+        moveTaskToDefaultDeskAndActivate(
+            task.taskId,
+            transitionSource = transitionSource,
+            recordsUserChoice = recordsUserChoice,
+        )
     }
 
     @Deprecated("Use isDisplayDesktopFirst() instead.", ReplaceWith("isDisplayDesktopFirst()"))
@@ -2287,6 +2327,7 @@ class DesktopTasksController(
         wct: WindowContainerTransaction = WindowContainerTransaction(),
         transitionSource: DesktopModeTransitionSource,
         remoteTransition: RemoteTransition? = null,
+        recordsUserChoice: Boolean = true,
     ): IBinder? = runBlocking {
         val task =
             shellTaskOrganizer.getRunningTaskInfo(taskId)
@@ -2322,7 +2363,11 @@ class DesktopTasksController(
             wct = wct,
             transitionSource = transitionSource,
             remoteTransition = remoteTransition,
-        )
+        ).also { token ->
+            if (token != null && recordsUserChoice) {
+                notifyUserDesktopModeChoice(displayId, enabled = true, transitionSource)
+            }
+        }
     }
 
     /**
@@ -9458,6 +9503,14 @@ class DesktopTasksController(
         private const val TAG = "DesktopTasksController"
 
         fun useMixpatcher() = Flags.transitMixpatcherBase() && Flags.transitMixpatcherDesktop()
+        // Transition sources of an explicit request to enter desktop mode.
+        private val USER_MODE_CHOICE_SOURCES =
+            setOf(
+                DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON,
+                DesktopModeTransitionSource.KEYBOARD_SHORTCUT,
+                DesktopModeTransitionSource.OVERVIEW_TASK_MENU,
+                DesktopModeTransitionSource.FULLSCREEN_HEADER,
+            )
 
         private fun DesktopTaskToFrontReason.toUnminimizeReason(): UnminimizeReason =
             when (this) {

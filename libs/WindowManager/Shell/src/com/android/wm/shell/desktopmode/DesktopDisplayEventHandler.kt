@@ -174,6 +174,9 @@ class DesktopDisplayEventHandler(
         )
 
         desktopTasksController.onDeskRemovedListener = this
+        desktopTasksController.onUserDesktopModeChoice = { displayId, enabled ->
+            desktopDisplayModeController.onUserDesktopModeChoice(displayId, enabled)
+        }
         shellController.addUserChangeListener(
             object : UserChangeListener {
                 override fun onUserChanged(newUserId: Int, userContext: Context) {
