@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+import com.android.systemui.shade.rememberShadeBlur
 import java.util.function.Consumer
 import kotlin.math.max
 import kotlin.math.min
@@ -155,11 +156,12 @@ private fun colorOSGlassTint(material: Int): Int {
 /**
  * Returns the glass of the panel while SurfaceFlinger can blur behind the shade, and null when it
  * cannot: no support, a low end device, the window blur turned off by the user or by battery
- * saver, or `persist.sysui.disableBlur`. The same conditions as the blur of the shade itself.
+ * saver, `persist.sysui.disableBlur`, or the blur switch of the shade ([ShadeBlur]) turned off. The
+ * same conditions as the blur of the shade itself.
  */
 @Composable
 internal fun rememberColorOSGlassBlur(alpha: () -> Float): ColorOSGlassBlur? {
-    val enabled = rememberCrossWindowBlurEnabled()
+    val enabled = rememberCrossWindowBlurEnabled() && rememberShadeBlur()
     val currentAlpha by rememberUpdatedState(alpha)
     val blur = remember { ColorOSGlassBlur { currentAlpha() } }
     return blur.takeIf { enabled }
