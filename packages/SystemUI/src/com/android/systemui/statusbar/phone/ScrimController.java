@@ -239,6 +239,10 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
 
     /** The pale veil over the light ColorOS shade glass, which keeps dark text readable on it. */
     private static final int COLOROS_LIGHT_SHADE_VEIL = 0x59F0F2F7;
+    /** Alpha of the black scrim over the ColorOS bouncer glass. */
+    private static final float COLOROS_BOUNCER_SCRIM_ALPHA = 0.2f;
+    /** Blur radius of the ColorOS bouncer glass. */
+    private static final float COLOROS_BOUNCER_BLUR_RADIUS_DP = 18f;
     /** The Liquid Glass settings that change the shade colors, see ShadeColors. */
     private static final String[] LIQUID_GLASS_SETTINGS = {
             "liquid_glass", "liquid_glass_style", "liquid_glass_dual_tone"};
@@ -328,6 +332,10 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
     private final KeyguardTransitionInteractor mKeyguardTransitionInteractor;
     private final CoroutineDispatcher mMainDispatcher;
     private boolean mIsBouncerToGoneTransitionRunning = false;
+    /** How much the primary bouncer is there, from its keyguard transitions. */
+    private float mColorOSBouncerProgress;
+    /** Whether the scrim behind shows the ColorOS bouncer glass. */
+    private boolean mColorOSBouncerGlassOn;
     private final PrimaryBouncerToDreamingTransitionViewModel
             mPrimaryBouncerToDreamingTransitionViewModel;
     private final PrimaryBouncerToGoneTransitionViewModel mPrimaryBouncerToGoneTransitionViewModel;
@@ -345,6 +353,12 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
                 mBehindAlpha = alphas.getBehindAlpha();
                 mScrimBehind.setViewAlpha(mBehindAlpha);
             };
+
+    /** Shows the ColorOS bouncer glass as much as the primary bouncer is there. */
+    private final Consumer<Float> mColorOSBouncerProgressConsumer = (Float progress) -> {
+        mColorOSBouncerProgress = progress;
+        if (mColorOSBouncerGlassOn || isColorOSBouncer()) updateColorOSGlass();
+    };
 
     /**
      * Consumer that fades the behind scrim in and out during the transition between the lock screen
@@ -561,6 +575,8 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
                 mBouncerToGoneTransition, mMainDispatcher);
         collectFlow(behindScrim, mPrimaryBouncerToGoneTransitionViewModel.getScrimAlpha(),
                 mBouncerToGoneScrimAlphaConsumer, mMainDispatcher);
+        collectFlow(behindScrim, mKeyguardTransitionInteractor.transitionValue(PRIMARY_BOUNCER),
+                mColorOSBouncerProgressConsumer, mMainDispatcher);
 
         // ALTERNATE_BOUNCER->GONE
         collectFlow(behindScrim, mKeyguardTransitionInteractor.transition(
@@ -1166,6 +1182,12 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         mNotificationsAlpha = mState.getNotifAlpha();
         mHideNotificationsScrimFill = false;
 
+        if (isColorOSBouncer()) {
+            // A black scrim over the glass, which updateColorOSGlass() draws behind it.
+            mBehindAlpha = COLOROS_BOUNCER_SCRIM_ALPHA;
+            mBehindTint = Color.BLACK;
+        }
+
         assertAlphasValid();
 
         if (!mExpansionAffectsAlpha) {
@@ -1323,8 +1345,11 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         float behindAlpha;
         int behindTint = state.getBehindTint();
         if (mDarkenWhileDragging) {
-            behindAlpha = MathUtils.lerp(getDefaultScrimAlpha(), stateBehind,
-                    interpolatedFract);
+            // The ColorOS bouncer has its black scrim over the glass instead of the bouncer
+            // surface, which is clear under the ColorOS panel, see applyState().
+            behindAlpha = MathUtils.lerp(
+                    isColorOSBackdrop() ? COLOROS_BOUNCER_SCRIM_ALPHA : getDefaultScrimAlpha(),
+                    stateBehind, interpolatedFract);
         } else {
             behindAlpha = MathUtils.lerp(0 /* start */, stateBehind,
                     interpolatedFract);
@@ -1334,8 +1359,9 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
                 behindTint = ColorUtils.blendARGB(ScrimState.BOUNCER.getNotifTint(),
                     state.getNotifTint(), interpolatedFract);
             } else {
-                behindTint = ColorUtils.blendARGB(ScrimState.BOUNCER.getBehindTint(),
-                    state.getBehindTint(), interpolatedFract);
+                behindTint = ColorUtils.blendARGB(
+                        isColorOSBackdrop() ? Color.BLACK : ScrimState.BOUNCER.getBehindTint(),
+                        state.getBehindTint(), interpolatedFract);
             }
         }
         if (mQsExpansion > 0) {
@@ -1934,6 +1960,21 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
 
     private void updateColorOSGlass() {
         if (mScrimBehind == null) return;
+        // The bouncer glass comes in with the bouncer, under its black scrim, and once there
+        // leaves with it to the lock screen or on unlock, while the expansion does not set the
+        // scrims yet.
+        final boolean bouncerGlassLeaving = mColorOSBouncerGlassOn && mColorOSBouncerProgress > 0f
+                && (mState == ScrimState.KEYGUARD
+                        || (mState == ScrimState.UNLOCKED && !isExpansionSettingScrims()))
+                && isColorOSBackdrop();
+        mColorOSBouncerGlassOn = isColorOSBouncer() || bouncerGlassLeaving;
+        if (mColorOSBouncerGlassOn) {
+            mScrimBehind.setGlass(BackgroundBlurDrawable.MATERIAL_BOUNCER,
+                    COLOROS_BOUNCER_BLUR_RADIUS_DP * mContext.getResources().getDisplayMetrics()
+                            .density, 0);
+            mScrimBehind.setGlassAlpha(mColorOSBouncerProgress);
+            return;
+        }
         // On the lock screen the panel is expanded while only the keyguard shows, so there the
         // glass follows QS and the pull into the full shade instead.
         final boolean keyguardGlass = mState == ScrimState.KEYGUARD
@@ -1960,6 +2001,14 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             mScrimBehind.setGlassAlpha(
                     isExpansionSettingScrims() ? fraction * mColorOSLaunchFade : 0f);
         }
+    }
+
+    /**
+     * Whether the primary bouncer over the lock screen shows over the ColorOS bouncer glass. Over
+     * an app shown on the lock screen the front scrim covers the shade as without it.
+     */
+    private boolean isColorOSBouncer() {
+        return mState == ScrimState.BOUNCER && isColorOSBackdrop();
     }
 
     private float getColorOSBlurFraction() {

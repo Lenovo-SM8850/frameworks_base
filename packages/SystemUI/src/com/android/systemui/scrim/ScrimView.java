@@ -86,6 +86,8 @@ public class ScrimView extends View {
     @Nullable
     private BackgroundBlurDrawable mGlass;
     private final Paint mGlassVeilPaint = new Paint();
+    /** Radius of the glass blur in pixels, 0 for {@link #GLASS_BLUR_RADIUS_DP}. */
+    private float mGlassRadiusPx;
     /** The alpha of the glass set by {@link #setGlassAlpha}, NaN to follow the view alpha. */
     private float mGlassAlpha = Float.NaN;
 
@@ -154,10 +156,21 @@ public class ScrimView extends View {
      * screen.
      */
     public void setGlass(int material, int veil) {
+        setGlass(material, 0f, veil);
+    }
+
+    /**
+     * Same as {@link #setGlass(int, int)} with the blur radius in pixels, 0 for the default of the
+     * panel.
+     */
+    public void setGlass(int material, float radiusPx, int veil) {
         executeOnExecutor(() -> {
-            if (mGlassMaterial == material && mGlassVeil == veil) return;
+            if (mGlassMaterial == material && mGlassVeil == veil && mGlassRadiusPx == radiusPx) {
+                return;
+            }
             mGlassMaterial = material;
             mGlassVeil = veil;
+            mGlassRadiusPx = radiusPx;
             if (material == 0) hideGlass();
             invalidate();
         });
@@ -196,8 +209,8 @@ public class ScrimView extends View {
         }
         mGlass.setVisible(true, false);
         mGlass.setMaterial(mGlassMaterial);
-        mGlass.setBlurRadius(Math.round(
-                GLASS_BLUR_RADIUS_DP * getResources().getDisplayMetrics().density));
+        mGlass.setBlurRadius(Math.round(mGlassRadiusPx > 0f ? mGlassRadiusPx
+                : GLASS_BLUR_RADIUS_DP * getResources().getDisplayMetrics().density));
         mGlass.setCornerRadius(0f);
         mGlass.setAlpha(Math.round(alpha * 255));
         mGlass.setBounds(0, 0, getWidth(), getHeight());
