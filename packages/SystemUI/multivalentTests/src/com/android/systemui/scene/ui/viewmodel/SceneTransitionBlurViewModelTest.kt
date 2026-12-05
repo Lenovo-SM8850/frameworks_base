@@ -740,6 +740,26 @@ class SceneTransitionBlurViewModelTest : SysuiTestCase() {
 
     @Test
     @EnableFlags(FLAG_DEPTH_CONTROLLER_CLEANUP)
+    fun calculateBlur_blurredWallpaperOnShadeNotSupported_colorOsShadeIdle_mapsToZeroBlur() =
+        kosmos.runTest {
+            enableSingleShade()
+            context.orCreateTestableResources.addOverride(
+                com.android.systemui.res.R.bool.config_supportBlurredWallpaper,
+                false,
+            )
+            runCurrent()
+
+            val result =
+                underTest.calculateBackgroundBlur(
+                    Idle(Scenes.Shade),
+                    aodBlurRadius = 0f,
+                    colorOsShadeMaxRadiusPx = blurConfig.maxBlurRadiusPx,
+                )
+            assertThat(result?.radius).isEqualTo(0f)
+        }
+
+    @Test
+    @EnableFlags(FLAG_DEPTH_CONTROLLER_CLEANUP)
     fun calculateBlur_blurredWallpaperOnShadeNotSupported_bouncerIdle_mapsToMaxBlur() =
         kosmos.runTest {
             enableSingleShade()

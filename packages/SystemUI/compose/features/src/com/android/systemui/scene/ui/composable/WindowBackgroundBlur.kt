@@ -23,9 +23,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.dimensionResource
 import com.android.compose.animation.scene.SceneTransitionLayoutState
 import com.android.compose.snapshot.ObserveReads
 import com.android.systemui.Flags.lockscreenBlurThrottling
+import com.android.systemui.qs.shared.style.rememberColorOsShade
+import com.android.systemui.res.R
 import com.android.systemui.scene.ui.viewmodel.SceneTransitionBlurViewModel
 import com.android.systemui.shared.system.BlurUtils.isLockscreenBlurEnabled
 import com.android.systemui.shared.system.BlurUtils.isLockscreenBlurForNotificationsEnabled
@@ -43,6 +47,14 @@ fun WindowBackgroundBlur(
             animationSpec =
                 spring(stiffness = Spring.StiffnessLow, dampingRatio = Spring.DampingRatioNoBouncy),
         )
+    val colorOsShadeMaxRadiusPx =
+        if (rememberColorOsShade()) {
+            with(LocalDensity.current) {
+                dimensionResource(R.dimen.max_shade_window_blur_radius).toPx()
+            }
+        } else {
+            null
+        }
 
     ObserveReads {
         val transitionState = layoutState.transitionState
@@ -51,6 +63,7 @@ fun WindowBackgroundBlur(
             viewModel.calculateBackgroundBlur(
                 transitionState = transitionState,
                 aodBlurRadius = viewModel.aodBlurRadius,
+                colorOsShadeMaxRadiusPx = colorOsShadeMaxRadiusPx,
             ) ?: BlurEffect(0f, 1f)
 
         // animate blur radius from max -> 0 and scale from zoomed out for shade expansion -> 1

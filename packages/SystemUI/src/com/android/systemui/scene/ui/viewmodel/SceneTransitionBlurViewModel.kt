@@ -47,6 +47,7 @@ import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInterac
 import com.android.systemui.keyguard.shared.model.KeyguardState.AOD
 import com.android.systemui.keyguard.ui.transitions.BlurConfig
 import com.android.systemui.lifecycle.HydratedActivatable
+import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.scene.shared.flag.DepthControllerCleanupFlag
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
@@ -204,10 +205,14 @@ constructor(
         enqueueOnActivatedScope { applyWindowBackgroundBlur(transitionState) }
     }
 
-    /** Calculates the combined transition and AOD doze blur effect. */
+    /**
+     * Calculates the combined transition and AOD doze blur effect. [colorOsShadeMaxRadiusPx] is the
+     * window blur maximum of the ColorOS shade, or null without it.
+     */
     fun calculateBackgroundBlur(
         transitionState: TransitionState,
         aodBlurRadius: Float,
+        colorOsShadeMaxRadiusPx: Float? = null,
     ): BlurEffect? {
         DepthControllerCleanupFlag.isUnexpectedlyInLegacyMode()
 
@@ -215,7 +220,7 @@ constructor(
             return BlurEffect(0f, 1f)
         }
 
-        val blurRadius = computeBlurRadius(transitionState)
+        val blurRadius = computeBlurRadius(transitionState, colorOsShadeMaxRadiusPx)
         return blurRadius?.let {
             val scale = transitionState.computeBackgroundBlurScale(blurRadius = it)
 
@@ -320,25 +325,53 @@ constructor(
         }
     }
 
-    private fun computeBlurRadius(transitionState: TransitionState): Float? {
+    private fun computeBlurRadius(
+        transitionState: TransitionState,
+        colorOsShadeMaxRadiusPx: Float? = null,
+    ): Float? {
         if (transitionState.shouldBeIgnoredForBlur()) {
             return null
         }
+        // The ColorOS shade has its own maximum, scaled by the user's blur radius like the default
+        // maximum is.
+        val colorOsRadius =
+            colorOsShadeMaxRadiusPx
+                ?.takeIf { isBlurredWallpaperOnShadeSupported }
+                ?.let { it * (blurConfig.maxBlurRadiusPx / BlurConfig.MAX_BLUR_RADIUS_PX) }
+        fun radiusOf(content: ContentKey): Float =
+            if (colorOsRadius != null && content in ColorOsShadeContents) {
+                colorOsRadius
+            } else {
+                content.blurRadius()
+            }
         return when (transitionState) {
             is Idle ->
                 max(
-                    transitionState.currentScene.blurRadius(),
-                    transitionState.currentOverlays.maxOfOrNull { it.blurRadius() } ?: 0f,
+                    radiusOf(transitionState.currentScene),
+                    transitionState.currentOverlays.maxOfOrNull { radiusOf(it) } ?: 0f,
                 )
             is Transition ->
                 with(transitionState) {
-                    val minRadius = if (this is OverlayTransition) currentScene.blurRadius() else 0f
+                    val minRadius = if (this is OverlayTransition) radiusOf(currentScene) else 0f
                     lerp(
-                        start = fromContent.blurRadius().coerceAtLeast(minRadius),
-                        stop = toContent.blurRadius().coerceAtLeast(minRadius),
-                        fraction = progress,
+                        start = radiusOf(fromContent).coerceAtLeast(minRadius),
+                        stop = radiusOf(toContent).coerceAtLeast(minRadius),
+                        fraction = if (colorOsRadius != null) colorOsFraction() else progress,
                     )
                 }
+        }
+    }
+
+    /** The ColorOS shade comes and goes by the same blur fraction as its glass. */
+    private fun Transition.colorOsFraction(): Float {
+        val fromShade = fromContent in ColorOsShadeContents
+        val toShade = toContent in ColorOsShadeContents
+        val isSplitShade = shadeModeInteractor.isSplitShade
+        return when {
+            toShade && !fromShade -> LiquidGlassShade.colorOsBlurFraction(progress, isSplitShade)
+            fromShade && !toShade ->
+                1f - LiquidGlassShade.colorOsBlurFraction(1f - progress, isSplitShade)
+            else -> progress
         }
     }
 
@@ -464,6 +497,13 @@ constructor(
         private const val BLUR_SCALE_SHADE_LAUNCHER = 0.05f
         private const val BLUR_SCALE_SHADE_APP = 0.025f
         private const val TAG = "SceneTransitionBlur"
+        private val ColorOsShadeContents =
+            setOf<ContentKey>(
+                Scenes.Shade,
+                Scenes.QuickSettings,
+                Overlays.NotificationsShade,
+                Overlays.QuickSettingsShade,
+            )
         private val isLoggable
             get() = Log.isLoggable(TAG, Log.VERBOSE) || Build.IS_ENG
     }
