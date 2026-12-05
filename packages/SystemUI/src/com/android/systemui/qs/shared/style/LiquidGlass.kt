@@ -1118,6 +1118,7 @@ fun Modifier.glassBlurRegion(
     material: Int = 0,
     clipSideways: Boolean = false,
     fadeRadius: Boolean = false,
+    blurRadius: Int? = null,
     keepWhenFaded: Boolean = false,
 ): Modifier {
     val view = LocalView.current
@@ -1137,7 +1138,8 @@ fun Modifier.glassBlurRegion(
     val shadeRadius = com.android.systemui.statusbar.BlurUtils.shadeBlurRadius ?: 90.0f
     val panelBlur = LiquidGlassTune.f("cos_panel_blur", 62.0f)
     val glassRadius =
-        if (material >= 5) panelBlur.toInt()
+        if (blurRadius != null) blurRadius
+        else if (material >= 5) panelBlur.toInt()
         else if (material != 0) LiquidGlassTune.f("cos_blur", 62.0f).toInt()
         // Over the COS shade glass, tiles at the panel's radius reuse its blur pass in
         // SurfaceFlinger instead of blurring the screen a second time.

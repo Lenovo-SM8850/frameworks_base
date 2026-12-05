@@ -75,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -151,7 +152,9 @@ fun ContentScope.BouncerContent(
 
     val liquidGlass = liquidGlassEnabled()
     if (viewModel.isBlurCurrentlySupported && liquidGlass) {
-        GlassBouncer { BouncerContentLayout(layout, viewModel, dialogFactory, modifier = modifier) }
+        GlassBouncer(visibility = rememberBouncerVisibility()) {
+            BouncerContentLayout(layout, viewModel, dialogFactory, modifier = modifier)
+        }
     } else {
         BouncerContentLayout(layout, viewModel, dialogFactory, modifier = modifier)
     }
@@ -162,7 +165,7 @@ val LocalBouncerGlass = compositionLocalOf { false }
 
 /** The Liquid Glass bouncer: white content in both themes, over a dimmed backdrop in light. */
 @Composable
-private fun GlassBouncer(content: @Composable () -> Unit) {
+private fun GlassBouncer(visibility: () -> Float, content: @Composable () -> Unit) {
     val configuration = LocalConfiguration.current
     val night =
         configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
@@ -176,7 +179,13 @@ private fun GlassBouncer(content: @Composable () -> Unit) {
             }
         }
     Box(Modifier.fillMaxSize()) {
-        if (!night) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
+        if (!night) {
+            Box(
+                Modifier.fillMaxSize().drawBehind {
+                    drawRect(Color.Black, alpha = 0.3f * visibility().coerceIn(0f, 1f))
+                }
+            )
+        }
         CompositionLocalProvider(
             LocalBouncerGlass provides true,
             LocalConfiguration provides dark,
