@@ -175,6 +175,94 @@ fun StatusBarDynamicIslandChip(
 
     val compactWidth = compactIslandWidthFor(viewModel.popupContent)?.times(widthScale)
     val hasInlineTimer = viewModel.popupContent is PopupContentModel.Stopwatch
+    val isStartAnchored = cutoutSpec.anchor == DynamicIslandAnchor.START
+    val startGap = if (isStartAnchored) cutoutSpec.embeddedGapWidth else 0.dp
+
+    // A chip centred on the camera keeps its icon and text on either side of the lens, so short
+    // labels such as "REC" are not hidden behind it. The ColorOS capsule also splits media chips,
+    // with a gap just wider than the hole.
+    val cameraGap =
+        (if (cos) cutoutSpec.holeSize + CosIsland.CameraGapMargin else cutoutSpec.embeddedGapWidth)
+            .takeIf { (cos || !isMediaChip) && !isStartAnchored && cutoutSpec.cutoutCenterX != null }
+
+    val bluetoothArtwork =
+        (viewModel.popupContent as? PopupContentModel.SystemEvent)
+            ?.takeIf { it.kind == SystemEventKind.Bluetooth }
+            ?.image
+
+    val cosCapsuleHeight = if (cos) CosIsland.height(cutoutSpec.holeSize, heightScale) else 0.dp
+    val cosSlot = if (cos) CosIsland.glyphSlot(cosCapsuleHeight) else 0.dp
+    val cosInset = if (cos) CosIsland.glyphInset(cosCapsuleHeight, cosSlot) else 0.dp
+    val hasCosTrailingGlyph = cos && (isMediaChip || (bluetoothArtwork != null && pageCount <= 1))
+    val hasCosTrailingText =
+        cos &&
+            !hasCosTrailingGlyph &&
+            (viewModel.popupContent is PopupContentModel.ScreenRecord ||
+                hasInlineTimer ||
+                (!isMediaChip && !viewModel.chipText.isNullOrBlank()))
+    // A glyph end takes the concentric inset, a text end the plain padding. Around the camera both
+    // ends take the larger one, so the gap stays centred on the lens.
+    val cosGlyphStartInset = if (viewModel.icons.isNotEmpty()) cosInset else CosIsland.Padding
+    val cosGlyphEndInset = if (hasCosTrailingText) CosIsland.Padding else cosInset
+    val cosSplitInset = maxOf(cosGlyphStartInset, cosGlyphEndInset)
+    val cosStartInset = if (cameraGap != null) cosSplitInset else cosGlyphStartInset
+    val cosEndInset = if (cameraGap != null) cosSplitInset else cosGlyphEndInset
+    val cosLeadingGlyphsWidth =
+        if (!cos || viewModel.icons.isEmpty()) {
+            0.dp
+        } else {
+            cosSlot * viewModel.icons.size + CameraSplitSpacing * (viewModel.icons.size - 1)
+        }
+    val cosTrailingGlyphWidth = if (hasCosTrailingGlyph) cosSlot else 0.dp
+    val cosContentMinWidth =
+        if (!cos) {
+            0.dp
+        } else if (cameraGap != null) {
+            val minSide = maxOf(cosLeadingGlyphsWidth, cosTrailingGlyphWidth)
+            maxOf(cosCapsuleHeight, cosStartInset + cosEndInset + minSide * 2 + cameraGap)
+        } else {
+            val glyphGap =
+                if (cosLeadingGlyphsWidth > 0.dp && cosTrailingGlyphWidth > 0.dp) {
+                    CameraSplitSpacing
+                } else {
+                    0.dp
+                }
+            maxOf(
+                cosCapsuleHeight,
+                cosStartInset +
+                    cosEndInset +
+                    cosLeadingGlyphsWidth +
+                    glyphGap +
+                    cosTrailingGlyphWidth,
+            )
+        }
+    val cosMinWidth =
+        if (!cos) {
+            0.dp
+        } else {
+            maxOf(
+                cosContentMinWidth,
+                if (viewModel.isCallChip()) {
+                    maxOf(CosIsland.CallMinWidth * widthScale, CosIsland.CallMinWidth)
+                } else {
+                    CosIsland.MinWidth * widthScale
+                },
+            )
+        }
+    val cosMaxWidth =
+        if (!cos) {
+            0.dp
+        } else {
+            maxOf(
+                cosMinWidth,
+                if (viewModel.isCallChip()) {
+                    maxOf(CosIsland.MaxWidth * widthScale, CosIsland.CallMinWidth)
+                } else {
+                    CosIsland.MaxWidth * widthScale
+                },
+            )
+        }
+
     val trailingDecorationWidth =
         when (val popupContent = viewModel.popupContent) {
             is PopupContentModel.Media ->
@@ -192,20 +280,28 @@ fun StatusBarDynamicIslandChip(
             else -> 18.dp + (8.dp * (viewModel.icons.size - 1))
         }
     val maxTextWidth =
-        ((CompactIslandMaxWidth * widthScale) - 24.dp - leadingDecorationWidth - trailingDecorationWidth)
-            .coerceAtLeast(56.dp)
+        if (cos) {
+            if (cameraGap != null) {
+                ((cosMaxWidth - cosStartInset - cosEndInset - cameraGap) / 2f).coerceAtLeast(0.dp)
+            } else {
+                val textGap = if (viewModel.icons.isNotEmpty()) CameraSplitSpacing else 0.dp
+                (cosMaxWidth -
+                        cosStartInset -
+                        cosEndInset -
+                        cosLeadingGlyphsWidth -
+                        cosTrailingGlyphWidth -
+                        textGap)
+                    .coerceAtLeast(0.dp)
+            }
+        } else {
+            ((CompactIslandMaxWidth * widthScale) -
+                    24.dp -
+                    leadingDecorationWidth -
+                    trailingDecorationWidth)
+                .coerceAtLeast(56.dp)
+        }
 
     val collapseState = rememberDynamicIslandCollapseState(viewModel.isPopupShown)
-    val isStartAnchored = cutoutSpec.anchor == DynamicIslandAnchor.START
-    val startGap = if (isStartAnchored) cutoutSpec.embeddedGapWidth else 0.dp
-
-    // A chip centred on the camera keeps its icon and text on either side of the lens, so short
-    // labels such as "REC" are not hidden behind it. The ColorOS capsule also splits media chips,
-    // with a gap just wider than the hole.
-    val cameraGap =
-        (if (cos) cutoutSpec.holeSize + 8.dp else cutoutSpec.embeddedGapWidth).takeIf {
-            (cos || !isMediaChip) && !isStartAnchored && cutoutSpec.cutoutCenterX != null
-        }
     // The ColorOS capsule skips the utility chip, so it draws the start text (such as the
     // charger's rating) itself, by the icon on the near side of the lens.
     val cosStartText =
@@ -225,26 +321,8 @@ fun StatusBarDynamicIslandChip(
                 .then(boundsModifier)
                 .then(
                     if (cos) {
-                        Modifier.height(
-                                CosIsland.height(
-                                    cutoutSpec.holeSize,
-                                    heightScale,
-                                )
-                            )
-                            .widthIn(
-                                min =
-                                    if (viewModel.isCallChip()) {
-                                        maxOf(CosIsland.CallMinWidth * widthScale, CosIsland.CallMinWidth)
-                                    } else {
-                                        CosIsland.MinWidth * widthScale
-                                    },
-                                max =
-                                    if (viewModel.isCallChip()) {
-                                        maxOf(CosIsland.MaxWidth * widthScale, CosIsland.CallMinWidth)
-                                    } else {
-                                        CosIsland.MaxWidth * widthScale
-                                    },
-                            )
+                        Modifier.height(cosCapsuleHeight)
+                            .widthIn(min = cosMinWidth, max = cosMaxWidth)
                             // The tint is inside the capsule, not a box over its rounded ends.
                             .background(cosArtTint, RoundedCornerShape(50))
                             .islandStatusGlow(
@@ -280,7 +358,7 @@ fun StatusBarDynamicIslandChip(
                 )
                 .then(
                     if (cos) {
-                        Modifier.padding(horizontal = CosIsland.Padding)
+                        Modifier.padding(start = cosStartInset, end = cosEndInset)
                     } else {
                         Modifier.padding(
                                 start = if (isStartAnchored) startGap else 10.dp * widthScale,
@@ -311,14 +389,14 @@ fun StatusBarDynamicIslandChip(
                 }
             if (index == 0 && media != null &&
                 (media.artworkIcon == null || media.artworkIcon === media.appIcon)) {
-                val iconSize = if (cos) CosIsland.IconSize else 18.dp
+                val iconSize = if (cos) cosSlot else 18.dp
                 val appIcon = rememberAppIconBitmap(media.packageName, fallback = null, size = iconSize)
                 UprightContent {
                     if (appIcon != null) {
                         Image(bitmap = appIcon, contentDescription = null, modifier = Modifier.size(iconSize))
                     } else {
                         Box(Modifier.size(iconSize), contentAlignment = Alignment.Center) {
-                            Icon(icon = chipIcon.icon, modifier = Modifier.size(iconSize * 0.8f),
+                            Icon(icon = chipIcon.icon, modifier = Modifier.size(iconSize * CosIsland.OrdinaryIconFraction),
                                 tint = chipContentColor)
                         }
                     }
@@ -327,33 +405,42 @@ fun StatusBarDynamicIslandChip(
             }
             if (cosArtwork != null) {
                 UprightContent {
-                    CosCapsuleArtwork(cosArtwork, cosMedia?.artworkIcon, CosIsland.IconSize)
+                    CosCapsuleArtwork(cosArtwork, cosMedia?.artworkIcon, cosSlot)
                 }
                 return@forEachIndexed
             }
             UprightContent {
-                Icon(
-                    icon = chipIcon.icon,
-                    modifier = Modifier
-                        .size(
-                            when {
-                                cos && isArtworkLike -> CosIsland.IconSize
-                                cos -> CosIsland.IconSize * 0.8f
-                                isArtworkLike -> 18.dp
-                                else -> 16.dp
-                            }
+                if (cos && !isArtworkLike) {
+                    Box(Modifier.size(cosSlot), contentAlignment = Alignment.Center) {
+                        Icon(
+                            icon = chipIcon.icon,
+                            modifier = Modifier.size(cosSlot * CosIsland.OrdinaryIconFraction),
+                            tint = if (!chipIcon.tint) Color.Unspecified else chipContentColor,
                         )
-                        .then(
-                            if (isArtworkLike) {
-                                Modifier.clip(CircleShape)
-                            } else {
-                                Modifier
-                            }
-                        ),
-                    tint =
-                        if (isArtworkLike || !chipIcon.tint) Color.Unspecified
-                        else chipContentColor,
-                )
+                    }
+                } else {
+                    Icon(
+                        icon = chipIcon.icon,
+                        modifier = Modifier
+                            .size(
+                                when {
+                                    cos && isArtworkLike -> cosSlot
+                                    isArtworkLike -> 18.dp
+                                    else -> 16.dp
+                                }
+                            )
+                            .then(
+                                if (isArtworkLike) {
+                                    Modifier.clip(CircleShape)
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        tint =
+                            if (isArtworkLike || !chipIcon.tint) Color.Unspecified
+                            else chipContentColor,
+                    )
+                }
             }
         }
 
@@ -408,18 +495,15 @@ fun StatusBarDynamicIslandChip(
 
         // A connected Bluetooth device shows its Fast Pair artwork after the glyph, which puts it
         // on the far side of the lens when the island is centred on a camera.
-        (viewModel.popupContent as? PopupContentModel.SystemEvent)
-            ?.takeIf { it.kind == SystemEventKind.Bluetooth }
-            ?.image
-            ?.let { artwork ->
-                UprightContent {
-                    Icon(
-                        icon = artwork,
-                        tint = Color.Unspecified,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+        bluetoothArtwork?.let { artwork ->
+            UprightContent {
+                Icon(
+                    icon = artwork,
+                    tint = Color.Unspecified,
+                    modifier = Modifier.size(if (cos) cosSlot else 20.dp),
+                )
             }
+        }
 
         when (val popupContent = viewModel.popupContent) {
             is PopupContentModel.Media -> {
@@ -429,7 +513,7 @@ fun StatusBarDynamicIslandChip(
                     }
                 if (cos) {
                     UprightContent {
-                        CosVoicePrint(playing = popupContent.model.isPlaying, size = CosIsland.IconSize)
+                        CosVoicePrint(playing = popupContent.model.isPlaying, size = cosSlot)
                     }
                 } else if (popupContent.model.isPlaying) {
                     UprightContent {
