@@ -65,8 +65,12 @@ internal object CosIsland {
     val MinWidth: Dp
         @Composable
         get() = if (LocalConfiguration.current.smallestScreenWidthDp >= 600) 164.dp else 100.dp
+    /** End padding for text ends (glyph ends use [glyphInset]). */
     val Padding = 5.dp
-    val IconSize = 20.dp
+    val MinGlyphSlot = 16.dp
+    const val GlyphSlotFraction = 2f / 3f
+    const val OrdinaryIconFraction = 0.8f
+    val CameraGapMargin = 8.dp
     val TextSize = 12.sp
     val TextColor = Color(0xE6FFFFFF)
 
@@ -85,22 +89,21 @@ internal object CosIsland {
     private val PressUp = CubicBezierEasing(0f, 0f, 0.2f, 1f)
 
     /**
-     * Calls get a taller, wider pill: the proximity sensor sits by the camera, so the bigger pill
-     * lets a tap land away from it instead of blanking the screen mid-call.
+     * Calls get a wider pill: the proximity sensor sits by the camera, so the wider pill lets a
+     * tap land away from it instead of blanking the screen mid-call.
      */
-    val CallExtraHeight = 10.dp
     val CallMinWidth = 150.dp
 
     /** The shortest island that still fits its icons and text. */
     private val ContentMinHeight = 24.dp
 
     /**
-     * Island height around a camera [hole], and taller for a call when [tall]. At 100% it is the
+     * Island height around a camera [hole]. At 100% it is the
      * stock fit, a little taller than the hole. Above that the user's height [scale] multiplies
      * it. Below it the island closes in on the hole, reaching it at the lowest scale, so the
      * whole slider range does something without the island ever being shorter than the camera.
      */
-    fun height(hole: Dp, scale: Float = 1f, tall: Boolean = false): Dp {
+    fun height(hole: Dp, scale: Float = 1f): Dp {
         val base = maxOf(MinHeight, hole + 4.dp)
         val floor = maxOf(hole, ContentMinHeight).coerceAtMost(base)
         val h =
@@ -113,8 +116,18 @@ internal object CosIsland {
                         .coerceIn(0f, 1f)
                 floor + (base - floor) * f
             }
-        return h + if (tall) CallExtraHeight else 0.dp
+        return h
     }
+
+    /** Square leading/trailing glyph slot: two-thirds of [capsuleHeight], never below
+     *  [MinGlyphSlot]. */
+    fun glyphSlot(capsuleHeight: Dp): Dp =
+        maxOf(MinGlyphSlot, capsuleHeight * GlyphSlotFraction)
+
+    /** Outer end inset equal to the vertical gap around [slot], so the slot sits concentric with
+     *  the capsule's semicircular end at every height scale. */
+    fun glyphInset(capsuleHeight: Dp, slot: Dp = glyphSlot(capsuleHeight)): Dp =
+        ((capsuleHeight - slot) / 2f).coerceAtLeast(0.dp)
 
     internal suspend fun press(scale: Animatable<Float, *>, down: Boolean) {
         if (down) scale.animateTo(0.98f, tween(200, easing = PressDown))
@@ -136,21 +149,17 @@ internal fun CosIslandShell(
     hole: Dp,
     onGone: () -> Unit,
     modifier: Modifier = Modifier,
-    tall: Boolean = false,
     rim: IslandRim? = null,
     popupOwnsShell: Boolean,
     content: @Composable (Boolean) -> Unit,
 ) {
     val density = LocalDensity.current
     val holePx = with(density) { hole.toPx() }
-    val (widthScale, heightScale) = rememberDynamicIslandSizeScale()
-    val heightPx = with(density) { CosIsland.height(hole, heightScale, tall).toPx() }
+    val (_, heightScale) = rememberDynamicIslandSizeScale()
+    val heightPx = with(density) { CosIsland.height(hole, heightScale).toPx() }
     val currentHeightPx by rememberUpdatedState(heightPx)
     val extraPx = with(density) { CosIsland.ExtraWidth.toPx() }
     val switchPx = with(density) { CosIsland.SwitchWidth.toPx() }
-    // The call chip keeps its minimum width at small width scales.
-    val maxWidth = (CosIsland.MaxWidth * widthScale).let { if (tall) maxOf(it, CosIsland.CallMinWidth) else it }
-    val maxWidthPx = with(density) { maxWidth.roundToPx() }
     val blurPx = with(density) { CosIsland.ContentBlur.toPx() }
 
     val width = remember { Animatable(0f) }
@@ -343,8 +352,9 @@ internal fun CosIslandShell(
                         }
                     },
         ) { measurables, _ ->
-            val placeable =
-                measurables.first().measure(Constraints(maxWidth = maxWidthPx))
+            // The chip bounds its own width from its glyphs, insets and the width scale; a cap
+            // here would squeeze a chip with several glyphs at a small width scale.
+            val placeable = measurables.first().measure(Constraints())
             val w = width.value.roundToInt().coerceAtLeast(0)
             val h = height.value.roundToInt().coerceAtLeast(0)
             layout(w, h) {
