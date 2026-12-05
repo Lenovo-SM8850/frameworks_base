@@ -92,6 +92,7 @@ import com.android.systemui.shade.data.repository.shadeDialogContextInteractor
 import com.android.systemui.shade.data.repository.shadeRepository
 import com.android.systemui.shade.domain.interactor.fakeShadeModeInteractor
 import com.android.systemui.shade.domain.interactor.shadeDisplaysInteractor
+import com.android.systemui.shade.domain.interactor.shadeAnimationInteractor
 import com.android.systemui.shade.domain.interactor.shadeInteractor
 import com.android.systemui.shade.domain.interactor.shadeLayoutParams
 import com.android.systemui.shade.domain.interactor.shadeModeInteractor
@@ -238,6 +239,7 @@ class KosmosJavaAdapter() {
     val shadeRepository by lazy { kosmos.shadeRepository }
     val shadeConfigRepository by lazy { kosmos.shadeConfigRepository }
     val shadeInteractor by lazy { kosmos.shadeInteractor }
+    val shadeAnimationInteractor by lazy { kosmos.shadeAnimationInteractor }
     val notificationShadeWindowModel by lazy { kosmos.notificationShadeWindowModel }
     val visualStabilityProvider by lazy { kosmos.visualStabilityProvider }
     val wifiInteractor by lazy { kosmos.wifiInteractor }

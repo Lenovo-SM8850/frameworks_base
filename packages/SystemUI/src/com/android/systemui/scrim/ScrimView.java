@@ -86,6 +86,8 @@ public class ScrimView extends View {
     @Nullable
     private BackgroundBlurDrawable mGlass;
     private final Paint mGlassVeilPaint = new Paint();
+    /** The alpha of the glass set by {@link #setGlassAlpha}, NaN to follow the view alpha. */
+    private float mGlassAlpha = Float.NaN;
 
     /** Radius of the glass blur, like that of the ColorOS panel glass. */
     private static final float GLASS_BLUR_RADIUS_DP = 22.5f;
@@ -161,8 +163,22 @@ public class ScrimView extends View {
         });
     }
 
+    /**
+     * Sets the alpha of the glass directly, or NaN to have it follow the alpha of the scrim again.
+     */
+    public void setGlassAlpha(float alpha) {
+        executeOnExecutor(() -> {
+            if (Float.compare(mGlassAlpha, alpha) == 0) return;
+            mGlassAlpha = alpha;
+            if (mGlassMaterial == 0) return;
+            if (glassAlpha() < GLASS_MIN_ALPHA) hideGlass();
+            invalidate();
+        });
+    }
+
     private float glassAlpha() {
         if (mGlassMaterial == 0) return 0f;
+        if (!isNaN(mGlassAlpha)) return Math.min(1f, Math.max(0f, mGlassAlpha));
         return Interpolators.LINEAR_OUT_SLOW_IN.getInterpolation(
                 Math.min(1f, Math.max(0f, mViewAlpha / GLASS_LEAD)));
     }

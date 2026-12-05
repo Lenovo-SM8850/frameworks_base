@@ -20,6 +20,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.app.WindowConfiguration
+import android.content.Context
 import android.os.SystemClock
 import android.util.IndentingPrintWriter
 import android.util.Log
@@ -46,7 +47,10 @@ import com.android.systemui.desktop.DesktopModeRepository
 import com.android.systemui.display.data.repository.FocusedDisplayRepository
 import com.android.systemui.dump.DumpManager
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
+import com.android.systemui.keyguard.ui.transitions.BlurConfig
 import com.android.systemui.plugins.statusbar.StatusBarStateController
+import com.android.systemui.qs.shared.style.LiquidGlassShade
+import com.android.systemui.res.R
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.shade.ShadeExpansionChangeEvent
 import com.android.systemui.shade.ShadeExpansionListener
@@ -262,8 +266,32 @@ constructor(
             scheduleUpdate()
         }
 
+    /**
+     * The window blur of the ColorOS shade: at most 34dp, scaled by the user's blur radius like the
+     * default maximum is, and set by the same blur fraction as its scrim and glass.
+     */
+    private fun computeColorOsShadeBlurRadius(context: Context): Float {
+        val panelExpansion = if (shouldApplyShadeBlur()) shadeExpansion else 0f
+        val qsExpansion = MathUtils.saturate(qsPanelExpansion) * shadeExpansion
+        val progress =
+            ScrimController.colorOSBlurFraction(
+                panelExpansion,
+                qsExpansion,
+                shadeModeInteractor.isSplitShade,
+            )
+        val userScale = maxBlurRadiusPx / BlurConfig.MAX_BLUR_RADIUS_PX
+        val maxRadius =
+            context.resources.getDimension(R.dimen.max_shade_window_blur_radius) * userScale
+        if (progress <= 0f || maxRadius <= 0f) return 0f
+        return MathUtils.lerp(blurUtils.minBlurRadius, maxRadius, progress)
+    }
+
     private fun computeShadeBlurRadius(): Float {
         if (Flags.notificationShadeBlur()) {
+            val context = if (::root.isInitialized) root.context else null
+            if (context != null && LiquidGlassShade.isColorOsShade(context)) {
+                return computeColorOsShadeBlurRadius(context)
+            }
             val shadeBlurProgress = if (shouldApplyShadeBlur()) shadeExpansion else 0f
             val qsBlurProgress = MathUtils.saturate(qsPanelExpansion) * shadeExpansion
             return maxBlurRadiusPx * max(shadeBlurProgress, qsBlurProgress)

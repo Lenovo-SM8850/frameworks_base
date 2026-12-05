@@ -300,6 +300,7 @@ public class ScrimControllerTest extends SysuiTestCase {
                 mKosmos.getTestDispatcher(),
                 mLinearLargeScreenShadeInterpolator,
                 new BlurConfig(0.0f, 0.0f),
+                mKosmos.getShadeAnimationInteractor(),
                 mContext,
                 mKosmos::getWindowRootViewBlurInteractor);
         mScrimController.setScrimVisibleListener(visible -> mScrimVisibility = visible);
@@ -1199,6 +1200,7 @@ public class ScrimControllerTest extends SysuiTestCase {
                 mKosmos.getTestDispatcher(),
                 mLinearLargeScreenShadeInterpolator,
                 new BlurConfig(0.0f, 0.0f),
+                mKosmos.getShadeAnimationInteractor(),
                 mContext,
                 mKosmos::getWindowRootViewBlurInteractor);
         mScrimController.setScrimVisibleListener(visible -> mScrimVisibility = visible);

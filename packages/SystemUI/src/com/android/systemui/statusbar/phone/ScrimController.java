@@ -86,7 +86,9 @@ import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.scene.shared.model.Scenes;
 import com.android.systemui.scrim.ScrimView;
+import com.android.systemui.qs.composefragment.ColorOSMotionKt;
 import com.android.systemui.shade.NotificationPanelViewController;
+import com.android.systemui.shade.domain.interactor.ShadeAnimationInteractor;
 import com.android.systemui.shade.transition.LargeScreenShadeInterpolator;
 import com.android.systemui.shade.transition.ScrimShadeTransitionController;
 import com.android.systemui.shade.ui.ShadeColors;
@@ -301,6 +303,9 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
     private final TriConsumer<ScrimState, Float, GradientColors> mScrimStateListener;
     private final LargeScreenShadeInterpolator mLargeScreenShadeInterpolator;
     private final BlurConfig mBlurConfig;
+    private final ShadeAnimationInteractor mShadeAnimationInteractor;
+    // How much of the ColorOS glass is left while an activity opens from the shade.
+    private float mColorOSLaunchFade = 1f;
     private final Lazy<WindowRootViewBlurInteractor> mWindowRootViewBlurInteractor;
     private Consumer<Integer> mScrimVisibleListener;
     private boolean mBlankScreen;
@@ -424,6 +429,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             @Main CoroutineDispatcher mainDispatcher,
             LargeScreenShadeInterpolator largeScreenShadeInterpolator,
             BlurConfig blurConfig,
+            ShadeAnimationInteractor shadeAnimationInteractor,
             @Main Context context,
             Lazy<WindowRootViewBlurInteractor> windowRootViewBlurInteractor) {
         SceneContainerFlag.assertInLegacyMode();
@@ -431,6 +437,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         mScrimStateListener = lightBarController::setScrimState;
         mLargeScreenShadeInterpolator = largeScreenShadeInterpolator;
         mBlurConfig = blurConfig;
+        mShadeAnimationInteractor = shadeAnimationInteractor;
         mWindowRootViewBlurInteractor = windowRootViewBlurInteractor;
 
         mKeyguardStateController = keyguardStateController;
@@ -580,6 +587,9 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
                         Edge.Companion.create(Scenes.Communal, LOCKSCREEN),
                         Edge.Companion.create(GLANCEABLE_HUB, LOCKSCREEN)),
                 mGlanceableHubConsumer, mMainDispatcher);
+
+        collectFlow(behindScrim, mShadeAnimationInteractor.getLaunchProgress(),
+                this::setColorOSLaunchProgress, mMainDispatcher);
 
         if (Flags.bouncerUiRevamp() || Flags.notificationShadeBlur()) {
             collectFlow(behindScrim,
@@ -1915,18 +1925,79 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
      * by the scrim behind, which follows the expansion of either shade, and only while the shade
      * is what the scrim shows. The light theme has a pale veil over it.
      */
+    private void setColorOSLaunchProgress(Float progress) {
+        final float fade = ColorOSMotionKt.colorOSLaunchGlassFade(progress);
+        if (mColorOSLaunchFade == fade) return;
+        mColorOSLaunchFade = fade;
+        updateColorOSGlass();
+    }
+
     private void updateColorOSGlass() {
         if (mScrimBehind == null) return;
-        final boolean glass = (mState == ScrimState.UNLOCKED || mState == ScrimState.SHADE_LOCKED)
-                && isColorOSBackdrop();
+        // On the lock screen the panel is expanded while only the keyguard shows, so there the
+        // glass follows QS and the pull into the full shade instead.
+        final boolean keyguardGlass = mState == ScrimState.KEYGUARD
+                && (mQsExpansion > 0f || mTransitionToFullShadeProgress > 0f);
+        final boolean glass = (mState == ScrimState.UNLOCKED || mState == ScrimState.SHADE_LOCKED
+                || keyguardGlass) && isColorOSBackdrop();
         if (!glass) {
             mScrimBehind.setGlass(0, 0);
-        } else if (isNightMode()) {
-            mScrimBehind.setGlass(BackgroundBlurDrawable.MATERIAL_PANEL_DARK, 0);
+            mScrimBehind.setGlassAlpha(Float.NaN);
         } else {
-            mScrimBehind.setGlass(BackgroundBlurDrawable.MATERIAL_PANEL_LIGHT,
-                    COLOROS_LIGHT_SHADE_VEIL);
+            if (isNightMode()) {
+                mScrimBehind.setGlass(BackgroundBlurDrawable.MATERIAL_PANEL_DARK, 0);
+            } else {
+                mScrimBehind.setGlass(BackgroundBlurDrawable.MATERIAL_PANEL_LIGHT,
+                        COLOROS_LIGHT_SHADE_VEIL);
+            }
+            // The scrim behind stays clear under this glass, so its alpha cannot carry the glass.
+            // While the expansion does not set the scrims, as on unlock, the expansion is stale.
+            final float fraction = mState == ScrimState.KEYGUARD
+                    ? colorOSBlurFraction(0f,
+                            Math.max(mQsExpansion, mTransitionToFullShadeProgress), isSplitShade())
+                    : getColorOSBlurFraction();
+            // It leaves with an activity launch from the shade, as the panel glass does.
+            mScrimBehind.setGlassAlpha(
+                    isExpansionSettingScrims() ? fraction * mColorOSLaunchFade : 0f);
         }
+    }
+
+    private float getColorOSBlurFraction() {
+        return colorOSBlurFraction(mPanelExpansionFraction,
+                mQsExpansion * mPanelExpansionFraction, isSplitShade());
+    }
+
+    /** Whether the shade is split, as the ColorOS panel lays it out. */
+    private boolean isSplitShade() {
+        return mContext.getResources().getBoolean(R.bool.config_use_split_notification_shade)
+                || mContext.getResources().getBoolean(
+                        R.bool.force_config_use_split_notification_shade);
+    }
+
+    /**
+     * How much of the ColorOS shade backdrop, its blur and glass, is there for the expansion of
+     * the panel and of QS over it, both from 0 to 1. QS opening over the panel can add to it.
+     */
+    public static float colorOSBlurFraction(float panelExpansion, float qsExpansion,
+            boolean splitShade) {
+        return Math.max(colorOSBlurFraction(panelExpansion, splitShade),
+                colorOSBlurFraction(qsExpansion, splitShade));
+    }
+
+    private static float colorOSBlurFraction(float expansion, boolean splitShade) {
+        if (splitShade) {
+            final float fraction = MathUtils.saturate(expansion / 0.33f);
+            return fraction < 0.02f ? 0f : fraction;
+        }
+        return MathUtils.saturate((expansion - 0.15f) / 0.45f);
+    }
+
+    /** Whether the expansion sets the scrims in UNLOCKED, see {@link #applyState()}. */
+    private boolean isExpansionSettingScrims() {
+        return mExpansionAffectsAlpha && !mAnimatingPanelExpansionOnUnlock
+                && !mOccludeAnimationPlaying
+                && !mScreenOffAnimationController.shouldExpandNotifications()
+                && !mTransparentScrimBackground;
     }
 
     /**
