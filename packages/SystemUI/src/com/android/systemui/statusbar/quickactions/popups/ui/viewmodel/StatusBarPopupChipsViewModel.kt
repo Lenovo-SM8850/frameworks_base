@@ -145,6 +145,9 @@ constructor(
 
     private var isOnLockscreen by mutableStateOf(false)
 
+    /** Whether the keyguard is gone or occluded, the states the home status bar shows in. */
+    private var isKeyguardGoneOrOccluded by mutableStateOf(false)
+
     /** Package of the top activity, so a chip is not shown over the app it stands for. */
     private var foregroundPackage by mutableStateOf<String?>(null)
 
@@ -249,7 +252,8 @@ constructor(
         get() =
             isDynamicIslandEnabled &&
                 !isShadeCoveringIsland &&
-                (if (isForLockscreen) isOnLockscreen && isLockscreenEnabled else !isOnLockscreen)
+                (if (isForLockscreen) isOnLockscreen && isLockscreenEnabled
+                else isKeyguardGoneOrOccluded)
 
     /**
      * Whether this chip may show over a locked screen. Notification contents, the clipboard and the
@@ -560,6 +564,15 @@ constructor(
                         if (isOnLockscreen != it) currentShownPopupChipId = null
                         isOnLockscreen = it
                     }
+            }
+
+            launch {
+                // The bouncer is not the lock screen either, so the status bar island waits, as
+                // the home status bar does, until the keyguard goes away or is occluded.
+                keyguardTransitionInteractor.currentKeyguardState.collectLatest {
+                    isKeyguardGoneOrOccluded =
+                        it == KeyguardState.GONE || it == KeyguardState.OCCLUDED
+                }
             }
 
             launch {
