@@ -92,6 +92,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private boolean mBlurRegionSuppressed;
     // The alpha of the whole stack, which blur regions ignore as they are not drawn with the view.
     private float mBlurRegionFade = 1f;
+    private float mSwipeAlpha = 1f;
     private boolean mBlurHiddenInShelf;
     private int mBlurViewAlpha = 255;
     private final Rect mBlurBounds = new Rect();
@@ -656,11 +657,13 @@ public class NotificationBackgroundView extends View implements Dumpable,
         if (mBackgroundBlurDrawable == null) {
             return;
         }
-        // The ColorOS glass alpha already includes the row's own alpha (mBlurViewAlpha).
+        // The ColorOS glass alpha already includes the row's own alpha (mBlurViewAlpha) and this
+        // view's swipe alpha.
         final int alpha = mBlurRegionSuppressed || mBlurHiddenInShelf
                 ? 0 : mColorOSBlurAlpha >= 0f
                         ? Math.round(mDrawableAlpha * mBlurRegionFade * mColorOSBlurAlpha)
-                        : Math.round(mDrawableAlpha * mBlurViewAlpha / 255f * mBlurRegionFade);
+                        : Math.round(mDrawableAlpha * mBlurViewAlpha / 255f * mBlurRegionFade
+                                * mSwipeAlpha);
         mBackgroundBlurDrawable.setAlpha(alpha);
     }
 
@@ -811,6 +814,20 @@ public class NotificationBackgroundView extends View implements Dumpable,
         }
         mBackground.setAlpha(drawableAlpha);
         updateBlurAlpha();
+    }
+
+    /** Fades the background fill, glass rim and blur region together during a swipe. */
+    public void setSwipeAlpha(float alpha) {
+        final float clamped = Math.max(0f, Math.min(1f, alpha));
+        if (mSwipeAlpha == clamped) {
+            return;
+        }
+        mSwipeAlpha = clamped;
+        setAlpha(clamped);
+        if (mBackgroundBlurDrawable != null && !mExpandAnimationRunning) {
+            updateBlurAlpha();
+            invalidate();
+        }
     }
 
     /** Fades the blur region with the stack, as it ignores the alpha of the views above. */

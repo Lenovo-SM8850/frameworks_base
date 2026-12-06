@@ -270,7 +270,11 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
      */
     private boolean mIsSystemExpanded;
 
+    private static final float SWIPE_GLASS_MIN_SCALE = 0.96f;
+
     private Animator mTranslateAnim;
+    private boolean mSwipeNoHorizontalClip;
+    private float mSwipeGlassAlpha = 1f;
     private ArrayList<View> mTranslateableViews;
     private NotificationContentView mPublicLayout;
     private NotificationContentView mPrivateLayout;
@@ -2019,6 +2023,105 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     }
 
     /**
+     * Fades the whole card (content, background fill, rim and blur region) and scales it slightly
+     * toward its centre while swiped with Liquid Glass enabled.
+     */
+    public void setGlassSwipeAlpha(float alpha) {
+        final float clamped = MathUtils.constrain(alpha, 0f, 1f);
+        mSwipeGlassAlpha = clamped;
+        setContentAlpha(clamped);
+        setSwipeBackgroundAlpha(clamped);
+        if (mChildrenContainer != null) {
+            for (ExpandableNotificationRow child : mChildrenContainer.getAttachedChildren()) {
+                child.setSwipeBackgroundAlpha(clamped);
+            }
+        }
+        final float scale = MathUtils.lerp(SWIPE_GLASS_MIN_SCALE, 1f, clamped);
+        setPivotX(getWidth() / 2f);
+        setPivotY(getActualHeight() / 2f);
+        setScaleX(scale);
+        setScaleY(scale);
+        ExpandableViewState viewState = getViewState();
+        if (viewState != null) {
+            viewState.setScaleX(scale);
+            viewState.setScaleY(scale);
+        }
+    }
+
+    /**
+     * Marks this row so the stack clips it only vertically while swiped with Liquid Glass enabled.
+     */
+    public void setSwipeNoHorizontalClip(boolean noHorizontalClip) {
+        if (mSwipeNoHorizontalClip == noHorizontalClip) {
+            return;
+        }
+        mSwipeNoHorizontalClip = noHorizontalClip;
+        ViewParent parent = getParent();
+        while (parent instanceof View parentView) {
+            parentView.invalidate();
+            if (parentView instanceof NotificationStackScrollLayout) {
+                break;
+            }
+            parent = parentView.getParent();
+        }
+    }
+
+    public boolean isSwipeNoHorizontalClip() {
+        return mSwipeNoHorizontalClip;
+    }
+
+    public boolean shouldSkipHorizontalStackClip() {
+        if (mSwipeNoHorizontalClip) {
+            return true;
+        }
+        if (mChildrenContainer != null) {
+            for (ExpandableNotificationRow child : mChildrenContainer.getAttachedChildren()) {
+                if (child.isSwipeNoHorizontalClip()) {
+                    return true;
+                }
+            }
+            for (int i = 0; i < mChildrenContainer.getTransientViewCount(); i++) {
+                View transientView = mChildrenContainer.getTransientView(i);
+                if (transientView instanceof ExpandableNotificationRow child
+                        && child.isSwipeNoHorizontalClip()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Resets the whole-card swipe fade and scale. */
+    public void resetGlassSwipeState() {
+        setSwipeBackgroundAlpha(1f);
+        if (mChildrenContainer != null) {
+            for (ExpandableNotificationRow child : mChildrenContainer.getAttachedChildren()) {
+                child.setSwipeBackgroundAlpha(1f);
+            }
+        }
+        if (mSwipeGlassAlpha != 1f) {
+            mSwipeGlassAlpha = 1f;
+            setContentAlpha(1f);
+            setScaleX(1f);
+            setScaleY(1f);
+            ExpandableViewState viewState = getViewState();
+            if (viewState != null) {
+                viewState.setScaleX(1f);
+                viewState.setScaleY(1f);
+            }
+        }
+    }
+
+    @Override
+    public void refreshGlassStyle() {
+        super.refreshGlassStyle();
+        if (!LiquidGlass.isEnabled(mContext)) {
+            resetGlassSwipeState();
+            setSwipeNoHorizontalClip(false);
+        }
+    }
+
+    /**
      * Set if the row is minimized.
      */
     public void setIsMinimized(boolean isMinimized) {
@@ -2335,6 +2438,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         if (mMenuRow == null || !mMenuRow.isMenuVisible()) {
             resetTranslation();
         }
+        resetGlassSwipeState();
         onHeightReset();
         requestLayout();
 
@@ -2584,6 +2688,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         if (mMenuRow != null) {
             mMenuRow.resetMenu();
         }
+        resetGlassSwipeState();
     }
 
     void onGutsOpened() {
@@ -2741,6 +2846,8 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         if (getParent() instanceof NotificationChildrenContainer childrenContainer) {
             childrenContainer.invalidate();
         }
+        // A row moved sideways is clipped only at the stack's top and bottom.
+        setSwipeNoHorizontalClip(translationX != 0f && LiquidGlass.isEnabled(mContext));
     }
 
     @Override
@@ -2782,6 +2889,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
                     if (mMenuRow != null) {
                         mMenuRow.resetMenu();
                     }
+                    resetGlassSwipeState();
                 }
                 mTranslateAnim = null;
             }
@@ -3816,6 +3924,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
             mChildrenContainer.setAlpha(1f);
             mChildrenContainer.setLayerType(LAYER_TYPE_NONE, null);
         }
+        resetGlassSwipeState();
         updateIfNeeded();
     }
 
