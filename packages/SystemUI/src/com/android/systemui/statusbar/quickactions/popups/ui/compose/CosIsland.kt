@@ -67,6 +67,8 @@ internal object CosIsland {
         get() = if (LocalConfiguration.current.smallestScreenWidthDp >= 600) 164.dp else 100.dp
     /** End padding for text ends (glyph ends use [glyphInset]). */
     val Padding = 5.dp
+    /** Margin on each side of a text after the lens, inside [Padding]. */
+    val TextMargin = 4.dp
     val MinGlyphSlot = 16.dp
     const val GlyphSlotFraction = 2f / 3f
     const val OrdinaryIconFraction = 0.8f
