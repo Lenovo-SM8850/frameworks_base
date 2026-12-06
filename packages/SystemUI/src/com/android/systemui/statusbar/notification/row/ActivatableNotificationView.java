@@ -364,6 +364,13 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
         mBackgroundNormal.setGlassBlurAvailable(available);
     }
 
+    /** Fades the card background (fill, rim and blur region) during a swipe. */
+    protected void setSwipeBackgroundAlpha(float alpha) {
+        if (mBackgroundNormal != null) {
+            mBackgroundNormal.setSwipeAlpha(alpha);
+        }
+    }
+
     protected void updateBackgroundClipping() {
         mBackgroundNormal.setBottomAmountClips(!isChildInGroup());
     }

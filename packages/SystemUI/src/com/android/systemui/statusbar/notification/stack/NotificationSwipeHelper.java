@@ -22,6 +22,7 @@ import static com.android.internal.jank.InteractionJankMonitor.CUJ_NOTIFICATION_
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Rect;
 import android.os.Handler;
@@ -40,6 +41,7 @@ import com.android.systemui.flags.FeatureFlags;
 import com.android.systemui.plugins.FalsingManager;
 import com.android.systemui.plugins.statusbar.NotificationMenuRowPlugin;
 import com.android.systemui.plugins.statusbar.NotificationSwipeActionHelper;
+import com.android.systemui.qs.shared.style.LiquidGlass;
 import com.android.systemui.shade.ShadeDisplayAware;
 import com.android.systemui.statusbar.NotificationShelf;
 import com.android.systemui.statusbar.notification.SourceType;
@@ -142,6 +144,10 @@ class NotificationSwipeHelper extends SwipeHelper implements NotificationSwipeAc
             menuRow.resetMenu();
             clearCurrentMenuRow();
         }
+        if (animView instanceof ExpandableNotificationRow row && targetLeft == 0
+                && Math.abs(getTranslation(animView)) < 1f) {
+            row.resetGlassSwipeState();
+        }
 
         InteractionJankMonitor.getInstance().end(CUJ_NOTIFICATION_SHADE_ROW_SWIPE);
     }
@@ -201,10 +207,19 @@ class NotificationSwipeHelper extends SwipeHelper implements NotificationSwipeAc
         return false;
     }
 
+    private static boolean isLiquidGlass(View view) {
+        final Context context = view.getContext();
+        return context != null && LiquidGlass.isEnabled(context);
+    }
+
     @Override
     protected void updateSwipeProgressAlpha(View animView, float alpha) {
-        if (animView instanceof ExpandableNotificationRow) {
-            ((ExpandableNotificationRow) animView).setContentAlpha(alpha);
+        if (animView instanceof ExpandableNotificationRow row) {
+            if (isLiquidGlass(row)) {
+                row.setGlassSwipeAlpha(alpha);
+            } else {
+                row.setContentAlpha(alpha);
+            }
         }
     }
 

@@ -3611,6 +3611,9 @@ public class NotificationStackScrollLayout
         updateChronometerForChild(child);
         if (child instanceof ExpandableNotificationRow row) {
             row.setDismissUsingRowTranslationX(mDismissUsingRowTranslationX, /* force= */ true);
+            if (!mChangePositionInProgress) {
+                row.resetGlassSwipeState();
+            }
         }
     }
 
@@ -5684,6 +5687,7 @@ public class NotificationStackScrollLayout
                 ((EmptyShadeView) mEmptyShadeView).setTextColors(onSurface, onSurfaceVariant);
             }
         }
+        post(this::updateDismissBehavior);
     }
 
     /**
@@ -7208,9 +7212,11 @@ public class NotificationStackScrollLayout
 
     private void updateDismissBehavior() {
         // On a wide-layout lock screen, dismissing with clipping without a visual boundary looks
-        // odd, so let's use the content dismiss behavior instead.
+        // odd, so let's use the content dismiss behavior instead. With Liquid Glass on, the whole
+        // card translates and fades out cleanly instead of sliding inside its outline.
         boolean dismissUsingRowTranslationX =
-                !mShouldUseSplitNotificationShade
+                LiquidGlass.isEnabled(mContext)
+                        || !mShouldUseSplitNotificationShade
                         || (mStatusBarState != StatusBarState.KEYGUARD && mIsExpanded);
         if (mDismissUsingRowTranslationX != dismissUsingRowTranslationX) {
             mDismissUsingRowTranslationX = dismissUsingRowTranslationX;
@@ -7414,6 +7420,53 @@ public class NotificationStackScrollLayout
                 || mHeadsUpAnimatingAway;
     }
 
+    private final RectF mSwipeClipBounds = new RectF();
+    private boolean mClipForSwipe;
+
+    private boolean hasUnclippedSwipingChild() {
+        if (!LiquidGlass.isEnabled(mContext)) {
+            return false;
+        }
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child instanceof ExpandableNotificationRow row
+                    && row.shouldSkipHorizontalStackClip()) {
+                return true;
+            }
+        }
+        for (int i = 0; i < getTransientViewCount(); i++) {
+            View child = getTransientView(i);
+            if (child instanceof ExpandableNotificationRow row
+                    && row.shouldSkipHorizontalStackClip()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void applyVerticalClipToCanvas(Canvas canvas) {
+        if (mShouldUseRoundedRectClipping) {
+            mRoundedClipPath.computeBounds(mSwipeClipBounds, true);
+            final int horizontalMargin = Math.max(
+                    getRootView() != null ? getRootView().getWidth() : getWidth(), getWidth());
+            canvas.clipRect(mSwipeClipBounds.left - horizontalMargin, mSwipeClipBounds.top,
+                    mSwipeClipBounds.right + horizontalMargin, mSwipeClipBounds.bottom);
+        }
+        if (mShouldUseNegativeRoundedRectClipping) {
+            canvas.clipOutPath(mNegativeRoundedClipPath);
+        }
+    }
+
+    /** A swiped Liquid Glass row is clipped only at the stack's top and bottom. */
+    private void applyChildClipToCanvas(Canvas canvas, View child) {
+        if (mClipForSwipe && child instanceof ExpandableNotificationRow row
+                && row.shouldSkipHorizontalStackClip()) {
+            applyVerticalClipToCanvas(canvas);
+        } else {
+            applyClipToCanvas(canvas);
+        }
+    }
+
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
         if (mBlurEffect != null || mBlurFade < 1f) {
@@ -7442,18 +7495,26 @@ public class NotificationStackScrollLayout
                 }
             }
         } else {
-            if (nsslUnclippedSinglePassRendering()) {
-                if (!shouldClipIndividually()) {
-                    applyClipToCanvas(canvas);
-                }
-            } else {
-                if (!mLaunchingNotification) {
-                    // When launching notifications, we're clipping the children individually
-                    // instead of in dispatchDraw
+            mClipForSwipe = hasUnclippedSwipingChild();
+            // When launching notifications (or, with the unclipped rendering flag, showing
+            // heads-up ones), we're clipping the children individually instead of in dispatchDraw.
+            final boolean clipIndividually = nsslUnclippedSinglePassRendering()
+                    ? shouldClipIndividually()
+                    : mLaunchingNotification;
+            if (!clipIndividually) {
+                if (mClipForSwipe) {
+                    // Rows raised in Z skip their own clip, so the stack's top and bottom stay
+                    // here.
+                    applyVerticalClipToCanvas(canvas);
+                } else {
                     applyClipToCanvas(canvas);
                 }
             }
-            super.dispatchDraw(canvas);
+            try {
+                super.dispatchDraw(canvas);
+            } finally {
+                mClipForSwipe = false;
+            }
         }
         applySectionOverlay(canvas);
     }
@@ -7637,11 +7698,11 @@ public class NotificationStackScrollLayout
                 // affected by clipping either
                 return super.drawChild(canvas, child, drawingTime);
             }
-        } else if (clipIndividually && shouldUseClipping) {
+        } else if ((clipIndividually || mClipForSwipe) && shouldUseClipping) {
             if (nsslUnclippedSinglePassRendering()) {
                 if (shouldClipChild(child)) {
                     canvas.save();
-                    applyClipToCanvas(canvas);
+                    applyChildClipToCanvas(canvas, child);
                     boolean result = super.drawChild(canvas, child, drawingTime);
                     canvas.restore();
                     return result;
@@ -7649,27 +7710,15 @@ public class NotificationStackScrollLayout
                     return super.drawChild(canvas, child, drawingTime);
                 }
             } else {
-                // Let's clip children individually during notification launch
+                // Let's clip children individually during notification launch or a swipe
                 canvas.save();
                 ExpandableView expandableView = (ExpandableView) child;
-                Path clipPath;
-                Path clipOutPath;
-                if (expandableView.isExpandAnimationRunning()
-                        || ((ExpandableView) child).hasExpandingChild()) {
-                    // When launching the notification, it is not clipped by this layout, but by
-                    // the view itself. This is because the view is Translating in Z, where this
-                    // clipPath wouldn't apply.
-                    clipPath = null;
-                    clipOutPath = null;
-                } else {
-                    clipPath = mRoundedClipPath;
-                    clipOutPath = mNegativeRoundedClipPath;
-                }
-                if (mShouldUseRoundedRectClipping && clipPath != null) {
-                    canvas.clipPath(clipPath);
-                }
-                if (mShouldUseNegativeRoundedRectClipping && clipOutPath != null) {
-                    canvas.clipOutPath(clipOutPath);
+                // When launching the notification, it is not clipped by this layout, but by
+                // the view itself. This is because the view is Translating in Z, where this
+                // clip wouldn't apply.
+                if (!expandableView.isExpandAnimationRunning()
+                        && !expandableView.hasExpandingChild()) {
+                    applyChildClipToCanvas(canvas, child);
                 }
                 boolean result = super.drawChild(canvas, child, drawingTime);
                 canvas.restore();
@@ -7784,10 +7833,12 @@ public class NotificationStackScrollLayout
             View child = getChildAt(i);
             mSwipeHelper.forceResetSwipeState(child);
             if (child instanceof ExpandableNotificationRow childRow) {
+                childRow.resetGlassSwipeState();
                 List<ExpandableNotificationRow> grandchildren = childRow.getAttachedChildren();
                 if (grandchildren != null) {
                     for (ExpandableNotificationRow grandchild : grandchildren) {
                         mSwipeHelper.forceResetSwipeState(grandchild);
+                        grandchild.resetGlassSwipeState();
                     }
                 }
             }
