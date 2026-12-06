@@ -97,6 +97,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private boolean mShouldBlurBehind;
     private boolean mFocused;
     private int mBlurDrawableAlpha = 255;
+    private float mSwipeAlpha = 1f;
     private final Rect mBlurBounds = new Rect();
     private boolean mBlurHiddenInShelf;
     private final AlphaPropagationHelper mAlphaPropagationHelper = new AlphaPropagationHelper(
@@ -104,7 +105,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 mBlurDrawableAlpha = (int) (255 * combinedAlpha);
 
                 if (mBlurDrawable != null) {
-                    final int blurAlpha = mBlurHiddenInShelf ? 0 : mBlurDrawableAlpha;
+                    final int blurAlpha = blurRegionAlpha();
                     boolean needsToRefresh = blurAlpha > 0
                             && mBlurDrawable.getAlpha() == 0;
 
@@ -453,6 +454,25 @@ public class NotificationBackgroundView extends View implements Dumpable,
         mBlurDrawable.draw(canvas);
     }
 
+    /** The blur region is not drawn with the view, so it takes the swipe alpha here. */
+    private int blurRegionAlpha() {
+        return mBlurHiddenInShelf ? 0 : Math.round(mBlurDrawableAlpha * mSwipeAlpha);
+    }
+
+    /** Fades the background fill, glass rim and blur region together during a swipe. */
+    public void setSwipeAlpha(float alpha) {
+        final float clamped = Math.max(0f, Math.min(1f, alpha));
+        if (mSwipeAlpha == clamped) {
+            return;
+        }
+        mSwipeAlpha = clamped;
+        setAlpha(clamped);
+        if (mBlurDrawable != null) {
+            mBlurDrawable.setAlpha(blurRegionAlpha());
+            invalidate();
+        }
+    }
+
     /** Drops the blur region while the row is fully in the shelf. */
     public void setBlurHiddenInShelf(boolean hidden) {
         if (mBlurHiddenInShelf == hidden) {
@@ -460,7 +480,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
         }
         mBlurHiddenInShelf = hidden;
         if (mBlurDrawable != null) {
-            mBlurDrawable.setAlpha(hidden ? 0 : mBlurDrawableAlpha);
+            mBlurDrawable.setAlpha(blurRegionAlpha());
             invalidate();
         }
     }
@@ -472,7 +492,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
             mBlurDrawable.setXfermode(null);
             updateBackgroundRadii();
             mBlurDrawable.setVisible(false, false);
-            mBlurDrawable.setAlpha(mBlurHiddenInShelf ? 0 : mBlurDrawableAlpha);
+            mBlurDrawable.setAlpha(blurRegionAlpha());
         }
     }
 
