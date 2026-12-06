@@ -174,7 +174,9 @@ fun StatusBarDynamicIslandChip(
     }
 
     val compactWidth = compactIslandWidthFor(viewModel.popupContent)?.times(widthScale)
-    val hasInlineTimer = viewModel.popupContent is PopupContentModel.Stopwatch
+    val hasInlineTimer =
+        viewModel.popupContent is PopupContentModel.Stopwatch ||
+            viewModel.popupContent is PopupContentModel.Timer
     val isStartAnchored = cutoutSpec.anchor == DynamicIslandAnchor.START
     val startGap = if (isStartAnchored) cutoutSpec.embeddedGapWidth else 0.dp
 
@@ -316,6 +318,7 @@ fun StatusBarDynamicIslandChip(
         // than the minimum at its natural width. Lay it out wider instead; the side-docked
         // pill already scales its own padding.
         widthScale = if (cos) widthScale else 1f,
+        splitEnds = true,
         modifier =
             modifier
                 .then(boundsModifier)
@@ -485,10 +488,14 @@ fun StatusBarDynamicIslandChip(
                         overflow = TextOverflow.Ellipsis,
                         modifier =
                             Modifier.widthIn(
-                                max =
-                                    if (isStartAnchored) minOf(maxTextWidth, 88.dp)
-                                    else maxTextWidth
-                            ),
+                                    max =
+                                        if (isStartAnchored) minOf(maxTextWidth, 88.dp)
+                                        else maxTextWidth
+                                )
+                                .then(
+                                    if (cos) Modifier.padding(horizontal = CosIsland.TextMargin)
+                                    else Modifier
+                                ),
                     )
                 }
             }
@@ -543,6 +550,7 @@ fun StatusBarDynamicIslandChip(
                             pageCount = pageCount,
                             pageIndex = pageIndex,
                             onNextPage = onNextPage,
+                            cos = cos,
                         )
                     is ScreenRecordPopupModel.Recording ->
                         StatusContent(
@@ -551,6 +559,7 @@ fun StatusBarDynamicIslandChip(
                             pageCount = pageCount,
                             pageIndex = pageIndex,
                             onNextPage = onNextPage,
+                            cos = cos,
                         )
                 }
             is PopupContentModel.Stopwatch ->
@@ -564,6 +573,18 @@ fun StatusBarDynamicIslandChip(
                     pageCount = pageCount,
                     pageIndex = pageIndex,
                     onNextPage = onNextPage,
+                    cos = cos,
+                )
+            is PopupContentModel.Timer ->
+                StatusContent(
+                    text =
+                        popupContent.model.remainingTimeText
+                            ?: rememberCountdownText(popupContent.model.endElapsedRealtimeMs),
+                    color = chipContentColor,
+                    pageCount = pageCount,
+                    pageIndex = pageIndex,
+                    onNextPage = onNextPage,
+                    cos = cos,
                 )
             else -> {
                 if (pageCount > 1) {
@@ -635,6 +656,9 @@ private fun UtilityStatusIslandChip(
             is PopupContentModel.Stopwatch ->
                 popupContent.model.elapsedTimeText
                     ?: rememberElapsedDurationText(popupContent.model.baseElapsedRealtimeMs)
+            is PopupContentModel.Timer ->
+                popupContent.model.remainingTimeText
+                    ?: rememberCountdownText(popupContent.model.endElapsedRealtimeMs)
             is PopupContentModel.Alarm -> viewModel.chipText.orEmpty()
             is PopupContentModel.Charging -> viewModel.chipText.orEmpty()
             is PopupContentModel.Flashlight -> viewModel.chipText.orEmpty()
@@ -818,15 +842,25 @@ private fun StatusContent(
     pageCount: Int,
     pageIndex: Int,
     onNextPage: () -> Unit,
+    cos: Boolean,
 ) {
     UprightContent {
         Row(
+            modifier = if (cos) Modifier.padding(horizontal = CosIsland.TextMargin) else Modifier,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelLarge,
+                style =
+                    if (cos) {
+                        MaterialTheme.typography.labelLarge.copy(
+                            fontSize = CosIsland.TextSize,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    } else {
+                        MaterialTheme.typography.labelLarge
+                    },
                 color = color,
                 maxLines = 1,
             )
@@ -882,8 +916,10 @@ private fun PageDots(count: Int, index: Int, color: Color, onClick: () -> Unit) 
 }
 
 /**
- * A [Row] that, given a [cameraGap], keeps the first [leadingCount] children before a centred gap
- * and the rest after it. Both sides take the same width so the gap stays over the camera.
+ * A [Row] that keeps the first [leadingCount] children at the start and the rest at the end.
+ * Given a [cameraGap], both sides take the same width so the gap stays centred over the camera;
+ * with [splitEnds] and no [cameraGap], the two sides sit at opposite ends of the pill without
+ * reserving a symmetric camera gap.
  */
 @Composable
 private fun CameraSplitRow(
@@ -893,13 +929,14 @@ private fun CameraSplitRow(
     horizontalArrangement: Arrangement.Horizontal,
     verticalAlignment: Alignment.Vertical,
     widthScale: Float = 1f,
+    splitEnds: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    if (cameraGap == null && widthScale > 1f) {
+    if (cameraGap == null && !splitEnds && widthScale > 1f) {
         EdgeSpreadRow(widthScale = widthScale, modifier = modifier, content = content)
         return
     }
-    if (cameraGap == null) {
+    if (cameraGap == null && !splitEnds) {
         Row(
             modifier = modifier,
             horizontalArrangement = horizontalArrangement,
@@ -910,12 +947,10 @@ private fun CameraSplitRow(
         return
     }
     Layout(content = content, modifier = modifier) { measurables, constraints ->
-        val gapPx = cameraGap.roundToPx()
         val spacingPx = CameraSplitSpacing.roundToPx()
-        val sideMaxPx = ((constraints.maxWidth - gapPx) / 2).coerceAtLeast(0)
 
-        fun measureSide(items: List<Measurable>): List<Placeable> {
-            var remaining = sideMaxPx
+        fun measureSide(items: List<Measurable>, maxPx: Int): List<Placeable> {
+            var remaining = maxPx
             return items.map { item ->
                 item
                     .measure(
@@ -931,14 +966,28 @@ private fun CameraSplitRow(
         fun List<Placeable>.span() =
             if (isEmpty()) 0 else sumOf { it.width } + spacingPx * (size - 1)
 
-        val leading = measureSide(measurables.take(leadingCount))
-        val trailing = measureSide(measurables.drop(leadingCount))
-        val side = maxOf(leading.span(), trailing.span())
-        // A wider island keeps each side pinned to its edge, with the gap still centred.
-        val natural = side * 2 + gapPx
-        val width =
-            maxOf((natural * widthScale).roundToInt(), natural)
-                .coerceIn(constraints.minWidth, constraints.maxWidth)
+        val leadingItems = measurables.take(leadingCount)
+        val trailingItems = measurables.drop(leadingCount)
+        val leading: List<Placeable>
+        val trailing: List<Placeable>
+        val width: Int
+        if (cameraGap != null) {
+            val gapPx = cameraGap.roundToPx()
+            val sideMaxPx = ((constraints.maxWidth - gapPx) / 2).coerceAtLeast(0)
+            leading = measureSide(leadingItems, sideMaxPx)
+            trailing = measureSide(trailingItems, sideMaxPx)
+            val side = maxOf(leading.span(), trailing.span())
+            val natural = side * 2 + gapPx
+            width = maxOf((natural * widthScale).roundToInt(), natural).coerceIn(constraints.minWidth, constraints.maxWidth)
+        } else {
+            leading = measureSide(leadingItems, constraints.maxWidth)
+            val leadingSpan = leading.span()
+            val gapPx = if (leading.isNotEmpty() && trailingItems.isNotEmpty()) spacingPx else 0
+            val trailingMaxPx = (constraints.maxWidth - leadingSpan - gapPx).coerceAtLeast(0)
+            trailing = measureSide(trailingItems, trailingMaxPx)
+            val naturalWidth = leadingSpan + gapPx + trailing.span()
+            width = maxOf((naturalWidth * widthScale).roundToInt(), naturalWidth).coerceIn(constraints.minWidth, constraints.maxWidth)
+        }
         val height =
             (leading + trailing)
                 .maxOfOrNull { it.height }
@@ -1264,7 +1313,8 @@ private fun compactIslandWidthFor(content: PopupContentModel): Dp? {
                 is ScreenRecordPopupModel.Starting -> CompactTimerIslandWidth
                 is ScreenRecordPopupModel.Recording -> CompactRecordingIslandWidth
             }
-        is PopupContentModel.Stopwatch -> CompactTimerIslandWidth
+        is PopupContentModel.Stopwatch,
+        is PopupContentModel.Timer -> CompactTimerIslandWidth
         is PopupContentModel.Alarm -> CompactAlarmIslandWidth
         is PopupContentModel.Flashlight -> CompactUtilityIslandWidth
         is PopupContentModel.Charging -> CompactUtilityIslandWidth
