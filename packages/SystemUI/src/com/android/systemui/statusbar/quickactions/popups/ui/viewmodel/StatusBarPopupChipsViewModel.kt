@@ -33,6 +33,7 @@ import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor
 import com.android.systemui.keyguard.shared.model.KeyguardState
 import com.android.systemui.lifecycle.HydratedActivatable
+import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.shared.system.ActivityManagerWrapper
 import com.android.systemui.shared.system.TaskStackChangeListener
@@ -125,6 +126,10 @@ constructor(
 
     private var isOnLockscreen by mutableStateOf(false)
 
+    /** The home status bar shows with the keyguard gone, and over an app on a locked device. */
+    private var isKeyguardGone by mutableStateOf(false)
+    private var isKeyguardOccluded by mutableStateOf(false)
+
     /** Package of the top activity, so a chip is not shown over the app it stands for. */
     private var foregroundPackage by mutableStateOf<String?>(null)
 
@@ -215,7 +220,8 @@ constructor(
         get() =
             isDynamicIslandEnabled &&
                 !isShadeCoveringIsland &&
-                (if (isForLockscreen) isOnLockscreen && isLockscreenEnabled else !isOnLockscreen)
+                (if (isForLockscreen) isOnLockscreen && isLockscreenEnabled
+                else isKeyguardGone || isKeyguardOccluded)
 
     /**
      * Whether this chip may show over a locked screen. Notification contents, the clipboard and the
@@ -263,9 +269,15 @@ constructor(
 
         candidateChips
             .filterIsInstance<QuickActionChipModel.PopupChip>()
-            // The top app is behind the lock screen, so no chip steps aside for it there.
             .filter {
-                if (isForLockscreen) it.isAllowedOnLockscreen() else !it.isOwnedByForegroundApp()
+                // The top app is behind the lock screen, so no chip steps aside for it there.
+                if (isForLockscreen) {
+                    it.isAllowedOnLockscreen()
+                } else {
+                    // The device is still locked behind an app over the keyguard.
+                    !it.isOwnedByForegroundApp() &&
+                        (isKeyguardGone || it.isAllowedOnLockscreen())
+                }
             }
     }
 
@@ -503,6 +515,20 @@ constructor(
                         if (isOnLockscreen != it) currentShownPopupChipId = null
                         isOnLockscreen = it
                     }
+            }
+
+            launch {
+                // The bouncer is not the lock screen either, so the status bar island waits, as
+                // the home status bar does, until the keyguard goes away or is occluded.
+                keyguardTransitionInteractor
+                    .isFinishedIn(Scenes.Gone, KeyguardState.GONE)
+                    .collect { isKeyguardGone = it }
+            }
+
+            launch {
+                keyguardTransitionInteractor
+                    .isFinishedIn(Scenes.Occluded, KeyguardState.OCCLUDED)
+                    .collect { isKeyguardOccluded = it }
             }
 
             launch {
