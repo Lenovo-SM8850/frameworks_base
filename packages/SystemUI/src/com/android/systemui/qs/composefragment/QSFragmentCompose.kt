@@ -1081,13 +1081,22 @@ constructor(
                         CompositionLocalProvider(LocalColorOSGlassBlur provides qqsGlassBlur) {
                             // The large screen panel's tiles keep to its columns, centred.
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                                QuickQuickSettings(
-                                    viewModel = viewModel.quickQuickSettingsViewModel,
-                                    modifier =
-                                        if (colorOSTablet) Modifier.width(colorOSMetrics.width)
-                                        else Modifier,
-                                    listening = isListening,
-                                )
+                                if (LocalQsPanelStyle.current == QsPanelStyle.ONEUI &&
+                                    liquidGlassOn
+                                ) {
+                                    OneUiQuickQuickSettings(
+                                        viewModel = viewModel.quickQuickSettingsViewModel,
+                                        listening = isListening,
+                                    )
+                                } else {
+                                    QuickQuickSettings(
+                                        viewModel = viewModel.quickQuickSettingsViewModel,
+                                        modifier =
+                                            if (colorOSTablet) Modifier.width(colorOSMetrics.width)
+                                            else Modifier,
+                                        listening = isListening,
+                                    )
+                                }
                             }
                         }
                     }

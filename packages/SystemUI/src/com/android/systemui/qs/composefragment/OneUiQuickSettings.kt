@@ -54,8 +54,10 @@ import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,21 +79,34 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.fastMap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
+import com.android.compose.animation.scene.ContentScope
 import com.android.systemui.brightness.domain.model.GammaBrightness
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.brightness.ui.viewmodel.Drag
 import com.android.systemui.common.shared.model.Icon
+import com.android.systemui.compose.modifiers.sysuiResTag
+import com.android.systemui.grid.ui.compose.VerticalSpannedGrid
 import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
+import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.panels.ui.compose.TileListener
+import com.android.systemui.qs.panels.ui.compose.qsTileColumnSpacing
+import com.android.systemui.qs.panels.ui.compose.qsTileRowSpacing
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSPanelStyle
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.verticalSquish
+import com.android.systemui.qs.panels.ui.viewmodel.QuickQuickSettingsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.shared.style.LiquidGlassControl
+import com.android.systemui.qs.shared.style.LocalGlassBlurAlpha
 import com.android.systemui.qs.shared.style.glassPress
 import com.android.systemui.qs.shared.style.glassRim
 import com.android.systemui.qs.shared.style.liquidGlassOn
+import com.android.systemui.qs.shared.ui.QuickSettings.Elements.toElementKey
 import com.android.systemui.res.R
 import com.android.systemui.util.policy.PolicyRestriction
 import kotlin.math.roundToInt
@@ -104,6 +119,7 @@ private val OneUiCardCorner = 36.dp
 private val OneUiToggleSize = 58.dp
 internal val OneUiSliderHeight = 72.dp
 private val OneUiDiscInPill = 52.dp
+private val OneUiQqsDiscInset = 8.dp
 private const val OneUiToggleColumns = 4
 private const val OneUiToggleRows = 2
 
@@ -205,7 +221,11 @@ fun OneUiQuickSettingsPanel(
 }
 
 @Composable
-private fun OneUiPill(tile: TileViewModel, modifier: Modifier = Modifier) {
+private fun OneUiPill(
+    tile: TileViewModel,
+    modifier: Modifier = Modifier,
+    discSize: Dp = OneUiDiscInPill,
+) {
     val (uiState, icon) = rememberTileState(tile)
     val active = uiState.visualState == Tile.STATE_ACTIVE
     Row(
@@ -221,7 +241,7 @@ private fun OneUiPill(tile: TileViewModel, modifier: Modifier = Modifier) {
         horizontalArrangement = spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OneUiDisc(icon, active, OneUiDiscInPill)
+        OneUiDisc(icon, active, discSize)
         Column(Modifier.weight(1f)) {
             Text(
                 text = uiState.label,
@@ -603,4 +623,72 @@ private fun OneUiIdleMedia() {
             style = MaterialTheme.typography.titleSmall,
         )
     }
+}
+
+/**
+ * Collapsed Quick Settings tiles for One UI when Liquid Glass is on, using the same glass pill and
+ * disc surfaces as the expanded panel while keeping the QQS grid and fade-out transition.
+ */
+@Composable
+internal fun ContentScope.OneUiQuickQuickSettings(
+    viewModel: QuickQuickSettingsViewModel,
+    listening: () -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val columns = viewModel.columns
+    val sizedTiles = viewModel.tileViewModels
+    val tiles = sizedTiles.fastMap { it.tile }
+    val squishiness by viewModel.squishinessViewModel.squishiness.collectAsStateWithLifecycle()
+    val classicStyle = rememberQSPanelStyle()
+    val tileHeight = CommonTileDefaults.TileHeight
+    val discSize = minOf(OneUiDiscInPill, tileHeight - OneUiQqsDiscInset * 2)
+
+    Box(modifier = modifier) {
+        GridAnchor()
+
+        val spans by remember(sizedTiles) { derivedStateOf { sizedTiles.fastMap { it.width } } }
+        VerticalSpannedGrid(
+            columns = columns,
+            columnSpacing = qsTileColumnSpacing(columns),
+            rowSpacing = qsTileRowSpacing(columns, classicStyle),
+            spans = spans,
+            modifier = Modifier.sysuiResTag("qqs_tile_layout"),
+            verticalAlignment = Alignment.CenterVertically,
+            keys = { sizedTiles[it].tile.spec },
+        ) { spanIndex, _, _, _ ->
+            val sized = sizedTiles[spanIndex]
+            val key = sized.tile.spec.toElementKey()
+            val outerGlass = LocalGlassBlurAlpha.current
+            val glass =
+                remember(outerGlass, key) {
+                    {
+                        val sceneAlpha =
+                            if (layoutState.currentTransition == null) {
+                                if (layoutState.currentScene == SceneKeys.QuickQuickSettings) 1f
+                                else 0f
+                            } else {
+                                key.currentAlpha() ?: 0f
+                            }
+                        outerGlass() * sceneAlpha
+                    }
+                }
+            Element(key, Modifier) {
+                CompositionLocalProvider(LocalGlassBlurAlpha provides glass) {
+                    val tileModifier =
+                        Modifier.fillMaxWidth()
+                            .height(tileHeight)
+                            .verticalSquish { squishiness }
+                    if (classicStyle || sized.isIcon) {
+                        Box(tileModifier, contentAlignment = Alignment.Center) {
+                            OneUiToggle(sized.tile, tileHeight, interactive = listening())
+                        }
+                    } else {
+                        OneUiPill(sized.tile, tileModifier, discSize = discSize)
+                    }
+                }
+            }
+        }
+    }
+
+    TileListener(tiles, listening)
 }
