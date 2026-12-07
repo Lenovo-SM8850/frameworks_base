@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import com.android.compose.modifiers.onUnplaced
 import com.android.internal.graphics.drawable.AxBlurCustomization
 import com.android.internal.graphics.drawable.AxBlurRimPainter
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
@@ -1112,7 +1113,13 @@ val LocalGlassClipWindow =
     compositionLocalOf<() -> androidx.compose.ui.geometry.Rect?> { { null } }
 
 @Composable
-fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0, clipSideways: Boolean = false): Modifier {
+fun Modifier.glassBlurRegion(
+    shape: Shape,
+    material: Int = 0,
+    clipSideways: Boolean = false,
+    fadeRadius: Boolean = false,
+    keepWhenFaded: Boolean = false,
+): Modifier {
     val view = LocalView.current
     val drawable = remember(view) { arrayOfNulls<BackgroundBlurDrawable>(1) }
     // Light text would disappear over bright content, so its glass is toned down there.
@@ -1143,8 +1150,18 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0, clipSideways: Bool
     // The shade blur toggle: off, the shade glass falls back to solid panels.
     val shadeBlur = com.android.systemui.shade.rememberShadeBlur()
     val radius = if (shadeBlur) tileRadius else 0
-    SideEffect { if (radius <= 0) drawable[0]?.setVisible(false, false) }
-    DisposableEffect(view) { onDispose { drawable[0]?.setVisible(false, false) } }
+    SideEffect {
+        if (radius <= 0 && drawable[0]?.setVisible(false, false) == true) {
+            view.postInvalidateOnAnimation()
+        }
+    }
+    DisposableEffect(view) {
+        onDispose {
+            if (drawable[0]?.setVisible(false, false) == true) {
+                view.postInvalidateOnAnimation()
+            }
+        }
+    }
     if (radius <= 0) return this
     val visible = remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val fade = LocalGlassBlurAlpha.current
@@ -1158,14 +1175,29 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0, clipSideways: Bool
     val rimRect = remember { RectF() }
     val rimRadii = remember { FloatArray(8) }
     val overArtPath = remember { Path() }
-    LaunchedEffect(fade, allowed) {
+    // A kept region stays at the lowest alpha and radius a region is reported with. It tells
+    // SurfaceFlinger that this window draws its own glass, so the window blur under it takes no
+    // tint of its own while the glass is away.
+    val radiusAt = { alpha: Float ->
+        when {
+            alpha < GLASS_BLUR_MIN_ALPHA -> 1
+            fadeRadius -> (radius * alpha).toInt().coerceAtLeast(1)
+            else -> radius
+        }
+    }
+    LaunchedEffect(fade, allowed, radius, fadeRadius, keepWhenFaded) {
         androidx.compose.runtime.snapshotFlow {
                 if (allowed()) (fade() * ShadeLaunchFade.alpha).coerceIn(0f, 1f) else 0f
             }
             .collect { alpha ->
                 val blur = drawable[0] ?: return@collect
-                if (alpha < 0.01f) blur.setVisible(false, false)
-                else blur.setAlpha((alpha * 255).toInt())
+                val faded = alpha < GLASS_BLUR_MIN_ALPHA
+                if (faded && !keepWhenFaded) {
+                    if (blur.setVisible(false, false)) view.postInvalidateOnAnimation()
+                } else {
+                    if (fadeRadius || keepWhenFaded) blur.setBlurRadius(radiusAt(alpha))
+                    blur.setAlpha(if (faded) 1 else (alpha * 255).toInt())
+                }
             }
     }
     fun visibleBounds(): androidx.compose.ui.geometry.Rect {
@@ -1243,7 +1275,11 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0, clipSideways: Bool
             else view.viewTreeObserver.removeOnPreDrawListener(listener)
         }
     }
-    return onGloballyPositioned { coordinates ->
+    return onUnplaced {
+            placed[0] = null
+            if (drawable[0]?.setVisible(false, false) == true) view.postInvalidateOnAnimation()
+        }
+        .onGloballyPositioned { coordinates ->
             placed[0] = coordinates
             visible.value = currentBounds()
         }
@@ -1259,9 +1295,13 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0, clipSideways: Bool
                 visible.value
                 var shown = currentBounds()
                 // Window blur ignores view alpha: it follows the launch fade by hand.
-                val alpha = (fade() * ShadeLaunchFade.alpha).coerceIn(0f, 1f)
-                if (!allowed() || alpha < 0.01f || shown.width < 1f || shown.height < 1f) {
-                    drawable[0]?.setVisible(false, false)
+                val alpha =
+                    if (allowed()) (fade() * ShadeLaunchFade.alpha).coerceIn(0f, 1f) else 0f
+                val faded = alpha < GLASS_BLUR_MIN_ALPHA
+                if ((faded && !keepWhenFaded) || shown.width < 1f || shown.height < 1f) {
+                    if (drawable[0]?.setVisible(false, false) == true) {
+                        view.postInvalidateOnAnimation()
+                    }
                     return@onDrawBehind
                 }
                 shown = clippedCorners(corner, shown, size, rimRadii)
@@ -1297,7 +1337,7 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0, clipSideways: Bool
                 blur.setVisible(true, false)
                 blur.setMaterial(glassMaterial)
                 blur.setColor(0)
-                blur.setBlurRadius(radius)
+                blur.setBlurRadius(radiusAt(alpha))
                 blur.setCornerRadius(
                     rimRadii[0],
                     rimRadii[1],
@@ -1308,7 +1348,7 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0, clipSideways: Bool
                     rimRadii[4],
                     rimRadii[5],
                 )
-                blur.setAlpha((alpha * 255).toInt())
+                blur.setAlpha(if (faded) 1 else (alpha * 255).toInt())
                 blur.setBounds(
                     shown.left.toInt(),
                     shown.top.toInt(),
@@ -1320,6 +1360,7 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0, clipSideways: Bool
         }
 }
 
+private const val GLASS_BLUR_MIN_ALPHA = 0.01f
 private const val OVER_ART_FILL = 0.12f
 
 /**
