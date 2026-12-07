@@ -1159,7 +1159,30 @@ constructor(
                                 PanelStyleHeader(headerStyle, title = false)
                             }
                         } else if (!colorOSStyle || (colorOSTablet && !dualShadeLayout)) {
+                            val outerGlass = LocalGlassBlurAlpha.current
+                            val qqsGlass =
+                                remember(outerGlass) {
+                                    {
+                                        // Follow layoutState rather than isListening(): shared
+                                        // Remix tiles stay placed in QQS until synchronizeQsState
+                                        // snaps to QuickSettings, so gating on progress < 1f drops
+                                        // their blur a frame early.
+                                        val sceneAlpha =
+                                            if (layoutState.currentTransition == null) {
+                                                if (layoutState.currentScene == QuickQuickSettings) {
+                                                    1f
+                                                } else {
+                                                    0f
+                                                }
+                                            } else {
+                                                QuickQuickSettings.rootElementKey.currentAlpha()
+                                                    ?: 0f
+                                            }
+                                        outerGlass() * sceneAlpha
+                                    }
+                                }
                             CompositionLocalProvider(
+                                LocalGlassBlurAlpha provides qqsGlass,
                                 LocalColorOSTablet provides colorOSTablet,
                                 LocalColorOSTabletItemContent provides colorOSItemContent,
                             ) {
@@ -1276,24 +1299,39 @@ constructor(
                 HarmonyTitle(Modifier.graphicsLayer { alpha = viewModel.expansionState.progress })
             }
             Element(PanelStyleHeaderKey, Modifier) {
-                if (style == QsPanelStyle.MYUI) {
-                    MyUiHeader(
-                        tiles = tiles,
-                        brightnessViewModel = containerViewModel.brightnessSliderViewModel,
-                        audioVolumeInteractor = audioVolumeInteractor,
-                        mediaViewModelFactory = viewModel.mediaViewModelFactory,
-                        mediaBehavior = viewModel.qsMediaUiBehavior,
-                        showMedia = viewModel.qsMediaVisible,
-                        interactive = interactive,
-                    )
-                } else {
-                    HarmonyHeader(
-                        tiles = tiles,
-                        mediaViewModelFactory = viewModel.mediaViewModelFactory,
-                        mediaBehavior = viewModel.qsMediaUiBehavior,
-                        showMedia = viewModel.qsMediaVisible,
-                        interactive = interactive,
-                    )
+                val outerGlass = LocalGlassBlurAlpha.current
+                val headerGlass =
+                    remember(outerGlass) {
+                        {
+                            val sceneAlpha =
+                                if (layoutState.currentTransition == null) {
+                                    if (layoutState.currentScene == contentKey) 1f else 0f
+                                } else {
+                                    PanelStyleHeaderKey.currentAlpha() ?: 0f
+                                }
+                            outerGlass() * sceneAlpha
+                        }
+                    }
+                CompositionLocalProvider(LocalGlassBlurAlpha provides headerGlass) {
+                    if (style == QsPanelStyle.MYUI) {
+                        MyUiHeader(
+                            tiles = tiles,
+                            brightnessViewModel = containerViewModel.brightnessSliderViewModel,
+                            audioVolumeInteractor = audioVolumeInteractor,
+                            mediaViewModelFactory = viewModel.mediaViewModelFactory,
+                            mediaBehavior = viewModel.qsMediaUiBehavior,
+                            showMedia = viewModel.qsMediaVisible,
+                            interactive = interactive,
+                        )
+                    } else {
+                        HarmonyHeader(
+                            tiles = tiles,
+                            mediaViewModelFactory = viewModel.mediaViewModelFactory,
+                            mediaBehavior = viewModel.qsMediaUiBehavior,
+                            showMedia = viewModel.qsMediaVisible,
+                            interactive = interactive,
+                        )
+                    }
                 }
             }
         }
@@ -1402,6 +1440,22 @@ constructor(
             }
             if (viewModel.isQsEnabled) {
                 Element(Elements.QuickSettingsContent, modifier = Modifier.weight(1f)) {
+                    // Window blur regions ignore the scene transition's alpha on this element;
+                    // follow its fade curve so tile glass reveals with the tiles, not before them.
+                    val outerGlass = LocalGlassBlurAlpha.current
+                    val contentGlass =
+                        remember(outerGlass) {
+                            {
+                                val sceneAlpha =
+                                    if (layoutState.currentTransition == null) {
+                                        if (layoutState.currentScene == QuickSettings) 1f else 0f
+                                    } else {
+                                        Elements.QuickSettingsContent.currentAlpha() ?: 0f
+                                    }
+                                outerGlass() * sceneAlpha
+                            }
+                        }
+                    CompositionLocalProvider(LocalGlassBlurAlpha provides contentGlass) {
                     // scrollState never changes
                     LaunchedEffect(Unit) {
                         snapshotFlow { viewModel.isQsFullyCollapsed }
@@ -1859,6 +1913,7 @@ constructor(
                                 }
                             }
                         }
+                    }
                     }
                 }
                 // The ColorOS panel has no footer, its buttons are in the header.
