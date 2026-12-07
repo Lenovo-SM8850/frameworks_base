@@ -454,6 +454,8 @@ public final class NotificationPanelViewController implements
     private boolean mBlockingExpansionForCurrentTouch;
     // Following variables maintain state of events when input focus transfer may occur.
     private boolean mExpectingSynthesizedDown;
+    /** Whether the split dual shade was last applied while the shade was fully collapsed. */
+    private boolean mDualShadeSplitCollapsed = true;
     private boolean mLastEventSynthesizedDown;
 
     /** Current dark amount that follows regular interpolation curve of animation. */
@@ -970,12 +972,15 @@ public final class NotificationPanelViewController implements
     }
 
     private void updateDualShadeAvailability() {
-        mDualShadeController.setAvailable(!mSplitShadeEnabled && mBarState == SHADE);
+        mDualShadeController.setAvailable(mBarState == SHADE, mSplitShadeEnabled);
     }
 
     private void applyDualShadeProgress(float progress, boolean driveQs) {
         final boolean active = mDualShadeController.isActive();
-        final float p = active && !isFullyCollapsed() ? progress : 0f;
+        // The split shade keeps both sides in place and hides one of them: the progress is only
+        // ever at one of its ends there.
+        final boolean splitShade = mDualShadeController.isActiveInSplitShade();
+        final float p = (active || splitShade) && !isFullyCollapsed() ? progress : 0f;
         final float width = mView.getWidth();
         final float sign = mView.isLayoutRtl() ? -1f : 1f;
         final float notificationsTranslation = active ? -sign * p * width : 0f;
@@ -983,7 +988,7 @@ public final class NotificationPanelViewController implements
         // Lunaris' switch: the panels cross-fade on a smoothstep, and the rows bow by their depth
         // while they slide.
         mNotificationStackScrollLayoutController.setMaxAlphaForDualShade(
-                active ? 1f - LunarisQsMotion.panelSwipeAlpha(p) : 1f);
+                active || splitShade ? 1f - LunarisQsMotion.panelSwipeAlpha(p) : 1f);
         final boolean switching = active && mDualShadeController.isTransitioning()
                 && p > 0f && p < 1f;
         mNotificationStackScrollLayoutController.setDualShadeSwitchArc(switching ? p : -1f,
@@ -991,8 +996,18 @@ public final class NotificationPanelViewController implements
         mQsController.setDualShadeSwitchArc(switching ? p : -1f,
                 mDualShadeController.isSwitchFromQs());
         mScrimController.setNotificationsTranslationX(notificationsTranslation);
-        mQsController.applyDualShadeProgress(active ? p : 1f,
+        mQsController.applyDualShadeProgress(active || splitShade ? p : 1f,
                 active ? sign * (1f - p) * width : 0f, active && driveQs);
+    }
+
+    /** Whether the dual shade hides the side of the split shade that the point is on. */
+    private boolean isOnHiddenDualShadeSide(float x, float y) {
+        if (!mDualShadeController.isActiveInSplitShade() || isFullyCollapsed()) {
+            return false;
+        }
+        final View stack = mNotificationStackScrollLayoutController.getView();
+        return mQsController.isOnHiddenDualShadeSide(x, y, stack.getX(),
+                stack.getX() + stack.getWidth());
     }
 
     private void updateQsExpandNotificationsAlpha() {
@@ -1056,9 +1071,12 @@ public final class NotificationPanelViewController implements
         }
 
         @Override
-        public void onActiveChanged(boolean active) {
-            applyDualShadeProgress(0f, false);
-            if (active && !isFullyCollapsed() && mQsController.getExpanded()) {
+        public void onActiveChanged(boolean active, boolean sideKept) {
+            // The quick settings are always expanded in the split shade. A side kept from it sets
+            // them as a switch to that panel does.
+            applyDualShadeProgress(mDualShadeController.getProgress(),
+                    sideKept && !isFullyCollapsed());
+            if (active && !sideKept && !isFullyCollapsed() && mQsController.getExpanded()) {
                 mDualShadeController.snapToPanel(true);
             }
             mQsController.updateExpansion();
@@ -1286,7 +1304,10 @@ public final class NotificationPanelViewController implements
         // when we switch between split shade and regular shade we want to enforce setting qs to
         // the default state: expanded for split shade and collapsed otherwise
         if (!isKeyguardShowing() && isPanelExpanded()) {
-            mQsController.setExpanded(mSplitShadeEnabled);
+            // The dual shade keeps the quick settings side across the switch, and its quick
+            // settings panel has them expanded.
+            mQsController.setExpanded(mSplitShadeEnabled
+                    || (mDualShadeController.isActive() && mDualShadeController.isQsPanel()));
         }
         if (isKeyguardShowing() && mQsController.getExpanded() && mSplitShadeEnabled) {
             // In single column keyguard - when you swipe from the top - QS is fully expanded and
@@ -1623,6 +1644,8 @@ public final class NotificationPanelViewController implements
                 return;
             }
             mDualShadeController.snapToPanel(true);
+        } else if (mDualShadeController.isActiveInSplitShade()) {
+            mDualShadeController.snapToPanel(true);
         }
         if (mQsController.isExpansionEnabled()) {
             mQsController.setExpandImmediate(true);
@@ -1653,6 +1676,9 @@ public final class NotificationPanelViewController implements
 
     @Override
     public void expandToNotifications() {
+        if (mDualShadeController.isActiveInSplitShade()) {
+            mDualShadeController.snapToPanel(false);
+        }
         if (mSplitShadeEnabled && (isShadeFullyExpanded() || isExpandingOrCollapsing())) {
             return;
         }
@@ -2229,11 +2255,19 @@ public final class NotificationPanelViewController implements
     }
 
     private void updatePanelExpanded() {
+        final boolean fullyCollapsed = isFullyCollapsed();
+        if (mDualShadeController.isActiveInSplitShade()
+                && fullyCollapsed != mDualShadeSplitCollapsed) {
+            // The split shade shows its notifications while closed, for heads-up, and its side
+            // once it opens, which an input transfer reaches after the expanded flag below.
+            mDualShadeSplitCollapsed = fullyCollapsed;
+            applyDualShadeProgress(mDualShadeController.getProgress(), false);
+        }
         boolean isExpanded = !isFullyCollapsed() || mExpectingSynthesizedDown;
         if (isPanelExpanded() != isExpanded) {
             setExpandedOrAwaitingInputTransfer(isExpanded);
             updateSystemUiStateFlags();
-            if (mDualShadeController.isActive()) {
+            if (mDualShadeController.isActive() || mDualShadeController.isActiveInSplitShade()) {
                 applyDualShadeProgress(mDualShadeController.getProgress(), false);
             }
             if (!isExpanded) {
@@ -4312,7 +4346,9 @@ public final class NotificationPanelViewController implements
             if (mQsController.disallowTouches()) {
                 mShadeLog.logMotionEvent(event,
                         "NPVC not intercepting touch, panel touches disallowed");
-                return false;
+                // The hidden side of the split shade gets no touches either way.
+                return event.getActionMasked() == MotionEvent.ACTION_DOWN
+                        && isOnHiddenDualShadeSide(event.getX(), event.getY());
             }
             initDownStates(event);
             // Do not let touches go to shade or QS if the bouncer is visible,
@@ -4323,6 +4359,11 @@ public final class NotificationPanelViewController implements
                 return true;
             }
             if (mDualShadeController.onInterceptTouchEvent(event)) {
+                return true;
+            }
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN
+                    && isOnHiddenDualShadeSide(event.getX(), event.getY())) {
+                // The hidden side gets no touches. The panel handles them, as on its empty space.
                 return true;
             }
             if (mCommandQueue.panelsEnabled()
@@ -4520,6 +4561,20 @@ public final class NotificationPanelViewController implements
                 }
                 if (mDualShadeController.onTouchEvent(event)) {
                     return true;
+                }
+            } else if (mDualShadeController.isActiveInSplitShade() && isFullyCollapsed()) {
+                final int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    // The quick settings do not handle the touches beside them in the split
+                    // shade, which is where their swipe area is, so the side is picked here.
+                    final boolean qs =
+                            mQsController.isDualShadeQsOpenEvent(event);
+                    mDualShadeController.snapToPanel(qs);
+                } else if (action == MotionEvent.ACTION_UP
+                        || action == MotionEvent.ACTION_CANCEL) {
+                    // The shade stayed closed: a later open, such as a heads-up drag, starts
+                    // from the notifications side.
+                    mDualShadeController.snapToPanel(false);
                 }
             }
 

@@ -41,7 +41,8 @@ import javax.inject.Inject;
 
 /**
  * Splits the unlocked shade into a notifications panel and a quick settings panel, opened from
- * either side of the status bar and switched with a horizontal swipe.
+ * either side of the status bar and switched with a horizontal swipe. The split shade keeps its
+ * two sides where they are and shows only the one it was opened from.
  */
 @SysUISingleton
 public class DualShadeController implements TunerService.Tunable, Dumpable {
@@ -65,7 +66,11 @@ public class DualShadeController implements TunerService.Tunable, Dumpable {
 
         void onProgressChanged(float progress, boolean driveQs);
 
-        void onActiveChanged(boolean active);
+        /**
+         * @param sideKept whether the layout changed under the dual shade, between the panels and
+         *                 the split shade, which keeps the side that is shown
+         */
+        void onActiveChanged(boolean active, boolean sideKept);
     }
 
     private final int mDefaultQsSwipeArea;
@@ -75,6 +80,7 @@ public class DualShadeController implements TunerService.Tunable, Dumpable {
     private Callback mCallback;
     private boolean mEnabled;
     private boolean mAvailable;
+    private boolean mSplitShade;
     private int mQsSwipeArea;
 
     private float mProgress;
@@ -111,24 +117,36 @@ public class DualShadeController implements TunerService.Tunable, Dumpable {
     public void onTuningChanged(String key, String newValue) {
         if (DUAL_SHADE.equals(key)) {
             boolean wasActive = isActive();
+            boolean wasInSplitShade = isActiveInSplitShade();
             mEnabled = TunerService.parseIntegerSwitch(newValue, false);
-            onActiveMaybeChanged(wasActive);
+            onActiveMaybeChanged(wasActive, wasInSplitShade);
         } else if (QS_SWIPE_AREA.equals(key)) {
             mQsSwipeArea = clampSwipeArea(TunerService.parseInteger(newValue, mDefaultQsSwipeArea));
         }
     }
 
-    void setAvailable(boolean available) {
-        if (mAvailable == available) {
+    void setAvailable(boolean available, boolean splitShade) {
+        if (mAvailable == available && mSplitShade == splitShade) {
             return;
         }
         boolean wasActive = isActive();
+        boolean wasInSplitShade = isActiveInSplitShade();
         mAvailable = available;
-        onActiveMaybeChanged(wasActive);
+        mSplitShade = splitShade;
+        onActiveMaybeChanged(wasActive, wasInSplitShade);
     }
 
+    /** Whether the shade is split into the two panels that slide. */
     public boolean isActive() {
-        return mEnabled && mAvailable;
+        return mEnabled && mAvailable && !mSplitShade;
+    }
+
+    /**
+     * Whether the split shade shows one of its sides only, the one {@link #isQsPanel} tells. Its
+     * sides do not slide, and no swipe switches between them.
+     */
+    public boolean isActiveInSplitShade() {
+        return mEnabled && mAvailable && mSplitShade;
     }
 
     public boolean isQsPanel() {
@@ -354,17 +372,20 @@ public class DualShadeController implements TunerService.Tunable, Dumpable {
         }
     }
 
-    private void onActiveMaybeChanged(boolean wasActive) {
+    private void onActiveMaybeChanged(boolean wasActive, boolean wasInSplitShade) {
         boolean active = isActive();
-        if (active == wasActive) {
+        boolean inSplitShade = isActiveInSplitShade();
+        if (active == wasActive && inSplitShade == wasInSplitShade) {
             return;
         }
+        boolean sideKept = (wasActive || wasInSplitShade) && (active || inSplitShade);
+        boolean qsPanel = sideKept && isQsPanel();
         cancelAnimator();
         endDrag();
         mCanSwipe = false;
-        mProgress = 0f;
+        mProgress = qsPanel ? 1f : 0f;
         if (mCallback != null) {
-            mCallback.onActiveChanged(active);
+            mCallback.onActiveChanged(active, sideKept);
         }
     }
 
@@ -401,7 +422,8 @@ public class DualShadeController implements TunerService.Tunable, Dumpable {
     @Override
     public void dump(@NonNull PrintWriter pw, @NonNull String[] args) {
         pw.println("DualShadeController:");
-        pw.println("  enabled=" + mEnabled + " available=" + mAvailable);
+        pw.println("  enabled=" + mEnabled + " available=" + mAvailable
+                + " splitShade=" + mSplitShade);
         pw.println("  qsSwipeArea=" + mQsSwipeArea + " progress=" + mProgress);
         pw.println("  dragging=" + mDragging + " animating=" + (mAnimator != null));
     }

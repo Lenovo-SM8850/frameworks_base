@@ -680,6 +680,39 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
                 : mDualShadeAlpha);
     }
 
+    /** Whether the split shade shows its notifications side only, under the dual shade. */
+    private boolean isDualShadeQsHidden() {
+        return mDualShade.isActiveInSplitShade() && mDualShadeAlpha <= 0f;
+    }
+
+    /** Whether the split shade shows its quick settings side only, under the dual shade. */
+    private boolean isDualShadeNotificationsHidden() {
+        return mDualShade.isActiveInSplitShade() && mDualShadeAlpha > 0f;
+    }
+
+    /**
+     * Whether the point is below the header, on the side of the split shade that the dual shade
+     * does not show: beside the quick settings, or beside the notifications, which lie between
+     * [stackLeft] and [stackRight].
+     */
+    boolean isOnHiddenDualShadeSide(float x, float y, float stackLeft, float stackRight) {
+        if (!mDualShade.isActiveInSplitShade() || y < mQsFrame.getTop()) {
+            return false;
+        }
+        return isDualShadeQsHidden()
+                ? x < stackLeft || x > stackRight
+                : isSplitShadeAndTouchXOutsideQs(x);
+    }
+
+    /**
+     * Whether a touch on the closed shade opens the quick settings side of the split shade under
+     * the dual shade, by the rule that opens the quick settings panel in portrait.
+     */
+    boolean isDualShadeQsOpenEvent(MotionEvent event) {
+        return isQsFragmentCreated() && isExpansionEnabled() && isOpenQsEvent(event)
+                && event.getY(event.getActionIndex()) < getStatusBarTouchTarget();
+    }
+
     /** */
     @VisibleForTesting
     boolean isExpandImmediate() {
@@ -758,7 +791,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
         float region = w * 1.f / 4.f; // TODO overlay region fraction?
         boolean showQsOverride = false;
 
-        if (mDualShade.isActive()) {
+        if (mDualShade.isActive() || mDualShade.isActiveInSplitShade()) {
             showQsOverride = mDualShade.isInQsSwipeArea(x, mPanelView.getWidth(),
                     mPanelView.isLayoutRtl());
         } else switch (mOneFingerQuickSettingsIntercept) {
@@ -1502,7 +1535,9 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
             int clipBottom = (int) (bottom - currentTranslation - mQsFrame.getTop());
             mVisible = qsVisible;
             ScrimUtils.get().setQsVisible(mVisible);
-            mQs.setQsVisible(qsVisible);
+            // The quick settings draw their tile backgrounds as blur regions, which the alpha of
+            // the frame does not hide, and are told when the dual shade hides their side.
+            mQs.setQsVisible(qsVisible && !isDualShadeQsHidden());
             if (mEnableClipping || dualShade) {
                 mQs.setFancyClipping(
                         mDisplayLeftInset,
@@ -1521,7 +1556,10 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
         // (e.g. portrait tablet) so the rounded corners are not visible at the bottom,
         // in this case they are rendered off-screen
         final int notificationsScrimBottom = mSplitShadeEnabled ? bottom : bottom + radius;
-        mScrimController.setNotificationsBounds(left, top, right, notificationsScrimBottom);
+        // The notifications scrim has no height, and so is not drawn, while the dual shade hides
+        // the notifications side of the split shade.
+        mScrimController.setNotificationsBounds(left, top, right,
+                isDualShadeNotificationsHidden() ? top : notificationsScrimBottom);
 
         if (mApplyClippingImmediatelyListener != null) {
             mApplyClippingImmediatelyListener.onQsClippingImmediatelyApplied(clipStatusView,
@@ -1866,6 +1904,18 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
         return mConflictingExpansionGesture;
     }
 
+    /** How far from the top a touch counts as one on the status bar. */
+    private int getStatusBarTouchTarget() {
+        int statusBarTouchTarget = mStatusBarMinHeight;
+        if (mPanelView != null && mPanelView.getContext().getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE) {
+            statusBarTouchTarget = Math.max(mStatusBarMinHeight, (int) TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_DIP, 48,
+                    mPanelView.getContext().getResources().getDisplayMetrics()));
+        }
+        return statusBarTouchTarget;
+    }
+
     /** handles touches in Qs panel area */
     private final com.android.systemui.gaming.GameGestureGate mGameGestureGate =
             new com.android.systemui.gaming.GameGestureGate();
@@ -1883,14 +1933,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
             mShadeLog.logMotionEvent(event, "handleQsTouch: touch outside QS");
             return false;
         }
-        int statusBarTouchTarget = mStatusBarMinHeight;
-        if (mPanelView != null && mPanelView.getContext().getResources().getConfiguration().orientation
-                == Configuration.ORIENTATION_LANDSCAPE) {
-            statusBarTouchTarget = Math.max(mStatusBarMinHeight, (int) TypedValue.applyDimension(
-                    TypedValue.COMPLEX_UNIT_DIP, 48,
-                    mPanelView.getContext().getResources().getDisplayMetrics()));
-        }
-        boolean isInStatusBar = event.getY(event.getActionIndex()) < statusBarTouchTarget;
+        boolean isInStatusBar = event.getY(event.getActionIndex()) < getStatusBarTouchTarget();
         if (isInStatusBar && !isSwipeDisabled) {
             if (Flags.statusBarLongPressGestureDetectorPerDisplay()) {
                 int shadeDisplayId = mShadeDisplaysInteractorLazy.get().getDisplayId().getValue();
