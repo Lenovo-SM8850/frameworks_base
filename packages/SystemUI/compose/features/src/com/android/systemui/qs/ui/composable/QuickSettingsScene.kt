@@ -43,6 +43,7 @@ import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -93,7 +94,11 @@ import com.android.systemui.notifications.ui.composable.StackPlaceholder
 import com.android.systemui.notifications.ui.modifier.drawPunchHole
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.footer.ui.compose.FooterActionsWithAnimatedVisibility
+import com.android.systemui.qs.panels.ui.compose.LocalQsGridFit
+import com.android.systemui.qs.panels.ui.compose.QsGridFit
 import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
+import com.android.systemui.qs.panels.ui.compose.qsGridContent
+import com.android.systemui.qs.panels.ui.compose.qsGridViewport
 import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.style.ShadeGlass
 import com.android.systemui.qs.shared.ui.QuickSettings
@@ -496,7 +501,8 @@ private fun ContentScope.QuickSettingsContent(
                     .overscroll(verticalOverscrollEffect)
                     .padding(bottom = paddingBottomPx),
         ) {
-            Box(modifier = Modifier.fillMaxSize().weight(1f)) {
+            val gridFit = remember { QsGridFit() }
+            Box(modifier = Modifier.fillMaxSize().weight(1f).qsGridViewport(gridFit)) {
                 Column(
                     modifier =
                         Modifier.disableSwipesWhenScrolling()
@@ -506,6 +512,7 @@ private fun ContentScope.QuickSettingsContent(
                             .wrapContentHeight(unbounded = true)
                             .align(Alignment.TopCenter)
                             .sysuiResTag("expanded_qs_scroll_view")
+                            .qsGridContent(gridFit)
                 ) {
                     with(LocalWindowSizeClass.current) {
                         when {
@@ -522,19 +529,21 @@ private fun ContentScope.QuickSettingsContent(
                         }
                     }
                     Spacer(modifier = Modifier.height(16.dp))
-                    if (modularPanel != null) {
-                        ModularQsGrid(
-                            panel = modularPanel,
-                            containerViewModel = viewModel.qsContainerViewModel,
-                        )
-                    } else {
-                        QuickSettingsContent(
-                            viewModel = viewModel.qsContainerViewModel,
-                            mediaInRow = viewModel.qsContainerViewModel.showMediaInRow,
-                            isTransitioningFromQuickSettingsToShade =
-                                isTransitioningFromQuickSettingsToShade,
-                            modifier = Modifier.padding(horizontal = shadeHorizontalPadding),
-                        )
+                    CompositionLocalProvider(LocalQsGridFit provides gridFit) {
+                        if (modularPanel != null) {
+                            ModularQsGrid(
+                                panel = modularPanel,
+                                containerViewModel = viewModel.qsContainerViewModel,
+                            )
+                        } else {
+                            QuickSettingsContent(
+                                viewModel = viewModel.qsContainerViewModel,
+                                mediaInRow = viewModel.qsContainerViewModel.showMediaInRow,
+                                isTransitioningFromQuickSettingsToShade =
+                                    isTransitioningFromQuickSettingsToShade,
+                                modifier = Modifier.padding(horizontal = shadeHorizontalPadding),
+                            )
+                        }
                     }
                 }
             }

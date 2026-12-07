@@ -16,6 +16,7 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import android.content.res.Configuration
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Arrangement.spacedBy
@@ -49,6 +50,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.integerResource
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -75,6 +80,8 @@ import com.android.systemui.qs.panels.shared.model.remixRowsPerPage
 import com.android.systemui.qs.panels.ui.compose.Dimensions.FooterHeight
 import com.android.systemui.qs.panels.ui.compose.Dimensions.InterPageSpacing
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalRemixQsStyle
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.tileLook
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.tileShapeStyle
 import com.android.systemui.qs.panels.ui.compose.toolbar.EditModeButton
 import com.android.systemui.qs.panels.ui.viewmodel.InfiniteGridViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.PaginatedGridViewModel
@@ -112,11 +119,38 @@ constructor(
                 delegateGridLayout.viewModelFactory.create()
             }
 
-        val rows = viewModel.rows
         // The Remix looks have tiles that span rows, so their pages are cut by cells.
         val remixStyle = LocalRemixQsStyle.current
         val remixTweaks = LocalQsTweaks.current
         val remixTheme = LocalQsStyle.current
+        // A stored row count below the rows that fit sets the rows, else the panel fills its height.
+        val gridFit = LocalQsGridFit.current
+        val tileLook = tileLook(tileShapeStyle())
+        val rowSpacing =
+            remixTweaks.spacing?.dp
+                ?: tileLook.spacing
+                ?: dimensionResource(R.dimen.qs_tile_margin_vertical)
+        val fittedRows =
+            with(LocalDensity.current) {
+                fitGridRows(
+                    (gridFit?.availableHeightPx ?: 0) - FooterHeight.roundToPx(),
+                    tileLook.height.roundToPx(),
+                    rowSpacing.roundToPx(),
+                )
+            }
+        val defaultRows = integerResource(R.integer.quick_settings_paginated_grid_num_rows)
+        val fillRows = if (fittedRows > 0) maxOf(defaultRows, fittedRows) else 0
+        val isLandscape =
+            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        LaunchedEffect(fillRows, isLandscape) {
+            if (fillRows > 0) viewModel.recordFitRows(fillRows, isLandscape)
+        }
+        val rows =
+            when {
+                fillRows == 0 -> viewModel.rows
+                viewModel.isRowsSet -> minOf(viewModel.rows, fillRows)
+                else -> fillRows
+            }
         val freePlacement = remixFreePlacement()
         val remixFree = remixStyle && freePlacement
         val pageRows = if (remixStyle) remixTweaks.remixRowsPerPage(rows) else rows
@@ -194,7 +228,9 @@ constructor(
             PreviewPagerEffects(preview, pagerState, pages, places.orEmpty())
         }
 
-        Column(modifier.logNestedScroll(logBuffer)) {
+        Column(
+            modifier.logNestedScroll(logBuffer).onSizeChanged { gridFit?.gridHeightPx = it.height }
+        ) {
             val contentPaddingValue =
                 if (pages.size > 1) {
                     InterPageSpacing

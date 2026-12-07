@@ -16,6 +16,7 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import android.content.res.Configuration
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
 import androidx.compose.foundation.layout.Box
@@ -28,13 +29,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -271,24 +279,57 @@ fun <T> AxQsTileGrid(
     showLabels: Boolean,
     circleCells: Boolean,
     modifier: Modifier = Modifier,
+    fit: QsGridFit? = null,
+    storedRows: Int? = null,
+    onRowsFit: suspend (rows: Int, isLandscape: Boolean) -> Unit = { _, _ -> },
     content: @Composable (AxQsGridItem<T>) -> Unit,
     label: @Composable (AxQsGridItem<T>) -> Unit = {},
 ) {
     val look = LocalModularQsLook.current
-    val pages =
-        remember(items, columns, rows) {
-            if (rows == null) listOf(items) else items.chunked(columns * rows)
-        }
-    BoxWithConstraints(modifier.fillMaxWidth()) {
+    var dotsHeightPx by remember { mutableIntStateOf(0) }
+    BoxWithConstraints(
+        modifier.fillMaxWidth().onSizeChanged { fit?.gridHeightPx = it.height }
+    ) {
         val tileHeight =
             if (circleCells) axQsGridCellWidth(maxWidth, columns, spacing) / look.cellAspect
             else AxTileDefaults.TileHeight * LocalTileScale.current
         val rowSpacing = look.labelRowGap?.takeIf { showLabels } ?: spacing
+        val rowHeight = tileHeight + if (showLabels) AX_TILE_LABEL_HEIGHT else 0.dp
+        val fittedRows =
+            with(LocalDensity.current) {
+                val available = fit?.availableHeightPx ?: 0
+                val height = rowHeight.roundToPx()
+                val gap = rowSpacing.roundToPx()
+                val unpaged = fitGridRows(available, height, gap)
+                if (unpaged > 0 && items.size > columns * unpaged) {
+                    fitGridRows(available - dotsHeightPx, height, gap).coerceAtLeast(1)
+                } else {
+                    unpaged
+                }
+            }
+        val isLandscape =
+            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        LaunchedEffect(fittedRows, isLandscape) {
+            if (fittedRows > 0) onRowsFit(fittedRows, isLandscape)
+        }
+        // A stored count below the rows that fit sets the rows. Otherwise a panel with pages fills
+        // its height, and one that shows all tiles at once keeps doing so.
+        val pageRows =
+            when {
+                fittedRows == 0 -> storedRows ?: rows
+                storedRows != null && storedRows < fittedRows -> storedRows
+                rows != null -> fittedRows
+                else -> null
+            }
+        val pages =
+            remember(items, columns, pageRows) {
+                if (pageRows == null) listOf(items) else items.chunked(columns * pageRows)
+            }
         val page: @Composable (List<AxQsGridItem<T>>) -> Unit = { pageItems ->
             AxQsGrid(
                 items = pageItems,
                 columns = columns,
-                rowHeight = tileHeight + if (showLabels) AX_TILE_LABEL_HEIGHT else 0.dp,
+                rowHeight = rowHeight,
                 spacing = spacing,
                 rowSpacing = rowSpacing,
                 modifier = Modifier.fillMaxWidth(),
@@ -332,7 +373,8 @@ fun <T> AxQsTileGrid(
                     activeColor = ModularQsColors.onPanel(),
                     nonActiveColor = ModularQsColors.onPanel().copy(alpha = 0.3f),
                     showArrows = false,
-                    modifier = Modifier.padding(top = 12.dp),
+                    modifier =
+                        Modifier.onSizeChanged { dotsHeightPx = it.height }.padding(top = 12.dp),
                 )
             }
         }

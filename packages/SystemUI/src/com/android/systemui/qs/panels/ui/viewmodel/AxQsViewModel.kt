@@ -15,6 +15,7 @@ import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.lifecycle.Hydrator
 import com.android.systemui.qs.QSHost
 import com.android.systemui.qs.panels.data.repository.AxQsSettingsRepository
+import com.android.systemui.qs.panels.domain.interactor.QSPaginatedRowsInteractor
 import com.android.systemui.qs.panels.shared.model.AxQsControl
 import com.android.systemui.qs.panels.shared.model.AxQsGridLayout
 import com.android.systemui.qs.panels.shared.model.AxQsGridPosition
@@ -38,6 +39,7 @@ constructor(
     @Assisted val style: ModularQsStyle,
     private val repository: AxQsSettingsRepository,
     @ShadeDisplayAware private val context: Context,
+    private val rowsInteractor: QSPaginatedRowsInteractor,
 ) : ExclusiveActivatable() {
     private val hydrator = Hydrator("AxQsViewModel")
     private val defaultTileIds = QSHost.getDefaultSpecs(context.resources)
@@ -62,6 +64,27 @@ constructor(
             initialValue = repository.colorOsArtFill.value,
             source = repository.colorOsArtFill,
         )
+
+    private val rows: Int by
+        hydrator.hydratedStateOf(
+            traceName = "rows",
+            initialValue = rowsInteractor.rows.value,
+            source = rowsInteractor.rows,
+        )
+
+    private val isRowsSet: Boolean by
+        hydrator.hydratedStateOf(
+            traceName = "isRowsSet",
+            initialValue = rowsInteractor.isRowsSet.value,
+            source = rowsInteractor.isRowsSet,
+        )
+
+    /** The rows of a tile page set in Settings, null while none are. */
+    val storedRows: Int?
+        get() = rows.takeIf { isRowsSet }
+
+    suspend fun recordFitRows(rows: Int, isLandscape: Boolean) =
+        rowsInteractor.recordFitRows(rows, isLandscape)
 
     /** Large screens keep the tile size and show as many columns as fit. */
     val isLargeScreen: Boolean

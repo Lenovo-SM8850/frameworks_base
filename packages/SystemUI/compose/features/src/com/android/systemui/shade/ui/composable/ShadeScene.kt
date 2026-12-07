@@ -44,6 +44,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -133,9 +134,13 @@ import com.android.systemui.qs.footer.ui.compose.FooterActionsWithAnimatedVisibi
 import com.android.systemui.qs.panels.shared.flags.QsLayoutMode
 import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
+import com.android.systemui.qs.panels.ui.compose.LocalQsGridFit
 import com.android.systemui.qs.panels.ui.compose.LocalRemixQsPanel
+import com.android.systemui.qs.panels.ui.compose.QsGridFit
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
+import com.android.systemui.qs.panels.ui.compose.qsGridContent
+import com.android.systemui.qs.panels.ui.compose.qsGridViewport
 import com.android.systemui.qs.panels.ui.compose.remixPlayerInQqs
 import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
 import com.android.systemui.qs.shared.style.GlassFade
@@ -1058,34 +1063,39 @@ private fun ContentScope.SplitShade(
 
                                 Element(QS.rootElementKey, Modifier) {
                                     Column {
+                                        val gridFit = remember { QsGridFit() }
                                         Box(
                                             Modifier.weight(1f)
+                                                .qsGridViewport(gridFit)
                                                 .sysuiResTag("expanded_qs_scroll_view")
                                                 .verticalScroll(rememberScrollState())
                                                 .wrapContentHeight(
                                                     align = Alignment.Top,
                                                     unbounded = true,
                                                 )
+                                                .qsGridContent(gridFit)
                                         ) {
-                                            if (modularPanel != null) {
-                                                ModularQsGrid(
-                                                    panel = modularPanel,
-                                                    containerViewModel = qsContainerViewModel,
-                                                )
-                                            } else {
-                                                QuickSettingsContent(
-                                                    qsContainerViewModel,
-                                                    mediaInRow = false,
-                                                    mediaSquishiness =
-                                                        if (TileRevealFlag.isEnabledInSingleShade) {
-                                                            { 1f }
-                                                        } else {
-                                                            { tileSquishiness }
-                                                        },
-                                                    // In Split Shade, the notification scrim does not
-                                                    // slide down from the top of the screen.
-                                                    enableRevealEffect = false,
-                                                )
+                                            CompositionLocalProvider(LocalQsGridFit provides gridFit) {
+                                                if (modularPanel != null) {
+                                                    ModularQsGrid(
+                                                        panel = modularPanel,
+                                                        containerViewModel = qsContainerViewModel,
+                                                    )
+                                                } else {
+                                                    QuickSettingsContent(
+                                                        qsContainerViewModel,
+                                                        mediaInRow = false,
+                                                        mediaSquishiness =
+                                                            if (TileRevealFlag.isEnabledInSingleShade) {
+                                                                { 1f }
+                                                            } else {
+                                                                { tileSquishiness }
+                                                            },
+                                                        // In Split Shade, the notification scrim does not
+                                                        // slide down from the top of the screen.
+                                                        enableRevealEffect = false,
+                                                    )
+                                                }
                                             }
                                         }
                                         if (modularPanel == null) {

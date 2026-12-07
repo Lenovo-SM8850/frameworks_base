@@ -115,11 +115,15 @@ import com.android.systemui.qs.flags.QsDetailedView
 import com.android.systemui.qs.panels.shared.flags.QsLayoutMode
 import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
+import com.android.systemui.qs.panels.ui.compose.LocalQsGridFit
 import com.android.systemui.qs.panels.ui.compose.LocalRemixQsPanel
+import com.android.systemui.qs.panels.ui.compose.QsGridFit
 import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
 import com.android.systemui.qs.panels.ui.compose.TileDetails
 import com.android.systemui.qs.panels.ui.compose.TileGrid
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsBrightness
+import com.android.systemui.qs.panels.ui.compose.qsGridContent
+import com.android.systemui.qs.panels.ui.compose.qsGridViewport
 import com.android.systemui.qs.panels.ui.compose.remixSliderPlace
 import com.android.systemui.qs.panels.ui.compose.toolbar.Toolbar
 import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
@@ -463,35 +467,40 @@ private fun ContentScope.QuickSettingsContainer(
             }
 
             ShadeBodyState.Default -> {
-                if (modularPanel != null) {
-                    ModularQsGrid(
-                        panel = modularPanel,
-                        containerViewModel = containerViewModel,
-                        modifier =
-                            Modifier.verticalScroll(rememberScrollState())
-                                .padding(vertical = QuickSettingsShade.Dimensions.VerticalPadding)
-                                .navigationBarsPadding()
-                                .sysuiResTag("quick_settings_panel"),
-                    )
-                } else {
-                    val fade by
-                        transition.animateFloat(
-                            transitionSpec = { tween(fadeOutDuration) },
-                            label = "QuickSettingsGlassFade",
-                        ) {
-                            if (it == EnterExitState.Visible) 1f else 0f
-                        }
-                    GlassFade({ fade }) {
-                        QuickSettingsLayout(
-                            qsContainerViewModel = containerViewModel,
-                            contentViewModel = contentViewModel,
-                            toolbarViewModelFactory = contentViewModel.toolbarViewModelFactory,
-                            buildNumberViewModelFactory = contentViewModel.buildNumberViewModelFactory,
-                            isTransparencyEnabled = contentViewModel.isTransparencyEnabled,
-                            volumeSliderViewModel = contentViewModel.volumeSliderViewModel,
-                            audioDetailsViewModelFactory = contentViewModel.audioDetailsViewModelFactory,
-                            modifier = Modifier.sysuiResTag("quick_settings_panel"),
+                val gridFit = remember { QsGridFit() }
+                CompositionLocalProvider(LocalQsGridFit provides gridFit) {
+                    if (modularPanel != null) {
+                        ModularQsGrid(
+                            panel = modularPanel,
+                            containerViewModel = containerViewModel,
+                            modifier =
+                                Modifier.qsGridViewport(gridFit)
+                                    .verticalScroll(rememberScrollState())
+                                    .qsGridContent(gridFit)
+                                    .padding(vertical = QuickSettingsShade.Dimensions.VerticalPadding)
+                                    .navigationBarsPadding()
+                                    .sysuiResTag("quick_settings_panel"),
                         )
+                    } else {
+                        val fade by
+                            transition.animateFloat(
+                                transitionSpec = { tween(fadeOutDuration) },
+                                label = "QuickSettingsGlassFade",
+                            ) {
+                                if (it == EnterExitState.Visible) 1f else 0f
+                            }
+                        GlassFade({ fade }) {
+                            QuickSettingsLayout(
+                                qsContainerViewModel = containerViewModel,
+                                contentViewModel = contentViewModel,
+                                toolbarViewModelFactory = contentViewModel.toolbarViewModelFactory,
+                                buildNumberViewModelFactory = contentViewModel.buildNumberViewModelFactory,
+                                isTransparencyEnabled = contentViewModel.isTransparencyEnabled,
+                                volumeSliderViewModel = contentViewModel.volumeSliderViewModel,
+                                audioDetailsViewModelFactory = contentViewModel.audioDetailsViewModelFactory,
+                                modifier = Modifier.sysuiResTag("quick_settings_panel"),
+                            )
+                        }
                     }
                 }
             }
@@ -762,6 +771,7 @@ private fun ContentScope.QuickSettingsLayoutWithAdaptiveScrolling(
     val limitTilesGridHeight = elements.last() != QsShadeComponent.TILES_GRID
 
     val scrollState = rememberScrollState()
+    val gridFit = LocalQsGridFit.current
 
     LaunchedEffectWithLifecycle(Unit) { scrollState.scrollTo(0) }
 
@@ -770,7 +780,7 @@ private fun ContentScope.QuickSettingsLayoutWithAdaptiveScrolling(
         if (limitTilesGridHeight) {
             modifier
         } else {
-            modifier.verticalScroll(scrollState)
+            modifier.qsGridViewport(gridFit).verticalScroll(scrollState).qsGridContent(gridFit)
         }
 
     val footerBarContent: @Composable ColumnScope.() -> Unit = {
@@ -795,7 +805,14 @@ private fun ContentScope.QuickSettingsLayoutWithAdaptiveScrolling(
                 // Important: Only one vertical scroll should be applied at once.
                 // We apply it to the grid when its height is limited, otherwise we
                 // apply it to the quick settings container.
-                Column(Modifier.weight(1f, fill = false).verticalScroll(scrollState)) { tiles() }
+                Column(
+                    Modifier.weight(1f, fill = false)
+                        .qsGridViewport(gridFit)
+                        .verticalScroll(scrollState)
+                        .qsGridContent(gridFit)
+                ) {
+                    tiles()
+                }
 
                 FadingHorizontalDivider(visible = scrollState.canScrollForward)
             } else {
@@ -823,7 +840,16 @@ private fun ContentScope.LegacyQuickSettingsLayoutContent(
 
     LaunchedEffectWithLifecycle(Unit) { scrollState.scrollTo(0) }
 
-    Column(modifier = modifier.fillMaxWidth().verticalScroll(scrollState)) {
+    val gridFit = LocalQsGridFit.current
+
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .qsGridViewport(gridFit)
+                .verticalScroll(scrollState)
+                .qsGridContent(gridFit)
+    ) {
         if (showMedia) {
             media()
             VerticalSeparator(QuickSettingsShade.Dimensions.VerticalPadding)

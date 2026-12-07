@@ -343,6 +343,9 @@ internal fun ContentScope.AxQsMixedGrid(
                     showLabels = showTileLabels,
                     circleCells = circleCells,
                     modifier = Modifier.width(tileWidth),
+                    fit = LocalQsGridFit.current.takeUnless { compact },
+                    storedRows = axQsViewModel.storedRows,
+                    onRowsFit = axQsViewModel::recordFitRows,
                     content = itemContent,
                     label = { item ->
                         (item.value as? AxQsGridValue.Tile)?.let { AxTileGridLabel(it.viewModel, item.span) }
