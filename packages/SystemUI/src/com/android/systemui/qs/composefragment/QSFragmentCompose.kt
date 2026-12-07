@@ -1351,8 +1351,8 @@ constructor(
         val alpha =
             remember(outer) {
                 {
-                    if (viewModel.isQsVisibleAndAnyShadeExpanded) {
-                        outer() * viewModel.viewAlpha * colorOSLaunchGlassFade(launchProgress)
+                    if (viewModel.isQsVisibleAndAnyShadeExpanded && !viewModel.isEditing) {
+                        outer() * viewModel.glassAlpha * colorOSLaunchGlassFade(launchProgress)
                     } else {
                         0f
                     }
