@@ -11,6 +11,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -47,27 +48,43 @@ internal fun cosPressScale(width: Float, height: Float, dp: Float): Float {
 }
 
 @Composable
+internal fun rememberCosPressScale(
+    interaction: InteractionSource,
+    widthPx: Float,
+    heightPx: Float,
+    pressedScale: Float? = null,
+    press: SpringSpec<Float>? = null,
+    release: SpringSpec<Float>? = null,
+): State<Float> {
+    val pressed by interaction.collectIsPressedAsState()
+    val dp = LocalDensity.current.density
+    val sized = if (widthPx > 0f && heightPx > 0f) cosPressScale(widthPx, heightPx, dp) else 0.92f
+    val long =
+        if (widthPx > 0f && heightPx > 0f) max(widthPx, heightPx) / max(1f, min(widthPx, heightPx))
+        else 1f
+    val candy = long > 2f
+    return animateFloatAsState(
+        if (pressed) pressedScale ?: sized else 1f,
+        if (pressed) press ?: cosSpring(0f, if (candy) 0.3f else 0.25f)
+        else release ?: cosSpring(if (candy) 0.5f else 0.6f, 0.5f),
+        label = "cosPress",
+    )
+}
+
+@Composable
 internal fun Modifier.cosPress(
     interaction: InteractionSource,
     pressedScale: Float? = null,
     press: SpringSpec<Float>? = null,
     release: SpringSpec<Float>? = null,
 ): Modifier {
-    val pressed by interaction.collectIsPressedAsState()
-    val dp = LocalDensity.current.density
-    var sized by remember { mutableFloatStateOf(0.92f) }
-    var long by remember { mutableFloatStateOf(1f) }
-    val candy = long > 2f
+    var widthPx by remember { mutableFloatStateOf(0f) }
+    var heightPx by remember { mutableFloatStateOf(0f) }
     val scale by
-        animateFloatAsState(
-            if (pressed) pressedScale ?: sized else 1f,
-            if (pressed) press ?: cosSpring(0f, if (candy) 0.3f else 0.25f)
-            else release ?: cosSpring(if (candy) 0.5f else 0.6f, 0.5f),
-            label = "cosPress",
-        )
+        rememberCosPressScale(interaction, widthPx, heightPx, pressedScale, press, release)
     return onSizeChanged {
-            sized = cosPressScale(it.width.toFloat(), it.height.toFloat(), dp)
-            long = max(it.width, it.height).toFloat() / max(1, min(it.width, it.height))
+            widthPx = it.width.toFloat()
+            heightPx = it.height.toFloat()
         }
         .graphicsLayer {
             scaleX = scale

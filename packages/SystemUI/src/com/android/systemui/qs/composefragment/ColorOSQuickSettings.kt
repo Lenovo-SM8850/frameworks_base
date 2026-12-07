@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -91,6 +92,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,6 +104,7 @@ import com.airbnb.lottie.compose.rememberLottieComposition
 import com.airbnb.lottie.compose.rememberLottieDynamicProperties
 import com.airbnb.lottie.compose.rememberLottieDynamicProperty
 import com.android.compose.animation.Expandable
+import com.android.compose.animation.rememberExpandableController
 import com.android.compose.animation.scene.ContentScope
 import com.android.settingslib.volume.domain.interactor.AudioVolumeInteractor
 import com.android.settingslib.volume.shared.model.AudioStream
@@ -112,6 +115,7 @@ import com.android.systemui.brightness.ui.viewmodel.Drag
 import com.android.systemui.cos.cosPress
 import com.android.systemui.cos.cosSpring
 import com.android.systemui.cos.cosStretch
+import com.android.systemui.cos.rememberCosPressScale
 import com.android.systemui.common.ui.compose.PagerDots
 import com.android.systemui.grid.ui.compose.GridSpan
 import com.android.systemui.grid.ui.compose.PlacedGridItem
@@ -139,6 +143,7 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSGlassTileMa
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSSwitchArc
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSTileRim
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberColorOSGlassBlur
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberColorOSGlassHold
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.InfiniteGridLayout
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.SharedQsAppearanceSettings
@@ -1275,9 +1280,12 @@ private fun ColorOSHeaderButton(
 ) {
     val pressSource = remember { MutableInteractionSource() }
     val onLightImage by QsHeaderImageTint.lightFlow(region).collectAsState()
+    val buttonPx = with(LocalDensity.current) { ColorOSHeaderButtonSize.toPx() }
+    val pressScale = rememberCosPressScale(pressSource, buttonPx, buttonPx)
+    val controller = rememberExpandableController(color = { Color.Transparent }, shape = CircleShape)
+    val glassHeld = rememberColorOSGlassHold(controller)
     Expandable(
-        color = Color.Unspecified,
-        shape = CircleShape,
+        controller = controller,
         onClick = onClick,
         onLongClick = onLongClick,
         interactionSource = pressSource,
@@ -1296,20 +1304,43 @@ private fun ColorOSHeaderButton(
                         b.bottom.roundToInt(),
                     )
                 }
-                .cosPress(pressSource)
                 .semantics {
                     role = Role.Button
                     contentDescription = description
-                }
-                .glassSurface(glass, CircleShape),
+                },
     ) {
-        Box(Modifier.size(ColorOSHeaderButtonSize), contentAlignment = Alignment.Center) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                tint = if (onLightImage) ColorOSHeaderIconOnLightImage else glass.iconOff,
-                modifier = Modifier.size(iconSize),
-            )
+        // The plate is drawn inside the expandable so the launch grows it with the glyph. While
+        // the glass is held back it is the flat fill, so no blur region is left in place.
+        val glassBlur = LocalColorOSGlassBlur.current
+        CompositionLocalProvider(LocalColorOSGlassBlur provides glassBlur.takeUnless { glassHeld }) {
+            Box(Modifier.size(ColorOSHeaderButtonSize), contentAlignment = Alignment.Center) {
+                // Resized in layout, as the blur region does not follow a graphicsLayer scale.
+                Box(
+                    Modifier.layout { measurable, _ ->
+                            val base = ColorOSHeaderButtonSize.roundToPx()
+                            val scaled = (base * pressScale.value).roundToInt().coerceAtLeast(1)
+                            val placeable = measurable.measure(Constraints.fixed(scaled, scaled))
+                            layout(base, base) {
+                                placeable.place((base - scaled) / 2, (base - scaled) / 2)
+                            }
+                        }
+                        .glassSurface(
+                            if (glassHeld) glass.copy(blurred = false) else glass,
+                            CircleShape,
+                        )
+                )
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = if (onLightImage) ColorOSHeaderIconOnLightImage else glass.iconOff,
+                    modifier =
+                        Modifier.size(iconSize).graphicsLayer {
+                            val s = pressScale.value
+                            scaleX = s
+                            scaleY = s
+                        },
+                )
+            }
         }
     }
 }

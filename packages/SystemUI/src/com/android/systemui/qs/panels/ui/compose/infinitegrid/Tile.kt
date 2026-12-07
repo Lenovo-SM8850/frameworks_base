@@ -853,14 +853,14 @@ fun ContentScope.Tile(
 private const val ColorOSGlassHoldFrames = 2
 
 /**
- * Whether the glass of the tile is to be held back: from the moment its transition starts, while
- * its dialog is up, and for [ColorOSGlassHoldFrames] frames after the overlay is gone. The overlay
- * replays what the tile recorded, and a blur region drawn in that replay is reported at the place
- * of the replay. One that is drawn again in place the moment the transition ends can still be seen
- * there for a few frames as a plate the size of the cell.
+ * Whether the glass of a tile or a button is to be held back: from the moment its transition
+ * starts, while its dialog is up, and for [ColorOSGlassHoldFrames] frames after the overlay is
+ * gone. The overlay replays what the expandable recorded, and a blur region drawn in that replay is
+ * reported at the place of the replay. One that is drawn again in place the moment the transition
+ * ends can still be seen there for a few frames as a plate the size of the cell.
  */
 @Composable
-private fun rememberColorOSGlassHold(controller: ExpandableController): Boolean {
+internal fun rememberColorOSGlassHold(controller: ExpandableController): Boolean {
     val busy = controller.isAnimating || controller.isDialogShowing
     var settled by remember { mutableStateOf(true) }
     LaunchedEffect(busy) {
