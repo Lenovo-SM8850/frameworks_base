@@ -1975,12 +1975,13 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             mScrimBehind.setGlassAlpha(mColorOSBouncerProgress);
             return;
         }
-        // On the lock screen the panel is expanded while only the keyguard shows, so there the
-        // glass follows QS and the pull into the full shade instead.
-        final boolean keyguardGlass = mState == ScrimState.KEYGUARD
-                && (mQsExpansion > 0f || mTransitionToFullShadeProgress > 0f);
+        // The glass is set on the whole lock screen and shade, also while its alpha is 0: its
+        // region then stays as a mark that the shade draws its own glass, which keeps the window
+        // blur under it untinted from its first frame, before the glass comes in, to its last.
+        // The brightness mirror keeps only that mark while the window blur fades out under it.
+        final boolean mirror = mState == ScrimState.BRIGHTNESS_MIRROR;
         final boolean glass = (mState == ScrimState.UNLOCKED || mState == ScrimState.SHADE_LOCKED
-                || keyguardGlass) && isColorOSBackdrop();
+                || mState == ScrimState.KEYGUARD || mirror) && isColorOSBackdrop();
         if (!glass) {
             mScrimBehind.setGlass(0, 0);
             mScrimBehind.setGlassAlpha(Float.NaN);
@@ -1993,13 +1994,15 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             }
             // The scrim behind stays clear under this glass, so its alpha cannot carry the glass.
             // While the expansion does not set the scrims, as on unlock, the expansion is stale.
+            // On the lock screen the panel is expanded while only the keyguard shows, so there the
+            // glass follows QS and the pull into the full shade instead.
             final float fraction = mState == ScrimState.KEYGUARD
                     ? colorOSBlurFraction(0f,
                             Math.max(mQsExpansion, mTransitionToFullShadeProgress), isSplitShade())
                     : getColorOSBlurFraction();
             // It leaves with an activity launch from the shade, as the panel glass does.
             mScrimBehind.setGlassAlpha(
-                    isExpansionSettingScrims() ? fraction * mColorOSLaunchFade : 0f);
+                    isExpansionSettingScrims() && !mirror ? fraction * mColorOSLaunchFade : 0f);
         }
     }
 
