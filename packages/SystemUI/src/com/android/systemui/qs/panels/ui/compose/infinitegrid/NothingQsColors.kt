@@ -22,10 +22,31 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
+import com.android.systemui.qs.shared.style.liquidGlassOn
 import com.android.systemui.res.R
 
 /** Whether the Nothing style uses the Nothing OS 5.0 palette, see [NothingQsColors]. */
 internal val LocalNothingQsOsColors = compositionLocalOf { false }
+
+/**
+ * Whether the panel is the flat Nothing OS 5.0 one, which is opaque and follows the theme
+ * whether or not Liquid Glass is on.
+ */
+internal val LocalNothingQsFlatPanel = compositionLocalOf { false }
+
+/**
+ * Color of content drawn on the QS panel itself rather than on a tile: the Nothing content
+ * color over the flat Nothing panel, white over the Liquid Glass panel, which is dark in both
+ * themes, and [default] otherwise.
+ */
+@Composable
+@ReadOnlyComposable
+fun qsPanelContentColor(default: Color): Color =
+    when {
+        LocalNothingQsFlatPanel.current -> NothingQsColors.content
+        liquidGlassOn -> Color.White
+        else -> default
+    }
 
 /**
  * Colors of the Nothing QS panel style. With the dark grey color style they are the dark grey and

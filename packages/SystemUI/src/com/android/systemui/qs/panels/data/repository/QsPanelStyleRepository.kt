@@ -204,6 +204,18 @@ constructor(
                 readInt(Settings.System.QS_NOTHING_COLOR_STYLE, 1) != 0,
             )
 
+    /** Whether the Nothing style takes the flat Nothing OS 5.0 colors, which are 1. */
+    val nothingFlatPanel: StateFlow<Boolean> =
+        systemSettings
+            .intSetting(Settings.System.QS_NOTHING_COLOR_STYLE, 1)
+            .map { it == 1 }
+            .distinctUntilChanged()
+            .stateIn(
+                scope,
+                SharingStarted.Eagerly,
+                readInt(Settings.System.QS_NOTHING_COLOR_STYLE, 1) == 1,
+            )
+
     /** Whether the media card of the ColorOS style fills with the album art. */
     val colorOSMediaArtFill: StateFlow<Boolean> =
         systemSettings

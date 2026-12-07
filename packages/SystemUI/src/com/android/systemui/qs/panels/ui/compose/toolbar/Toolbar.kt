@@ -72,12 +72,12 @@ import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsButtonViewModel
 import com.android.systemui.qs.footer.ui.compose.rememberSystemSettingEnabled
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsPanelContentColor
 import com.android.systemui.qs.panels.ui.compose.toolbar.Toolbar.TransitionKeys.SecurityInfoKey
 import com.android.systemui.qs.panels.ui.viewmodel.TextFeedbackContentViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.TextFeedbackViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.PowerMenuToggleButtonUiState
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
-import com.android.systemui.qs.shared.style.liquidGlassOn
 import com.android.systemui.qs.ui.compose.borderOnFocus
 import com.android.systemui.res.R
 
@@ -311,11 +311,10 @@ private fun PowerMenuToggleButton(
     }
 }
 
-/** White over the Liquid Glass panel, which is dark in both themes. */
 @Composable
 @ReadOnlyComposable
 private fun toolbarContentColor(): Color =
-    if (liquidGlassOn) Color.White else MaterialTheme.colorScheme.onSurface
+    qsPanelContentColor(MaterialTheme.colorScheme.onSurface)
 
 // TODO(b/394738023): Use com.android.systemui.common.ui.compose.Icon instead.
 @Composable

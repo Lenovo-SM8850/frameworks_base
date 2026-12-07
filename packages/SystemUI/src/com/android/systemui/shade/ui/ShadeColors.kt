@@ -267,7 +267,8 @@ object ShadeColors {
      * 5.0 style and the dark grey one keep the shade of the shade color style. Read here and not
      * cached, like the panel style, so that it follows the settings at once.
      */
-    private fun isNothingFlatPanel(context: Context): Boolean {
+    @JvmStatic
+    fun isNothingFlatPanel(context: Context): Boolean {
         val resolver = context.contentResolver
         return Settings.System.getIntForUser(
             resolver, Settings.System.QS_PANEL_STYLE, 0, UserHandle.USER_CURRENT

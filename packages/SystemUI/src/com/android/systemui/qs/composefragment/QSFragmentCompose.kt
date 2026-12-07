@@ -203,6 +203,7 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSTablet
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSGlassBlur
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberColorOSGlassBlur
 import com.android.systemui.qs.panels.ui.compose.LocalColorOSTabletItemContent
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsFlatPanel
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsOsColors
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsStyle
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingSliderContent
@@ -394,6 +395,8 @@ constructor(
                                 qsPanelStyleRepository.tweaks.collectAsStateWithLifecycle()
                             val nothingOsColors by
                                 qsPanelStyleRepository.nothingOsColors.collectAsStateWithLifecycle()
+                            val nothingFlatPanel by
+                                qsPanelStyleRepository.nothingFlatPanel.collectAsStateWithLifecycle()
                             CompositionLocalProvider(
                                 LocalQsPanelStyle provides panelStyle,
                                 LocalColorOSQsStyle provides colorOSStyle,
@@ -414,6 +417,7 @@ constructor(
                                 LocalQsBrightness provides
                                     viewModel.containerViewModel.brightnessSliderViewModel,
                                 LocalNothingQsOsColors provides (nothingStyle && nothingOsColors),
+                                LocalNothingQsFlatPanel provides (nothingStyle && nothingFlatPanel),
                                 LocalColorOSGlassClipOut provides glassClipOut,
                             ) {
                                 val slidersInGrid =

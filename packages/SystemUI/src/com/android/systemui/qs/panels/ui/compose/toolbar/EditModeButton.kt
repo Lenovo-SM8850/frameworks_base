@@ -16,8 +16,6 @@
 
 package com.android.systemui.qs.panels.ui.compose.toolbar
 
-import com.android.systemui.qs.shared.style.liquidGlassOn
-import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +60,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import com.android.compose.lifecycle.DisposableEffectWithLifecycle
 import com.android.systemui.common.ui.icons.Edit
 import com.android.systemui.compose.modifiers.sysuiResTag
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsPanelContentColor
 import com.android.systemui.qs.panels.ui.compose.toolbar.EditModeButtonDefaults.SpacingBetweenTooltipAndAnchor
 import com.android.systemui.qs.panels.ui.compose.toolbar.EditModeButtonDefaults.TooltipMaxWidth
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.EditModeButtonViewModel
@@ -79,11 +78,9 @@ fun EditModeButton(
     if (!viewModel.isEditButtonVisible) {
         return
     }
-    // The Liquid Glass panel is dark in both themes.
     CompositionLocalProvider(
         value =
-            LocalContentColor provides
-                if (liquidGlassOn) Color.White else MaterialTheme.colorScheme.onSurface
+            LocalContentColor provides qsPanelContentColor(MaterialTheme.colorScheme.onSurface)
     ) {
         val tooltipState = rememberTooltipState(isPersistent = true)
         val showTooltip = isVisible && viewModel.showTooltip

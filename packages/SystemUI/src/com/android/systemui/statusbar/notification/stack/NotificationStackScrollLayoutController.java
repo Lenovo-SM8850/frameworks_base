@@ -295,9 +295,13 @@ public class NotificationStackScrollLayoutController implements Dumpable {
                                 Settings.Secure.getUriFor(key), false, mGlassObserver,
                                 UserHandle.USER_ALL);
                     }
-                    mView.getContext().getContentResolver().registerContentObserver(
-                            Settings.System.getUriFor(Settings.System.QS_PANEL_STYLE), false,
-                            mGlassObserver, UserHandle.USER_ALL);
+                    for (String key : new String[] {
+                            Settings.System.QS_PANEL_STYLE,
+                            Settings.System.QS_NOTHING_COLOR_STYLE}) {
+                        mView.getContext().getContentResolver().registerContentObserver(
+                                Settings.System.getUriFor(key), false, mGlassObserver,
+                                UserHandle.USER_ALL);
+                    }
                     mView.updateDecorViews();
                     final int newBarState = mStatusBarStateController.getState();
                     if (newBarState != mBarState) {
