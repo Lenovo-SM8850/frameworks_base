@@ -91,12 +91,13 @@ internal fun VerticalBrightnessSlider(
     modifier: Modifier = Modifier,
     width: Dp? = SliderWidth,
     corner: Dp = SliderWidth / 2,
+    iconScale: Float = 1f,
 ) {
     val gamma = viewModel.currentBrightness.value
     val icon = painterResource(R.drawable.ic_brightness_full)
     // Hold the space until the first real value, so the media card keeps its width.
     if (gamma == BrightnessSliderViewModel.initialValue.value) {
-        EmptySlider(icon, modifier, width, corner)
+        EmptySlider(icon, modifier, width, corner, iconScale)
         return
     }
     val min = viewModel.minBrightness.value
@@ -116,6 +117,7 @@ internal fun VerticalBrightnessSlider(
         modifier = modifier,
         width = width,
         corner = corner,
+        iconScale = iconScale,
         label = stringResource(R.string.quick_settings_brightness_dialog_title),
         onChange = { f ->
             dragging = f
@@ -138,6 +140,7 @@ internal fun VerticalVolumeSlider(
     modifier: Modifier = Modifier,
     width: Dp? = SliderWidth,
     corner: Dp = SliderWidth / 2,
+    iconScale: Float = 1f,
 ) {
     val model by
         remember(interactor) { interactor.getAudioStream(MusicStream) }
@@ -148,7 +151,7 @@ internal fun VerticalVolumeSlider(
     var sentLevel by remember { mutableStateOf(-1) }
     val stream = model
     if (stream == null) {
-        EmptySlider(icon, modifier, width, corner)
+        EmptySlider(icon, modifier, width, corner, iconScale)
         return
     }
     val range = (stream.maxVolume - stream.minVolume).coerceAtLeast(1)
@@ -160,6 +163,7 @@ internal fun VerticalVolumeSlider(
         modifier = modifier,
         width = width,
         corner = corner,
+        iconScale = iconScale,
         label = stringResource(R.string.stream_music),
         onChange = { f ->
             dragging = f
@@ -178,7 +182,13 @@ internal fun VerticalVolumeSlider(
 
 /** The slider's track and icon, shown until its value loads. */
 @Composable
-private fun EmptySlider(icon: Painter, modifier: Modifier, width: Dp?, corner: Dp) {
+private fun EmptySlider(
+    icon: Painter,
+    modifier: Modifier,
+    width: Dp?,
+    corner: Dp,
+    iconScale: Float,
+) {
     Box(
         modifier
             .thenIf(width != null) { Modifier.width(width!!) }
@@ -190,7 +200,10 @@ private fun EmptySlider(icon: Painter, modifier: Modifier, width: Dp?, corner: D
             painter = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 19.dp).size(20.dp),
+            modifier =
+                Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = SliderIconBottomPadding * iconScale)
+                    .size(SliderIconSize * iconScale),
         )
     }
 }
@@ -211,10 +224,11 @@ private fun VerticalSlider(
     modifier: Modifier = Modifier,
     width: Dp? = SliderWidth,
     corner: Dp = SliderWidth / 2,
+    iconScale: Float = 1f,
 ) {
     val view = LocalView.current
-    val iconSize = SliderIconSize
-    val iconBottomPadding = SliderIconBottomPadding
+    val iconSize = SliderIconSize * iconScale
+    val iconBottomPadding = SliderIconBottomPadding * iconScale
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(corner)
     val clamped = fraction.coerceIn(0f, 1f)

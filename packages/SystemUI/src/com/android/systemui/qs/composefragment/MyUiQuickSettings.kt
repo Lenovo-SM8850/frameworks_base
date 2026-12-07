@@ -56,10 +56,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.settingslib.volume.domain.interactor.AudioVolumeInteractor
@@ -77,6 +79,7 @@ import com.android.systemui.qs.shared.style.glassPress
 import com.android.systemui.qs.shared.style.glassRim
 
 internal val LocalMyUiInteractive = compositionLocalOf { true }
+private val LocalMyUiScale = compositionLocalOf { 1f }
 
 @Composable
 private fun Modifier.myUiClickable(onClick: () -> Unit, onLongClick: () -> Unit): Modifier =
@@ -92,16 +95,59 @@ private val CardSpecs = listOf("internet", "wifi", "cell", "bt")
 internal fun myUiPinnedSpecs(present: List<String>): Set<String> =
     CardSpecs.filter { it in present }.take(3).toSet()
 
-internal const val MyUiTileAspect = 166f / 188f
+internal const val MyUiTileAspect = 1f
 
 internal const val MyUiGridRows = 3
-internal val MyUiGridGap = 18.dp
+/** Measured from the MyUI 6 grid; equals 18 dp on a 412 dp phone. */
+internal const val MyUiGapRatio = 0.22f
+private const val MyUiDefaultColumns = 4
+private const val MyUiMinColumns = 3
 private const val MYUI_UNMEASURED_PX = -1
 private val MyUiPagerDotsHeight = 6.dp
 
+// 412 dp phone with 16 dp horizontal margins gives 81.5 dp tiles; keep phones at 1x and cap
+// large-screen growth so icons and labels stay balanced inside stretched tiles.
+private val MyUiBaselineTileWidth = 82.dp
+private const val MyUiMaxContentScale = 1.5f
+
 private val CardCorner = 22.dp
+private val CardVerticalPadding = 6.dp
 private val CardRowIcon = 40.dp
+private val CardRowGlyph = 22.dp
+private val CardRowHorizontalPadding = 12.dp
+private val CardRowVerticalPadding = 6.dp
+private val CardRowSpacing = 12.dp
 private val TileCorner = 22.dp
+private val TilePadding = 8.dp
+private val TileContentSpacing = 8.dp
+private val TileGlyph = 26.dp
+
+private data class MyUiGridMetrics(val tileWidth: Dp, val gap: Dp)
+
+private fun myUiGridMetrics(width: Dp, columns: Int): MyUiGridMetrics {
+    val safeColumns = columns.coerceAtLeast(1)
+    val tileWidth =
+        if (width.value.isFinite() && width > 0.dp) {
+            width / (safeColumns + (safeColumns - 1) * MyUiGapRatio)
+        } else {
+            0.dp
+        }
+    return MyUiGridMetrics(tileWidth = tileWidth, gap = tileWidth * MyUiGapRatio)
+}
+
+private fun myUiContentScale(tileWidth: Dp): Float =
+    (if (tileWidth.value.isFinite()) tileWidth.value / MyUiBaselineTileWidth.value else 1f)
+        .coerceIn(1f, MyUiMaxContentScale)
+
+private fun TextStyle.scaled(factor: Float): TextStyle =
+    if (factor == 1f) {
+        this
+    } else {
+        copy(
+            fontSize = if (fontSize.isSpecified) fontSize * factor else fontSize,
+            lineHeight = if (lineHeight.isSpecified) lineHeight * factor else lineHeight,
+        )
+    }
 
 @Composable
 fun MyUiConnectivityCard(tiles: List<TileViewModel>, modifier: Modifier = Modifier) {
@@ -116,22 +162,24 @@ fun MyUiConnectivityCard(tiles: List<TileViewModel>, modifier: Modifier = Modifi
     }
     TileListener(rows) { listening }
 
+    val scale = LocalMyUiScale.current
+    val cardShape = RoundedCornerShape(CardCorner * scale)
     Column(
         modifier =
             modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(CardCorner))
+                .clip(cardShape)
                 .background(glassSurface())
-                .glassRim(RoundedCornerShape(CardCorner))
-                .padding(vertical = 6.dp),
+                .glassRim(cardShape)
+                .padding(vertical = CardVerticalPadding * scale),
         verticalArrangement = Arrangement.SpaceEvenly,
     ) {
-        rows.forEach { MyUiCardRow(it) }
+        rows.forEach { MyUiCardRow(it, scale) }
     }
 }
 
 @Composable
-private fun MyUiCardRow(tile: TileViewModel) {
+private fun MyUiCardRow(tile: TileViewModel, scale: Float) {
     val (uiState, icon) = rememberTileState(tile)
     val active = uiState.visualState == Tile.STATE_ACTIVE
     Row(
@@ -141,13 +189,16 @@ private fun MyUiCardRow(tile: TileViewModel) {
                     onClick = { tile.primaryAction(uiState) },
                     onLongClick = { tile.detailsOrSettings(uiState) },
                 )
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = spacedBy(12.dp),
+                .padding(
+                    horizontal = CardRowHorizontalPadding * scale,
+                    vertical = CardRowVerticalPadding * scale,
+                ),
+        horizontalArrangement = spacedBy(CardRowSpacing * scale),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier =
-                Modifier.size(CardRowIcon)
+                Modifier.size(CardRowIcon * scale)
                     .clip(CircleShape)
                     .background(
                         if (active) MaterialTheme.colorScheme.inverseSurface
@@ -158,21 +209,21 @@ private fun MyUiCardRow(tile: TileViewModel) {
             SmallTileContent(
                 iconProvider = { icon },
                 color = if (active) activeContent() else MaterialTheme.colorScheme.onSurface,
-                size = { 22.dp },
+                size = { CardRowGlyph * scale },
             )
         }
         Column {
             Text(
                 text = uiState.label,
                 color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.scaled(scale),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = uiState.secondaryLabel.ifBlank { if (active) "On" else "Off" },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.scaled(scale),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -201,29 +252,31 @@ fun MyUiTile(tile: TileViewModel, modifier: Modifier = Modifier) {
     val (uiState, icon) = rememberTileState(tile)
     val active = uiState.visualState == Tile.STATE_ACTIVE
     val content = if (active) activeContent() else MaterialTheme.colorScheme.onSurface
+    val scale = LocalMyUiScale.current
+    val tileShape = RoundedCornerShape(TileCorner * scale)
     Column(
         modifier =
             modifier
                 .aspectRatio(MyUiTileAspect)
                 .glassPress()
-                .clip(RoundedCornerShape(TileCorner))
+                .clip(tileShape)
                 .background(
                     if (active) MaterialTheme.colorScheme.inverseSurface else glassSurface()
                 )
-                .glassRim(RoundedCornerShape(TileCorner))
+                .glassRim(tileShape)
                 .myUiClickable(
                     onClick = { tile.primaryAction(uiState) },
                     onLongClick = { tile.detailsOrSettings(uiState) },
                 )
-                .padding(8.dp),
-        verticalArrangement = spacedBy(8.dp, Alignment.CenterVertically),
+                .padding(TilePadding * scale),
+        verticalArrangement = spacedBy(TileContentSpacing * scale, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        SmallTileContent(iconProvider = { icon }, color = content, size = { 26.dp })
+        SmallTileContent(iconProvider = { icon }, color = content, size = { TileGlyph * scale })
         Text(
             text = uiState.label,
             color = content,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.scaled(scale),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -235,7 +288,7 @@ fun MyUiTile(tile: TileViewModel, modifier: Modifier = Modifier) {
 fun MyUiTileGrid(
     tiles: List<TileViewModel>,
     columns: Int,
-    gap: Dp,
+    gap: Dp = Dp.Unspecified,
     modifier: Modifier = Modifier,
     rows: Int = MyUiGridRows,
     availableHeightPx: Int = MYUI_UNMEASURED_PX,
@@ -257,9 +310,16 @@ fun MyUiTileGrid(
     val safeColumns = columns.coerceAtLeast(1)
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val tileWidth = (maxWidth - gap * (safeColumns - 1)) / safeColumns
+        val metrics = myUiGridMetrics(maxWidth, safeColumns)
+        val effectiveGap = if (gap.isSpecified) gap else metrics.gap
+        val tileWidth =
+            if (gap.isSpecified) {
+                (maxWidth - effectiveGap * (safeColumns - 1)) / safeColumns
+            } else {
+                metrics.tileWidth
+            }
         val tileHeightPx = with(density) { (tileWidth / MyUiTileAspect).roundToPx() }
-        val gapPx = with(density) { gap.roundToPx() }
+        val gapPx = with(density) { effectiveGap.roundToPx() }
         val pagerDotsHeightPx = with(density) { MyUiPagerDotsHeight.roundToPx() }
         val fittedRows =
             if (availableHeightPx >= 0 && tileHeightPx > 0) {
@@ -292,26 +352,28 @@ fun MyUiTileGrid(
             remember(tiles, safeColumns, effectiveRows) {
                 tiles.chunked(safeColumns * effectiveRows)
             }
-        if (pages.size == 1) {
-            MyUiTilePage(pages[0], safeColumns, gap, effectiveRows)
-        } else {
-            val pagerState = rememberPagerState(0) { pages.size }
-            LaunchedEffect(pagerState, listening) {
-                if (!listening) pagerState.scrollToPage(0)
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = spacedBy(gap),
-            ) {
-                HorizontalPager(state = pagerState, pageSpacing = gap) { page ->
-                    MyUiTilePage(pages[page], safeColumns, gap, effectiveRows)
+        CompositionLocalProvider(LocalMyUiScale provides myUiContentScale(tileWidth)) {
+            if (pages.size == 1) {
+                MyUiTilePage(pages[0], safeColumns, effectiveGap, effectiveRows)
+            } else {
+                val pagerState = rememberPagerState(0) { pages.size }
+                LaunchedEffect(pagerState, listening) {
+                    if (!listening) pagerState.scrollToPage(0)
                 }
-                PagerDots(
-                    pagerState = pagerState,
-                    activeColor = MaterialTheme.colorScheme.onSurface,
-                    nonActiveColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = spacedBy(effectiveGap),
+                ) {
+                    HorizontalPager(state = pagerState, pageSpacing = effectiveGap) { page ->
+                        MyUiTilePage(pages[page], safeColumns, effectiveGap, effectiveRows)
+                    }
+                    PagerDots(
+                        pagerState = pagerState,
+                        activeColor = MaterialTheme.colorScheme.onSurface,
+                        nonActiveColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                }
             }
         }
     }
@@ -343,7 +405,8 @@ internal val MyUiSliderCorner = 22.dp
 
 /**
  * The top of the MyUI panel: the connectivity card with the volume and brightness sliders, and the
- * media card under them. The collapsed shade shows the same header.
+ * media card under them. The collapsed shade shows the same header. The two sliders take one grid
+ * column each over the last two columns; the connectivity card spans the remaining columns.
  */
 @Composable
 internal fun MyUiHeader(
@@ -355,48 +418,52 @@ internal fun MyUiHeader(
     showMedia: Boolean,
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
+    columns: Int = MyUiDefaultColumns,
 ) {
-    val gap = MyUiGridGap
+    val safeColumns = columns.coerceAtLeast(MyUiMinColumns)
     CompositionLocalProvider(LocalMyUiInteractive provides interactive) {
-        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = spacedBy(gap)) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val column = (maxWidth - gap * 3) / 4
-                val headerHeight = column / MyUiTileAspect * 2 + gap
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(headerHeight),
-                    horizontalArrangement = spacedBy(gap),
-                ) {
-                    Box(Modifier.weight(1f)) { MyUiConnectivityCard(tiles) }
-                    Row(Modifier.weight(1f), horizontalArrangement = spacedBy(gap)) {
+        BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+            val (tileWidth, gap) = myUiGridMetrics(maxWidth, safeColumns)
+            val headerHeight = tileWidth / MyUiTileAspect * 2 + gap
+            val scale = myUiContentScale(tileWidth)
+            val sliderCorner = MyUiSliderCorner * scale
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = spacedBy(gap)) {
+                CompositionLocalProvider(LocalMyUiScale provides scale) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(headerHeight),
+                        horizontalArrangement = spacedBy(gap),
+                    ) {
+                        Box(Modifier.weight(1f)) { MyUiConnectivityCard(tiles) }
                         VerticalVolumeSlider(
                             audioVolumeInteractor,
-                            Modifier.weight(1f),
-                            width = null,
-                            corner = MyUiSliderCorner,
+                            width = tileWidth,
+                            corner = sliderCorner,
+                            iconScale = scale,
                         )
                         VerticalBrightnessSlider(
                             brightnessViewModel,
-                            Modifier.weight(1f),
-                            width = null,
-                            corner = MyUiSliderCorner,
+                            width = tileWidth,
+                            corner = sliderCorner,
+                            iconScale = scale,
                         )
                     }
                 }
-            }
-            if (showMedia) {
-                MyUiMediaCard(
-                    viewModelFactory = mediaViewModelFactory,
-                    behavior = mediaBehavior,
-                    interactive = interactive,
-                )
+                if (showMedia) {
+                    MyUiMediaCard(
+                        viewModelFactory = mediaViewModelFactory,
+                        behavior = mediaBehavior,
+                        interactive = interactive,
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * The MyUI panel: the header, and the rest of the tiles in a grid of four columns. With [showHeader] false the header is drawn by the caller, as one that stays on
- * screen while the panel collapses, and only the tiles under it are drawn here.
+ * The MyUI panel: the header, and the rest of the tiles in a grid of [columns] columns. With
+ * [showHeader] false the header is drawn by the caller, as one that stays on screen while the
+ * panel collapses, and only the tiles under it are drawn here.
  */
 @Composable
 internal fun MyUiQuickSettingsLayout(
@@ -409,16 +476,18 @@ internal fun MyUiQuickSettingsLayout(
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
     showHeader: Boolean = true,
+    columns: Int = MyUiDefaultColumns,
     availableHeightPx: Int = MYUI_UNMEASURED_PX,
     rowsInteractor: QSPaginatedRowsInteractor? = null,
 ) {
-    val gap = MyUiGridGap
+    val safeColumns = columns.coerceAtLeast(MyUiMinColumns)
     val density = LocalDensity.current
     var headerHeightPx by remember { mutableIntStateOf(MYUI_UNMEASURED_PX) }
     val cardSpecs = MyUiCardSpecs(tiles)
     val gridTiles = remember(tiles, cardSpecs) { tiles.filterNot { it.spec in cardSpecs } }
     CompositionLocalProvider(LocalMyUiInteractive provides interactive) {
         BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+            val (_, gap) = myUiGridMetrics(maxWidth, safeColumns)
             val gapPx = with(density) { gap.roundToPx() }
             val gridAvailableHeightPx =
                 if (availableHeightPx < 0) {
@@ -443,12 +512,12 @@ internal fun MyUiQuickSettingsLayout(
                         showMedia = showMedia,
                         modifier = Modifier.onSizeChanged { headerHeightPx = it.height },
                         interactive = interactive,
+                        columns = safeColumns,
                     )
                 }
                 MyUiTileGrid(
                     tiles = gridTiles,
-                    columns = 4,
-                    gap = gap,
+                    columns = safeColumns,
                     modifier = Modifier.padding(top = if (showHeader) 0.dp else gap),
                     availableHeightPx = gridAvailableHeightPx,
                     rowsInteractor = rowsInteractor,

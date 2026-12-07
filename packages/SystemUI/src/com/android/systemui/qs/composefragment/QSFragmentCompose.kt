@@ -1328,6 +1328,12 @@ constructor(
                     }
                 CompositionLocalProvider(LocalGlassBlurAlpha provides headerGlass) {
                     if (style == QsPanelStyle.MYUI) {
+                        val myUiColumns =
+                            rememberViewModel(traceName = "MyUiHeaderColumns") {
+                                viewModel.quickQuickSettingsViewModel.qsColumnsViewModelFactory
+                                    .createWithoutMediaTracking()
+                            }
+                                .columns
                         MyUiHeader(
                             tiles = tiles,
                             brightnessViewModel = containerViewModel.brightnessSliderViewModel,
@@ -1336,6 +1342,7 @@ constructor(
                             mediaBehavior = viewModel.qsMediaUiBehavior,
                             showMedia = viewModel.qsMediaVisible,
                             interactive = interactive,
+                            columns = myUiColumns,
                         )
                     } else {
                         HarmonyHeader(
@@ -1797,6 +1804,13 @@ constructor(
                                     )
                                 }
                             } else if (LocalQsPanelStyle.current == QsPanelStyle.MYUI) {
+                                val myUiColumns =
+                                    rememberViewModel(traceName = "MyUiGridColumns") {
+                                        viewModel.quickQuickSettingsViewModel
+                                            .qsColumnsViewModelFactory
+                                            .createWithoutMediaTracking()
+                                    }
+                                        .columns
                                 val density = LocalDensity.current
                                 var editButtonHeightPx by
                                     remember(orientation) { mutableIntStateOf(UNMEASURED_PX) }
@@ -1834,6 +1848,7 @@ constructor(
                                         mediaBehavior = viewModel.qsMediaUiBehavior,
                                         showMedia = viewModel.qsMediaVisible,
                                         interactive = viewModel.isQsVisibleAndAnyShadeExpanded,
+                                        columns = myUiColumns,
                                         availableHeightPx = myUiAvailableHeightPx,
                                         rowsInteractor =
                                             containerViewModel.editModeViewModel
