@@ -705,6 +705,18 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
     }
 
     /**
+     * How far the quick settings of the split dual shade move to the other side of the shade,
+     * over their swipe area, with the margins they had.
+     */
+    float getDualShadeSplitQsShift() {
+        final View parent = (View) mQsFrame.getParent();
+        if (parent == null || mQsFrame.getWidth() <= 0) {
+            return 0f;
+        }
+        return parent.getWidth() - mQsFrame.getRight() - mQsFrame.getLeft();
+    }
+
+    /**
      * Whether a touch on the closed shade opens the quick settings side of the split shade under
      * the dual shade, by the rule that opens the quick settings panel in portrait.
      */
