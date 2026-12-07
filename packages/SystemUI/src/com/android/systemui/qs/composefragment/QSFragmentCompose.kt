@@ -189,6 +189,7 @@ import com.android.systemui.qs.panels.shared.model.QsSliderPlace
 import com.android.systemui.qs.panels.shared.model.QsStyle
 import com.android.systemui.qs.panels.shared.model.QsTweaks
 import com.android.systemui.qs.panels.ui.compose.EditMode
+import com.android.systemui.qs.panels.ui.compose.LocalQsGridAvailableHeight
 import com.android.systemui.qs.panels.ui.compose.QsCirclesMediaRow
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.TileGrid
@@ -1479,6 +1480,13 @@ constructor(
                             }
                     }
 
+                    val orientation = LocalConfiguration.current.orientation
+                    val scrollerTopInRoot = remember(orientation) { FloatArray(1) { Float.NaN } }
+                    var gridTopInScrollerPx by
+                        remember(orientation) { mutableIntStateOf(UNMEASURED_PX) }
+                    var bottomBrightnessHeightPx by remember { mutableIntStateOf(0) }
+                    var bottomMediaHeightPx by remember { mutableIntStateOf(0) }
+
                     Column(
                         modifier =
                             Modifier.fillMaxSize()
@@ -1502,6 +1510,9 @@ constructor(
                                     )
                                 }
                                 .onSizeChanged { viewModel.qsScrollHeight = it.height }
+                                .onGloballyPositioned {
+                                    scrollerTopInRoot[0] = it.positionInRoot().y
+                                }
                                 .verticalScroll(
                                     scrollState,
                                     // The portrait ColorOS layout fits the screen and must not
@@ -1547,7 +1558,13 @@ constructor(
                             Spacer(Modifier.height { QuickSettingsShade.Dimensions.ShortPadding.roundToPx() })
                         }
                         val BrightnessSlider: @Composable () -> Unit = {
-                            Element(Elements.BrightnessSlider, modifier = modifier) {
+                            Element(
+                                Elements.BrightnessSlider,
+                                modifier =
+                                    modifier.onSizeChanged {
+                                        bottomBrightnessHeightPx = it.height
+                                    },
+                            ) {
                                 BrightnessSlider(viewModel, layoutState)
                             }
                         }
@@ -1578,21 +1595,22 @@ constructor(
                                     )
                                 }
                             }
-                        val Media =
-                            @Composable {
-                                if (viewModel.qsMediaVisible) {
-                                    MediaObject(
-                                        mediaHost = viewModel.qsMediaHost,
-                                        mediaViewModelFactory = viewModel.mediaViewModelFactory,
-                                        mediaPresentationStyle = MediaPresentationStyle.Default,
-                                        onSwipeToDismiss = viewModel::onMediaSwipeToDismiss,
-                                        behavior = viewModel.qsMediaUiBehavior,
-                                        visible = isListening,
-                                        location = Media.Location.QS,
-                                        expansion = { viewModel.expansionState.progress },
-                                    )
-                                }
+                        val MediaWithModifier: @Composable (Modifier) -> Unit = { mediaModifier ->
+                            if (viewModel.qsMediaVisible) {
+                                MediaObject(
+                                    mediaHost = viewModel.qsMediaHost,
+                                    modifier = mediaModifier,
+                                    mediaViewModelFactory = viewModel.mediaViewModelFactory,
+                                    mediaPresentationStyle = MediaPresentationStyle.Default,
+                                    onSwipeToDismiss = viewModel::onMediaSwipeToDismiss,
+                                    behavior = viewModel.qsMediaUiBehavior,
+                                    visible = isListening,
+                                    location = Media.Location.QS,
+                                    expansion = { viewModel.expansionState.progress },
+                                )
                             }
+                        }
+                        val Media = @Composable { MediaWithModifier(Modifier) }
                         Box(
                             modifier =
                                 Modifier.fillMaxWidth()
@@ -1779,6 +1797,32 @@ constructor(
                                     )
                                 }
                             } else if (LocalQsPanelStyle.current == QsPanelStyle.MYUI) {
+                                val density = LocalDensity.current
+                                var editButtonHeightPx by
+                                    remember(orientation) { mutableIntStateOf(UNMEASURED_PX) }
+                                val topPaddingPx =
+                                    with(density) {
+                                        (if (dualShadeLayout) 0.dp
+                                            else QuickSettingsShade.Dimensions.VerticalPadding)
+                                            .roundToPx()
+                                    }
+                                val bottomPaddingPx =
+                                    with(density) { ColorOSBottomPadding.roundToPx() }
+                                val editHeightPx =
+                                    if (!topEditButton) editButtonHeightPx.coerceAtLeast(0) else 0
+                                val myUiAvailableHeightPx =
+                                    if (
+                                        viewModel.qsScrollHeight > 0 &&
+                                            (topEditButton || editButtonHeightPx >= 0)
+                                    ) {
+                                        (viewModel.qsScrollHeight -
+                                                topPaddingPx -
+                                                editHeightPx -
+                                                bottomPaddingPx)
+                                            .coerceAtLeast(0)
+                                    } else {
+                                        UNMEASURED_PX
+                                    }
                                 Column {
                                     MyUiQuickSettingsLayout(
                                         showHeader = false,
@@ -1790,8 +1834,20 @@ constructor(
                                         mediaBehavior = viewModel.qsMediaUiBehavior,
                                         showMedia = viewModel.qsMediaVisible,
                                         interactive = viewModel.isQsVisibleAndAnyShadeExpanded,
+                                        availableHeightPx = myUiAvailableHeightPx,
+                                        rowsInteractor =
+                                            containerViewModel.editModeViewModel
+                                                .paginatedRowsInteractor,
                                     )
-                                    if (!topEditButton) StyledPanelEditButton()
+                                    if (!topEditButton) {
+                                        Box(
+                                            Modifier.onSizeChanged {
+                                                editButtonHeightPx = it.height
+                                            }
+                                        ) {
+                                            StyledPanelEditButton()
+                                        }
+                                    }
                                 }
                             } else if (LocalQsPanelStyle.current == QsPanelStyle.HARMONY) {
                                 Column {
@@ -1882,17 +1938,62 @@ constructor(
                                         ) &&
                                         viewModel.qsMediaVisible &&
                                         !viewModel.qsMediaInRow
-                                val brightnessShown = rememberQsBrightnessSettings().showSlider != 0
+                                val brightnessSettings = rememberQsBrightnessSettings()
+                                val brightnessShown = brightnessSettings.showSlider != 0
+                                val showBrightnessSlider =
+                                    viewModel.isBrightnessSliderVisible &&
+                                        !nothingSlidersInGrid &&
+                                        !circlesRow
+                                val mediaAbove =
+                                    LocalQsTweaks.current.mediaPlaceIn(
+                                        LocalQsStyle.current
+                                    ) == QsMediaPlace.ABOVE
+                                val density = LocalDensity.current
+                                val layoutSpacing =
+                                    dimensionResource(R.dimen.qs_tile_margin_vertical)
+                                val layoutSpacingPx = with(density) { layoutSpacing.roundToPx() }
+                                val bottomPaddingPx =
+                                    with(density) { ColorOSBottomPadding.roundToPx() }
+                                val belowBrightnessPx =
+                                    if (
+                                        showBrightnessSlider &&
+                                            brightnessShown &&
+                                            !brightnessSettings.sliderAtTop &&
+                                            bottomBrightnessHeightPx > 0
+                                    ) {
+                                        bottomBrightnessHeightPx + layoutSpacingPx
+                                    } else {
+                                        0
+                                    }
+                                val belowMediaPx =
+                                    if (
+                                        viewModel.qsMediaVisible &&
+                                            !viewModel.qsMediaInRow &&
+                                            !mediaAbove &&
+                                            bottomMediaHeightPx > 0
+                                    ) {
+                                        bottomMediaHeightPx + layoutSpacingPx
+                                    } else {
+                                        0
+                                    }
+                                val gridAvailableHeightPx =
+                                    if (viewModel.qsScrollHeight > 0 && gridTopInScrollerPx >= 0) {
+                                        (viewModel.qsScrollHeight -
+                                                gridTopInScrollerPx -
+                                                belowBrightnessPx -
+                                                belowMediaPx -
+                                                bottomPaddingPx)
+                                            .coerceAtLeast(0)
+                                    } else {
+                                        0
+                                    }
                                 CompositionLocalProvider(
-                                    LocalNothingSliderContent provides nothingSliderContent
+                                    LocalNothingSliderContent provides nothingSliderContent,
+                                    LocalQsGridAvailableHeight provides gridAvailableHeightPx,
                                 ) {
                                     QuickSettingsLayout(
                                         brightness =
-                                            if (
-                                                viewModel.isBrightnessSliderVisible &&
-                                                    !nothingSlidersInGrid &&
-                                                    !circlesRow
-                                            ) {
+                                            if (showBrightnessSlider) {
                                                 BrightnessSlider
                                             } else {
                                                 {}
@@ -1912,16 +2013,32 @@ constructor(
                                                                         brightnessShown
                                                                 },
                                                         volume = audioVolumeInteractor,
+                                                        modifier =
+                                                            Modifier.onSizeChanged {
+                                                                bottomMediaHeightPx = it.height
+                                                            },
                                                     )
                                                 }
                                             } else {
-                                                Media
+                                                {
+                                                    MediaWithModifier(
+                                                        Modifier.onSizeChanged {
+                                                            bottomMediaHeightPx = it.height
+                                                        }
+                                                    )
+                                                }
                                             },
                                         mediaInRow = viewModel.qsMediaInRow,
-                                        mediaAbove =
-                                            LocalQsTweaks.current.mediaPlaceIn(
-                                                LocalQsStyle.current
-                                            ) == QsMediaPlace.ABOVE,
+                                        mediaAbove = mediaAbove,
+                                        onTilesTopPositioned = { topInRoot ->
+                                            val scrollerY = scrollerTopInRoot[0]
+                                            if (!scrollerY.isNaN()) {
+                                                gridTopInScrollerPx =
+                                                    (topInRoot - scrollerY + scrollState.value)
+                                                        .fastRoundToInt()
+                                                        .coerceAtLeast(0)
+                                            }
+                                        },
                                     )
                                 }
                             }
@@ -2544,6 +2661,7 @@ fun QuickSettingsLayout(
     media: @Composable () -> Unit,
     mediaInRow: Boolean,
     mediaAbove: Boolean = false,
+    onTilesTopPositioned: (Float) -> Unit = {},
 ) {
     val brightnessSettings = rememberQsBrightnessSettings()
     val sliderAtTop = brightnessSettings.sliderAtTop
@@ -2559,6 +2677,10 @@ fun QuickSettingsLayout(
 
         if (mediaInRow) {
             Row(
+                // Measure the Row rather than the centered tiles box so growing the grid cannot
+                // shift its measured top upward and feed back into the row count.
+                modifier =
+                    Modifier.onGloballyPositioned { onTilesTopPositioned(it.positionInRoot().y) },
                 horizontalArrangement = spacedBy(QuickSettingsShade.Dimensions.HorizontalPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -2572,7 +2694,12 @@ fun QuickSettingsLayout(
             if (mediaAbove) {
                 media()
             }
-            tiles()
+            Box(
+                modifier =
+                    Modifier.onGloballyPositioned { onTilesTopPositioned(it.positionInRoot().y) }
+            ) {
+                tiles()
+            }
             if (showSlider != 0 && !sliderAtTop) {
                 brightness()
             }
@@ -2582,6 +2709,9 @@ fun QuickSettingsLayout(
         }
     }
 }
+
+/** Sentinel for an unmeasured pixel coordinate. */
+private const val UNMEASURED_PX = -1
 
 /** Padding under the content of the Quick Settings scroller. */
 private val ColorOSBottomPadding = 8.dp

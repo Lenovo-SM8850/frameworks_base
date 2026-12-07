@@ -30,8 +30,19 @@ class QSPaginatedRowsInteractor
 @Inject
 constructor(
     @Application private val scope: CoroutineScope,
-    repo: QSPaginatedRowsRepository,
+    private val repo: QSPaginatedRowsRepository,
 ) {
     val rows: StateFlow<Int> =
         repo.rows.stateIn(scope, SharingStarted.WhileSubscribed(), repo.defaultRows)
+
+    val isRowsSet: StateFlow<Boolean> =
+        repo.isRowsSet.stateIn(
+            scope,
+            SharingStarted.WhileSubscribed(),
+            repo.readIsRowsSet(),
+        )
+
+    suspend fun recordFitRows(rows: Int, isLandscape: Boolean) {
+        repo.recordFitRows(rows, isLandscape)
+    }
 }

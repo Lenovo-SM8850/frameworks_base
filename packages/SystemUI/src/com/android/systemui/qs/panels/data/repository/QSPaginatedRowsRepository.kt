@@ -27,15 +27,21 @@ import android.provider.Settings
 import com.android.systemui.common.ui.data.repository.ConfigurationRepository
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.util.kotlin.emitOnStart
 import com.android.systemui.util.kotlin.mapDirect
 import javax.inject.Inject
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 @SysUISingleton
 class QSPaginatedRowsRepository
@@ -44,6 +50,7 @@ constructor(
     @Application private val context: Context,
     @ShadeDisplayAware private val resources: Resources,
     @ShadeDisplayAware private val configurationRepository: ConfigurationRepository,
+    @Background private val backgroundContext: CoroutineContext,
 ) {
     private fun settingsChanges(): Flow<Unit> = callbackFlow {
         val uris: List<Uri> = listOf(
@@ -60,21 +67,67 @@ constructor(
         awaitClose { cr.unregisterContentObserver(observer) }
     }
 
-    private fun readRows(): Int {
-        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    private val fitWriteLock = Mutex()
+
+    private fun readStoredRows(isLandscape: Boolean): Int? {
         val key = if (isLandscape) Settings.System.QS_TILES_ROWS_LANDSCAPE
                   else Settings.System.QS_TILES_ROWS
-        val def = resources.getInteger(R.integer.quick_settings_paginated_grid_num_rows)
-        return Settings.System.getIntForUser(
-            context.contentResolver, key, def, UserHandle.USER_CURRENT
-        ).coerceAtLeast(1)
+        return Settings.System.getStringForUser(
+            context.contentResolver,
+            key,
+            UserHandle.USER_CURRENT,
+        )?.toIntOrNull()
     }
 
-    val rows: Flow<Int> =
-        merge(configurationRepository.onConfigurationChange, settingsChanges())
-            .emitOnStart()
-            .mapDirect { readRows() }
+    private fun readRows(): Int {
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val def = resources.getInteger(R.integer.quick_settings_paginated_grid_num_rows)
+        return (readStoredRows(isLandscape) ?: def).coerceAtLeast(1)
+    }
+
+    /** Whether a numeric rows value is stored for the current orientation. */
+    fun readIsRowsSet(): Boolean {
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        return readStoredRows(isLandscape) != null
+    }
+
+    /**
+     * Records the height-filling row count for [isLandscape] so Evolver can expose it as the top
+     * and default of its rows slider. Writes off the main thread only when the value changes,
+     * one record at a time, so that the last measurement is the one stored.
+     */
+    suspend fun recordFitRows(rows: Int, isLandscape: Boolean) {
+        if (rows <= 0) return
+        val key = if (isLandscape) KEY_ROWS_FIT_LANDSCAPE else KEY_ROWS_FIT_PORTRAIT
+        withContext(backgroundContext) {
+            fitWriteLock.withLock {
+                // A newer measurement cancels this one, which may still take the free lock after it.
+                ensureActive()
+                val cr = context.contentResolver
+                val current =
+                    Settings.System.getStringForUser(cr, key, UserHandle.USER_CURRENT)
+                        ?.toIntOrNull()
+                if (current != rows) {
+                    Settings.System.putIntForUser(cr, key, rows, UserHandle.USER_CURRENT)
+                }
+            }
+        }
+    }
+
+    private val changes: Flow<Unit> =
+        merge(configurationRepository.onConfigurationChange, settingsChanges()).emitOnStart()
+
+    val rows: Flow<Int> = changes.mapDirect { readRows() }
+
+    val isRowsSet: Flow<Boolean> = changes.mapDirect { readIsRowsSet() }
 
     val defaultRows: Int =
         resources.getInteger(R.integer.quick_settings_paginated_grid_num_rows)
+
+    companion object {
+        private const val FIT_KEY_SUFFIX = "_fit"
+        private val KEY_ROWS_FIT_PORTRAIT = Settings.System.QS_TILES_ROWS + FIT_KEY_SUFFIX
+        private val KEY_ROWS_FIT_LANDSCAPE =
+            Settings.System.QS_TILES_ROWS_LANDSCAPE + FIT_KEY_SUFFIX
+    }
 }

@@ -368,7 +368,7 @@ internal val LocalColorOSTabletItemContent =
     compositionLocalOf<(@Composable (ColorOSTabletEntry, Boolean, Modifier) -> Unit)?> { null }
 
 /**
- * Nothing style QQS: the first two rows of the same 2D placements as the expanded panel, on 4
+ * Nothing style QQS: the first rows of the same 2D placements as the expanded panel, on 4
  * square columns, where tiles are circles, pills (2x1) or quads (2x2).
  */
 @Composable
@@ -384,17 +384,23 @@ private fun ContentScope.NothingQuickQuickSettings(
     val tileLayout = savedTileLayout.forNothingColumns(columns)
     val largeTiles by viewModel.iconTilesViewModel.largeTiles.collectAsStateWithLifecycle()
     val noBounce = remember { BounceableInfo(BounceableTileViewModel(), null, null, false) }
+    val maxRows = viewModel.tileRows.coerceAtLeast(1)
+    val maxRowsPerPage = maxOf(NOTHING_ROWS_PER_PAGE, maxRows)
+    val allowQuadTiles = maxRows >= 2
+    val effectiveQuadTiles = if (allowQuadTiles) quadTiles else emptySet()
 
     val allTiles =
         viewModel.allTileViewModels
             .map { it.tile }
             .inNothingLayoutOrder(savedTileLayout, columns) { it.spec }
     val allSpans =
-        remember(allTiles, largeTiles, quadTiles) {
+        remember(allTiles, largeTiles, quadTiles, allowQuadTiles) {
             allTiles.map {
                 when {
-                    quadTiles.contains(it.spec) -> GridSpan(colSpan = 2, rowSpan = 2)
-                    largeTiles.contains(it.spec) -> GridSpan(colSpan = 2, rowSpan = 1)
+                    allowQuadTiles && quadTiles.contains(it.spec) ->
+                        GridSpan(colSpan = 2, rowSpan = 2)
+                    largeTiles.contains(it.spec) || quadTiles.contains(it.spec) ->
+                        GridSpan(colSpan = 2, rowSpan = 1)
                     else -> GridSpan(colSpan = 1, rowSpan = 1)
                 }
             }
@@ -408,15 +414,15 @@ private fun ContentScope.NothingQuickQuickSettings(
     // Same placements as the first page of the expanded panel, cut to the first rows, so the tiles
     // do not move when the panel expands. Tiles saved further down stay out of the QQS.
     val qqsPlacements =
-        remember(allSpans, preferredPlacements, columns) {
+        remember(allSpans, preferredPlacements, columns, maxRows, maxRowsPerPage) {
             calculate2DPlacements(
                     allSpans,
                     columns,
                     preferredPlacements = preferredPlacements,
-                    maxRowsPerPage = NOTHING_ROWS_PER_PAGE,
+                    maxRowsPerPage = maxRowsPerPage,
                     fillGaps = isNothingReflow(columns),
                 )
-                .filter { it.row + it.rowSpan <= NOTHING_QQS_MAX_ROWS }
+                .filter { it.row + it.rowSpan <= maxRows }
         }
     val qqsTiles = remember(qqsPlacements, allTiles) { qqsPlacements.map { allTiles[it.index] } }
     val qqsSpans = remember(qqsPlacements, allSpans) { qqsPlacements.map { allSpans[it.index] } }
@@ -441,7 +447,7 @@ private fun ContentScope.NothingQuickQuickSettings(
             val glass = remember(outerGlass, key) { { outerGlass() * (key.currentAlpha() ?: 1f) } }
             Element(key, Modifier) {
                 CompositionLocalProvider(
-                    LocalQSQuadTiles provides quadTiles,
+                    LocalQSQuadTiles provides effectiveQuadTiles,
                     LocalQSBluetoothDevices provides viewModel.connectedBluetoothDevices,
                     LocalGlassBlurAlpha provides glass,
                 ) {
@@ -463,7 +469,6 @@ private fun ContentScope.NothingQuickQuickSettings(
     TileListener(qqsTiles, listening)
 }
 
-private const val NOTHING_QQS_MAX_ROWS = 2
 // Keep in sync with the rows per page of the expanded panel in PaginatedGridLayout.
 private const val NOTHING_ROWS_PER_PAGE = 4
 private val NOTHING_SPACING = 16.dp

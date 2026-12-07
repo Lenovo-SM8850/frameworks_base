@@ -16,6 +16,7 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import android.content.res.Configuration
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.layout.Box
@@ -34,14 +35,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.integerResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,26 +69,36 @@ import com.android.systemui.qs.panels.shared.model.LocalQsStyle
 import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
 import com.android.systemui.qs.panels.shared.model.QsMediaPlace
 import com.android.systemui.qs.panels.shared.model.QsMediaTileSize
+import com.android.systemui.qs.panels.shared.model.remixColumns
 import com.android.systemui.qs.panels.shared.model.remixRowsPerPage
 import com.android.systemui.qs.panels.ui.compose.Dimensions.FooterHeight
 import com.android.systemui.qs.panels.ui.compose.Dimensions.InterPageSpacing
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSGridColumns
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSGridFooterHeight
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSGridHeadroom
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSGridMeasured
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSGridRows
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSQsStyle
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingGridRows
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingPagePlacements
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingPageSliders
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsStyle
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingSliderContent
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalRemixQsStyle
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.NothingGridSpacing
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.NothingLayout
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.NothingSliderItem
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.forNothingColumns
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.inNothingLayoutOrder
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.isNothingReflow
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberNothingQSColumns
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberNothingLayout
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberNothingQSColumns
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberNothingQSMaxCellSize
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSPanelStyle
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSTileLabelHide
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.tileLook
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.tileShapeStyle
 import com.android.systemui.qs.panels.ui.compose.toolbar.EditModeButton
 import com.android.systemui.qs.panels.ui.viewmodel.InfiniteGridViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.PaginatedGridViewModel
@@ -93,7 +111,7 @@ import javax.inject.Inject
 class PaginatedGridLayout
 @Inject
 constructor(
-    private val viewModelFactory: PaginatedGridViewModel.Factory,
+    internal val viewModelFactory: PaginatedGridViewModel.Factory,
     @PaginatedBaseLayoutType private val delegateGridLayout: PaginatableGridLayout,
 ) : GridLayout by delegateGridLayout {
     @Composable
@@ -115,12 +133,12 @@ constructor(
         // The ColorOS style shows every grid tile as a 1-column round tile, so pages are plain
         // chunks of rows x columns, with fewer rows so the panel does not need to scroll.
         val colorOSStyle = LocalColorOSQsStyle.current
-        val rows = if (colorOSStyle) LocalColorOSGridRows.current else viewModel.rows
-        // The Nothing style places circles, pills and quads on a square cell grid, four rows a page.
-        // It has 4 columns, or more on wide screens, where the saved positions are not used.
+        // The Nothing style places circles, pills and quads on a square cell grid, at least four
+        // rows a page. It has 4 columns, or more on wide screens, where saved positions are not used.
         val nothingStyle = LocalNothingQsStyle.current
         val nothingLayout = if (nothingStyle) rememberNothingLayout() else NothingLayout.None
         val nothingColumns = rememberNothingQSColumns()
+        val nothingMaxCellSize = rememberNothingQSMaxCellSize()
         val (quadTiles, savedTileLayout) = nothingLayout
         val tileLayout = savedTileLayout.forNothingColumns(nothingColumns)
         // Sliders are only placed where the host can draw them
@@ -136,12 +154,157 @@ constructor(
         val remixTweaks = LocalQsTweaks.current
         val remixTheme = LocalQsStyle.current
         val largeTiles by viewModel.largeTiles.collectAsStateWithLifecycle()
+        val classicStyle = rememberQSPanelStyle()
+        val labelsHidden = rememberQSTileLabelHide()
+        val density = LocalDensity.current
+        val availableColumnHeightPx = LocalQsGridAvailableHeight.current
+        val availableGridHeightPx =
+            if (availableColumnHeightPx > 0) {
+                (availableColumnHeightPx - with(density) { FooterHeight.roundToPx() })
+                    .coerceAtLeast(0)
+            } else {
+                0
+            }
+        var gridWidthPx by remember { mutableIntStateOf(0) }
+        val baseColumns =
+            (delegateGridViewModel as? InfiniteGridViewModel)?.columnsWithMediaViewModel?.columns
+                ?: DEFAULT_GRID_COLUMNS
+        val nothingFittedRows =
+            if (nothingStyle) {
+                val spacingPx = with(density) { NothingGridSpacing.roundToPx() }
+                val cellPx =
+                    if (gridWidthPx > 0 && nothingColumns > 0) {
+                        val maxCellPx =
+                            if (nothingMaxCellSize != Dp.Unspecified && nothingMaxCellSize > 0.dp) {
+                                with(density) { nothingMaxCellSize.roundToPx() }
+                            } else {
+                                0
+                            }
+                        val hPaddingPx =
+                            if (maxCellPx > 0) {
+                                val contentW =
+                                    nothingColumns * maxCellPx + (nothingColumns - 1) * spacingPx
+                                maxOf(0, (gridWidthPx - contentW) / 2)
+                            } else {
+                                0
+                            }
+                        val availableW =
+                            gridWidthPx - 2 * hPaddingPx - (nothingColumns - 1) * spacingPx
+                        (availableW / nothingColumns).coerceAtLeast(0)
+                    } else {
+                        0
+                    }
+                if (availableGridHeightPx > 0 && cellPx > 0) {
+                    maxOf(
+                        NOTHING_ROWS_PER_PAGE,
+                        fitGridRows(availableGridHeightPx, cellPx, spacingPx),
+                    )
+                } else {
+                    0
+                }
+            } else {
+                0
+            }
+        val nothingRowsPerPage =
+            if (nothingStyle) {
+                if (viewModel.isRowsSet) {
+                    // A count at or above the rows that fit is the top of the rows slider.
+                    if (nothingFittedRows > 0) {
+                        minOf(viewModel.rows, nothingFittedRows).coerceAtLeast(1)
+                    } else {
+                        viewModel.rows.coerceAtLeast(1)
+                    }
+                } else if (nothingFittedRows > 0) {
+                    nothingFittedRows
+                } else {
+                    NOTHING_ROWS_PER_PAGE
+                }
+            } else {
+                NOTHING_ROWS_PER_PAGE
+            }
+        val isLandscape =
+            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val resourceDefaultRows =
+            integerResource(R.integer.quick_settings_paginated_grid_num_rows).coerceAtLeast(1)
+        val fittedRows =
+            if (colorOSStyle || nothingStyle) {
+                0
+            } else if (remixStyle) {
+                val remixColumns = remixTweaks.remixColumns(remixTheme, baseColumns)
+                val rowHeight = tileLook(tileShapeStyle()).height
+                val rowSpacing = remixTweaks.spacing?.dp ?: qsTileRowSpacing(remixColumns, false)
+                val rowHeightPx = with(density) { rowHeight.roundToPx() }
+                val rowSpacingPx = with(density) { rowSpacing.roundToPx() }
+                fitGridRows(availableGridHeightPx, rowHeightPx, rowSpacingPx)
+            } else {
+                val colSpacing = qsTileColumnSpacing(baseColumns)
+                val rowSpacing = qsTileRowSpacing(baseColumns, classicStyle)
+                val tileHeight = CommonTileDefaults.TileHeight
+                val labelHeight =
+                    if (classicStyle && !labelsHidden) {
+                        CommonTileDefaults.ClassicStateLabelHeight
+                    } else {
+                        0.dp
+                    }
+                val colSpacingPx = with(density) { colSpacing.roundToPx() }
+                val rowSpacingPx = with(density) { rowSpacing.roundToPx() }
+                val tileHeightPx = with(density) { tileHeight.roundToPx() }
+                val labelHeightPx = with(density) { labelHeight.roundToPx() }
+                val cellWidthPx =
+                    if (gridWidthPx > 0 && baseColumns > 0) {
+                        (gridWidthPx - colSpacingPx * (baseColumns - 1)) / baseColumns
+                    } else {
+                        0
+                    }
+                val rowHeightPx =
+                    if (classicStyle) {
+                        val iconHeightPx =
+                            if (cellWidthPx > 0) minOf(tileHeightPx, cellWidthPx) else tileHeightPx
+                        iconHeightPx + labelHeightPx
+                    } else if (cellWidthPx > 0 && tiles.none { largeTiles.contains(it.spec) }) {
+                        minOf(tileHeightPx, cellWidthPx)
+                    } else {
+                        tileHeightPx
+                    }
+                fitGridRows(availableGridHeightPx, rowHeightPx, rowSpacingPx)
+            }
+        val colorOSFittedRows = LocalColorOSGridRows.current
+        val colorOSMeasured = LocalColorOSGridMeasured.current
+        val fillRows = if (fittedRows > 0) maxOf(resourceDefaultRows, fittedRows) else 0
+        val fitRowsToRecord =
+            when {
+                colorOSStyle -> if (colorOSMeasured) colorOSFittedRows else 0
+                nothingStyle -> nothingFittedRows
+                else -> fillRows
+            }
+        LaunchedEffect(fitRowsToRecord, isLandscape) {
+            if (fitRowsToRecord > 0) {
+                viewModel.recordFitRows(fitRowsToRecord, isLandscape)
+            }
+        }
+        val rows =
+            if (colorOSStyle) {
+                if (viewModel.isRowsSet) {
+                    minOf(viewModel.rows, colorOSFittedRows).coerceAtLeast(1)
+                } else {
+                    colorOSFittedRows
+                }
+            } else if (nothingStyle) {
+                nothingRowsPerPage
+            } else if (viewModel.isRowsSet) {
+                if (fillRows > 0) minOf(viewModel.rows, fillRows) else viewModel.rows
+            } else if (fillRows > 0) {
+                fillRows
+            } else {
+                resourceDefaultRows
+            }
         val pagesWithPlacements =
             remember(
                 tiles,
                 rows,
                 colorOSStyle,
                 nothingStyle,
+                nothingRowsPerPage,
                 remixStyle,
                 remixTweaks,
                 remixTheme,
@@ -160,9 +323,9 @@ constructor(
                     val spans =
                         orderedTiles.map {
                             when {
-                                quadTiles.contains(it.spec) ->
+                                quadTiles.contains(it.spec) && nothingRowsPerPage >= 2 ->
                                     GridSpan(colSpan = 2, rowSpan = 2)
-                                largeTiles.contains(it.spec) ->
+                                largeTiles.contains(it.spec) || quadTiles.contains(it.spec) ->
                                     GridSpan(colSpan = 2, rowSpan = 1)
                                 else -> GridSpan(colSpan = 1, rowSpan = 1)
                             }
@@ -183,7 +346,7 @@ constructor(
                             spans,
                             nothingColumns,
                             preferredPlacements = preferredPlacements,
-                            maxRowsPerPage = NOTHING_ROWS_PER_PAGE,
+                            maxRowsPerPage = nothingRowsPerPage,
                             reserved = reserved,
                             fillGaps = isNothingReflow(nothingColumns),
                         )
@@ -191,19 +354,19 @@ constructor(
                     pagePlacements =
                         placements.associate {
                             orderedTiles[it.index].spec to
-                                (it.row % NOTHING_ROWS_PER_PAGE to it.col)
+                                (it.row % nothingRowsPerPage to it.col)
                         }
-                    val grouped = placements.groupBy { it.row / NOTHING_ROWS_PER_PAGE }
+                    val grouped = placements.groupBy { it.row / nothingRowsPerPage }
                     // A page with only a slider is still a page
                     val pageIndices =
-                        (grouped.keys + nothingSliders.map { it.row / NOTHING_ROWS_PER_PAGE })
+                        (grouped.keys + nothingSliders.map { it.row / nothingRowsPerPage })
                             .distinct()
                             .sorted()
                     pageSliders =
                         pageIndices.map { pageIndex ->
                             nothingSliders
-                                .filter { it.row / NOTHING_ROWS_PER_PAGE == pageIndex }
-                                .map { it.copy(row = it.row % NOTHING_ROWS_PER_PAGE) }
+                                .filter { it.row / nothingRowsPerPage == pageIndex }
+                                .map { it.copy(row = it.row % nothingRowsPerPage) }
                         }
                     pageIndices
                         .map { pageIndex ->
@@ -257,7 +420,7 @@ constructor(
             snapshotFlow { pagerState.currentPage == 0 }.collect { viewModel.inFirstPage = it }
         }
 
-        Column(modifier) {
+        Column(modifier.onSizeChanged { gridWidthPx = it.width }) {
             val contentPaddingValue =
                 if (pages.size > 1) {
                     InterPageSpacing
@@ -303,6 +466,7 @@ constructor(
                 CompositionLocalProvider(
                     LocalNothingPagePlacements provides pagesWithPlacements.second,
                     LocalNothingPageSliders provides pagesWithPlacements.third.getOrNull(it),
+                    LocalNothingGridRows provides nothingRowsPerPage,
                 ) {
                     with(delegateGridLayout) {
                         TileGrid(
@@ -325,6 +489,20 @@ constructor(
     }
 }
 
+/**
+ * Height in pixels available for the [PaginatedGridLayout] column (pager plus footer) inside the
+ * QS scroller. 0 means unspecified, so the grid falls back to its configured row count.
+ */
+internal val LocalQsGridAvailableHeight = compositionLocalOf { 0 }
+
+private fun fitGridRows(availableHeightPx: Int, rowHeightPx: Int, rowSpacingPx: Int): Int {
+    if (availableHeightPx <= 0 || rowHeightPx <= 0) return 0
+    val step = rowHeightPx + rowSpacingPx
+    if (step <= 0) return 0
+    return ((availableHeightPx + rowSpacingPx) / step).coerceAtLeast(0)
+}
+
+private const val DEFAULT_GRID_COLUMNS = 4
 private const val NOTHING_ROWS_PER_PAGE = 4
 
 private object Dimensions {

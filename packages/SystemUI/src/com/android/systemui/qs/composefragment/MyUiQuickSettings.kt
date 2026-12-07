@@ -16,6 +16,7 @@
 
 package com.android.systemui.qs.composefragment
 
+import android.content.res.Configuration
 import android.service.quicksettings.Tile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -42,6 +43,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,17 +52,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.settingslib.volume.domain.interactor.AudioVolumeInteractor
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.common.ui.compose.PagerDots
+import com.android.systemui.qs.panels.domain.interactor.QSPaginatedRowsInteractor
 import com.android.systemui.qs.panels.ui.compose.TileListener
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
 import com.android.systemui.qs.panels.ui.compose.VerticalBrightnessSlider
@@ -89,6 +96,8 @@ internal const val MyUiTileAspect = 166f / 188f
 
 internal const val MyUiGridRows = 3
 internal val MyUiGridGap = 18.dp
+private const val MYUI_UNMEASURED_PX = -1
+private val MyUiPagerDotsHeight = 6.dp
 
 private val CardCorner = 22.dp
 private val CardRowIcon = 40.dp
@@ -229,6 +238,8 @@ fun MyUiTileGrid(
     gap: Dp,
     modifier: Modifier = Modifier,
     rows: Int = MyUiGridRows,
+    availableHeightPx: Int = MYUI_UNMEASURED_PX,
+    rowsInteractor: QSPaginatedRowsInteractor? = null,
 ) {
     if (tiles.isEmpty()) return
     var listening by remember { mutableStateOf(false) }
@@ -238,25 +249,71 @@ fun MyUiTileGrid(
     }
     TileListener(tiles) { listening }
 
-    val pages = remember(tiles, columns, rows) { tiles.chunked(columns * rows) }
-    if (pages.size == 1) {
-        MyUiTilePage(pages[0], columns, gap, rows, modifier)
-        return
-    }
-    val pagerState = rememberPagerState(0) { pages.size }
-    LaunchedEffect(pagerState, listening) {
-        if (!listening) pagerState.scrollToPage(0)
-    }
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = spacedBy(gap)) {
-        HorizontalPager(state = pagerState, pageSpacing = gap) { page ->
-            MyUiTilePage(pages[page], columns, gap, rows)
+    val storedRows = rowsInteractor?.rows?.collectAsStateWithLifecycle()?.value ?: rows
+    val isRowsSet = rowsInteractor?.isRowsSet?.collectAsStateWithLifecycle()?.value ?: false
+    val isLandscape =
+        LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val density = LocalDensity.current
+    val safeColumns = columns.coerceAtLeast(1)
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val tileWidth = (maxWidth - gap * (safeColumns - 1)) / safeColumns
+        val tileHeightPx = with(density) { (tileWidth / MyUiTileAspect).roundToPx() }
+        val gapPx = with(density) { gap.roundToPx() }
+        val pagerDotsHeightPx = with(density) { MyUiPagerDotsHeight.roundToPx() }
+        val fittedRows =
+            if (availableHeightPx >= 0 && tileHeightPx > 0) {
+                val step = tileHeightPx + gapPx
+                if (step > 0) {
+                    val withoutDots = ((availableHeightPx + gapPx) / step).coerceAtLeast(1)
+                    if (tiles.size <= safeColumns * withoutDots) {
+                        withoutDots
+                    } else {
+                        ((availableHeightPx - pagerDotsHeightPx) / step).coerceAtLeast(1)
+                    }
+                } else {
+                    0
+                }
+            } else {
+                0
+            }
+        LaunchedEffect(rowsInteractor, fittedRows, isLandscape) {
+            if (rowsInteractor != null && fittedRows > 0) {
+                rowsInteractor.recordFitRows(fittedRows, isLandscape)
+            }
         }
-        PagerDots(
-            pagerState = pagerState,
-            activeColor = MaterialTheme.colorScheme.onSurface,
-            nonActiveColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        )
+        val effectiveRows =
+            when {
+                fittedRows <= 0 -> rows.coerceAtLeast(1)
+                isRowsSet -> minOf(storedRows, fittedRows).coerceAtLeast(1)
+                else -> fittedRows
+            }
+        val pages =
+            remember(tiles, safeColumns, effectiveRows) {
+                tiles.chunked(safeColumns * effectiveRows)
+            }
+        if (pages.size == 1) {
+            MyUiTilePage(pages[0], safeColumns, gap, effectiveRows)
+        } else {
+            val pagerState = rememberPagerState(0) { pages.size }
+            LaunchedEffect(pagerState, listening) {
+                if (!listening) pagerState.scrollToPage(0)
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = spacedBy(gap),
+            ) {
+                HorizontalPager(state = pagerState, pageSpacing = gap) { page ->
+                    MyUiTilePage(pages[page], safeColumns, gap, effectiveRows)
+                }
+                PagerDots(
+                    pagerState = pagerState,
+                    activeColor = MaterialTheme.colorScheme.onSurface,
+                    nonActiveColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+            }
+        }
     }
 }
 
@@ -352,29 +409,51 @@ internal fun MyUiQuickSettingsLayout(
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
     showHeader: Boolean = true,
+    availableHeightPx: Int = MYUI_UNMEASURED_PX,
+    rowsInteractor: QSPaginatedRowsInteractor? = null,
 ) {
     val gap = MyUiGridGap
+    val density = LocalDensity.current
+    var headerHeightPx by remember { mutableIntStateOf(MYUI_UNMEASURED_PX) }
     val cardSpecs = MyUiCardSpecs(tiles)
     val gridTiles = remember(tiles, cardSpecs) { tiles.filterNot { it.spec in cardSpecs } }
     CompositionLocalProvider(LocalMyUiInteractive provides interactive) {
-        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = spacedBy(gap)) {
-            if (showHeader) {
-                MyUiHeader(
-                    tiles = tiles,
-                    brightnessViewModel = brightnessViewModel,
-                    audioVolumeInteractor = audioVolumeInteractor,
-                    mediaViewModelFactory = mediaViewModelFactory,
-                    mediaBehavior = mediaBehavior,
-                    showMedia = showMedia,
-                    interactive = interactive,
+        BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+            val gapPx = with(density) { gap.roundToPx() }
+            val gridAvailableHeightPx =
+                if (availableHeightPx < 0) {
+                    MYUI_UNMEASURED_PX
+                } else if (showHeader) {
+                    if (headerHeightPx >= 0) {
+                        (availableHeightPx - headerHeightPx - gapPx).coerceAtLeast(0)
+                    } else {
+                        MYUI_UNMEASURED_PX
+                    }
+                } else {
+                    (availableHeightPx - gapPx).coerceAtLeast(0)
+                }
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = spacedBy(gap)) {
+                if (showHeader) {
+                    MyUiHeader(
+                        tiles = tiles,
+                        brightnessViewModel = brightnessViewModel,
+                        audioVolumeInteractor = audioVolumeInteractor,
+                        mediaViewModelFactory = mediaViewModelFactory,
+                        mediaBehavior = mediaBehavior,
+                        showMedia = showMedia,
+                        modifier = Modifier.onSizeChanged { headerHeightPx = it.height },
+                        interactive = interactive,
+                    )
+                }
+                MyUiTileGrid(
+                    tiles = gridTiles,
+                    columns = 4,
+                    gap = gap,
+                    modifier = Modifier.padding(top = if (showHeader) 0.dp else gap),
+                    availableHeightPx = gridAvailableHeightPx,
+                    rowsInteractor = rowsInteractor,
                 )
             }
-            MyUiTileGrid(
-                tiles = gridTiles,
-                columns = 4,
-                gap = gap,
-                modifier = Modifier.padding(top = if (showHeader) 0.dp else gap),
-            )
         }
     }
 }

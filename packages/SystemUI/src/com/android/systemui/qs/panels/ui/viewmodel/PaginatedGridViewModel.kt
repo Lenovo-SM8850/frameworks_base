@@ -47,6 +47,16 @@ constructor(
     val rows: Int
         get() = rowsInternal
 
+    private val isRowsSetInternal by
+        qsRowsInteractor.isRowsSet.hydratedStateOf<Boolean>()
+
+    val isRowsSet: Boolean
+        get() = isRowsSetInternal
+
+    suspend fun recordFitRows(rows: Int, isLandscape: Boolean) {
+        qsRowsInteractor.recordFitRows(rows, isLandscape)
+    }
+
     val showArrowsInPagerDots by
         pointerDeviceInteractor.isAnyPointerDeviceConnected.hydratedStateOf(initialValue = false)
 

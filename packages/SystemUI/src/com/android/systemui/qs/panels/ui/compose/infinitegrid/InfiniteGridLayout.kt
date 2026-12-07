@@ -113,6 +113,15 @@ const val ColorOSMinGridRows = 2
  */
 internal val LocalColorOSGridRows = compositionLocalOf { ColorOSGridRows }
 
+/** Whether [LocalColorOSGridRows] comes from a measured panel height. */
+internal val LocalColorOSGridMeasured = compositionLocalOf { true }
+
+/** Rows per page of the Nothing tile grid, grown from [NOTHING_ROWS] when more rows fit or set by the user. */
+internal val LocalNothingGridRows = compositionLocalOf { NOTHING_ROWS }
+
+/** Gap between cells of the Nothing style grid. */
+internal val NothingGridSpacing = 16.dp
+
 /** Whether the ColorOS panel is the large screen one, with fixed sizes and resizable tiles. */
 internal val LocalColorOSTablet = compositionLocalOf { false }
 
@@ -399,6 +408,7 @@ constructor(
         val (quadTiles, savedTileLayout) = nothingLayout
         val tileLayout = savedTileLayout.forNothingColumns(columns)
         val pagePlacements = LocalNothingPagePlacements.current
+        val pageRows = LocalNothingGridRows.current
         // A pager already ordered the tiles of its pages, a lone grid orders its own.
         val tiles =
             remember(pageTiles, savedTileLayout, columns, pagePlacements) {
@@ -416,7 +426,7 @@ constructor(
                 emptyList()
             } else {
                 LocalNothingPageSliders.current
-                    ?: nothingLayout.sliders.forNothingColumns(columns).filter { it.row < NOTHING_ROWS }
+                    ?: nothingLayout.sliders.forNothingColumns(columns).filter { it.row < pageRows }
             }
         val sliderRowHeight = dimensionResource(R.dimen.qs_nothing_brightness_slider_height)
         val sliderRowHeights =
@@ -424,23 +434,27 @@ constructor(
                 sliders.associate { it.row to sliderRowHeight }
             }
 
+        val allowQuadTiles = pageRows >= 2
+        val effectiveQuadTiles = if (allowQuadTiles) quadTiles else emptySet()
         val nothingSpans =
-            remember(tiles, largeTiles, quadTiles) {
+            remember(tiles, largeTiles, quadTiles, allowQuadTiles) {
                 tiles.map {
                     when {
-                        quadTiles.contains(it.spec) -> GridSpan(colSpan = 2, rowSpan = 2)
-                        largeTiles.contains(it.spec) -> GridSpan(colSpan = 2, rowSpan = 1)
+                        allowQuadTiles && quadTiles.contains(it.spec) ->
+                            GridSpan(colSpan = 2, rowSpan = 2)
+                        largeTiles.contains(it.spec) || quadTiles.contains(it.spec) ->
+                            GridSpan(colSpan = 2, rowSpan = 1)
                         else -> GridSpan(colSpan = 1, rowSpan = 1)
                     }
                 }
             }
         val preferredPlacements =
-            remember(tiles, tileLayout, pagePlacements) {
+            remember(tiles, tileLayout, pagePlacements, pageRows) {
                 tiles
                     .mapIndexedNotNull { index, tile ->
                         val placed =
                             pagePlacements?.get(tile.spec)
-                                ?: tileLayout[tile.spec]?.let { (r, c) -> r % NOTHING_ROWS to c }
+                                ?: tileLayout[tile.spec]?.let { (r, c) -> r % pageRows to c }
                         placed?.let { index to it }
                     }
                     .toMap()
@@ -454,11 +468,11 @@ constructor(
                 }
             }
         val placements =
-            remember(nothingSpans, preferredPlacements, sliderPlacements, columns) {
+            remember(nothingSpans, preferredPlacements, sliderPlacements, columns, pageRows) {
                 calculate2DPlacements(
                     nothingSpans,
                     columns,
-                    maxRows = NOTHING_ROWS,
+                    maxRows = pageRows,
                     preferredPlacements = preferredPlacements,
                     reserved = sliderPlacements,
                     fillGaps = isNothingReflow(columns),
@@ -467,11 +481,11 @@ constructor(
 
         TwoDimensionalSpannedGrid(
             columns = columns,
-            columnSpacing = NOTHING_SPACING,
-            rowSpacing = NOTHING_SPACING,
+            columnSpacing = NothingGridSpacing,
+            rowSpacing = NothingGridSpacing,
             customPlacements = placements,
             spans = nothingSpans,
-            maxRows = NOTHING_ROWS,
+            maxRows = pageRows,
             rowHeights = sliderRowHeights,
             useSquareCells = true,
             maxCellSize = rememberNothingQSMaxCellSize(),
@@ -487,7 +501,7 @@ constructor(
             val it = tiles[spanIndex]
             Element(it.spec.toElementKey(), Modifier) {
                 CompositionLocalProvider(
-                    LocalQSQuadTiles provides quadTiles,
+                    LocalQSQuadTiles provides effectiveQuadTiles,
                     LocalQSBluetoothDevices provides connectedBluetoothDevicesInteractor.devices,
                 ) {
                     Tile(
@@ -709,4 +723,3 @@ constructor(
 }
 
 private const val NOTHING_ROWS = 4
-private val NOTHING_SPACING = 16.dp

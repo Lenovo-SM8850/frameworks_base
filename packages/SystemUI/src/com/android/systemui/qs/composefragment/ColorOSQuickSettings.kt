@@ -6,6 +6,7 @@
 package com.android.systemui.qs.composefragment
 
 import android.content.Context
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.os.UserHandle
 import android.provider.Settings
@@ -126,6 +127,7 @@ import com.android.systemui.qs.footer.ui.compose.rememberSystemSettingEnabled
 import com.android.systemui.qs.panels.ui.viewmodel.QSColumnsViewModel
 import com.android.systemui.shade.QsHeaderImageTint
 import com.android.systemui.qs.panels.ui.compose.GridLayout
+import com.android.systemui.qs.panels.ui.compose.PaginatedGridLayout
 import com.android.systemui.qs.panels.ui.compose.TileListener
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSActiveFill
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSGap
@@ -147,10 +149,12 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberColorOSGla
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.InfiniteGridLayout
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.SharedQsAppearanceSettings
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSGridMeasured
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSGridRows
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSTileSize
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSIconRowGap
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSTileLabelHide
+import com.android.systemui.qs.panels.ui.viewmodel.PaginatedGridViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.shared.ui.QuickSettings
 import com.android.systemui.res.R
@@ -370,6 +374,12 @@ internal fun ContentScope.ColorOSQuickSettingsLayout(
         val labelHeight = if (labelsHidden) 0.dp else CommonTileDefaults.ClassicLabelHeight
         val iconRowGap = colorOSIconRowGap(labelsHidden)
         if (maximumTileSize != Dp.Infinity) {
+            val paginatedViewModel =
+                (gridLayout as? PaginatedGridLayout)?.let { layout ->
+                    rememberViewModel(traceName = "ColorOSTablet-PaginatedRows", key = layout) {
+                        layout.viewModelFactory.create()
+                    }
+                }
             // The large screen shade header keeps no room for the buttons, so they get a row of
             // their own at the top of the panel, taken from the height of the grid.
             val headerRow = ColorOSHeaderButtonSize + ColorOSGap
@@ -409,6 +419,7 @@ internal fun ContentScope.ColorOSQuickSettingsLayout(
                             fullWidth = fullWidth,
                             onOpenDevices = onOpenDevices,
                             reveal = { m -> m.colorOSModuleReveal(2, reveal) },
+                            paginatedViewModel = paginatedViewModel,
                         )
                     }
                 }
@@ -426,6 +437,7 @@ internal fun ContentScope.ColorOSQuickSettingsLayout(
         CompositionLocalProvider(
             LocalColorOSTileSize provides tileSize,
             LocalColorOSGridRows provides fit.rows,
+            LocalColorOSGridMeasured provides (availableHeight != Dp.Unspecified),
             LocalColorOSGlassBlur provides glassBlur,
         ) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = spacedBy(gap)) {
@@ -1370,6 +1382,7 @@ private fun ContentScope.ColorOSTabletLayout(
     fullWidth: Dp,
     onOpenDevices: () -> Unit,
     reveal: @Composable (Modifier) -> Modifier,
+    paginatedViewModel: PaginatedGridViewModel? = null,
 ) {
     val columns = rememberColorOSTabletColumns(columnsViewModelFactory)
     val metrics = rememberColorOSTabletMetrics(columns)
@@ -1389,6 +1402,7 @@ private fun ContentScope.ColorOSTabletLayout(
             label = labelHeight,
             availableHeight = availableHeight,
             fullWidth = fullWidth,
+            paginatedViewModel = paginatedViewModel,
             item = { entry, span, itemModifier ->
                 val cell = reveal(itemModifier.fillMaxSize())
                 val top: @Composable (@Composable (Modifier) -> Unit) -> Unit = { content ->
@@ -1612,17 +1626,22 @@ internal fun rememberColorOSTabletColumns(factory: QSColumnsViewModel.Factory): 
     return fit
 }
 
-/** Height of the rows of a page, with the labelled ones taller by [label]. */
-private fun pageHeight(
-    placements: List<PlacedGridItem>,
-    spans: List<GridSpan>,
+/**
+ * Rows per page that fit [available] on the large screen ColorOS grid, at least two, or 0 when
+ * [available] is not yet known.
+ */
+internal fun colorOSTabletFitRows(
     metrics: ColorOSTabletMetrics,
     label: Dp,
-): Dp {
-    val rows = placements.maxOfOrNull { it.row + it.rowSpan } ?: 0
-    if (rows == 0) return 0.dp
-    // The labels of the last row hang under it.
-    return metrics.tile * rows + colorOSTabletRowGap(metrics, label) * (rows - 1) + label
+    available: Dp,
+): Int {
+    if (available == Dp.Unspecified || available <= 0.dp) return 0
+    val rowGap = colorOSTabletRowGap(metrics, label)
+    for (rows in ColorOSTabletMaxRows downTo 2) {
+        // The labels of the last row hang under it.
+        if (metrics.tile * rows + rowGap * (rows - 1) + label <= available) return rows
+    }
+    return 2
 }
 
 /** Gap between the rows of the panel: room for the labels of round tiles, the gap without them. */
@@ -1633,14 +1652,15 @@ internal fun colorOSTabletRowGap(metrics: ColorOSTabletMetrics, label: Dp): Dp =
 internal data class ColorOSTabletPage(val indices: List<Int>, val placements: List<PlacedGridItem>)
 
 /**
- * The pages of the panel: as many rows a page as fit [available], at least two, flowing [spans] in
- * order over the columns of [metrics]. Each placement is reindexed to its page.
+ * The pages of the panel: as many rows a page as fit [available] (or [maxRows] when given), flowing
+ * [spans] in order over the columns of [metrics]. Each placement is reindexed to its page.
  */
 internal fun colorOSTabletPages(
     spans: List<GridSpan>,
     metrics: ColorOSTabletMetrics,
     label: Dp,
     available: Dp,
+    maxRows: Int? = null,
 ): List<ColorOSTabletPage> {
     fun paged(rows: Int): List<ColorOSTabletPage> {
         val placed = calculate2DPlacements(spans, metrics.columns, maxRowsPerPage = rows)
@@ -1657,17 +1677,9 @@ internal fun colorOSTabletPages(
             }
             .ifEmpty { listOf(ColorOSTabletPage(emptyList(), emptyList())) }
     }
-    if (available == Dp.Unspecified || available <= 0.dp) return paged(ColorOSTabletDefaultRows)
-    for (rows in ColorOSTabletMaxRows downTo 2) {
-        val pages = paged(rows)
-        val fits =
-            pages.all { page ->
-                pageHeight(page.placements, page.indices.map { spans[it] }, metrics, label) <=
-                    available
-            }
-        if (fits) return pages
-    }
-    return paged(2)
+    if (maxRows != null) return paged(maxRows.coerceAtLeast(1))
+    val fit = colorOSTabletFitRows(metrics, label, available)
+    return paged(if (fit > 0) fit else ColorOSTabletDefaultRows)
 }
 
 private const val ColorOSTabletDefaultRows = 6
@@ -1698,13 +1710,33 @@ internal fun ColorOSTabletGrid(
     fullWidth: Dp,
     item: @Composable (entry: ColorOSTabletEntry, span: GridSpan, modifier: Modifier) -> Unit,
     modifier: Modifier = Modifier,
+    paginatedViewModel: PaginatedGridViewModel? = null,
 ) {
     val gridHeight =
         if (availableHeight == Dp.Unspecified) Dp.Unspecified
         else availableHeight - ColorOSTabletDotsHeight
+    val fittedRows =
+        remember(metrics, label, gridHeight) {
+            colorOSTabletFitRows(metrics, label, gridHeight)
+        }
+    val isLandscape =
+        LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    LaunchedEffect(paginatedViewModel, fittedRows, isLandscape) {
+        if (paginatedViewModel != null && fittedRows > 0) {
+            paginatedViewModel.recordFitRows(fittedRows, isLandscape)
+        }
+    }
+    val baseRows = if (fittedRows > 0) fittedRows else ColorOSTabletDefaultRows
+    val minRows = remember(spans) { (spans.maxOfOrNull { it.rowSpan } ?: 1).coerceAtLeast(1) }
+    val rowsPerPage =
+        if (paginatedViewModel?.isRowsSet == true) {
+            minOf(paginatedViewModel.rows, baseRows).coerceAtLeast(minRows)
+        } else {
+            baseRows.coerceAtLeast(minRows)
+        }
     val pages =
-        remember(spans, metrics, label, gridHeight) {
-            colorOSTabletPages(spans, metrics, label, gridHeight)
+        remember(spans, metrics, label, gridHeight, rowsPerPage) {
+            colorOSTabletPages(spans, metrics, label, gridHeight, maxRows = rowsPerPage)
         }
     val pagerState = rememberPagerState { pages.size }
     val inset = ((fullWidth - metrics.width) / 2).coerceAtLeast(0.dp)
