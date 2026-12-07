@@ -68,6 +68,7 @@ fun CosShadeGlass(state: SceneTransitionLayoutState, isSplitShade: Boolean) {
                         else BackgroundBlurDrawable.MATERIAL_PANEL_DARK,
                     // A full radius at a low alpha leaves a blurred ghost over the app.
                     fadeRadius = true,
+                    keepWhenFaded = isColorOs,
                 )
                 .drawBehind {
                     if (isLight) drawRect(LightVeil, alpha = visibility() * ShadeLaunchFade.alpha)

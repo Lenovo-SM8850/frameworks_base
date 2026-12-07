@@ -1107,6 +1107,7 @@ fun Modifier.glassBlurRegion(
     material: Int = 0,
     clipSideways: Boolean = false,
     fadeRadius: Boolean = false,
+    keepWhenFaded: Boolean = false,
 ): Modifier {
     val view = LocalView.current
     val drawable = remember(view) { arrayOfNulls<BackgroundBlurDrawable>(1) }
@@ -1163,17 +1164,28 @@ fun Modifier.glassBlurRegion(
     val rimRect = remember { RectF() }
     val rimRadii = remember { FloatArray(8) }
     val overArtPath = remember { Path() }
-    LaunchedEffect(fade, allowed, radius, fadeRadius) {
+    // A kept region stays at the lowest alpha and radius a region is reported with. It tells
+    // SurfaceFlinger that this window draws its own glass, so the window blur under it takes no
+    // tint of its own while the glass is away.
+    val radiusAt = { alpha: Float ->
+        when {
+            alpha < GLASS_BLUR_MIN_ALPHA -> 1
+            fadeRadius -> (radius * alpha).toInt().coerceAtLeast(1)
+            else -> radius
+        }
+    }
+    LaunchedEffect(fade, allowed, radius, fadeRadius, keepWhenFaded) {
         androidx.compose.runtime.snapshotFlow {
                 if (allowed()) (fade() * ShadeLaunchFade.alpha).coerceIn(0f, 1f) else 0f
             }
             .collect { alpha ->
                 val blur = drawable[0] ?: return@collect
-                if (alpha < GLASS_BLUR_MIN_ALPHA) {
+                val faded = alpha < GLASS_BLUR_MIN_ALPHA
+                if (faded && !keepWhenFaded) {
                     if (blur.setVisible(false, false)) view.postInvalidateOnAnimation()
                 } else {
-                    blur.setAlpha((alpha * 255).toInt())
-                    if (fadeRadius) blur.setBlurRadius((radius * alpha).toInt())
+                    if (fadeRadius || keepWhenFaded) blur.setBlurRadius(radiusAt(alpha))
+                    blur.setAlpha(if (faded) 1 else (alpha * 255).toInt())
                 }
             }
     }
@@ -1272,13 +1284,10 @@ fun Modifier.glassBlurRegion(
                 visible.value
                 var shown = currentBounds()
                 // Window blur ignores view alpha: it follows the launch fade by hand.
-                val alpha = (fade() * ShadeLaunchFade.alpha).coerceIn(0f, 1f)
-                if (
-                    !allowed() ||
-                        alpha < GLASS_BLUR_MIN_ALPHA ||
-                        shown.width < 1f ||
-                        shown.height < 1f
-                ) {
+                val alpha =
+                    if (allowed()) (fade() * ShadeLaunchFade.alpha).coerceIn(0f, 1f) else 0f
+                val faded = alpha < GLASS_BLUR_MIN_ALPHA
+                if ((faded && !keepWhenFaded) || shown.width < 1f || shown.height < 1f) {
                     if (drawable[0]?.setVisible(false, false) == true) {
                         view.postInvalidateOnAnimation()
                     }
@@ -1317,7 +1326,7 @@ fun Modifier.glassBlurRegion(
                 blur.setVisible(true, false)
                 blur.setMaterial(glassMaterial)
                 blur.setColor(0)
-                blur.setBlurRadius(if (fadeRadius) (radius * alpha).toInt() else radius)
+                blur.setBlurRadius(radiusAt(alpha))
                 blur.setCornerRadius(
                     rimRadii[0],
                     rimRadii[1],
@@ -1328,7 +1337,7 @@ fun Modifier.glassBlurRegion(
                     rimRadii[4],
                     rimRadii[5],
                 )
-                blur.setAlpha((alpha * 255).toInt())
+                blur.setAlpha(if (faded) 1 else (alpha * 255).toInt())
                 blur.setBounds(
                     shown.left.toInt(),
                     shown.top.toInt(),
