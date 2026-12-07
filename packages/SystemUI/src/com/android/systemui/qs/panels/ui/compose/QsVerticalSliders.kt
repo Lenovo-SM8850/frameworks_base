@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 private val SliderWidth = 58.dp
+private val SliderIconSize = 20.dp
+private val SliderIconBottomPadding = 19.dp
 private val MusicStream = AudioStream(AudioManager.STREAM_MUSIC)
 
 /** Circles style: the media card next to tall brightness and media volume sliders. */
@@ -193,8 +196,9 @@ private fun EmptySlider(icon: Painter, modifier: Modifier, width: Dp?, corner: D
 }
 
 /**
- * A tall pill that fills from the bottom. The icon sits in the bottom cap, which stays filled so
- * the icon is always readable. A drag or tap anywhere sets the level.
+ * A tall pill that fills linearly from bottom to top over the whole track. The icon tint follows
+ * whether the fill covers it so it stays readable down to zero. A drag or tap anywhere sets the
+ * level.
  */
 @Composable
 private fun VerticalSlider(
@@ -209,8 +213,13 @@ private fun VerticalSlider(
     corner: Dp = SliderWidth / 2,
 ) {
     val view = LocalView.current
+    val iconSize = SliderIconSize
+    val iconBottomPadding = SliderIconBottomPadding
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(corner)
+    val clamped = fraction.coerceIn(0f, 1f)
+    val currentOnChange by rememberUpdatedState(onChange)
+    val currentOnStop by rememberUpdatedState(onStop)
     BoxWithConstraints(
         modifier =
             modifier
@@ -220,7 +229,7 @@ private fun VerticalSlider(
                 .background(Color.White.copy(alpha = .1f))
                 .semantics {
                     contentDescription = label
-                    progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                    progressBarRangeInfo = ProgressBarRangeInfo(clamped, 0f..1f)
                     setProgress { f ->
                         onChange(f)
                         onStop(f)
@@ -237,33 +246,38 @@ private fun VerticalSlider(
                             onBlocked()
                             return@awaitEachGesture
                         }
-                        val cap = size.width.toFloat()
                         fun at(y: Float) =
-                            ((size.height - y - cap) / (size.height - cap)).coerceIn(0f, 1f)
+                            if (size.height <= 0) 0f
+                            else ((size.height - y) / size.height).coerceIn(0f, 1f)
                         var last = at(down.position.y)
-                        onChange(last)
+                        currentOnChange(last)
                         drag(down.id) { change ->
                             last = at(change.position.y)
-                            onChange(last)
+                            currentOnChange(last)
                             change.consume()
                         }
-                        onStop(last)
+                        currentOnStop(last)
                     }
                 }
     ) {
-        val fill = maxWidth + (maxHeight - maxWidth) * fraction.coerceIn(0f, 1f)
-        Box(
-            Modifier.align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(fill)
-                .clip(shape)
-                .background(scheme.primary)
-        )
+        val fill = maxHeight * clamped
+        val iconCovered = fill >= iconBottomPadding + iconSize / 2
+        if (clamped > 0f) {
+            Box(
+                Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(fill)
+                    .background(scheme.primary)
+            )
+        }
         Icon(
             painter = icon,
             contentDescription = null,
-            tint = scheme.onPrimary,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 19.dp).size(20.dp),
+            tint = if (iconCovered) scheme.onPrimary else scheme.onSurfaceVariant,
+            modifier =
+                Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = iconBottomPadding)
+                    .size(iconSize),
         )
     }
 }
