@@ -718,11 +718,13 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
 
     /**
      * Whether a touch on the closed shade opens the quick settings side of the split shade under
-     * the dual shade, by the rule that opens the quick settings panel in portrait.
+     * the dual shade, by the rule that opens the quick settings panel in portrait. A swipe whose
+     * down the status bar ate on its top edge started on the status bar.
      */
-    boolean isDualShadeQsOpenEvent(MotionEvent event) {
+    boolean isDualShadeQsOpenEvent(MotionEvent event, boolean topEdgeStart) {
         return isQsFragmentCreated() && isExpansionEnabled() && isOpenQsEvent(event)
-                && event.getY(event.getActionIndex()) < getStatusBarTouchTarget();
+                && (topEdgeStart
+                        || event.getY(event.getActionIndex()) < getStatusBarTouchTarget());
     }
 
     /** */
@@ -1934,8 +1936,18 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
 
     boolean handleTouch(MotionEvent event, boolean isFullyCollapsed,
             boolean isShadeOrQsHeightAnimationRunning) {
+        return handleTouch(event, isFullyCollapsed, isShadeOrQsHeightAnimationRunning, false);
+    }
+
+    /**
+     * {@code dualShadeTopEdgeStart} marks the first move of a swipe whose down the status bar
+     * ate on its top edge: under the dual shade it opens the quick settings as that down would.
+     */
+    boolean handleTouch(MotionEvent event, boolean isFullyCollapsed,
+            boolean isShadeOrQsHeightAnimationRunning, boolean dualShadeTopEdgeStart) {
         if (mGameGestureGate.onTouch(mPanelView.getContext(), event,
-                replay -> handleTouch(replay, isFullyCollapsed, isShadeOrQsHeightAnimationRunning))) return true;
+                replay -> handleTouch(replay, isFullyCollapsed, isShadeOrQsHeightAnimationRunning,
+                        dualShadeTopEdgeStart))) return true;
         if (isTrackpadThreeFingerSwipe(event)) {
             return false;
         }
@@ -2000,10 +2012,12 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
             mConflictingExpansionGesture = false;
             resetEarlyExpansion();
         }
-        if (action == MotionEvent.ACTION_DOWN && isFullyCollapsed && isExpansionEnabled()) {
+        if ((action == MotionEvent.ACTION_DOWN || dualShadeTopEdgeStart) && isFullyCollapsed
+                && isExpansionEnabled()) {
             mTwoFingerExpandPossible = true;
         }
-        if (mTwoFingerExpandPossible && isOpenQsEvent(event) && isInStatusBar) {
+        if (mTwoFingerExpandPossible && isOpenQsEvent(event)
+                && (isInStatusBar || dualShadeTopEdgeStart)) {
             mMetricsLogger.count(COUNTER_PANEL_OPEN_QS, 1);
             if (mDualShade.isActive()) {
                 mDualShade.snapToPanel(true);

@@ -4380,6 +4380,10 @@ public final class NotificationPanelViewController implements
     /** Handles MotionEvents for the Shade. */
     public final class TouchHandler implements View.OnTouchListener, Gefingerpoken {
         private long mLastTouchDownTime = -1L;
+        /** Down time of the last swipe whose start the dual shade saw. */
+        private long mDualShadeGestureDownTime = -1L;
+        /** Down time of the last swipe that went down on the top edge of the screen. */
+        private long mTopEdgeDownTime = -1L;
 
         /**
          * With the shade and lockscreen being separated in the view hierarchy, touch handling now
@@ -4393,6 +4397,9 @@ public final class NotificationPanelViewController implements
         public boolean onInterceptTouchEvent(MotionEvent event) {
             if (!mUseExternalTouch) {
                 return false;
+            }
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                mTopEdgeDownTime = event.getY() < 1f ? event.getDownTime() : -1L;
             }
 
             if (!isSleepGestureAllowed()) {
@@ -4615,8 +4622,13 @@ public final class NotificationPanelViewController implements
                 return false;
             }
 
+            // The status bar eats a down on its top edge (b/235889526), so a swipe from the
+            // edge of the screen starts here with a move. The dual shade picks its side when a
+            // swipe starts, so the first move of such a swipe stands in for its down.
+            final boolean dualShadeTopEdgeStart = isDualShadeTopEdgeStart(event);
             if (mDualShadeController.isActive()) {
-                if (event.getActionMasked() == MotionEvent.ACTION_DOWN && isFullyCollapsed()) {
+                if ((event.getActionMasked() == MotionEvent.ACTION_DOWN
+                        || dualShadeTopEdgeStart) && isFullyCollapsed()) {
                     mDualShadeController.snapToPanel(false);
                 }
                 if (mDualShadeController.onTouchEvent(event)) {
@@ -4624,11 +4636,11 @@ public final class NotificationPanelViewController implements
                 }
             } else if (mDualShadeController.isActiveInSplitShade() && isFullyCollapsed()) {
                 final int action = event.getActionMasked();
-                if (action == MotionEvent.ACTION_DOWN) {
+                if (action == MotionEvent.ACTION_DOWN || dualShadeTopEdgeStart) {
                     // The quick settings do not handle the touches beside them in the split
                     // shade, which is where their swipe area is, so the side is picked here.
                     final boolean qs =
-                            mQsController.isDualShadeQsOpenEvent(event);
+                            mQsController.isDualShadeQsOpenEvent(event, dualShadeTopEdgeStart);
                     mDualShadeSplitTouchX = qs ? Float.NaN : event.getX();
                     mDualShadeController.snapToPanel(qs);
                 } else if (action == MotionEvent.ACTION_UP
@@ -4725,7 +4737,8 @@ public final class NotificationPanelViewController implements
                 }
             }
             if (!mHeadsUpTouchHelper.isTrackingHeadsUp() && mQsController.handleTouch(
-                    event, isFullyCollapsed(), isShadeOrQsHeightAnimationRunning())) {
+                    event, isFullyCollapsed(), isShadeOrQsHeightAnimationRunning(),
+                    dualShadeTopEdgeStart)) {
                 if (event.getActionMasked() != MotionEvent.ACTION_MOVE) {
                     mShadeLog.logMotionEvent(event, "onTouch: handleQsTouch handled event");
                 }
@@ -4743,6 +4756,25 @@ public final class NotificationPanelViewController implements
 
             handled |= handleTouch(event);
             return !mDozing || handled;
+        }
+
+        /**
+         * Whether the event is the first move of a swipe whose down the status bar ate on its
+         * top edge, with the dual shade on and the shade closed.
+         */
+        private boolean isDualShadeTopEdgeStart(MotionEvent event) {
+            final int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                mDualShadeGestureDownTime = event.getDownTime();
+                return false;
+            }
+            if (action != MotionEvent.ACTION_MOVE || event.getDownTime() != mTopEdgeDownTime
+                    || event.getDownTime() == mDualShadeGestureDownTime) {
+                return false;
+            }
+            mDualShadeGestureDownTime = event.getDownTime();
+            return isFullyCollapsed() && (mDualShadeController.isActive()
+                    || mDualShadeController.isActiveInSplitShade());
         }
 
         private boolean isLockedShadeHomeGestureEvent(MotionEvent event) {
