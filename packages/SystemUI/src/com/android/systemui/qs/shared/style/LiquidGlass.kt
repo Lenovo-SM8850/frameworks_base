@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import com.android.compose.modifiers.onUnplaced
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.cos.CosFeature
@@ -903,8 +904,18 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0): Modifier {
     // The shade blur toggle: off, the shade glass falls back to solid panels.
     val shadeBlur = com.android.systemui.shade.rememberShadeBlur()
     val radius = if (shadeBlur) glassRadius else 0
-    SideEffect { if (radius <= 0) drawable[0]?.setVisible(false, false) }
-    DisposableEffect(view) { onDispose { drawable[0]?.setVisible(false, false) } }
+    SideEffect {
+        if (radius <= 0 && drawable[0]?.setVisible(false, false) == true) {
+            view.postInvalidateOnAnimation()
+        }
+    }
+    DisposableEffect(view) {
+        onDispose {
+            if (drawable[0]?.setVisible(false, false) == true) {
+                view.postInvalidateOnAnimation()
+            }
+        }
+    }
     if (radius <= 0) return this
     val visible = remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val fade = LocalGlassBlurAlpha.current
@@ -919,8 +930,11 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0): Modifier {
         androidx.compose.runtime.snapshotFlow { if (allowed()) fade().coerceIn(0f, 1f) else 0f }
             .collect { alpha ->
                 val blur = drawable[0] ?: return@collect
-                if (alpha < 0.01f) blur.setVisible(false, false)
-                else blur.setAlpha((alpha * 255).toInt())
+                if (alpha < GLASS_BLUR_MIN_ALPHA) {
+                    if (blur.setVisible(false, false)) view.postInvalidateOnAnimation()
+                } else {
+                    blur.setAlpha((alpha * 255).toInt())
+                }
             }
     }
     fun visibleBounds(): androidx.compose.ui.geometry.Rect {
@@ -980,7 +994,11 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0): Modifier {
             else view.viewTreeObserver.removeOnPreDrawListener(listener)
         }
     }
-    return onGloballyPositioned { coordinates ->
+    return onUnplaced {
+            placed[0] = null
+            if (drawable[0]?.setVisible(false, false) == true) view.postInvalidateOnAnimation()
+        }
+        .onGloballyPositioned { coordinates ->
             placed[0] = coordinates
             visible.value = currentBounds()
         }
@@ -996,8 +1014,10 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0): Modifier {
                 visible.value
                 val shown = currentBounds()
                 val alpha = fade().coerceIn(0f, 1f)
-                if (!allowed() || alpha < 0.01f || shown.width < 1f || shown.height < 1f) {
-                    drawable[0]?.setVisible(false, false)
+                if (!allowed() || alpha < GLASS_BLUR_MIN_ALPHA || shown.width < 1f || shown.height < 1f) {
+                    if (drawable[0]?.setVisible(false, false) == true) {
+                        view.postInvalidateOnAnimation()
+                    }
                     return@onDrawBehind
                 }
                 if (overArt) {
@@ -1043,6 +1063,7 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0): Modifier {
         }
 }
 
+private const val GLASS_BLUR_MIN_ALPHA = 0.01f
 private const val OVER_ART_FILL = 0.12f
 
 object LiquidGlassGlyphs {
