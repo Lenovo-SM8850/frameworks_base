@@ -421,8 +421,10 @@ constructor(
         }
 
         Column(modifier.onSizeChanged { gridWidthPx = it.width }) {
+            // A single page of Remix tiles keeps the same room at its sides: the Soft tiles cast
+            // shadows past their bounds, which the pager would cut off at the edge columns.
             val contentPaddingValue =
-                if (pages.size > 1) {
+                if (pages.size > 1 || remixStyle) {
                     InterPageSpacing
                 } else {
                     0.dp
