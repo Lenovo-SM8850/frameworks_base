@@ -540,6 +540,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     // Double-tap-to-doze
     private boolean mDoubleTapToDoze;
     private boolean mNativeDoubleTapToDozeAvailable;
+    private boolean mDozeAvailable;
 
     // Assigned on main thread, accessed on UI thread
     volatile VrManagerInternal mVrManagerInternal;
@@ -2960,6 +2961,8 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         // Double-tap-to-doze
         mNativeDoubleTapToDozeAvailable = !TextUtils.isEmpty(
                 mContext.getResources().getString(R.string.config_dozeDoubleTapSensorType));
+        mDozeAvailable = !TextUtils.isEmpty(
+                mContext.getResources().getString(R.string.config_dozeComponent));
 
         // Init display burn-in protection
         boolean burnInProtectionEnabled = mContext.getResources().getBoolean(
@@ -6060,7 +6063,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                         KeyGestureEvent.KEY_GESTURE_TYPE_WAKEUP);
                 result &= ~ACTION_PASS_TO_USER;
                 // Double-tap-to-doze
-                if (mDoubleTapToDoze && !mNativeDoubleTapToDozeAvailable) {
+                if (mDoubleTapToDoze && mDozeAvailable && !mNativeDoubleTapToDozeAvailable) {
                     isWakeKey = false;
                     if (!down) {
                         mContext.sendBroadcast(new Intent("com.android.systemui.doze.pulse"));
