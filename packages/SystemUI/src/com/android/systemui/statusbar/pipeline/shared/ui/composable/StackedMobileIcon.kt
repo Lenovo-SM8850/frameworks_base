@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
@@ -126,6 +127,7 @@ fun StackedMobileIcon(viewModel: StackedMobileIconViewModel, modifier: Modifier 
                 activityIn = viewModel.activityInVisible,
                 activityOut = viewModel.activityOutVisible,
                 color = contentColor,
+                overlap = cosLabelOverlap(dualSim),
             )
         } else {
             if (viewModel.activityContainerVisible) {
@@ -187,6 +189,25 @@ fun StackedMobileIcon(viewModel: StackedMobileIconViewModel, modifier: Modifier 
                 contentScale = ContentScale.FillHeight,
             )
         }
+    }
+}
+
+/**
+ * How far the ColorOS network type label reaches past its end: over the spacing and the first
+ * bar. Not at all with a themed signal icon, which has no bar for it to end over.
+ */
+@Composable
+private fun cosLabelOverlap(viewModel: DualSim): Dp {
+    val hasThemedSignal =
+        themedSignalIcon(viewModel.primary.level, viewModel.primary.numberOfLevels) != null
+    val numberOfBars =
+        (max(viewModel.primary.numberOfLevels, viewModel.secondary.numberOfLevels) - 1)
+            .coerceAtLeast(1)
+    val dimensions = if (numberOfBars == 5) CosFiveBarsDimensions else CosFourBarsDimensions
+    return with(LocalDensity.current) {
+        val barsPaddingPx = dimensions.barsHorizontalPadding.toPx() * (numberOfBars - 1)
+        val barWidthPx = (dimensions.totalWidth.toPx() - barsPaddingPx) / numberOfBars
+        (if (hasThemedSignal) 0f else IconSpacingSp.toPx() + barWidthPx).toDp()
     }
 }
 

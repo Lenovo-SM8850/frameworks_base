@@ -50,7 +50,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
@@ -121,8 +124,11 @@ private fun MobileIcon(state: MobileIconState, iconModel: SignalIconModel.Cellul
     }
 
     // ColorOS has a small label with the activity chevrons under it. It has no label for a type that
-    // is a text of the carrier, which stays as it is.
+    // is a text of the carrier, which stays as it is. The label ends past the spacing, over the
+    // first bar; a themed signal icon has no bar for it to end over, and HD is there during a call.
     if (rememberCosFeature(CosFeature.MobileIcons) && networkTypeIcon !is NetworkType.Text) {
+        val hasThemedSignal =
+            themedSignalIcon(iconModel.level, iconModel.numberOfLevels) != null
         CosNetworkTypeLabel(
             networkTypeIcon = (networkTypeIcon as? NetworkType.Drawable)?.wrapped,
             ratContext = state.mobileContext,
@@ -130,6 +136,13 @@ private fun MobileIcon(state: MobileIconState, iconModel: SignalIconModel.Cellul
             activityIn = activityInVisible,
             activityOut = activityOutVisible,
             color = contentColor,
+            overlap =
+                if (hasThemedSignal || state.showHd) {
+                    0.dp
+                } else {
+                    spacing +
+                        with(LocalDensity.current) { cosBarWidth(iconModel.numberOfLevels - 1) }
+                },
         )
         Spacer(Modifier.size(spacing))
     } else {
@@ -394,6 +407,14 @@ private val cosSignalFourBarsDimensions =
 
 private val cosSignalFiveBarsDimensions =
     mobileSignalFiveBarsDimensions.copy(totalWidth = 18.5.sp, barsHorizontalPadding = 2.sp)
+
+/** Width of one ColorOS bar. The network type label ends over the first. */
+private fun Density.cosBarWidth(numberOfBars: Int): Dp {
+    val bars = numberOfBars.coerceAtLeast(1)
+    val dimensions = if (bars == 5) cosSignalFiveBarsDimensions else cosSignalFourBarsDimensions
+    val barsPaddingPx = dimensions.barsHorizontalPadding.toPx() * (bars - 1)
+    return ((dimensions.totalWidth.toPx() - barsPaddingPx) / bars).toDp()
+}
 
 private object MobileSignalDimensions {
     val ExclamationCutoutRadiusSp = 5.sp
