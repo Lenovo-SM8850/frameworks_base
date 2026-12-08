@@ -161,6 +161,7 @@ import android.hardware.SensorPrivacyManager;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
+import android.hardware.display.AmbientDisplayConfiguration;
 import android.hardware.display.BrightnessInfo;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.DisplayManagerInternal;
@@ -176,6 +177,8 @@ import android.media.AudioManagerInternal;
 import android.media.AudioSystem;
 import android.media.IAudioService;
 import android.media.session.MediaSessionLegacyHelper;
+import android.os.BatteryManager;
+import android.os.BatteryManagerInternal;
 import android.os.Binder;
 import android.os.Bundle;
 import android.os.DeviceIdleManager;
@@ -528,6 +531,10 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     private boolean mDoubleTapToDoze;
     private boolean mNativeDoubleTapToDozeAvailable;
     private boolean mDozeAvailable;
+    private AmbientDisplayConfiguration mAmbientDisplayConfiguration;
+    private boolean mDoubleTapToWake;
+    private boolean mAlwaysOnEnabledSetting;
+    private boolean mAlwaysOnChargingEnabledSetting;
 
     // Assigned on main thread, accessed on UI thread
     volatile VrManagerInternal mVrManagerInternal;
@@ -1147,6 +1154,18 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                     UserHandle.USER_ALL);
             resolver.registerContentObserver(Settings.System.getUriFor(
                     Settings.System.DOZE_TRIGGER_DOUBLETAP), false, this,
+                    UserHandle.USER_ALL);
+            resolver.registerContentObserver(Settings.Secure.getUriFor(
+                    Settings.Secure.DOUBLE_TAP_TO_WAKE), false, this,
+                    UserHandle.USER_ALL);
+            resolver.registerContentObserver(Settings.Secure.getUriFor(
+                    Settings.Secure.DOZE_ALWAYS_ON), false, this,
+                    UserHandle.USER_ALL);
+            resolver.registerContentObserver(Settings.Secure.getUriFor(
+                    Settings.Secure.DOZE_ON_CHARGE), false, this,
+                    UserHandle.USER_ALL);
+            resolver.registerContentObserver(Settings.Secure.getUriFor(
+                    Settings.Secure.ACCESSIBILITY_DISPLAY_INVERSION_ENABLED), false, this,
                     UserHandle.USER_ALL);
             updateSettings();
         }
@@ -2974,6 +2993,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 mContext.getResources().getString(R.string.config_dozeDoubleTapSensorType));
         mDozeAvailable = !TextUtils.isEmpty(
                 mContext.getResources().getString(R.string.config_dozeComponent));
+        mAmbientDisplayConfiguration = new AmbientDisplayConfiguration(mContext);
 
         // Init display burn-in protection
         boolean burnInProtectionEnabled = mContext.getResources().getBoolean(
@@ -3823,6 +3843,13 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         // Double-tap-to-doze
         mDoubleTapToDoze = Settings.System.getInt(resolver,
                 Settings.System.DOZE_TRIGGER_DOUBLETAP, 0) == 1;
+        mDoubleTapToWake = Settings.Secure.getIntForUser(resolver,
+                Settings.Secure.DOUBLE_TAP_TO_WAKE, 0, UserHandle.USER_CURRENT) != 0;
+        mAlwaysOnEnabledSetting = mAmbientDisplayConfiguration.alwaysOnEnabledSetting(
+                UserHandle.USER_CURRENT);
+        mAlwaysOnChargingEnabledSetting =
+                mAmbientDisplayConfiguration.alwaysOnChargingEnabledSetting(
+                        UserHandle.USER_CURRENT);
 
         synchronized (mLock) {
             // Migrate the former freeform switch only if no action has been selected.
@@ -5976,7 +6003,8 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                         KeyGestureEvent.KEY_GESTURE_TYPE_WAKEUP);
                 result &= ~ACTION_PASS_TO_USER;
                 // Double-tap-to-doze
-                if (mDoubleTapToDoze && mDozeAvailable && !mNativeDoubleTapToDozeAvailable) {
+                if (mDoubleTapToDoze && mDozeAvailable && !mNativeDoubleTapToDozeAvailable
+                        && !isDoubleTapWakePreferredOverPulse()) {
                     isWakeKey = false;
                     if (!down) {
                         mContext.sendBroadcast(new Intent("com.android.systemui.doze.pulse"));
@@ -6292,6 +6320,23 @@ public class PhoneWindowManager implements WindowManagerPolicy {
             default:
                 return true;
         }
+    }
+
+    /**
+     * Without an always-on display a pulse is only an extra step before the lock screen,
+     * so double tap to wake takes the key instead while it is enabled.
+     */
+    private boolean isDoubleTapWakePreferredOverPulse() {
+        if (!mDoubleTapToWake || mAlwaysOnEnabledSetting) {
+            return false;
+        }
+        if (!mAlwaysOnChargingEnabledSetting) {
+            return true;
+        }
+        final BatteryManagerInternal battery =
+                LocalServices.getService(BatteryManagerInternal.class);
+        return battery == null || !battery.isPowered(BatteryManager.BATTERY_PLUGGED_AC
+                | BatteryManager.BATTERY_PLUGGED_USB | BatteryManager.BATTERY_PLUGGED_WIRELESS);
     }
 
     /**
