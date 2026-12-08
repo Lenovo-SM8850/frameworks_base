@@ -1816,9 +1816,10 @@ public final class PowerManagerService extends SystemService
             boolean doubleTapWakeEnabled = Settings.Secure.getIntForUser(resolver,
                     Settings.Secure.DOUBLE_TAP_TO_WAKE, DEFAULT_DOUBLE_TAP_TO_WAKE,
                             UserHandle.USER_CURRENT) != 0
-                    || Settings.System.getIntForUser(resolver,
-                            Settings.System.DOZE_TRIGGER_DOUBLETAP, 0,
-                            UserHandle.USER_CURRENT) != 0;
+                    || (mAmbientDisplayConfiguration.ambientDisplayAvailable()
+                            && Settings.System.getIntForUser(resolver,
+                                    Settings.System.DOZE_TRIGGER_DOUBLETAP, 0,
+                                    UserHandle.USER_CURRENT) != 0);
             if (doubleTapWakeEnabled != mDoubleTapWakeEnabled) {
                 mDoubleTapWakeEnabled = doubleTapWakeEnabled;
                 mNativeWrapper.nativeSetPowerMode(Mode.DOUBLE_TAP_TO_WAKE, mDoubleTapWakeEnabled);
