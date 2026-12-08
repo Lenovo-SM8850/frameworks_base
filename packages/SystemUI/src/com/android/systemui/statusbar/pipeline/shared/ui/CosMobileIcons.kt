@@ -14,11 +14,11 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.util.TypedValue
+import kotlin.math.ceil
 
 /**
  * ColorOS 17 style mobile icons: a small bold network type label ("4G", "5G++") and stepped
@@ -45,10 +45,12 @@ fun cosNetworkTypeParts(context: Context, resId: Int): Pair<String, String>? {
             .removeSuffix("_6rx")
     return when (key) {
         "5g_uwb", "5g_plus_plus" -> "5G" to "++"
+        "5g_uc" -> "5G" to "UC"
+        "5g_uw" -> "5G" to "UW"
         "5g_plus" -> "5G" to "+"
         "5g_a" -> "5G" to "A"
         "5g_e" -> "5G" to "E"
-        "5g" -> "5G" to ""
+        "5g", "5g_sa" -> "5G" to ""
         "4g_lte_plus", "4g_plus" -> "4G" to "+"
         "4g_lte", "4g" -> "4G" to ""
         "lte_plus" -> "LTE" to "+"
@@ -66,6 +68,8 @@ fun cosNetworkTypeParts(context: Context, resId: Int): Pair<String, String>? {
 /** Height of the ColorOS icon band the label and bars share, centred in their views. */
 const val COS_ICON_BAND_SP = 12f
 const val COS_LABEL_FONT_SP = 6.5f
+/** How far under the top of the icon band the label's line ends. */
+const val COS_LABEL_BOTTOM_SP = 6.5f
 const val COS_SUPERSCRIPT_SCALE = 0.8f
 const val COS_SUPERSCRIPT_SHIFT = 0.06f
 
@@ -74,7 +78,8 @@ private fun Context.sp(value: Float): Float =
 
 /**
  * Network type label for the view-based status bar icon. As tall as the type view, with the
- * label at the top of the centred icon band, like ColorOS.
+ * label at the top of the centred icon band, like ColorOS. As wide as its text, so that its end
+ * can be laid out over the first bar.
  */
 class CosNetworkTypeDrawable(
     private val context: Context,
@@ -91,15 +96,12 @@ class CosNetworkTypeDrawable(
         }
     private val supPaint =
         Paint(paint).apply { textSize = context.sp(COS_LABEL_FONT_SP * COS_SUPERSCRIPT_SCALE) }
-    private val bounds = Rect()
 
     override fun getIntrinsicHeight(): Int = Math.round(context.sp(heightSp))
 
     override fun getIntrinsicWidth(): Int =
-        Math.round(
-            paint.measureText(base) + (if (sup.isEmpty()) 0f else supPaint.measureText(sup)) +
-                context.sp(1.5f)
-        )
+        ceil(paint.measureText(base) + (if (sup.isEmpty()) 0f else supPaint.measureText(sup)))
+            .toInt()
 
     override fun draw(canvas: Canvas) {
         val color = tint?.getColorForState(state, tint!!.defaultColor) ?: 0xFFFFFFFF.toInt()
@@ -110,9 +112,8 @@ class CosNetworkTypeDrawable(
         canvas.save()
         canvas.translate(box.left.toFloat(), box.top.toFloat())
         canvas.scale(scale, scale)
-        paint.getTextBounds(base, 0, base.length, bounds)
         val bandTop = (intrinsicHeight - context.sp(COS_ICON_BAND_SP)) / 2f
-        val baseline = bandTop + bounds.height()
+        val baseline = bandTop + context.sp(COS_LABEL_BOTTOM_SP) - paint.fontMetrics.descent
         canvas.drawText(base, 0f, baseline, paint)
         if (sup.isNotEmpty()) {
             canvas.drawText(
@@ -162,6 +163,13 @@ class CosSignalDrawable(private val context: Context, private val heightSp: Floa
     private val bars: Int
         get() = numLevels - 1
 
+    private val barGapPx: Float
+        get() = context.sp(if (bars >= 5) COS_GAP_FIVE_SP else COS_GAP_FOUR_SP)
+
+    /** Width of one bar. The network type label ends over the first. */
+    val barWidthPx: Float
+        get() = (intrinsicWidth - barGapPx * (bars - 1)) / bars
+
     /** The signal level the bars show, for the binder's verbose log. */
     fun unpackLevel(): Int = level and 0xff
 
@@ -189,9 +197,9 @@ class CosSignalDrawable(private val context: Context, private val heightSp: Floa
             canvas.scale(-1f, 1f, intrinsicWidth / 2f, 0f)
         }
         val n = bars
-        val gap = context.sp(if (n >= 5) COS_GAP_FIVE_SP else COS_GAP_FOUR_SP)
+        val gap = barGapPx
         val width = intrinsicWidth.toFloat()
-        val barWidth = (width - gap * (n - 1)) / n
+        val barWidth = barWidthPx
         val band = context.sp(COS_ICON_BAND_SP)
         val bottom = (intrinsicHeight + band) / 2f
         val step = if (n > 1) (band - barWidth) / (n - 1) else 0f

@@ -47,6 +47,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
@@ -101,7 +103,8 @@ private fun MobileIcon(state: MobileIconState, iconModel: SignalIconModel.Cellul
 
     val cos = rememberCosFeature(CosFeature.MobileIcons)
     if (cos) {
-        // ColorOS style: a small network type label with the activity chevrons under it.
+        // ColorOS style: a small network type label with the activity chevrons under it. The
+        // label ends past the spacing, over the first bar.
         com.android.systemui.statusbar.pipeline.shared.ui.composable.CosNetworkTypeLabel(
             networkTypeIcon = networkTypeIcon,
             ratContext = LocalContext.current,
@@ -109,6 +112,8 @@ private fun MobileIcon(state: MobileIconState, iconModel: SignalIconModel.Cellul
             activityIn = activityInVisible,
             activityOut = activityOutVisible,
             color = contentColor,
+            overlap =
+                spacing + with(LocalDensity.current) { cosBarWidth(iconModel.numberOfLevels - 1) },
         )
     } else {
         if (activityContainerVisible) {
@@ -311,6 +316,14 @@ private val cosSignalFourBarsDimensions =
 
 private val cosSignalFiveBarsDimensions =
     mobileSignalFiveBarsDimensions.copy(totalWidth = 18.5.sp, barsHorizontalPadding = 2.sp)
+
+/** Width of one ColorOS bar. The network type label ends over the first. */
+private fun Density.cosBarWidth(numberOfBars: Int): Dp {
+    val bars = numberOfBars.coerceAtLeast(1)
+    val dimensions = if (bars == 5) cosSignalFiveBarsDimensions else cosSignalFourBarsDimensions
+    val barsPaddingPx = dimensions.barsHorizontalPadding.toPx() * (bars - 1)
+    return ((dimensions.totalWidth.toPx() - barsPaddingPx) / bars).toDp()
+}
 
 private object MobileSignalDimensions {
     val ExclamationCutoutRadiusSp = 5.sp

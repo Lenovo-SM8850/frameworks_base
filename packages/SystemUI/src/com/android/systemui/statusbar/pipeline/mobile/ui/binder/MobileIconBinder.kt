@@ -23,6 +23,7 @@ import android.view.View
 import android.view.View.GONE
 import android.view.View.VISIBLE
 import android.view.ViewGroup
+import android.view.ViewGroup.MarginLayoutParams
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.Space
@@ -45,6 +46,7 @@ import com.android.systemui.statusbar.core.NewStatusBarIcons
 import com.android.systemui.statusbar.pipeline.mobile.domain.model.SignalIconModel
 import com.android.systemui.statusbar.pipeline.mobile.ui.MobileViewLogger
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.LocationBasedMobileViewModel
+import com.android.systemui.statusbar.pipeline.shared.ui.CosNetworkTypeDrawable
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewBinding
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewVisibilityHelper
 import com.android.systemui.util.kotlin.pairwiseBy
@@ -88,11 +90,44 @@ object MobileIconBinder {
             drawable.level = packedState
             return packedState and 0xff
         }
+        val typeHdView = view.requireViewById<ImageView>(R.id.mobile_type_hd)
         val mobileHdView = view.requireViewById<ImageView>(R.id.mobile_hd)
         val mobileHdSpace = view.requireViewById<Space>(R.id.mobile_hd_space)
         val mobileHdBadgeView = view.requireViewById<ImageView>(R.id.mobile_hd_badge)
         val endSideRoamingView = view.requireViewById<ImageView>(R.id.mobile_roaming_updated)
         val dotView = view.requireViewById<StatusBarIconView>(R.id.status_bar_dot)
+        val signalContainer = iconView.parent as View
+        var showInlineHd = false
+
+        // Keep the network label over the first bar. When it occupies the upper corner,
+        // place HD below the label instead of reserving another column before the bars.
+        fun updateCosLabelOverlap() {
+            val useCosLabel =
+                iconView.drawable === cosDrawable &&
+                    networkTypeContainer.isVisible &&
+                    networkTypeContainer.background == null &&
+                    networkTypeView.drawable is CosNetworkTypeDrawable
+            typeHdView.isVisible = showInlineHd && useCosLabel
+            mobileHdView.isVisible = showInlineHd && !useCosLabel
+            mobileHdSpace.isVisible = mobileHdView.isVisible
+
+            val overlap =
+                if (useCosLabel) {
+                    (networkTypeContainer.layoutParams as MarginLayoutParams).marginEnd +
+                        Math.round(cosDrawable.barWidthPx)
+                } else {
+                    0
+                }
+            val layoutParams = signalContainer.layoutParams as MarginLayoutParams
+            if (layoutParams.marginStart != -overlap) {
+                layoutParams.marginStart = -overlap
+                signalContainer.layoutParams = layoutParams
+            }
+        }
+        // Display and font size changes rescale the type container margin and the bars.
+        view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            view.post { updateCosLabelOverlap() }
+        }
 
         view.isVisible = viewModel.isVisible.value
         iconView.isVisible = true
@@ -164,6 +199,7 @@ object MobileIconBinder {
                             } else {
                                 setSignal(icon.toSignalDrawableState())
                             }
+                            updateCosLabelOverlap()
                             mobileGroupView.invalidate()
                         }
                         ThemeIconController.registerRefreshCallback(refreshCallback)
@@ -225,6 +261,7 @@ object MobileIconBinder {
                                     )
                                     IconViewBinder.bind(newIcon.icon, iconView)
                                 }
+                                updateCosLabelOverlap()
 
                                 if (shouldRequestLayout) {
                                     iconView.requestLayout()
@@ -280,6 +317,7 @@ object MobileIconBinder {
                                 val prevVis = networkTypeContainer.visibility
                                 networkTypeContainer.visibility =
                                     if (dataTypeId != null) VISIBLE else GONE
+                                updateCosLabelOverlap()
 
                                 if (prevVis != networkTypeContainer.visibility) {
                                     view.requestLayout()
@@ -291,6 +329,7 @@ object MobileIconBinder {
                     launch {
                         viewModel.networkTypeBackground.collect { background ->
                             networkTypeContainer.setBackgroundResource(background?.resId ?: 0)
+                            updateCosLabelOverlap()
 
                             // Tint will invert when this bit changes
                             if (background?.resId != null) {
@@ -318,9 +357,9 @@ object MobileIconBinder {
                             ) { isHd, combinedHd -> isHd && !combinedHd }
                             .distinctUntilChanged()
                             .collect { isHd ->
-                                if (mobileHdView.isVisible != isHd) view.requestLayout()
-                                mobileHdView.isVisible = isHd
-                                mobileHdSpace.isVisible = isHd
+                                if (showInlineHd != isHd) view.requestLayout()
+                                showInlineHd = isHd
+                                updateCosLabelOverlap()
                             }
                     }
 
@@ -367,6 +406,7 @@ object MobileIconBinder {
                             }
 
                             endSideRoamingView.imageTintList = tint
+                            typeHdView.imageTintList = tint
                             mobileHdView.imageTintList = tint
                             mobileHdBadgeView.imageTintList = tint
                             activityIn.imageTintList = tint

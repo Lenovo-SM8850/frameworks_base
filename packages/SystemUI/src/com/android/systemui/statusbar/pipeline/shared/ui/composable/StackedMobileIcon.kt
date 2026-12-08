@@ -42,12 +42,14 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -94,7 +96,7 @@ import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobil
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.ActivityChevronHeightSp
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.ActivityChevronGapSp
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.ActivityChevronStrokeSp
-import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.RatLabelEndPaddingSp
+import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.RatLabelBottomSp
 import kotlin.math.max
 
 /**
@@ -141,6 +143,7 @@ fun StackedMobileIcon(viewModel: StackedMobileIconViewModel, modifier: Modifier 
                 activityIn = viewModel.activityInVisible,
                 activityOut = viewModel.activityOutVisible,
                 color = contentColor,
+                overlap = cosLabelOverlap(dualSim),
             )
         } else {
             if (viewModel.activityContainerVisible) {
@@ -185,6 +188,28 @@ fun StackedMobileIcon(viewModel: StackedMobileIconViewModel, modifier: Modifier 
                 contentScale = ContentScale.FillHeight,
             )
         }
+    }
+}
+
+/**
+ * How far the ColorOS network type label reaches past its end: over the spacing and the first
+ * bar. Not at all with a themed signal icon, which has no bar for it to end over.
+ */
+@Composable
+private fun cosLabelOverlap(viewModel: DualSim): Dp {
+    val context = LocalContext.current
+    val themeVer = ThemeIconController.themeVersion.collectAsStateWithLifecycle()
+    val hasThemedSignal = remember(themeVer.value) {
+        ThemeIconController.hasThemedSignalIcons(context)
+    }
+    val numberOfBars =
+        (max(viewModel.primary.numberOfLevels, viewModel.secondary.numberOfLevels) - 1)
+            .coerceAtLeast(1)
+    val dimensions = if (numberOfBars == 5) CosFiveBarsDimensions else CosFourBarsDimensions
+    return with(LocalDensity.current) {
+        val barsPaddingPx = dimensions.barsHorizontalPadding.toPx() * (numberOfBars - 1)
+        val barWidthPx = (dimensions.totalWidth.toPx() - barsPaddingPx) / numberOfBars
+        (if (hasThemedSignal) 0f else IconSpacingSp.toPx() + barWidthPx).toDp()
     }
 }
 
@@ -480,18 +505,20 @@ private object StackedMobileIconDimensions {
     // ColorOS-style network type label
     val RatLabelFontSp = 6.5.sp
     val RatLabelHeightSp = 6.sp
+    // How far under the top of the icon the label's line ends
+    val RatLabelBottomSp = 6.5.sp
     val ActivityChevronWidthSp = 4.sp
     val ActivityChevronHeightSp = 2.2.sp
     val ActivityChevronGapSp = 0.6.sp
     val ActivityChevronStrokeSp = 1.sp
-    val RatLabelEndPaddingSp = 1.5.sp
     val BarBaseHeightFiveBarsSp = 3.5.sp
     val BarBaseHeightFourBarsSp = 4.5.sp
 }
 
 /**
  * ColorOS 17 network type: a small bold label ("4G", "5G++") at the top with the up and down
- * activity chevrons under it, together as tall as the bars.
+ * activity chevrons under it, together as tall as the bars. The label ends [overlap] past the
+ * end of this composable, over the first of the bars that follow it.
  */
 @Composable
 internal fun CosNetworkTypeLabel(
@@ -501,6 +528,7 @@ internal fun CosNetworkTypeLabel(
     activityIn: Boolean,
     activityOut: Boolean,
     color: Color,
+    overlap: Dp,
 ) {
     if (networkTypeIcon == null && !activityVisible) return
     val density = LocalDensity.current
@@ -514,7 +542,6 @@ internal fun CosNetworkTypeLabel(
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
         modifier =
             Modifier.height(with(density) { IconHeightSp.toDp() })
-                .padding(end = with(density) { RatLabelEndPaddingSp.toDp() })
                 .semantics { description?.let { contentDescription = it } },
     ) {
         if (label != null) {
@@ -523,6 +550,7 @@ internal fun CosNetworkTypeLabel(
                 color = color,
                 maxLines = 1,
                 softWrap = false,
+                modifier = Modifier.cosLabelPlacement(overlap),
                 style =
                     androidx.compose.ui.text.TextStyle(
                         fontSize = RatLabelFontSp,
@@ -555,6 +583,18 @@ internal fun CosNetworkTypeLabel(
         }
     }
 }
+
+/** Ends the label [overlap] past its own end, and its line [RatLabelBottomSp] under its top. */
+private fun Modifier.cosLabelPlacement(overlap: Dp): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val reach = overlap.roundToPx()
+        val width = (placeable.width - reach).coerceAtLeast(0)
+        val height = RatLabelBottomSp.roundToPx()
+        layout(width, height) {
+            placeable.placeRelative(width + reach - placeable.width, height - placeable.height)
+        }
+    }
 
 @Composable
 private fun ActivityChevrons(activityIn: Boolean, activityOut: Boolean, color: Color) {
