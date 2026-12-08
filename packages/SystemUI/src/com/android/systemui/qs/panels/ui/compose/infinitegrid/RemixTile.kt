@@ -320,14 +320,21 @@ fun ContentScope.RemixTile(
         // dual target tile. These don't toggle on main click.
         val bounceContainer = uiState.isToggleable && (tapToggles || !isDualTarget)
 
-        // Evolution X Liquid Glass: the blur region and lit rim of the glass, and its press.
+        // Evolution X Liquid Glass: the blur region and lit rim of the glass, and its press. A
+        // Circles or Shapes tile with no fill or outline of its own is only its chip, so it has
+        // no surface to turn into glass, also with its label hidden.
+        val chipOnly =
+            (shape == QsStyle.CIRCLES || shape == QsStyle.SHAPES) &&
+                colors.background.alpha == 0f &&
+                fillModifier == Modifier
         val glassModifier =
-            if (glass == QsGlass.LIQUID) {
-                (if (tune.sheen) Modifier.liquidSheen(tileShape) else Modifier)
-                    .glassRim(tileShape)
-                    .glassPress()
-            } else {
-                Modifier
+            when {
+                glass != QsGlass.LIQUID -> Modifier
+                chipOnly -> Modifier.glassPress()
+                else ->
+                    (if (tune.sheen) Modifier.liquidSheen(tileShape) else Modifier)
+                        .glassRim(tileShape)
+                        .glassPress()
             }
 
         val surfaceRevealModifier: Modifier
