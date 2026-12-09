@@ -19,6 +19,7 @@ package com.android.systemui.keyguard.ui.binder
 
 import android.annotation.SuppressLint
 import android.content.res.ColorStateList
+import android.graphics.drawable.StateListDrawable
 import android.util.Log
 import android.util.StateSet
 import android.view.HapticFeedbackConstants
@@ -367,10 +368,8 @@ object DeviceEntryIconViewBinder {
                     launch("$TAG#fpIconView.viewModel") {
                         foregroundViewModel.collect { viewModel ->
                             Log.d(TAG, "Updating device entry icon image state $viewModel")
-                            fgIconView.setImageState(
-                                view.getIconState(viewModel.type, viewModel.useAodVariant),
-                                /* merge */ false,
-                            )
+                            val iconState =
+                                view.getIconState(viewModel.type, viewModel.useAodVariant)
                             fgIconView.contentDescription =
                                 if (viewModel.type.contentDescriptionResId != -1) {
                                     fgIconView.resources.getString(
@@ -381,16 +380,18 @@ object DeviceEntryIconViewBinder {
                                 }
                             fgIconView.imageTintList =
                                 ColorStateList.valueOf(overrideColor?.toArgb() ?: viewModel.tint)
-                            if (fgIconView.drawable.current !is UdfpsIconDrawable) {
-                                fgIconView.setPadding(
-                                    viewModel.padding,
-                                    viewModel.padding,
-                                    viewModel.padding,
-                                    viewModel.padding
-                                )
-                            } else {
-                                fgIconView.setPadding(0, 0, 0, 0)
-                            }
+                            val stateDrawable =
+                                (fgIconView.drawable as? StateListDrawable)?.let { icons ->
+                                    icons.findStateDrawableIndex(iconState)
+                                        .takeIf { it >= 0 }
+                                        ?.let(icons::getStateDrawable)
+                                }
+                            val padding =
+                                if (stateDrawable is UdfpsIconDrawable) 0 else viewModel.padding
+                            fgIconView.setPadding(padding, padding, padding, padding)
+                            // Set image state at the end after updating other view state. This
+                            // method forces the ImageView to recompute the bounds of the drawable.
+                            fgIconView.setImageState(iconState, /* merge */ false)
                             // Invalidate, just in case the padding changes just after icon changes
                             fgIconView.invalidate()
                         }
