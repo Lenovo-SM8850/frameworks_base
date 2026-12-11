@@ -60,11 +60,14 @@ import android.platform.test.flag.junit.FlagsParameterization;
 import android.testing.TestableLooper;
 import android.testing.TestableResources;
 import android.util.MathUtils;
+import android.view.InputDevice;
+import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsAnimation;
+import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
 import androidx.test.filters.SmallTest;
@@ -1237,6 +1240,67 @@ public class NotificationStackScrollLayoutTest extends SysuiTestCase {
         mStackScroller.dispatchTouchEvent(event);
 
         verify(mStackScrollLayoutController, never()).sendTouchToSceneFramework(any());
+    }
+
+    @Test
+    @DisableSceneContainer
+    public void testDualShadeTouchBlocked_cancelsStackGestureAndRoutesNewTouchesToQs() {
+        // Overlap QS with a transparent stack drawn above it.
+        FrameLayout shade = new FrameLayout(mContext);
+        View qs = new View(mContext);
+        View emptyShade = LayoutInflater.from(mContext).inflate(
+                R.layout.status_bar_no_notifications, mStackScroller, false);
+        emptyShade.setVisibility(View.VISIBLE);
+        List<Integer> qsActions = new ArrayList<>();
+        List<Integer> notificationActions = new ArrayList<>();
+        qs.setOnTouchListener((view, event) -> qsActions.add(event.getActionMasked()));
+        emptyShade.setOnTouchListener(
+                (view, event) -> notificationActions.add(event.getActionMasked()));
+        shade.addView(qs);
+        shade.addView(mStackScroller);
+        mStackScroller.addView(emptyShade);
+        qs.layout(0, 0, 100, 100);
+        mStackScroller.setRight(100);
+        mStackScroller.setBottom(100);
+        emptyShade.layout(0, 0, 100, 100);
+
+        long firstDown = SystemClock.uptimeMillis();
+        assertTrue(dispatchShadeTouch(shade, firstDown, MotionEvent.ACTION_DOWN));
+        mStackScroller.setAlpha(0f);
+        mStackScroller.setDualShadeTouchBlocked(true);
+        mStackScroller.setDualShadeTouchBlocked(false);
+        dispatchShadeTouch(shade, firstDown, MotionEvent.ACTION_UP);
+        assertThat(notificationActions).containsExactly(
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_CANCEL).inOrder();
+        assertThat(qsActions).isEmpty();
+
+        mStackScroller.setDualShadeTouchBlocked(true);
+        long qsDown = SystemClock.uptimeMillis();
+        assertTrue(dispatchShadeTouch(shade, qsDown, MotionEvent.ACTION_DOWN));
+        assertTrue(dispatchShadeTouch(shade, qsDown, MotionEvent.ACTION_UP));
+        assertThat(qsActions).containsExactly(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)
+                .inOrder();
+        assertThat(notificationActions).hasSize(2);
+
+        mStackScroller.setDualShadeTouchBlocked(false);
+        mStackScroller.setAlpha(1f);
+        notificationActions.clear();
+        long notificationDown = SystemClock.uptimeMillis();
+        assertTrue(dispatchShadeTouch(shade, notificationDown, MotionEvent.ACTION_DOWN));
+        assertTrue(dispatchShadeTouch(shade, notificationDown, MotionEvent.ACTION_UP));
+        assertThat(notificationActions).containsExactly(
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).inOrder();
+    }
+
+    private static boolean dispatchShadeTouch(View shade, long downTime, int action) {
+        MotionEvent event = MotionEvent.obtain(
+                downTime, SystemClock.uptimeMillis(), action, 10f, 10f, 0);
+        event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        try {
+            return shade.dispatchTouchEvent(event);
+        } finally {
+            event.recycle();
+        }
     }
 
     @Test

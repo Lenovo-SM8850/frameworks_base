@@ -219,6 +219,9 @@ public class NotificationStackScrollLayout
     private int mOverflingDistance;
     private float mMaxOverScroll;
     private boolean mIsBeingDragged;
+    private boolean mDualShadeTouchBlocked;
+    private boolean mIgnoreTouchUntilDown;
+    private long mTouchDownTime = -1L;
     private boolean mSendingTouchesToSceneFramework;
     private boolean mDownOnCard;
     private float mCardDownX;
@@ -4217,8 +4220,57 @@ public class NotificationStackScrollLayout
         return super.onTouchEvent(ev);
     }
 
+    void setDualShadeTouchBlocked(boolean blocked) {
+        mDualShadeTouchBlocked = blocked;
+        if (blocked) {
+            cancelTouchForDualShade();
+        }
+    }
+
+    private void cancelTouchForDualShade() {
+        if (mTouchDownTime == -1L) {
+            return;
+        }
+        MotionEvent cancel = MotionEvent.obtain(
+                mTouchDownTime, SystemClock.uptimeMillis(), ACTION_CANCEL, 0f, 0f, 0);
+        cancel.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        mTouchDownTime = -1L;
+        mIgnoreTouchUntilDown = true;
+        dispatchTouchEventToStack(cancel);
+        cancel.recycle();
+    }
+
+    @Override
+    protected boolean canReceivePointerEvents() {
+        return !mDualShadeTouchBlocked && super.canReceivePointerEvents();
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (mDualShadeTouchBlocked) {
+            return false;
+        }
+        final int action = ev.getActionMasked();
+        if (action == ACTION_DOWN) {
+            mIgnoreTouchUntilDown = false;
+            mTouchDownTime = -1L;
+        } else if (mIgnoreTouchUntilDown && ev.isTouchEvent()) {
+            // The parent can still target the stack with the rest of the canceled gesture.
+            return false;
+        } else if (action == ACTION_UP || action == ACTION_CANCEL) {
+            mTouchDownTime = -1L;
+        }
+        final boolean handled = dispatchTouchEventToStack(ev);
+        if (action == ACTION_DOWN && handled) {
+            mTouchDownTime = ev.getDownTime();
+            if (mDualShadeTouchBlocked) {
+                cancelTouchForDualShade();
+            }
+        }
+        return handled;
+    }
+
+    private boolean dispatchTouchEventToStack(MotionEvent ev) {
         if (LiquidGlass.isEnabled(mContext)) {
             if (mGlassPress == null) mGlassPress = new NotificationGlassPress(this);
             mGlassPress.onTouch(this, ev);

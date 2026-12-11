@@ -1580,6 +1580,10 @@ public class NotificationStackScrollLayoutController implements Dumpable {
         updateAlpha();
     }
 
+    public void setDualShadeTouchBlocked(boolean blocked) {
+        mView.setDualShadeTouchBlocked(blocked);
+    }
+
     /**
      * Max alpha for rebind.
      *

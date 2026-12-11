@@ -998,6 +998,8 @@ public final class NotificationPanelViewController implements
         // while they slide.
         mNotificationStackScrollLayoutController.setMaxAlphaForDualShade(
                 active || splitShade ? 1f - LunarisQsMotion.panelSwipeAlpha(p) : 1f);
+        // In split shade, QS can overlap the transparent notification stack.
+        mNotificationStackScrollLayoutController.setDualShadeTouchBlocked(splitShade && p == 1f);
         final boolean switching = active && mDualShadeController.isTransitioning()
                 && p > 0f && p < 1f;
         mNotificationStackScrollLayoutController.setDualShadeSwitchArc(switching ? p : -1f,
