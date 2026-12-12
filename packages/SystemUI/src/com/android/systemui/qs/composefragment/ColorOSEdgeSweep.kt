@@ -29,7 +29,7 @@ internal class ColorOSEdgeSweep {
         startTurn = turn
     }
 
-    fun setProgress(progress: Float) {
+    fun setProgress(progress: Float, capsuleRadius: Float? = null) {
         val turn =
             if (progress < TRAVEL_END) startTurn + (1f - startTurn) * ease(progress / TRAVEL_END)
             else 1f
@@ -41,7 +41,11 @@ internal class ColorOSEdgeSweep {
                 progress < TRAVEL_END -> 1f - ease((progress - HOLD_END) / (TRAVEL_END - HOLD_END))
                 else -> 0f
             }
-        glow.set(turn, GLOW_BAND, GLOW_BAND, GLOW_NEAR_ALPHA * glowLevel, GLOW_FAR_ALPHA * glowLevel)
+        // On the capsule, fade from the rim to zero by the centre line. The media card
+        // keeps its wider highlight and inset.
+        val inset = if (capsuleRadius == null) GLOW_BAND else 0f
+        val width = minOf(capsuleRadius ?: GLOW_BAND, GLOW_BAND)
+        glow.set(turn, inset, width, GLOW_NEAR_ALPHA * glowLevel, GLOW_FAR_ALPHA * glowLevel)
 
         val lineLevel =
             when {
