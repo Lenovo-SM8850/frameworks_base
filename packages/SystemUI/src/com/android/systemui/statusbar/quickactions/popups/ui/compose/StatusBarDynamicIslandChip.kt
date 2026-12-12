@@ -67,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -142,7 +143,10 @@ fun StatusBarDynamicIslandChip(
     val view = LocalView.current
     val boundsModifier =
         Modifier.onGloballyPositioned { coordinates ->
-            onChipBoundsChanged(coordinates.boundsInScreen(view))
+            onChipBoundsChanged(
+                if (cos) coordinates.restingBoundsInScreen(view)
+                else coordinates.boundsInScreen(view)
+            )
         }
     val hapticOnTap: () -> Unit = {
         view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
@@ -1483,6 +1487,24 @@ private fun LayoutCoordinates.boundsInScreen(view: android.view.View): Rect {
     val location = IntArray(2)
     view.getLocationOnScreen(location)
     return boundsInRoot().translate(Offset(location[0].toFloat(), location[1].toFloat()))
+}
+
+/**
+ * Where a chip of the ColorOS shell rests. The shell clips the chip and grows from nothing around
+ * its centre, so the clipped bounds are empty when a card opens together with the island.
+ */
+private fun LayoutCoordinates.restingBoundsInScreen(view: android.view.View): Rect {
+    val location = IntArray(2)
+    view.getLocationOnScreen(location)
+    val center = localToRoot(Offset(size.width / 2f, size.height / 2f))
+    return Rect(
+        offset =
+            Offset(
+                location[0] + center.x - size.width / 2f,
+                location[1] + center.y - size.height / 2f,
+            ),
+        size = Size(size.width.toFloat(), size.height.toFloat()),
+    )
 }
 
 /** What the status glow runs for: a new track, a new event, or another kind of chip. */

@@ -99,6 +99,7 @@ fun StatusBarDynamicIslandContainer(
     val cos = sideEdge == null
     var selectedChipId by remember { mutableStateOf<QuickActionChipId?>(null) }
     var popupAnchorChip by remember { mutableStateOf<QuickActionChipModel.PopupChip?>(null) }
+    var popupCoversShell by remember { mutableStateOf(false) }
     var popupVisible by remember { mutableStateOf(false) }
     var knownChipIds by remember { mutableStateOf<List<QuickActionChipId>>(emptyList()) }
     var anchorBounds by remember { mutableStateOf<Rect?>(null) }
@@ -326,7 +327,7 @@ fun StatusBarDynamicIslandContainer(
                     CosIslandShell(
                         key = chip.chipId,
                         visible = selectedChip != null,
-                        popupOwnsShell = popupAnchorChip != null && peekOriginBounds == null,
+                        popupOwnsShell = popupCoversShell && peekOriginBounds == null,
                         hole = cutoutSpec.holeSize,
                         rim = rememberIslandRim(chip),
                         onGone = {
@@ -360,7 +361,12 @@ fun StatusBarDynamicIslandContainer(
                             viewModel = chip,
                             pageCount = 1,
                             cutoutSpec = cutoutSpec,
-                            onChipBoundsChanged = { bounds -> anchorBounds = bounds },
+                            onChipBoundsChanged = { bounds ->
+                                // The shift onto the camera is applied after the first layout.
+                                anchorBounds =
+                                    if (cameraCenterX == null) bounds
+                                    else bounds.translate(cameraCenterX - bounds.center.x, 0f)
+                            },
                             onTap = { if (acceptingTap && selectedChip != null) chip.showPopup() },
                             cos = true,
                         )
@@ -481,10 +487,21 @@ fun StatusBarDynamicIslandContainer(
 
         popupAnchorChip?.let { anchoredChip ->
             // A new anchor is held when the bubble the card came from is gone.
-            val popupBounds =
+            val heldBounds =
                 key(peekOriginBounds != null) {
                     rememberHeldIslandBounds(peekOriginBounds ?: anchorBounds, held = true)
                 }
+            // The first bounds can be those of the chip before, so a card that closes takes the
+            // width that the island has by then.
+            val popupBounds =
+                anchorBounds?.takeIf {
+                    cos &&
+                        !popupVisible &&
+                        peekOriginBounds == null &&
+                        heldBounds != null &&
+                        abs(it.top - heldBounds.top) < 1f &&
+                        abs(it.center.x - heldBounds.center.x) < 1f
+                } ?: heldBounds
             StatusBarPopup(
                 viewModel = anchoredChip,
                 isVisible = popupVisible,
@@ -499,7 +516,9 @@ fun StatusBarDynamicIslandContainer(
                     }
                 },
                 appHandleBounds = appHandleBounds,
+                onShellCovered = { popupCoversShell = it },
                 onHidden = {
+                    popupCoversShell = false
                     popupAnchorChip = null
                     peekOriginBounds = null
                     stacked = false
