@@ -701,11 +701,11 @@
     <string name="permdesc_xr_tracking_in_background" msgid="3151744132692357005">"允許應用程式在背景存取延展實境資料。"</string>
     <string name="permlab_capture_keyboard" msgid="4076894823382693032">"擷取按鍵"</string>
     <string name="permdesc_capture_keyboard" msgid="4192269470684407219">"允許應用程式在系統可處理系統快速鍵和動作前擷取按鍵。"</string>
-    <string name="biometric_app_setting_name" msgid="3339209978734534457">"使用生物辨識功能"</string>
-    <string name="biometric_or_screen_lock_app_setting_name" msgid="5348462421758257752">"使用生物辨識或螢幕鎖定功能"</string>
+    <string name="biometric_app_setting_name">使用生物辨識功能</string>
+    <string name="biometric_or_screen_lock_app_setting_name">使用生物辨識或螢幕鎖定功能</string>
     <string name="biometric_dialog_default_title" msgid="55026799173208210">"驗證你的身分"</string>
-    <string name="biometric_dialog_default_subtitle" msgid="8457232339298571992">"如要繼續操作，請使用生物辨識功能驗證身分"</string>
-    <string name="biometric_or_screen_lock_dialog_default_subtitle" msgid="159539678371552009">"請使用生物辨識或螢幕鎖定功能驗證身分，才能繼續操作"</string>
+    <string name="biometric_dialog_default_subtitle">如要繼續操作，請使用生物辨識功能驗證身分</string>
+    <string name="biometric_or_screen_lock_dialog_default_subtitle">請使用生物辨識或螢幕鎖定功能驗證身分，才能繼續操作</string>
     <string name="biometric_dialog_secondary_display_toast" product="default" msgid="256544327174107086">"在手機上驗證身分即可繼續操作"</string>
     <string name="biometric_dialog_secondary_display_toast" product="tablet" msgid="2855203015454795660">"在平板電腦上驗證身分即可繼續操作"</string>
     <string name="biometric_error_hw_unavailable" msgid="2494077380540615216">"無法使用生物辨識硬體"</string>
@@ -763,11 +763,11 @@
     <string name="alternative_face_setup_notification_content" product="default" msgid="3384959224091897331">"當指紋無法辨識時 (例如手指溼溼的)，可使用人臉解鎖功能"</string>
     <string name="alternative_face_setup_notification_content" product="desktop" msgid="8589631194028810041">"無法辨識指紋時 (例如手指有水)，可使用人臉解鎖"</string>
     <string name="alternative_fp_setup_notification_content" msgid="7454096947415721639">"當人臉無法辨識時 (例如光線不足)，可使用指紋解鎖功能"</string>
-    <string name="face_recalibrate_notification_name" product="default" msgid="7311163114750748686">"人臉解鎖"</string>
+    <string name="face_recalibrate_notification_name" product="default">人臉解鎖</string>
     <string name="face_recalibrate_notification_name" product="desktop" msgid="6343244778393495390">"人臉解鎖"</string>
-    <string name="face_recalibrate_notification_title" product="default" msgid="2524791952735579082">"人臉解鎖功能發生問題"</string>
+    <string name="face_recalibrate_notification_title" product="default">人臉解鎖功能發生問題</string>
     <string name="face_recalibrate_notification_title" product="desktop" msgid="7502893130398903561">"人臉解鎖發生問題"</string>
-    <string name="face_recalibrate_notification_content" msgid="3064513770251355594">"請輕觸這裡刪除臉部模型，然後再重新新增"</string>
+    <string name="face_recalibrate_notification_content">請輕觸這裡刪除臉部模型，然後再重新新增</string>
     <string name="face_sensor_privacy_enabled" product="default" msgid="7407126963510598508">"如要使用人臉解鎖功能，請前往「設定」&gt;「隱私權」開啟"<b>"攝影機存取權"</b></string>
     <string name="face_sensor_privacy_enabled" product="desktop" msgid="7690221855638766930">"如要使用人臉解鎖，請前往「設定與隱私權」開啟「相機存取權」"<b></b></string>
     <string name="fingerprint_recalibrate_notification_name" msgid="1414578431898579354">"指紋解鎖"</string>
@@ -1376,12 +1376,12 @@
     <string name="unsupported_compile_sdk_check_update" msgid="1103639989147664456">"檢查更新"</string>
     <string name="smv_application" msgid="3775183542777792638">"應用程式 <xliff:g id="APPLICATION">%1$s</xliff:g> (處理程序 <xliff:g id="PROCESS">%2$s</xliff:g>) 已違反其自行強制實施的嚴格模式 (StrictMode) 政策。"</string>
     <string name="smv_process" msgid="1398801497130695446">"處理程序 <xliff:g id="PROCESS">%1$s</xliff:g> 已違反其自行強制實施的嚴格模式 (StrictMode) 政策。"</string>
-    <string name="android_upgrading_title" product="default" msgid="7279077384220829683">"手機正在更新…"</string>
-    <string name="android_upgrading_title" product="tablet" msgid="4268417249079938805">"平板電腦正在更新…"</string>
+    <string name="android_upgrading_title" product="default">手機正在更新…</string>
+    <string name="android_upgrading_title" product="tablet">平板電腦正在更新…</string>
     <string name="android_upgrading_title" product="device" msgid="6774767702998149762">"裝置正在更新…"</string>
-    <string name="android_start_title" product="default" msgid="4036708252778757652">"手機正在啟動…"</string>
-    <string name="android_start_title" product="automotive" msgid="7917984412828168079">"Android 正在啟動…"</string>
-    <string name="android_start_title" product="tablet" msgid="4429767260263190344">"平板電腦正在啟動…"</string>
+    <string name="android_start_title" product="default">手機正在啟動…</string>
+    <string name="android_start_title" product="automotive">Android 正在啟動…</string>
+    <string name="android_start_title" product="tablet">平板電腦正在啟動…</string>
     <string name="android_start_title" product="device" msgid="6967413819673299309">"裝置正在啟動…"</string>
     <string name="android_upgrading_notification_title" product="default" msgid="3509927005342279257">"正在完成系統更新…"</string>
     <string name="app_upgrading_toast" msgid="1016267296049455585">"正在升級「<xliff:g id="APPLICATION">%1$s</xliff:g>」…"</string>
@@ -2718,4 +2718,5 @@
     <string name="do_not_disturb_sync_notification_channel_name" msgid="8652220979613037381">"零打擾同步"</string>
     <string name="do_not_disturb_sync_notification_title" msgid="6732475150089465528">"零打擾"</string>
     <string name="do_not_disturb_sync_notification_content" msgid="2755604717509797896">"已從鄰近裝置同步處理"</string>
+    <string name="vcn_management_service">VCN 管理服務</string>
 </resources>
