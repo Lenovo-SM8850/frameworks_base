@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.systemui.axdynamicbar.model.LyricLine
 import com.android.systemui.statusbar.quickactions.media.shared.model.MediaControlChipModel
+import com.android.systemui.statusbar.quickactions.media.ui.compose.redesignedMediaMaxWidth
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
 import kotlinx.coroutines.delay
 
@@ -68,11 +69,13 @@ fun LyricsCard(
 ) {
     val lyricLines = model.syncedLines.orEmpty()
     val plainLyrics = model.lyrics
+    // A wider lyric panel would move the popup window each time lyrics disappear and return.
+    val maxWidth = if (useRedesignedMedia) redesignedMediaMaxWidth() else 400.dp
 
     PopupSurface(
         shape = PopupShape,
         forceDark = useRedesignedMedia,
-        modifier = modifier.widthIn(min = 320.dp, max = 400.dp).height(200.dp),
+        modifier = modifier.widthIn(min = 320.dp, max = maxWidth).height(200.dp),
     ) {
         if (lyricLines.isNotEmpty()) {
             // The position only comes in once a second, and was read some time before it gets
