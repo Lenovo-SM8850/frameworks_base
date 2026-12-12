@@ -701,11 +701,11 @@
     <string name="permdesc_xr_tracking_in_background" msgid="3151744132692357005">"允许应用在后台访问扩展现实数据。"</string>
     <string name="permlab_capture_keyboard" msgid="4076894823382693032">"捕获按键"</string>
     <string name="permdesc_capture_keyboard" msgid="4192269470684407219">"允许应用在系统处理系统快捷键和操作之前捕获按键。"</string>
-    <string name="biometric_app_setting_name" msgid="3339209978734534457">"使用生物识别"</string>
-    <string name="biometric_or_screen_lock_app_setting_name" msgid="5348462421758257752">"使用生物识别或屏幕锁定凭证"</string>
+    <string name="biometric_app_setting_name">使用生物识别</string>
+    <string name="biometric_or_screen_lock_app_setting_name">使用生物识别或屏幕锁定</string>
     <string name="biometric_dialog_default_title" msgid="55026799173208210">"验证是您本人在操作"</string>
-    <string name="biometric_dialog_default_subtitle" msgid="8457232339298571992">"使用生物识别验证身份才能继续"</string>
-    <string name="biometric_or_screen_lock_dialog_default_subtitle" msgid="159539678371552009">"使用生物识别或屏幕锁定凭证验证身份，才能继续操作"</string>
+    <string name="biometric_dialog_default_subtitle">使用生物识别以继续</string>
+    <string name="biometric_or_screen_lock_dialog_default_subtitle">使用生物识别或屏幕锁定以继续</string>
     <string name="biometric_dialog_secondary_display_toast" product="default" msgid="256544327174107086">"您需要在手机上验证您的身份才能继续"</string>
     <string name="biometric_dialog_secondary_display_toast" product="tablet" msgid="2855203015454795660">"您需要在平板电脑上验证您的身份才能继续"</string>
     <string name="biometric_error_hw_unavailable" msgid="2494077380540615216">"生物识别硬件无法使用"</string>
@@ -763,11 +763,11 @@
     <string name="alternative_face_setup_notification_content" product="default" msgid="3384959224091897331">"当系统无法识别您的指纹时，例如当您的手指潮湿时，可以使用人脸解锁功能"</string>
     <string name="alternative_face_setup_notification_content" product="desktop" msgid="8589631194028810041">"因手指潮湿等原因导致系统无法识别指纹时，您可以通过刷脸解锁"</string>
     <string name="alternative_fp_setup_notification_content" msgid="7454096947415721639">"当系统无法识别您的面孔时，例如当光线不足时，可以使用指纹解锁功能"</string>
-    <string name="face_recalibrate_notification_name" product="default" msgid="7311163114750748686">"人脸解锁"</string>
+    <string name="face_recalibrate_notification_name" product="default">人脸解锁</string>
     <string name="face_recalibrate_notification_name" product="desktop" msgid="6343244778393495390">"刷脸解锁"</string>
-    <string name="face_recalibrate_notification_title" product="default" msgid="2524791952735579082">"人脸解锁存在问题"</string>
+    <string name="face_recalibrate_notification_title" product="default">人脸解锁出现问题</string>
     <string name="face_recalibrate_notification_title" product="desktop" msgid="7502893130398903561">"使用刷脸解锁时出现问题"</string>
-    <string name="face_recalibrate_notification_content" msgid="3064513770251355594">"请点按以删除您的脸部模型，然后再添加您的脸部模型"</string>
+    <string name="face_recalibrate_notification_content">点击删除现有人脸数据，然后重新录入</string>
     <string name="face_sensor_privacy_enabled" product="default" msgid="7407126963510598508">"如需使用人脸解锁功能，请在“设置”&gt;“隐私权”中开启"<b>"摄像头权限"</b></string>
     <string name="face_sensor_privacy_enabled" product="desktop" msgid="7690221855638766930">"如需通过刷脸解锁，请在“设置”&gt;“隐私权”中开启"<b>"摄像头权限"</b></string>
     <string name="fingerprint_recalibrate_notification_name" msgid="1414578431898579354">"指纹解锁"</string>
@@ -1376,12 +1376,12 @@
     <string name="unsupported_compile_sdk_check_update" msgid="1103639989147664456">"检查更新"</string>
     <string name="smv_application" msgid="3775183542777792638">"“<xliff:g id="APPLICATION">%1$s</xliff:g>”应用（<xliff:g id="PROCESS">%2$s</xliff:g> 进程）违反了自我强制执行的严格模式 (StrictMode) 政策。"</string>
     <string name="smv_process" msgid="1398801497130695446">"进程 <xliff:g id="PROCESS">%1$s</xliff:g> 违反了自我强制执行的严格模式 (StrictMode) 政策。"</string>
-    <string name="android_upgrading_title" product="default" msgid="7279077384220829683">"手机正在更新…"</string>
-    <string name="android_upgrading_title" product="tablet" msgid="4268417249079938805">"平板电脑正在更新…"</string>
+    <string name="android_upgrading_title" product="default">手机正在更新…</string>
+    <string name="android_upgrading_title" product="tablet">平板电脑正在更新…</string>
     <string name="android_upgrading_title" product="device" msgid="6774767702998149762">"设备正在更新…"</string>
-    <string name="android_start_title" product="default" msgid="4036708252778757652">"手机正在启动…"</string>
-    <string name="android_start_title" product="automotive" msgid="7917984412828168079">"Android 正在启动…"</string>
-    <string name="android_start_title" product="tablet" msgid="4429767260263190344">"平板电脑正在启动…"</string>
+    <string name="android_start_title" product="default">手机正在启动…</string>
+    <string name="android_start_title" product="automotive">Android 正在启动…</string>
+    <string name="android_start_title" product="tablet">平板电脑正在启动…</string>
     <string name="android_start_title" product="device" msgid="6967413819673299309">"设备正在启动…"</string>
     <string name="android_upgrading_notification_title" product="default" msgid="3509927005342279257">"正在完成系统更新…"</string>
     <string name="app_upgrading_toast" msgid="1016267296049455585">"正在升级<xliff:g id="APPLICATION">%1$s</xliff:g>…"</string>
@@ -2718,4 +2718,5 @@
     <string name="do_not_disturb_sync_notification_channel_name" msgid="8652220979613037381">"同步“勿扰设置”"</string>
     <string name="do_not_disturb_sync_notification_title" msgid="6732475150089465528">"勿扰"</string>
     <string name="do_not_disturb_sync_notification_content" msgid="2755604717509797896">"已同步附近设备的勿扰设置"</string>
+    <string name="vcn_management_service">VCN 管理服务</string>
 </resources>
