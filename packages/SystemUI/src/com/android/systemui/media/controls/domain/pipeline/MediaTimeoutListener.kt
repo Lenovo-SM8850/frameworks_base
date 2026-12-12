@@ -269,9 +269,12 @@ constructor(
                 uiExecutor.execute { stateCallback.invoke(key, state) }
             }
 
-            if (playingStateSame && !resumptionChanged) {
+            // A destroyed session leaves no timeout for a paused replacement.
+            val needsTimeout = !dispatchEvents && !isPlaying() && cancellation == null
+            if (playingStateSame && !resumptionChanged && !needsTimeout) {
                 return
             }
+            if (needsTimeout) timedOut = false
             resumption = currentResumption
 
             val playing = isPlaying()

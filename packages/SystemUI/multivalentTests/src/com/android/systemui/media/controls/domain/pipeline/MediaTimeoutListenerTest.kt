@@ -298,6 +298,22 @@ class MediaTimeoutListenerTest : SysuiTestCase() {
     }
 
     @Test
+    fun testSessionDestroyed_thenRestartsPaused_schedulesOneTimeout() {
+        whenever(mediaController.playbackState).thenReturn(playbackBuilder.build())
+        testOnSessionDestroyed_active_clearsTimeout()
+
+        loadMediaData(KEY, null, mediaData.copy(isPlaying = false))
+        assertThat(mainExecutor.numPending()).isEqualTo(1)
+        mainExecutor.advanceClockToNext()
+        mainExecutor.runAllReady()
+        verify(timeoutCallback).invoke(eq(KEY), eq(true))
+        assertThat(mediaTimeoutListener.isTimedOut(KEY)).isTrue()
+
+        onPlaybackStateChanged(playbackBuilder.build())
+        assertThat(mainExecutor.numPending()).isEqualTo(0)
+    }
+
+    @Test
     fun testSessionDestroyed_thenRestarts_resetsTimeout() {
         // Assuming we have previously destroyed the session
         testOnSessionDestroyed_active_clearsTimeout()
