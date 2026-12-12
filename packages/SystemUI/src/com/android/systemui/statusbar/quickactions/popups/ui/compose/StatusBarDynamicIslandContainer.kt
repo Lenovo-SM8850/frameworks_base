@@ -93,6 +93,7 @@ fun StatusBarDynamicIslandContainer(
     val cos = sideEdge == null
     var selectedChipId by remember { mutableStateOf<QuickActionChipId?>(null) }
     var popupAnchorChip by remember { mutableStateOf<QuickActionChipModel.PopupChip?>(null) }
+    var popupCoversShell by remember { mutableStateOf(false) }
     var popupVisible by remember { mutableStateOf(false) }
     var knownChipIds by remember { mutableStateOf<List<QuickActionChipId>>(emptyList()) }
     var anchorBounds by remember { mutableStateOf<Rect?>(null) }
@@ -286,7 +287,7 @@ fun StatusBarDynamicIslandContainer(
                     CosIslandShell(
                         key = chip.chipId,
                         visible = selectedChip != null,
-                        popupOwnsShell = popupAnchorChip != null && peekOriginBounds == null,
+                        popupOwnsShell = popupCoversShell && peekOriginBounds == null,
                         hole = cutoutSpec.holeSize,
                         onGone = {
                             present = false
@@ -456,7 +457,9 @@ fun StatusBarDynamicIslandContainer(
                     }
                 },
                 appHandleBounds = appHandleBounds,
+                onShellCovered = { popupCoversShell = it },
                 onHidden = {
+                    popupCoversShell = false
                     popupAnchorChip = null
                     peekOriginBounds = null
                     stacked = false

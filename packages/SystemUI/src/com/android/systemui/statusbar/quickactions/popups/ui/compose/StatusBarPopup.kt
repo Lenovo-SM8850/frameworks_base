@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -177,6 +178,7 @@ fun StatusBarPopup(
     stackedChips: List<QuickActionChipModel.PopupChip>? = null,
     appHandleBounds: List<android.graphics.Rect> = emptyList(),
     onHidden: () -> Unit = {},
+    onShellCovered: (Boolean) -> Unit = {},
     onCardUsed: (QuickActionChipModel.PopupChip) -> Unit = {},
 ) {
     val currentOnHidden by rememberUpdatedState(onHidden)
@@ -206,6 +208,15 @@ fun StatusBarPopup(
         }
     // Only a popup under a top camera opens from the island's edge; side-docked ones sit beside it.
     val popupTopPx = if (sideEdge == null) chipBoundsInScreen?.top?.toInt() else null
+    val fluid = cos && rememberFluidIslandMotion()
+    // The resting card can sit below the camera. Include the capsule in the window so
+    // the first and last frames of the spring have somewhere to draw.
+    val restingY = popupTopPx?.let { top ->
+        val y = top - edgePaddingPx
+        val belowCamera = if (cardLayout.coverCutout) y else y.coerceAtLeast(cameraBottomPx ?: 0)
+        (belowCamera + topOffsetPx).coerceAtLeast(-edgePaddingPx)
+    }
+    val headroom = if (fluid && restingY != null) restingY.coerceAtLeast(0) else 0
     val positionProvider =
         remember(
             yOffsetPx,
@@ -214,11 +225,8 @@ fun StatusBarPopup(
             anchorCenterX,
             sideGapPx,
             sideMarginPx,
-            popupTopPx,
-            edgePaddingPx,
-            cameraBottomPx,
-            cos,
-            cardLayout.coverCutout,
+            restingY,
+            headroom,
             topOffsetPx,
         ) {
             object : PopupPositionProvider {
@@ -261,19 +269,8 @@ fun StatusBarPopup(
                             (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(0, maxX)
                         }
                     val y =
-                        if (popupTopPx != null) {
-                            // A card opens fully below the camera, so nothing of it sits behind
-                            // the lens. Over the cutout it opens from the top of the capsule.
-                            (popupTopPx - edgePaddingPx)
-                                .let {
-                                    if (!cardLayout.coverCutout) {
-                                        it.coerceAtLeast(cameraBottomPx ?: 0)
-                                    } else {
-                                        it
-                                    }
-                                }
-                                .plus(topOffsetPx)
-                                .coerceAtLeast(-edgePaddingPx)
+                        if (restingY != null) {
+                            restingY - headroom
                         } else {
                             anchorBounds.top + yOffsetPx + topOffsetPx
                         }
@@ -315,7 +312,8 @@ fun StatusBarPopup(
     ) {
         val popupView = LocalView.current
         IslandPopupSystemDialogs { viewModel.hidePopup() }
-        IslandPopupGestureInsets(appHandleBounds)
+        val extraBottom = if (fluid) with(density) { (FluidBottomSpace - PopupEdgePadding).roundToPx() } else 0
+        IslandPopupGestureInsets(appHandleBounds, headroom, extraBottom)
         // Let the popup window reach into the camera cutout so it can open from the island.
         DisposableEffect(popupView) {
             val root = popupView.rootView
@@ -389,9 +387,13 @@ fun StatusBarPopup(
         val glassAlpha = remember { { alpha.value * (1f - veil.value) } }
         val cosCornerPx = with(density) { CosCardCorner.toPx() }
         // Fluid motion: 0 is the island capsule, 1 the full card; the spring may pass 1.
-        val fluidMotion = rememberFluidIslandMotion()
-        val fluid = cos && fluidMotion
-        val morph = remember { Animatable(1f) }
+        val widthProgress = remember { Animatable(1f) }
+        val heightProgress = remember { Animatable(0f) }
+        // Keep the chip visible until the popup has drawn its first capsule. Hand it
+        // back before the closing window fades, even on a slow first layout.
+        val pastCapsule by remember { derivedStateOf { heightProgress.value > 0.01f } }
+        val coversShell = !fluid || pastCapsule
+        SideEffect { onShellCovered(coversShell) }
         val blur = remember { Animatable(0f) }
         val fluidBlurPx = with(density) { FluidBlur.toPx() }
         val fluidCornerPx = with(density) { FluidCardCorner.toPx() }
@@ -421,12 +423,15 @@ fun StatusBarPopup(
                     cardShiftX.snapTo(0f)
                     translationY.snapTo(0f)
                     reveal.snapTo(1f)
-                    morph.snapTo(0f)
+                    widthProgress.snapTo(0f)
+                    heightProgress.snapTo(0f)
                     veil.snapTo(1f)
                     blur.snapTo(fluidBlurPx)
                     alpha.snapTo(1f)
                     coroutineScope {
-                        launch { morph.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 320f)) }
+                        // Spread across the camera first, then let the bottom edge spring down.
+                        launch { widthProgress.animateTo(1f, spring(0.78f, 380f, 0.0005f)) }
+                        launch { heightProgress.animateTo(1f, spring(0.60f, 205f, 0.0005f)) }
                         launch {
                             veil.animateTo(0f, tween(240, delayMillis = 110, easing = FastOutSlowInEasing))
                         }
@@ -438,12 +443,8 @@ fun StatusBarPopup(
                     coroutineScope {
                         launch { veil.animateTo(1f, tween(140, easing = FastOutSlowInEasing)) }
                         launch { blur.animateTo(fluidBlurPx, tween(160)) }
-                        launch {
-                            morph.animateTo(
-                                0f,
-                                spring(dampingRatio = 0.86f, stiffness = 420f, visibilityThreshold = 0.002f),
-                            )
-                        }
+                        launch { heightProgress.animateTo(0f, spring(0.90f, 580f, 0.0005f)) }
+                        launch { widthProgress.animateTo(0f, spring(0.90f, 380f, 0.0005f)) }
                     }
                 }
                 if (!isVisible) finishClose()
@@ -610,8 +611,10 @@ fun StatusBarPopup(
             Box(
                 modifier =
                     Modifier.padding(
-                            horizontal = cardLayout.sideMargin,
-                            vertical = PopupEdgePadding,
+                            start = cardLayout.sideMargin,
+                            end = cardLayout.sideMargin,
+                            top = PopupEdgePadding + with(density) { headroom.toDp() },
+                            bottom = if (fluid) FluidBottomSpace else PopupEdgePadding,
                         )
                         .wrapContentSize()
                         .onGloballyPositioned { coordinates ->
@@ -623,27 +626,33 @@ fun StatusBarPopup(
                             this.alpha = alpha.value
                             this.translationY = translationY.value
                             if (fluid) {
-                                val radius = blur.value
-                                renderEffect =
-                                    if (radius > 0.5f) BlurEffect(radius, radius, TileMode.Decal)
-                                    else null
-                                this.transformOrigin =
-                                    if (stacked) TransformOrigin(0.5f, 0f) else TransformOrigin.Center
-                                val f = morph.value
-                                // Past 1 the spring swells the card a touch before it settles.
-                                val swell = 1f + (f - 1f).coerceAtLeast(0f) * 0.5f
-                                this.scaleX = swell
-                                this.scaleY = swell
                                 val chip = chipBoundsInScreen
                                 val popup = popupBoundsInScreen
-                                this.clip = f < 0.999f && chip != null && popup != null
-                                if (this.clip && chip != null && popup != null) {
-                                    this.shape =
-                                        IslandMorphShape(
-                                            chip.translate(-popup.left, -popup.top),
-                                            f,
-                                            fluidCornerPx,
-                                        )
+                                val x = widthProgress.value.coerceAtLeast(0f)
+                                val y = heightProgress.value.coerceAtLeast(0f)
+                                this.clip = false
+                                this.translationX = 0f
+                                if (chip != null && popup != null && size.minDimension > 0f &&
+                                    chip.width > 0f && chip.height > 0f && (x != 1f || y != 1f)
+                                ) {
+                                    // Scale the content with the shell. A reveal alone cuts off
+                                    // the capsule whenever its top is above the resting card.
+                                    val w = chip.width + (size.width - chip.width) * x
+                                    val h = chip.height + (size.height - chip.height) * y
+                                    val extra = FluidBottomSpace.toPx()
+                                    this.transformOrigin = TransformOrigin(0.5f, 0f)
+                                    val maxWidth = size.width + 2 * cardLayout.sideMargin.toPx()
+                                    this.scaleX = w.coerceAtMost(maxWidth) / size.width
+                                    this.scaleY = h.coerceAtMost(size.height + extra) / size.height
+                                    this.translationX = (chip.center.x - popup.center.x) * (1f - x)
+                                    this.translationY = (chip.top - popup.top) * (1f - y.coerceAtMost(1f))
+                                    val r = chip.height / 2f
+                                    this.shape = IslandMorphShape(
+                                        r + (fluidCornerPx - r) * y.coerceAtMost(1f),
+                                        this.scaleX,
+                                        this.scaleY,
+                                    )
+                                    this.clip = true
                                 }
                             } else if (cos) {
                                 renderEffect = null
@@ -693,6 +702,19 @@ fun StatusBarPopup(
                                 Modifier
                             }
                         )
+                        .then(
+                            if (fluid) {
+                                // Blur only the content. Keep the moving black shell sharp.
+                                Modifier.graphicsLayer {
+                                    val radius = blur.value
+                                    renderEffect =
+                                        if (radius > 0.5f) BlurEffect(radius, radius, TileMode.Decal)
+                                        else null
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
             ) {
                 CompositionLocalProvider(
                     LocalIslandGlassAlpha provides glassAlpha,
@@ -728,6 +750,7 @@ private val CosCardCorner = 32.dp
 internal const val CosCardCloseMillis = 400
 
 private val FluidBlur = 18.dp
+private val FluidBottomSpace = 32.dp
 private val FluidCardCorner = 32.dp
 internal const val FluidCardCloseMillis = 380
 
@@ -735,25 +758,20 @@ internal const val FluidCardCloseMillis = 380
 @Composable
 internal fun rememberFluidIslandMotion(): Boolean = rememberIslandInt(FLUID_MOTION, 0).value == 1
 
-/** The card clipped to a rounded rect between the island capsule [from] (0) and itself (1). */
+/** Compensate for the two springs so the corners stay circular on screen. */
 private class IslandMorphShape(
-    private val from: Rect,
-    private val fraction: Float,
-    private val cornerPx: Float,
+    private val radius: Float,
+    private val scaleX: Float,
+    private val scaleY: Float,
 ) : Shape {
     override fun createOutline(
         size: Size,
         layoutDirection: LayoutDirection,
         density: Density,
     ): Outline {
-        val f = fraction.coerceIn(0f, 1f)
-        fun mix(a: Float, b: Float) = a + (b - a) * f
-        val left = mix(from.left, 0f)
-        val top = mix(from.top, 0f)
-        val right = mix(from.right, size.width)
-        val bottom = mix(from.bottom, size.height)
-        val r = minOf(mix(from.height / 2f, cornerPx), (right - left) / 2f, (bottom - top) / 2f)
-        return Outline.Rounded(RoundRect(left, top, right, bottom, CornerRadius(r.coerceAtLeast(0f))))
+        val r = minOf(radius, size.width * scaleX / 2f, size.height * scaleY / 2f)
+        val corner = CornerRadius(r / scaleX, r / scaleY)
+        return Outline.Rounded(RoundRect(0f, 0f, size.width, size.height, corner))
     }
 }
 
@@ -903,15 +921,20 @@ internal fun excludeIslandAppHandles(region: Region, view: View, bounds: List<an
 }
 
 @Composable
-internal fun IslandPopupGestureInsets(appHandleBounds: List<android.graphics.Rect>) {
+internal fun IslandPopupGestureInsets(
+    appHandleBounds: List<android.graphics.Rect>,
+    topInset: Int = 0,
+    bottomInset: Int = 0,
+) {
     val view = LocalView.current
     val handles by rememberUpdatedState(appHandleBounds)
-    DisposableEffect(view) {
+    DisposableEffect(view, topInset, bottomInset) {
         val listener =
             ViewTreeObserver.OnComputeInternalInsetsListener { info ->
                 // Home starts below the popup even when the window covers the whole screen.
                 info.setTouchableInsets(ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_REGION)
-                info.touchableRegion.set(0, 0, view.width, islandPopupTouchableBottom(view))
+                val bottom = minOf(view.height - bottomInset, islandPopupTouchableBottom(view))
+                info.touchableRegion.set(0, topInset, view.width, bottom)
                 excludeIslandAppHandles(info.touchableRegion, view, handles)
             }
         view.viewTreeObserver.addOnComputeInternalInsetsListener(listener)
