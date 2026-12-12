@@ -58,6 +58,10 @@ import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberAlb
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberPopupLaunchAction
 
 @Composable
+internal fun redesignedMediaMaxWidth() =
+    if (LocalConfiguration.current.smallestScreenWidthDp >= 600) 380.dp else 420.dp
+
+@Composable
 fun RedesignedMediaPopup(
     model: MediaControlChipModel,
     seekBarStyle: MediaSeekBarStyle,
@@ -126,7 +130,7 @@ fun RedesignedMediaPopup(
             )
         }
     val reveal = Float.POSITIVE_INFINITY
-    val maxWidth = if (LocalConfiguration.current.smallestScreenWidthDp >= 600) 380.dp else 420.dp
+    val maxWidth = redesignedMediaMaxWidth()
     val inset = with(LocalDensity.current) { LocalIslandCardPadding.current.roundToPx() }
     PopupSurface(
         shape = RoundedCornerShape(28.dp),

@@ -807,46 +807,31 @@ internal fun IslandPopupContent(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null, enabled = openApp != null,
             ) { openApp?.invoke() }
-            if (hasLyrics) {
-                Column(
-                    modifier = cardModifier.then(cardClick),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (redesigned) {
-                        RedesignedMediaPopup(
-                            model = model,
-                            seekBarStyle = seekBarStyle,
-                            modifier = cardModifier,
-                        )
-                    } else {
-                        MediaControlPopup(
-                            model = model,
-                            seekBarStyle = seekBarStyle,
-                            modifier = cardModifier,
-                        )
-                    }
+            // Keep the player in the same composition while the next track's lyrics load.
+            Column(
+                modifier = cardModifier.then(cardClick),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (redesigned) {
+                    RedesignedMediaPopup(
+                        model = model,
+                        seekBarStyle = seekBarStyle,
+                        modifier = cardModifier,
+                    )
+                } else {
+                    MediaControlPopup(
+                        model = model,
+                        seekBarStyle = seekBarStyle,
+                        modifier = cardModifier,
+                    )
+                }
+                if (hasLyrics) {
                     LyricsCard(
                         model = model,
                         modifier = cardModifier,
                         useRedesignedMedia = redesigned,
                     )
-                }
-            } else {
-                Box(modifier = cardModifier.then(cardClick)) {
-                    if (redesigned) {
-                        RedesignedMediaPopup(
-                            model = model,
-                            seekBarStyle = seekBarStyle,
-                            modifier = cardModifier,
-                        )
-                    } else {
-                        MediaControlPopup(
-                            model = model,
-                            seekBarStyle = seekBarStyle,
-                            modifier = cardModifier,
-                        )
-                    }
                 }
             }
         }
