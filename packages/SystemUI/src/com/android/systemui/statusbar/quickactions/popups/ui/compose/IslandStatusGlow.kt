@@ -60,8 +60,8 @@ internal fun Modifier.islandStatusGlow(
         drawContent()
         val p = progress.value
         if (p < 1f) {
-            sweep.setProgress(p)
             val radius = minOf(corner.toPx(), size.minDimension / 2)
+            sweep.setProgress(p, capsuleRadius = if (capsule) size.minDimension / 2f else null)
             val drawSweep: DrawScope.() -> Unit = {
                 drawIntoCanvas {
                     sweep.draw(
