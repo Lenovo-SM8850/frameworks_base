@@ -76,7 +76,8 @@ public class DisplayRotationImmersiveAppCompatPolicyTests extends WindowTestsBas
         when(mMockWindowState.getRequestedVisibleTypes()).thenReturn(0);
         when(mMockActivityRecord.findMainWindow()).thenReturn(mMockWindowState);
 
-        doReturn(mMockActivityRecord).when(mDisplayContent).topRunningActivity();
+        doReturn(mMockActivityRecord).when(mDisplayContent)
+                .topRunningActivity(true /* considerKeyguardState */);
         mDisplayContent.setIgnoreOrientationRequest(true);
 
         mMockAppCompatConfiguration = mock(AppCompatConfiguration.class);
@@ -219,8 +220,22 @@ public class DisplayRotationImmersiveAppCompatPolicyTests extends WindowTestsBas
     }
 
     @Test
+    public void testIsRotationLockEnforced_landscapeAppBehindKeyguard() {
+        // The same app stays on top throughout locking and unlocking.
+        doReturn(mMockActivityRecord).when(mDisplayContent).topRunningActivity();
+        assertTrue(mPolicy.isRotationLockEnforced(Surface.ROTATION_0));
+
+        doReturn(null).when(mDisplayContent).topRunningActivity(true /* considerKeyguardState */);
+        assertIsRotationLockEnforcedReturnsFalseForAllRotations();
+
+        doReturn(mMockActivityRecord).when(mDisplayContent)
+                .topRunningActivity(true /* considerKeyguardState */);
+        assertTrue(mPolicy.isRotationLockEnforced(Surface.ROTATION_0));
+    }
+
+    @Test
     public void testRotationChoiceEnforcedOnly_nullTopRunningActivity_lockNotEnforced() {
-        when(mDisplayContent.topRunningActivity()).thenReturn(null);
+        doReturn(null).when(mDisplayContent).topRunningActivity(true /* considerKeyguardState */);
 
         assertIsRotationLockEnforcedReturnsFalseForAllRotations();
     }
