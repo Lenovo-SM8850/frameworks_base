@@ -2301,8 +2301,7 @@ PointerIconStyle NativeInputManager::getDefaultPointerIconId() {
 }
 
 PointerIconStyle NativeInputManager::getDefaultStylusIconId() {
-    // Use the empty icon as the default pointer icon for a hovering stylus.
-    return PointerIconStyle::TYPE_NULL;
+    return PointerIconStyle::TYPE_SPOT_HOVER;
 }
 
 PointerIconStyle NativeInputManager::getCustomPointerIconId() {
