@@ -6,11 +6,9 @@
 package com.android.systemui.qs.composefragment
 
 import android.media.AudioAttributes
-import android.media.AudioDeviceCallback
+import android.media.AudioDeviceAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -25,50 +23,47 @@ private val ColorOSMediaAttributes =
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
         .build()
 
-/** Outputs ColorOS shows as headphones: the wired and USB ones, and the Bluetooth ones for music. */
-private fun isColorOSHeadphoneType(type: Int): Boolean =
-    when (type) {
+internal enum class ColorOSMediaOutput {
+    Speaker,
+    Wired,
+    Bluetooth,
+    Other,
+}
+
+private fun outputFor(devices: List<AudioDeviceAttributes>): ColorOSMediaOutput =
+    when (devices.firstOrNull()?.type) {
         AudioDeviceInfo.TYPE_WIRED_HEADSET,
         AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
         AudioDeviceInfo.TYPE_USB_HEADSET,
+        -> ColorOSMediaOutput.Wired
         AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
         AudioDeviceInfo.TYPE_BLE_HEADSET,
+        AudioDeviceInfo.TYPE_BLE_SPEAKER,
         AudioDeviceInfo.TYPE_BLE_BROADCAST,
-        AudioDeviceInfo.TYPE_HEARING_AID -> true
-        else -> false
+        -> ColorOSMediaOutput.Bluetooth
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> ColorOSMediaOutput.Speaker
+        else -> ColorOSMediaOutput.Other
     }
 
-/**
- * Whether the media sound is routed to headphones right now, so the ColorOS volume slider and the
- * output button of the media card show headphones and not the speaker. It is read again whenever
- * an audio device is added or removed.
- */
+// Switching between two attached devices doesn't add or remove either one.
 @Composable
-internal fun rememberColorOSHeadphonesOutput(): Boolean {
+internal fun rememberColorOSMediaOutput(): ColorOSMediaOutput {
     val context = LocalContext.current
-    val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
-    var headphones by remember { mutableStateOf(false) }
-    DisposableEffect(audioManager) {
-        if (audioManager == null) return@DisposableEffect onDispose {}
-        fun update() {
-            headphones =
-                audioManager.getDevicesForAttributes(ColorOSMediaAttributes).any {
-                    isColorOSHeadphoneType(it.type)
-                }
-        }
-        val callback =
-            object : AudioDeviceCallback() {
-                override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
-                    update()
-                }
-
-                override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
-                    update()
-                }
+    val manager = remember(context) { context.getSystemService(AudioManager::class.java) }
+    var output by remember(manager) { mutableStateOf(ColorOSMediaOutput.Other) }
+    DisposableEffect(manager) {
+        if (manager == null) return@DisposableEffect onDispose {}
+        val listener =
+            AudioManager.OnDevicesForAttributesChangedListener { _, devices ->
+                output = outputFor(devices)
             }
-        update()
-        audioManager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
-        onDispose { audioManager.unregisterAudioDeviceCallback(callback) }
+        manager.addOnDevicesForAttributesChangedListener(
+            ColorOSMediaAttributes,
+            context.mainExecutor,
+            listener,
+        )
+        output = outputFor(manager.getDevicesForAttributes(ColorOSMediaAttributes))
+        onDispose { manager.removeOnDevicesForAttributesChangedListener(listener) }
     }
-    return headphones
+    return output
 }

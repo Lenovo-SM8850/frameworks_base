@@ -955,17 +955,21 @@ internal fun ColorOSVolumeSlider(
     val fraction = current?.let { ((it.volume - min).toFloat() / span).coerceIn(0f, 1f) } ?: 0f
     fun toVolume(f: Float) = (min + Math.round(f * span)).coerceIn(min, max)
     val silent = current?.isMuted == true || fraction == 0f
-    val headphones = rememberColorOSHeadphonesOutput()
+    val output = rememberColorOSMediaOutput()
+    val headphones = output == ColorOSMediaOutput.Wired
 
+    val volumeIcon =
+        when {
+            output == ColorOSMediaOutput.Bluetooth && silent -> R.drawable.ic_volume_media_bt_mute
+            output == ColorOSMediaOutput.Bluetooth -> R.drawable.ic_volume_media_bt
+            silent && headphones -> R.drawable.ic_coloros_volume_headphones_mute
+            headphones -> R.drawable.ic_coloros_volume_headphones
+            silent -> R.drawable.ic_coloros_volume_mute
+            else -> R.drawable.ic_coloros_volume
+        }
     ColorOSVerticalSlider(
         fraction = fraction,
-        iconRes =
-            when {
-                silent && headphones -> R.drawable.ic_coloros_volume_headphones_mute
-                headphones -> R.drawable.ic_coloros_volume_headphones
-                silent -> R.drawable.ic_coloros_volume_mute
-                else -> R.drawable.ic_coloros_volume
-            },
+        iconRes = volumeIcon,
         iconTint = glass.accent,
         iconSize = if (headphones) ColorOSVolumeHeadphonesIconSize else ColorOSVolumeIconSize,
         label = stringResource(R.string.stream_music),

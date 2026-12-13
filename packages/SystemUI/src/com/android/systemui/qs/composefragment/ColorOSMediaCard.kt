@@ -174,7 +174,12 @@ internal fun ColorOSMediaCard(
         buttons?.playOrPause?.rebindId == com.android.internal.R.drawable.progress_small_material
     val outputEnabled = data.device?.enabled != false && !data.resumption
     val deviceIcon = rememberDrawableBitmap(data.device?.icon, ColorOSMediaDeviceIconSize)
-    val headphones = rememberColorOSHeadphonesOutput()
+    val route =
+        if (data.playbackLocation == MediaData.PLAYBACK_LOCAL) {
+            rememberColorOSMediaOutput()
+        } else {
+            ColorOSMediaOutput.Other
+        }
     // With the art filling the card the text and icons sit on the art and not on the glass, so they
     // are light whatever the theme is. Without art there is nothing to fill, the thumbnail layout
     // stays.
@@ -294,9 +299,16 @@ internal fun ColorOSMediaCard(
                     ) {
                         val tint =
                             onSurface.copy(alpha = if (outputEnabled) 1f else ColorOSMediaDimAlpha)
-                        if (headphones) {
+                        if (route == ColorOSMediaOutput.Wired || route == ColorOSMediaOutput.Bluetooth) {
                             Icon(
-                                painter = painterResource(R.drawable.ic_coloros_volume_headphones),
+                                painter =
+                                painterResource(
+                                    if (route == ColorOSMediaOutput.Bluetooth) {
+                                        R.drawable.ic_volume_media_bt
+                                    } else {
+                                        R.drawable.ic_coloros_volume_headphones
+                                    },
+                                ),
                                 contentDescription = null,
                                 tint = tint,
                                 modifier = Modifier.size(ColorOSMediaHeadphonesIconSize),
