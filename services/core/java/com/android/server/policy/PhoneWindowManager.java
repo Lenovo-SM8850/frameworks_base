@@ -4986,6 +4986,21 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                     + ", repeatCount=" + event.getRepeatCount());
         }
 
+        if (!mDeviceKeyHandlers.isEmpty() && focusedToken != null
+                && event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()
+                && (event.getFlags() & KeyEvent.FLAG_FALLBACK) == 0) {
+            final KeyInterceptionInfo info =
+                    mWindowManagerInternal.getKeyInterceptionInfoFromToken(focusedToken);
+            if (info != null) {
+                for (DeviceKeyHandler handler : mDeviceKeyHandlers) {
+                    try {
+                        handler.onUnhandledKeyUp(event, info.windowOwnerUid);
+                    } catch (RuntimeException e) {
+                        Slog.w(TAG, "Cannot report unhandled key to device handler", e);
+                    }
+                }
+            }
+        }
         final int keyCode = event.getKeyCode();
         // TODO(b/358569822): Shift to KeyGestureEvent based handling
         if (keyCode == KeyEvent.KEYCODE_STEM_PRIMARY) {
