@@ -242,9 +242,9 @@ constructor(
     private fun notePackages(userContext: Context): Set<String> =
         try {
             val resources =
-                userContext.createPackageContext("io.github.miner7222.pen", 0).resources
+                userContext.createPackageContext("org.lineageos.pen", 0).resources
             val id = resources.getIdentifier(
-                "config_penNotePackages", "array", "io.github.miner7222.pen"
+                "config_penNotePackages", "array", "org.lineageos.pen"
             )
             if (id == 0) emptySet() else resources.getStringArray(id).toSet()
         } catch (e: PackageManager.NameNotFoundException) {
