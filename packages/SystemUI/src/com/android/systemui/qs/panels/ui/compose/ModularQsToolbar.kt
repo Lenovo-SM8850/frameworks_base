@@ -33,6 +33,7 @@ import com.android.compose.animation.Expandable
 import com.android.systemui.animation.Expandable as SystemUiExpandable
 import com.android.systemui.common.ui.compose.Icon as SystemUiIcon
 import com.android.systemui.compose.modifiers.sysuiResTag
+import com.android.systemui.cos.cosSpotLight
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsButtonViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
@@ -165,12 +166,15 @@ private fun ActionButton(
     modifier: Modifier = Modifier,
     icon: @Composable () -> Unit,
 ) {
+    val light =
+        if (isRound && LocalModularQsLook.current.cosTouch) Modifier.cosSpotLight(CircleShape)
+        else Modifier
     Expandable(
         color = if (isRound) ModularQsColors.surface() else Color.Transparent,
         shape = CircleShape,
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = if (isRound) modifier.modularSurface(CircleShape) else modifier,
+        modifier = if (isRound) modifier.modularSurface(CircleShape).then(light) else modifier,
         useModifierBasedImplementation = true,
         defaultMinSize = !isRound,
     ) {

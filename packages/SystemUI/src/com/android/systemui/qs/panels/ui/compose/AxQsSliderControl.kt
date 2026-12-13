@@ -110,6 +110,8 @@ import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.brightness.ui.viewmodel.Drag
 import com.android.systemui.common.ui.compose.Icon as SystemUiIcon
 import com.android.systemui.compose.modifiers.sysuiResTag
+import com.android.systemui.cos.CosSpotLightMedium
+import com.android.systemui.cos.cosSpotLight
 import com.android.systemui.cos.cosStretch
 import com.android.systemui.haptics.slider.SeekableSliderTrackerConfig
 import com.android.systemui.haptics.slider.SliderHapticFeedbackConfig
@@ -451,6 +453,8 @@ private fun AxQsFlatSlider(
     val fillColor = ModularQsColors.sliderFill()
     val look = LocalModularQsLook.current
     val shape = look.pillShape
+    val light =
+        if (look.cosTouch && enabled) Modifier.cosSpotLight(shape, CosSpotLightMedium) else Modifier
     val iconOnTrack = MaterialTheme.colorScheme.onSurface
     val range = valueRange.endInclusive - valueRange.start
     val fraction =
@@ -472,6 +476,7 @@ private fun AxQsFlatSlider(
                         .fillMaxHeight()
                         .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
                         .clip(shape)
+                        .then(light)
                         .background(trackColor)
                         .drawBehind {
                             val width = size.width * fraction
