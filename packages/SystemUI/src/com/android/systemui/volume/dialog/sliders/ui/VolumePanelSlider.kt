@@ -67,16 +67,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import com.android.systemui.cos.rememberCosSliderLight
 import com.android.systemui.qs.composefragment.cosGlass
+import com.android.systemui.qs.composefragment.cosSliderFill
+import com.android.systemui.qs.composefragment.rememberCosSliderGlass
 import lineageos.providers.LineageSettings
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -434,8 +435,15 @@ fun VolumePanelSlider(
                 label = "cosVolumeWiden",
             )
         val shape = RoundedCornerShape(50)
+        val glass = rememberCosSliderGlass()
+        val light =
+            rememberCosSliderLight(glass && !sliderStateModel.isDisabled) { point ->
+                val center = width.roundToPx() / 2f + shift.roundToPx()
+                val x = (point.x - center) / widen + size.width / 2f
+                point.copy(x = x.coerceIn(0f, size.width), y = point.y.coerceIn(0f, size.height))
+            }
         Box(
-            modifier.width(width).pointerInput(Unit) {
+            modifier.width(width).then(light.input).pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -457,13 +465,9 @@ fun VolumePanelSlider(
                     .width(width * barWidth)
                     .graphicsLayer { scaleX = widen }
                     .cosGlass(shape)
+                    .then(light.overlay)
+                    .cosSliderFill(fraction, glass),
             ) {
-                Box(
-                    Modifier.align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .fillMaxHeight(fraction)
-                        .background(Color(0xF7FFFFFF))
-                )
                 val covered =
                     dimensionResource(R.dimen.volume_panel_cos_slider_height) * fraction > 32.dp
                 Icon(
