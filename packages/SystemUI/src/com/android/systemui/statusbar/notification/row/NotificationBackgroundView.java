@@ -19,15 +19,19 @@ package com.android.systemui.statusbar.notification.row;
 import static com.android.systemui.Flags.lockscreenBlurForNotifications;
 import static com.android.systemui.util.ColorUtilKt.hexColorString;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
+import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
@@ -42,6 +46,7 @@ import androidx.annotation.UiThread;
 import androidx.annotation.VisibleForTesting;
 
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
+import com.android.internal.util.ArrayUtils;
 import com.android.internal.util.ContrastColorUtil;
 import com.android.systemui.Dumpable;
 import com.android.systemui.common.shared.colors.SurfaceEffectColors;
@@ -71,6 +76,13 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private int mTintColor;
     @Nullable private Integer mRippleColor;
     private final float[] mCornerRadii = new float[8];
+    private Paint mPressLight;
+    private Path mLightPath;
+    private ValueAnimator mLightFade;
+    private float mLightX;
+    private float mLightY;
+    private boolean mHasHotspot;
+    private boolean mLightPressed;
     private final float[] mFocusOverlayCornerRadii = new float[8];
     private float mFocusOverlayStroke = 0;
     private boolean mBottomIsRounded;
@@ -145,7 +157,8 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
     // True only if the dismiss button is visible.
     private boolean mDrawDismissButtonCutout = false;
-    private boolean mOnKeyguard = true;
+    // The row starts unlocked and forwards only changes to its keyguard state.
+    private boolean mOnKeyguard;
 
     // While dozing the card keeps its plain color, without the glass fill or rim.
     private boolean mDozing;
@@ -212,7 +225,10 @@ public class NotificationBackgroundView extends View implements Dumpable,
                     drawBlur(canvas, null);
                 } else {
                     draw(canvas, mBackground);
-                    drawGlassRim(canvas, mBackground != null ? mBackground.getBounds() : null);
+                    if (mBackground != null) {
+                        drawGlassRim(canvas, mBackground.getBounds());
+                        drawPressLight(canvas, mBackground.getBounds());
+                    }
                 }
                 canvas.restore();
                 return;
@@ -234,6 +250,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 mBackground.setBounds(backgroundBounds);
                 mBackground.draw(canvas);
                 drawGlassRim(canvas, backgroundBounds);
+                drawPressLight(canvas, backgroundBounds);
             }
 
             canvas.restore();
@@ -384,6 +401,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
     /** Applies the current shade style to a card that is already shown. */
     void refreshGlassStyle() {
+        clearPressLight();
         if (mBackground != null) {
             // An unchanged tint is not applied again by the row, so run it from here.
             setTint(mTintColor != 0 ? mTintColor : mNormalColor);
@@ -410,6 +428,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
         }
         mBackgroundBlurDrawable.setBounds(bounds);
         mBackgroundBlurDrawable.draw(canvas);
+        drawPressLight(canvas, bounds);
     }
 
     private Rect calculateBackgroundBounds() {
@@ -494,9 +513,72 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
     @Override
     public void drawableHotspotChanged(float x, float y) {
+        super.drawableHotspotChanged(x, y);
         if (mBackground != null) {
             mBackground.setHotspot(x, y);
         }
+        mLightX = x;
+        mLightY = y;
+        mHasHotspot = true;
+        if (mLightPressed) invalidate();
+    }
+
+    // Use the row's existing press state and local ripple coordinates. Neither the shade
+    // nor its children need to give up a gesture to the light.
+    private void updatePressLight(boolean pressed) {
+        if (!pressed) mHasHotspot = false;
+        if (pressed == mLightPressed) return;
+        if (pressed) {
+            if (!mHasHotspot || !mPlainCard || !mGlassBlurAvailable || mOnKeyguard || mDozing
+                    || mHeadsUpGlass || getId() != R.id.backgroundNormal
+                    || !(getParent() instanceof ExpandableNotificationRow)
+                    || !LiquidGlassShade.isCosStyle(getContext())) {
+                return;
+            }
+            if (mPressLight == null) {
+                mLightPath = new Path();
+                mPressLight = new Paint(Paint.ANTI_ALIAS_FLAG);
+                float radius = 88f * getResources().getDisplayMetrics().density;
+                mPressLight.setShader(new RadialGradient(0, 0, radius,
+                        0x38FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            }
+            if (mLightFade != null) mLightFade.cancel();
+            mPressLight.setAlpha(255);
+            invalidate();
+        } else {
+            if (mLightFade == null) {
+                mLightFade = ValueAnimator.ofInt(255, 0);
+                mLightFade.setDuration(240);
+                mLightFade.addUpdateListener(animation -> {
+                    mPressLight.setAlpha((int) animation.getAnimatedValue());
+                    invalidate();
+                });
+            }
+            mLightFade.start();
+        }
+        mLightPressed = pressed;
+    }
+
+    private void drawPressLight(Canvas canvas, Rect bounds) {
+        if (mPressLight == null || mPressLight.getAlpha() == 0 || bounds.isEmpty()
+                || !mPlainCard || mDozing || mOnKeyguard || mHeadsUpGlass || !mGlassBlurAvailable
+                || mExpandAnimationRunning || mBlurRegionSuppressed || mBlurHiddenInShelf) return;
+        // Move the canvas, keeping the same gradient as the finger travels across the card.
+        mGlassBounds.set(bounds);
+        mGlassBounds.offset(-mLightX, -mLightY);
+        mLightPath.rewind();
+        mLightPath.addRoundRect(mGlassBounds, mCornerRadii, Path.Direction.CW);
+        canvas.save();
+        canvas.translate(mLightX, mLightY);
+        canvas.drawPath(mLightPath, mPressLight);
+        canvas.restore();
+    }
+
+    private void clearPressLight() {
+        mHasHotspot = false;
+        mLightPressed = false;
+        if (mLightFade != null) mLightFade.cancel();
+        if (mPressLight != null) mPressLight.setAlpha(0);
     }
 
     /**
@@ -507,9 +589,8 @@ public class NotificationBackgroundView extends View implements Dumpable,
             return;
         }
 
-        // TODO: (b/445495701) - Determine why this value is opposite of expected, then use in #draw
-        // to restrict the blurred background to the keyguard only.
         mOnKeyguard = onKeyguard;
+        if (onKeyguard) clearPressLight();
     }
 
     /** Sets whether the device is dozing. The caller re-applies the tint. */
@@ -604,6 +685,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
     @Override
     protected void onDetachedFromWindow() {
+        clearPressLight();
         getViewTreeObserver().removeOnPreDrawListener(mGlassPreDrawListener);
         releaseBlurDrawable();
         super.onDetachedFromWindow();
@@ -612,6 +694,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
     @Override
     public void onVisibilityAggregated(boolean isVisible) {
         super.onVisibilityAggregated(isVisible);
+        if (!isVisible) clearPressLight();
         if (mBackgroundBlurDrawable != null && mBackgroundBlurDrawable.isVisible() != isVisible) {
             mBackgroundBlurDrawable.setVisible(isVisible, false);
         }
@@ -792,6 +875,9 @@ public class NotificationBackgroundView extends View implements Dumpable,
     }
 
     public void setState(int[] drawableState) {
+        if (mHasHotspot || mLightPressed) {
+            updatePressLight(ArrayUtils.contains(drawableState, android.R.attr.state_pressed));
+        }
         if (mBackground != null && mBackground.isStateful()) {
             mBackground.setState(drawableState);
         }
