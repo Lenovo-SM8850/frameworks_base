@@ -98,6 +98,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.DefaultAlpha
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposePath
@@ -170,6 +171,17 @@ internal val ColorOSActiveFill = Color(0xF2FFFFFF)
 
 /** White fill of the ColorOS sliders, which lets a little of the glass show through. */
 internal val ColorOSSliderFill = Color(0xF7FFFFFF)
+
+/** Labels sit directly on the backdrop, outside the glass that separates the glyphs. */
+@Composable
+internal fun colorOSLabelShadow(glass: Boolean): Shadow? {
+    if (!glass) return MaterialTheme.typography.labelMedium.shadow
+    val lightText = MaterialTheme.colorScheme.onSurface.luminance() > 0.5f
+    val radius = with(LocalDensity.current) { 1.5.dp.toPx() }
+    return remember(lightText, radius) {
+        Shadow(if (lightText) Color(0x66000000) else Color(0x80FFFFFF), blurRadius = radius)
+    }
+}
 
 /**
  * Glass rim of ColorOS tiles, lit from the top left and the bottom right with the sides fading out
@@ -393,6 +405,7 @@ fun ClassicTileContent(
                     maxLines = if (colorOSLabels) 2 else 1,
                     color = { animatedLabelColor },
                     style = MaterialTheme.typography.labelMedium.copy(
+                        shadow = colorOSLabelShadow(colorOSLabels && glass),
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
                         hyphens = Hyphens.Auto,

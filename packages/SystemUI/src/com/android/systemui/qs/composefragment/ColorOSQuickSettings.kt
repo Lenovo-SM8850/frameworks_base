@@ -138,6 +138,7 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSMinGridRows
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSRingerRed
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSRingerLightBubble
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSSliderFill
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSLabelShadow
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSGlassBlur
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSGlassBlur
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSGlassBlur
@@ -1845,12 +1846,12 @@ private fun ColorOSRoundItem(
             Text(
                 text = label,
                 color = MaterialTheme.colorScheme.onSurface,
-                style =
-                    MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        lineHeight = CommonTileDefaults.ColorOSLabelLineHeight,
-                    ),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    lineHeight = CommonTileDefaults.ColorOSLabelLineHeight,
+                    shadow = colorOSLabelShadow(glass.blurred),
+                ),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 4.dp).fillMaxWidth(),
