@@ -19,14 +19,18 @@ package com.android.systemui.statusbar.notification.row;
 import static com.android.systemui.shared.system.BlurUtils.isLockscreenBlurForNotificationsEnabled;
 import static com.android.systemui.util.ColorUtilKt.hexColorString;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
+import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.DrawableWrapper;
 import android.graphics.drawable.GradientDrawable;
@@ -40,6 +44,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
+import com.android.internal.util.ArrayUtils;
 import com.android.internal.util.ContrastColorUtil;
 import com.android.systemui.Dumpable;
 import com.android.systemui.common.shared.colors.SurfaceEffectColors;
@@ -132,6 +137,15 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private int mHeadsUpMaterial = BackgroundBlurDrawable.MATERIAL_NONE;
     private final RectF mGlassBounds = new RectF();
 
+    // Press light
+    private Paint mPressLight;
+    private Path mLightPath;
+    private ValueAnimator mLightFade;
+    private float mLightX;
+    private float mLightY;
+    private boolean mHasHotspot;
+    private boolean mLightPressed;
+
     public NotificationBackgroundView(Context context, AttributeSet attrs) {
         super(context, attrs);
         mDontModifyCorners = getResources().getBoolean(R.bool.config_clipNotificationsToOutline);
@@ -165,6 +179,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
             mBlurDrawable.setVisible(false /* visible */, false /* restart */);
         }
         mBlurDrawable = null;
+        clearPressLight();
 
         super.onDetachedFromWindow();
     }
@@ -211,6 +226,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                     mBackground.setBounds(bounds);
                     mBackground.draw(canvas);
                     drawGlassRim(canvas, bounds);
+                    drawPressLight(canvas, bounds);
                 }
                 canvas.restore();
                 return;
@@ -231,6 +247,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 mBackground.setBounds(backgroundBounds);
                 mBackground.draw(canvas);
                 drawGlassRim(canvas, backgroundBounds);
+                drawPressLight(canvas, backgroundBounds);
             }
 
             canvas.restore();
@@ -280,6 +297,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
     /** Draws the card anew after the look of the glass has changed. */
     public void updateGlass() {
+        clearPressLight();
         updateBlurDrawableLook();
         if (mBackground != null) setTint(mTintColor);
     }
@@ -411,9 +429,84 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
     @Override
     public void drawableHotspotChanged(float x, float y) {
+        super.drawableHotspotChanged(x, y);
         if (mBackground != null) {
             mBackground.setHotspot(x, y);
         }
+        mLightX = x;
+        mLightY = y;
+        mHasHotspot = true;
+        if (mLightPressed) invalidate();
+    }
+
+    @Override
+    public void onVisibilityAggregated(boolean isVisible) {
+        super.onVisibilityAggregated(isVisible);
+        if (!isVisible) clearPressLight();
+    }
+
+    /** Whether the row is a plain glass card of the unlocked shade, which lights up on press. */
+    private boolean canShowPressLight() {
+        return mGlassCard && !mHeadsUpGlass
+                && getParent() instanceof ExpandableNotificationRow row
+                && !row.isOnKeyguard() && !row.mDozing;
+    }
+
+    // Use the row's existing press state and local ripple coordinates. Neither the shade
+    // nor its children need to give up a gesture to the light.
+    private void updatePressLight(boolean pressed) {
+        if (!pressed) mHasHotspot = false;
+        if (pressed == mLightPressed) return;
+        if (pressed) {
+            if (!mHasHotspot || !canShowPressLight() || getId() != R.id.backgroundNormal
+                    || !LiquidGlassShade.isCosStyle(getContext())) {
+                return;
+            }
+            if (mPressLight == null) {
+                mLightPath = new Path();
+                mPressLight = new Paint(Paint.ANTI_ALIAS_FLAG);
+                float radius = 88f * getResources().getDisplayMetrics().density;
+                mPressLight.setShader(new RadialGradient(0, 0, radius,
+                        0x38FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            }
+            if (mLightFade != null) mLightFade.cancel();
+            mPressLight.setAlpha(255);
+            invalidate();
+        } else {
+            if (mLightFade == null) {
+                mLightFade = ValueAnimator.ofInt(255, 0);
+                mLightFade.setDuration(240);
+                mLightFade.addUpdateListener(animation -> {
+                    mPressLight.setAlpha((int) animation.getAnimatedValue());
+                    invalidate();
+                });
+            }
+            mLightFade.start();
+        }
+        mLightPressed = pressed;
+    }
+
+    private void drawPressLight(Canvas canvas, Rect bounds) {
+        if (mPressLight == null || mPressLight.getAlpha() == 0 || bounds.isEmpty()
+                || !canShowPressLight() || mExpandAnimationRunning || mBlurHiddenInShelf) {
+            return;
+        }
+        // Move the canvas, keeping the same gradient as the finger travels across the card.
+        mGlassBounds.set(bounds);
+        mGlassBounds.offset(-mLightX, -mLightY);
+        mLightPath.rewind();
+        mLightPath.addRoundRect(mGlassBounds, mCornerRadii, Path.Direction.CW);
+        canvas.save();
+        canvas.translate(mLightX, mLightY);
+        canvas.drawPath(mLightPath, mPressLight);
+        canvas.restore();
+    }
+
+    private void clearPressLight() {
+        mHasHotspot = false;
+        mLightPressed = false;
+        if (mLightFade != null) mLightFade.cancel();
+        if (mPressLight != null) mPressLight.setAlpha(0);
     }
 
     public void setShouldBlurBehind(boolean shouldBlurBehind) {
@@ -681,6 +774,9 @@ public class NotificationBackgroundView extends View implements Dumpable,
     }
 
     public void setState(int[] drawableState) {
+        if (mHasHotspot || mLightPressed) {
+            updatePressLight(ArrayUtils.contains(drawableState, android.R.attr.state_pressed));
+        }
         if (mBackground != null && mBackground.isStateful()) {
             mBackground.setState(drawableState);
         }
