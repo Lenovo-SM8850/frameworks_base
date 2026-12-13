@@ -39,6 +39,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,6 +120,8 @@ internal fun rememberColorOSMediaArtwork(icon: android.graphics.drawable.Icon?):
             }
         }
     }
+
+internal val LocalWideMedia = staticCompositionLocalOf { false }
 
 private val ColorOSMediaArtSize = 50.dp
 private val ColorOSMediaArtShape = RoundedCornerShape(10.dp)
@@ -334,6 +337,9 @@ internal fun ColorOSMediaCard(
                 },
                 title = data.song?.toString().orEmpty(),
                 subtitle = data.artist?.toString().orEmpty(),
+                seek = {
+                    if (listening()) SessionSeekBar(data, wave = false, inline = true)
+                },
                 controls = {
                     ColorOSMediaButton(
                         action = prev,
@@ -420,9 +426,11 @@ private fun ColorOSMediaLayout(
     output: @Composable () -> Unit,
     title: String?,
     subtitle: String,
+    seek: @Composable () -> Unit = {},
     controls: @Composable () -> Unit,
 ) {
     val onSurface = MaterialTheme.colorScheme.onSurface
+    val wide = LocalWideMedia.current
     Box(modifier) {
         Column(
             modifier =
@@ -434,7 +442,30 @@ private fun ColorOSMediaLayout(
                     .padding(top = 14.dp, bottom = 3.dp)
         ) {
             val textInset = Modifier.padding(start = 16.dp, end = 12.dp)
-            if (showThumbnail) {
+            if (wide) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 52.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (showThumbnail) {
+                        Box(Modifier.size(ColorOSMediaArtSize).clip(ColorOSMediaArtShape)) {
+                            thumbnail()
+                        }
+                    } else if (appIcon != null) {
+                        Icon(
+                            bitmap = appIcon,
+                            contentDescription = null,
+                            tint = onSurface,
+                            modifier = Modifier.size(ColorOSMediaAppIconSize),
+                        )
+                    }
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        MediaTrackLabels(title, subtitle, Modifier)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { seek() }
+            } else if (showThumbnail) {
                 Box(
                     Modifier.padding(start = 16.dp)
                         .size(ColorOSMediaArtSize)
@@ -450,29 +481,10 @@ private fun ColorOSMediaLayout(
                     modifier = Modifier.padding(start = 16.dp).size(ColorOSMediaAppIconSize),
                 )
             }
-            Spacer(Modifier.weight(1f))
-            if (title != null) {
-                Text(
-                    text = title,
-                    modifier = textInset,
-                    color = onSurface,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (!wide) {
+                Spacer(Modifier.weight(1f))
+                MediaTrackLabels(title, subtitle, textInset)
             }
-            Text(
-                text = subtitle,
-                modifier = textInset,
-                color =
-                    if (title != null) onSurface.copy(alpha = 0.75f)
-                    else onSurface.copy(alpha = 0.5f),
-                style =
-                    if (title != null) MaterialTheme.typography.bodySmall
-                    else MaterialTheme.typography.titleSmall.scaled(ColorOSIdleTextScale),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -485,6 +497,39 @@ private fun ColorOSMediaLayout(
         // The output button is centred 26dp below the top and 27dp from the right edge.
         Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 5.dp)) { output() }
     }
+}
+
+@Composable
+private fun MediaTrackLabels(title: String?, subtitle: String, textInset: Modifier) {
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    if (title != null) {
+        Text(
+            text = title,
+            modifier = textInset,
+            color = onSurface,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    Text(
+        text = subtitle,
+        modifier = textInset,
+        color =
+        if (title != null) {
+            onSurface.copy(alpha = 0.75f)
+        } else {
+            onSurface.copy(alpha = 0.5f)
+        },
+        style =
+        if (title != null) {
+            MaterialTheme.typography.bodySmall
+        } else {
+            MaterialTheme.typography.titleSmall.scaled(ColorOSIdleTextScale)
+        },
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** This style with the font size and the line height multiplied by [factor]. */

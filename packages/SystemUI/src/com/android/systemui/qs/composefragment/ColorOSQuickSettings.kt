@@ -1426,7 +1426,13 @@ private fun ContentScope.ColorOSTabletLayout(
                         Box(cell.glassSurface(glass, ColorOSMediaShape)) {
                             mediaHost(Modifier.matchParentSize())
                             val content = Modifier.fillMaxSize()
-                            if (showMedia) media(content) else ColorOSIdleMediaCard(content)
+                            if (showMedia) {
+                                CompositionLocalProvider(LocalWideMedia provides (span.colSpan == 4)) {
+                                    media(content)
+                                }
+                            } else {
+                                ColorOSIdleMediaCard(content)
+                            }
                         }
                     ColorOSTabletItem.BRIGHTNESS ->
                         ColorOSBrightnessSlider(brightnessViewModel, glass, cell)
@@ -1499,15 +1505,14 @@ internal object ColorOSTabletItem {
 
     fun isItem(key: String) = key in ALL
 
-    /** Items that are one cell or a two column pill, like a tile. The ringer switch is always a pill. */
-    fun isResizable(key: String) = key == MY_DEVICES
+    fun isResizable(key: String) = key == MY_DEVICES || key == MEDIA
 }
 
-/** Secure setting with the order of the panel's tiles and items, and the small items. */
+/** Secure setting with the order and sizes of the panel's tiles and items. */
 internal const val COLOROS_TABLET_LAYOUT_SETTING = "sysui_coloros_tablet_layout"
 
-/** One entry of the large screen panel: a tile spec or an item, and whether an item is small. */
-internal data class ColorOSTabletEntry(val key: String, val small: Boolean = false)
+/** One entry of the large screen panel: a tile spec or an item, and whether it was resized. */
+internal data class ColorOSTabletEntry(val key: String, val resized: Boolean = false)
 
 internal fun parseColorOSTabletLayout(raw: String?): List<ColorOSTabletEntry>? =
     raw
@@ -1516,17 +1521,25 @@ internal fun parseColorOSTabletLayout(raw: String?): List<ColorOSTabletEntry>? =
         ?.mapNotNull { item ->
             val parts = item.trim().split(":")
             parts[0].takeIf { it.isNotEmpty() }?.let {
-                // A saved small ringer switch is a pill again, as it cannot be resized.
+                val size = parts.getOrNull(1)
                 ColorOSTabletEntry(
                     it,
-                    small = parts.getOrNull(1) == "s" && ColorOSTabletItem.isResizable(it),
+                    resized =
+                    (it == ColorOSTabletItem.MY_DEVICES && size == "s") ||
+                        (it == ColorOSTabletItem.MEDIA && size == "w"),
                 )
             }
         }
         ?.distinctBy { it.key }
 
 internal fun formatColorOSTabletLayout(entries: List<ColorOSTabletEntry>): String =
-    entries.joinToString(",") { if (it.small) "${it.key}:s" else it.key }
+    entries.joinToString(",") {
+        when {
+            !it.resized -> it.key
+            it.key == ColorOSTabletItem.MEDIA -> "${it.key}:w"
+            else -> "${it.key}:s"
+        }
+    }
 
 internal fun writeColorOSTabletLayout(context: Context, entries: List<ColorOSTabletEntry>) {
     Settings.Secure.putStringForUser(
@@ -1578,16 +1591,16 @@ private val ColorOSTabletFirstTiles = setOf("internet", "wifi", "bt", "bluetooth
 internal const val ColorOSTabletCellTile = "cell"
 
 /**
- * Cells an entry takes: the media card 2x2, a slider 1x2, a pill 2x1 (the ringer switch always) and
+ * Cells an entry takes: the media card 2x2 or 4x2, a slider 1x2, a pill 2x1 (the ringer switch always) and
  * a round tile 1x1.
  */
 internal fun colorOSTabletSpan(entry: ColorOSTabletEntry, large: Set<String>): GridSpan =
     when (entry.key) {
-        ColorOSTabletItem.MEDIA -> GridSpan(colSpan = 2, rowSpan = 2)
+        ColorOSTabletItem.MEDIA -> GridSpan(colSpan = if (entry.resized) 4 else 2, rowSpan = 2)
         ColorOSTabletItem.BRIGHTNESS,
         ColorOSTabletItem.VOLUME -> GridSpan(colSpan = 1, rowSpan = 2)
         ColorOSTabletItem.RINGER -> GridSpan(colSpan = 2, rowSpan = 1)
-        ColorOSTabletItem.MY_DEVICES -> GridSpan(colSpan = if (entry.small) 1 else 2, rowSpan = 1)
+        ColorOSTabletItem.MY_DEVICES -> GridSpan(colSpan = if (entry.resized) 1 else 2, rowSpan = 1)
         else -> GridSpan(colSpan = if (entry.key in large) 2 else 1, rowSpan = 1)
     }
 
@@ -1777,7 +1790,14 @@ internal fun ColorOSTabletGrid(
                 modifier = Modifier.width(metrics.width).padding(bottom = label),
                 keys = { entries[page.indices[it]].key },
             ) { index, _ ->
-                item(entries[page.indices[index]], pageSpans[index], Modifier)
+                val entry = entries[page.indices[index]]
+                if (entry.key == ColorOSTabletItem.MEDIA && pageIndex != pagerState.currentPage) {
+                    CompositionLocalProvider(LocalStyledSeekSource provides null) {
+                        item(entry, pageSpans[index], Modifier)
+                    }
+                } else {
+                    item(entry, pageSpans[index], Modifier)
+                }
             }
         }
         if (pages.size > 1) {

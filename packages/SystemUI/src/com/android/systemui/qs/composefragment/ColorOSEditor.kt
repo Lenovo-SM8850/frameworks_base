@@ -168,12 +168,12 @@ internal fun ColorOSEditor(editViewModel: EditModeViewModel, modifier: Modifier 
     // A tablet edits the whole panel: its tiles and the items that are not tiles, in one order.
     val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
     val tabletSaved by rememberColorOSTabletLayout()
-    val smallItems =
-        remember(tabletSaved) { tabletSaved.orEmpty().filter { it.small }.mapTo(HashSet()) { it.key } }
+    val resizedItems =
+        remember(tabletSaved) { tabletSaved.orEmpty().filter { it.resized }.mapTo(HashSet()) { it.key } }
 
     // Edits are kept here and saved with Done; leaving the editor any other way drops them.
     var dirty by remember { mutableStateOf(false) }
-    var pendingSmall by remember { mutableStateOf<Set<String>?>(null) }
+    var pendingResized by remember { mutableStateOf<Set<String>?>(null) }
     var pendingLarge by remember { mutableStateOf<Set<TileSpec>?>(null) }
     val savedLarge by editViewModel.iconTilesViewModel.largeTiles.collectAsStateWithLifecycle()
 
@@ -190,21 +190,21 @@ internal fun ColorOSEditor(editViewModel: EditModeViewModel, modifier: Modifier 
         }
     }
 
-    fun commit(newActive: List<TileSpec>, small: Set<String> = pendingSmall ?: smallItems) {
+    fun commit(newActive: List<TileSpec>, resized: Set<String> = pendingResized ?: resizedItems) {
         activeSpecs = newActive.distinct()
-        pendingSmall = small
+        pendingResized = resized
         dirty = true
     }
 
-    /** Saves the edits: the tiles, the panel's order and small items, and the wide tiles. */
+    /** Saves the edits: the tiles, the panel's order and resized items, and the wide tiles. */
     fun save() {
         if (!dirty) return
         val distinctActive = activeSpecs
         if (tablet) {
-            val small = pendingSmall ?: smallItems
+            val resized = pendingResized ?: resizedItems
             writeColorOSTabletLayout(
                 context,
-                distinctActive.map { ColorOSTabletEntry(it.spec, small = it.spec in small) },
+                distinctActive.map { ColorOSTabletEntry(it.spec, resized = it.spec in resized) },
             )
         }
 
@@ -301,7 +301,7 @@ internal fun ColorOSEditor(editViewModel: EditModeViewModel, modifier: Modifier 
                 spec == null -> GridSpan(1, 1)
                 tablet ->
                     colorOSTabletSpan(
-                        ColorOSTabletEntry(spec.spec, small = spec.spec in (pendingSmall ?: smallItems)),
+                        ColorOSTabletEntry(spec.spec, resized = spec.spec in (pendingResized ?: resizedItems)),
                         largeKeys,
                     )
                 else -> GridSpan(1, 1)
@@ -365,7 +365,7 @@ internal fun ColorOSEditor(editViewModel: EditModeViewModel, modifier: Modifier 
                         commit(
                             colorOSTabletEntries(null, defaults.map { it.spec })
                                 .map { TileSpec.create(it.key) },
-                            small = emptySet(),
+                            resized = emptySet(),
                         )
                     } else {
                         commit(defaults)
@@ -627,11 +627,11 @@ internal fun ColorOSEditor(editViewModel: EditModeViewModel, modifier: Modifier 
                                     when {
                                         selectedPin != null -> assignPin(spec)
                                         ColorOSTabletItem.isResizable(spec.spec) -> {
-                                            val current = pendingSmall ?: smallItems
-                                            val small =
+                                            val current = pendingResized ?: resizedItems
+                                            val resized =
                                                 if (spec.spec in current) current - spec.spec
                                                 else current + spec.spec
-                                            commit(activeSpecs, small)
+                                            commit(activeSpecs, resized)
                                         }
                                         else -> {
                                             pendingLarge =
