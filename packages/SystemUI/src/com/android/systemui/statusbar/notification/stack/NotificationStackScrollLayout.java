@@ -60,6 +60,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
+import android.graphics.RuntimeShader;
 import android.graphics.Shader;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -104,6 +105,7 @@ import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.shade.QSHeaderBoundsProvider;
+import com.android.systemui.shade.ShadeBlur;
 import com.android.systemui.shade.TouchLogger;
 import com.android.systemui.statusbar.NotificationShelf;
 import com.android.systemui.statusbar.StatusBarState;
@@ -1394,6 +1396,7 @@ public class NotificationStackScrollLayout
         mScrollViewFields.scrollState = scrollState;
 
         if (scrollPositionChanged) {
+            if (mHeaderBlurEnabled) invalidate();
             sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SCROLLED);
         }
     }
@@ -3307,6 +3310,7 @@ public class NotificationStackScrollLayout
 
     @Override
     public void onViewRemoved(View child) {
+        if (child instanceof ExpandableNotificationRow row) row.setHeaderBlur(0, 0, null);
         super.onViewRemoved(child);
         // we only call our internal methods if this is actually a removal and not just a
         // notification which becomes a child notification
@@ -6079,6 +6083,7 @@ public class NotificationStackScrollLayout
             onScrollChanged(mScrollX, ownScrollY, mScrollX, getOwnScrollY());
             mOwnScrollY = ownScrollY;
             mAmbientState.setScrollY(getOwnScrollY());
+            if (mHeaderBlurEnabled) invalidate();
             updateOnScrollChange();
             updateStackPosition(animateStackYChangeListener);
         }
@@ -7133,8 +7138,58 @@ public class NotificationStackScrollLayout
         }
     }
 
+    private int mHeaderBlurTop;
+    private int mHeaderBlurHeight;
+    @Nullable private RenderEffect mHeaderBlurEffect;
+    private boolean mHeaderBlurEnabled;
+    private boolean mBlurHeader;
+
+    void updateHeaderBlurEnabled() {
+        boolean enabled = LiquidGlassShade.isColorOsShade(mContext) && ShadeBlur.isOn(mContext);
+        if (mHeaderBlurEnabled != enabled) {
+            mHeaderBlurEnabled = enabled;
+            invalidate();
+        }
+    }
+
+    private void prepareHeaderBlur(Canvas canvas) {
+        mBlurHeader = false;
+        if (!mHeaderBlurEnabled || !mIsExpanded || mShadeReveal < 1f || mShouldUseSplitNotificationShade
+                || mScrollAdapter.isScrolledToTop()
+                || getResources().getConfiguration().orientation != Configuration.ORIENTATION_PORTRAIT
+                || !canvas.isHardwareAccelerated() || !mShouldUseRoundedRectClipping
+                || mShouldUseNegativeRoundedRectClipping || mBlurRegionsSuppressed
+                || mBlurEffect != null || mBlurFade < 1f || mSwitchArcProgress >= 0f
+                || mLaunchingNotification || mInHeadsUpPinnedMode || mAmbientState.isDozing()
+                || onKeyguard() || mAmbientState.isBouncerInTransit()) return;
+
+        mHeaderBlurTop = mRoundedRectClippingTop + mRoundedRectClippingYTranslation;
+        int height = Math.round(22f * getResources().getDisplayMetrics().density);
+        if (height <= 0 || mHeaderBlurTop < 0 || mHeaderBlurTop + height >= getHeight()) return;
+        if (mHeaderBlurEffect == null || height != mHeaderBlurHeight) {
+            // Smoothly reduce the sampling footprint at the seam with the unfiltered content.
+            RuntimeShader shader = new RuntimeShader(
+                    "uniform shader content; uniform float height;"
+                    + "half4 main(float2 p) {"
+                    + "  float r = (1.0 - smoothstep(0.0, height, p.y)) * min(height * 0.072, 4.0);"
+                    + "  float2 x = float2(0.45, 0.16) * r, y = float2(-x.y, x.x);"
+                    + "  float2 u = float2(0.50, 0.86) * r, v = float2(-u.y, u.x);"
+                    + "  return (content.eval(p) * 2.0"
+                    + "    + (content.eval(p+x) + content.eval(p-x)"
+                    + "       + content.eval(p+y) + content.eval(p-y)) * 1.5"
+                    + "    + content.eval(p+u) + content.eval(p-u)"
+                    + "    + content.eval(p+v) + content.eval(p-v)) / 12.0;"
+                    + "}");
+            shader.setFloatUniform("height", (float) height);
+            mHeaderBlurEffect = RenderEffect.createRuntimeShaderEffect(shader, "content");
+            mHeaderBlurHeight = height;
+        }
+        mBlurHeader = true;
+    }
+
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
+        prepareHeaderBlur(canvas);
         computeRevealOrder();
         if (mBlurEffect != null || mBlurFade < 1f) {
             spewLog("Applying blur RenderEffect to NotificationStackScrollLayout");
@@ -7272,6 +7327,14 @@ public class NotificationStackScrollLayout
 
     @Override
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        if (child instanceof ExpandableNotificationRow row) {
+            int top = mBlurHeader ? mHeaderBlurTop - Math.round(row.getY()) : 0;
+            boolean overlaps = mBlurHeader && child.getVisibility() == VISIBLE
+                    && top < row.getActualHeight()
+                    && top + mHeaderBlurHeight > 0 && row.getTranslationX() == 0f
+                    && !row.shouldSkipHorizontalStackClip();
+            row.setHeaderBlur(top, mHeaderBlurHeight, overlaps ? mHeaderBlurEffect : null);
+        }
         int arcSave = prepareSwitchArcCanvas(canvas, child);
         try {
             return drawChildUnbowed(canvas, child, drawingTime);

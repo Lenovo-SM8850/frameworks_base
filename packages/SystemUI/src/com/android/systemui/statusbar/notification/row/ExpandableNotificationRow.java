@@ -41,6 +41,8 @@ import android.graphics.Color;
 import android.graphics.Path;
 import android.graphics.Point;
 import android.graphics.Rect;
+import android.graphics.RenderEffect;
+import android.graphics.RenderNode;
 import android.graphics.drawable.AnimatedVectorDrawable;
 import android.graphics.drawable.AnimationDrawable;
 import android.graphics.drawable.Drawable;
@@ -4487,6 +4489,71 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     public void setExpandingClipPath(Path path) {
         mExpandingClipPath = path;
         invalidate();
+    }
+
+    @Nullable private RenderNode mHeaderContent;
+    @Nullable private RenderNode mHeaderStrip;
+    private int mHeaderTop;
+    private int mHeaderHeight;
+    @Nullable private RenderEffect mHeaderEffect;
+
+    public void setHeaderBlur(int top, int height, @Nullable RenderEffect effect) {
+        if (effect == mHeaderEffect && (effect == null
+                || (top == mHeaderTop && height == mHeaderHeight))) return;
+        mHeaderTop = top;
+        mHeaderHeight = height;
+        if (mHeaderStrip != null && mHeaderEffect != effect) {
+            mHeaderStrip.setRenderEffect(effect);
+            if (effect == null) {
+                mHeaderStrip.discardDisplayList();
+                mHeaderContent.discardDisplayList();
+            }
+        }
+        mHeaderEffect = effect;
+        invalidate();
+    }
+
+    @Override
+    protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        if (mHeaderEffect == null || child != getShowingLayout() || !canvas.isHardwareAccelerated()
+                || mBackgroundNormal == null || !mBackgroundNormal.hasShadeGlass()
+                || isHeadsUpState() || isChildInGroup()
+                || isRemoved() || mExpandAnimationRunning || mChildIsExpanding) {
+            return super.drawChild(canvas, child, drawingTime);
+        }
+
+        // Record the content once. The card's separate window blur never enters this layer.
+        if (mHeaderContent == null) {
+            mHeaderContent = new RenderNode("NotificationContent");
+            mHeaderContent.setClipToBounds(false);
+            mHeaderStrip = new RenderNode("NotificationHeaderStrip");
+            mHeaderStrip.setRenderEffect(mHeaderEffect);
+        }
+        mHeaderContent.setPosition(0, 0, getWidth(), getHeight());
+        Canvas content = mHeaderContent.beginRecording();
+        boolean animating;
+        try {
+            animating = super.drawChild(content, child, drawingTime);
+        } finally {
+            mHeaderContent.endRecording();
+        }
+
+        // Only the strip has a render effect. Its bottom samples the sharp image at zero offset.
+        int bottom = mHeaderTop + mHeaderHeight;
+        mHeaderStrip.setPosition(0, mHeaderTop, getWidth(), bottom);
+        Canvas strip = mHeaderStrip.beginRecording();
+        try {
+            strip.translate(0, -mHeaderTop);
+            strip.drawRenderNode(mHeaderContent);
+        } finally {
+            mHeaderStrip.endRecording();
+        }
+        int save = canvas.save();
+        canvas.clipOutRect(0, mHeaderTop, getWidth(), bottom);
+        canvas.drawRenderNode(mHeaderContent);
+        canvas.restoreToCount(save);
+        canvas.drawRenderNode(mHeaderStrip);
+        return animating;
     }
 
     @Override

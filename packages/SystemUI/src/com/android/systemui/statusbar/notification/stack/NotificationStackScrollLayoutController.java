@@ -239,6 +239,7 @@ public class NotificationStackScrollLayoutController implements Dumpable {
                     // The cards restyle by the panel style, which its own observer may hear of
                     // after this one.
                     LiquidGlassShade.reloadColorOsPanel(mView.getContext());
+                    mView.updateHeaderBlurEnabled();
                     // Posted so that the Liquid Glass state has seen the same change first.
                     mView.post(NotificationStackScrollLayoutController.this::updateGlassEmphasis);
                 }
@@ -303,6 +304,7 @@ public class NotificationStackScrollLayoutController implements Dumpable {
                                 UserHandle.USER_ALL);
                     }
                     mView.updateDecorViews();
+                    mView.updateHeaderBlurEnabled();
                     final int newBarState = mStatusBarStateController.getState();
                     if (newBarState != mBarState) {
                         mStateListener.onStateChanged(newBarState);

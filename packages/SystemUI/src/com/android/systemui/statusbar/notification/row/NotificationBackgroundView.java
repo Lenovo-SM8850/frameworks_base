@@ -330,6 +330,11 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
     private boolean mGlassBlurAvailable = true;
 
+    boolean hasShadeGlass() {
+        return mPlainCard && mGlassBlurAvailable && !mOnKeyguard && !mDozing && !mHeadsUpGlass
+                && !mBlurRegionSuppressed && !mBlurHiddenInShelf && !mExpandAnimationRunning;
+    }
+
     /** Without window blur the card keeps its own color, as there is no material behind it. */
     public void setGlassBlurAvailable(boolean available) {
         if (mGlassBlurAvailable == available) return;
