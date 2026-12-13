@@ -114,6 +114,7 @@ import com.android.systemui.brightness.domain.model.GammaBrightness
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.brightness.ui.viewmodel.Drag
 import com.android.systemui.cos.cosPress
+import com.android.systemui.cos.cosSpotLight
 import com.android.systemui.cos.cosSpring
 import com.android.systemui.cos.cosStretch
 import com.android.systemui.cos.rememberCosPressScale
@@ -1343,6 +1344,13 @@ private fun ColorOSHeaderButton(
                             if (glassHeld) glass.copy(blurred = false) else glass,
                             CircleShape,
                         )
+                        .then(
+                            if (glass.blurred && !glassHeld) {
+                                Modifier.cosSpotLight(CircleShape)
+                            } else {
+                                Modifier
+                            },
+                        ),
                 )
                 Icon(
                     painter = painterResource(iconRes),
