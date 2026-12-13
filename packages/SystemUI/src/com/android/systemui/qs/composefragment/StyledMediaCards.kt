@@ -7,16 +7,26 @@ package com.android.systemui.qs.composefragment
 
 import android.app.PendingIntent
 import android.graphics.drawable.Drawable
+import android.media.session.MediaController
+import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Observer
 import com.android.systemui.animation.Expandable
 import com.android.systemui.common.shared.model.Icon as CommonIcon
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.controls.shared.model.MediaAction
 import com.android.systemui.media.controls.shared.model.MediaData
+import com.android.systemui.media.controls.ui.viewmodel.SeekBarViewModel
 import com.android.systemui.media.remedia.shared.flag.MediaControlsInComposeFlag
 import com.android.systemui.media.remedia.shared.model.MediaCardActionButtonLayout
 import com.android.systemui.media.remedia.shared.model.MediaColorScheme
@@ -34,8 +44,86 @@ import com.android.systemui.media.remedia.ui.viewmodel.MediaPlayPauseActionViewM
 import com.android.systemui.media.remedia.ui.viewmodel.MediaSecondaryActionViewModel
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.res.R
+import java.util.concurrent.Executor
+import javax.inject.Provider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+internal class StyledSeekSource(val models: Provider<SeekBarViewModel>, val executor: Executor)
+
+internal val LocalStyledSeekSource = staticCompositionLocalOf<StyledSeekSource?> { null }
+
+// Only cards without a navigation model need a separate observer. Keep it scoped to the
+// visible session, including while the pager keeps adjacent pages composed.
+@Composable
+internal fun SessionSeekBar(
+    data: MediaData,
+    wave: Boolean,
+    inline: Boolean,
+) {
+    val token = data.token ?: return
+    if (data.resumption) return
+    val source = LocalStyledSeekSource.current ?: return
+    val context = LocalContext.current
+    key(token, data.song, data.instanceId) {
+        val model = remember(source) { source.models.get().apply { logSeek = {} } }
+        var progress by remember { mutableStateOf<SeekBarViewModel.Progress?>(null) }
+        DisposableEffect(model, context) {
+            val observer = Observer<SeekBarViewModel.Progress> { progress = it }
+            model.progress.observeForever(observer)
+            // The background executor has a Looper for the MediaController callbacks.
+            source.executor.execute {
+                try {
+                    model.updateController(MediaController(context, token))
+                } catch (_: SecurityException) {
+                    model.clearController()
+                }
+            }
+            onDispose {
+                model.progress.removeObserver(observer)
+                model.onDestroy()
+            }
+        }
+        SessionSeekProgress(model, progress, data.isPlaying == true, wave, inline)
+    }
+}
+
+@Composable
+private fun SessionSeekProgress(
+    model: SeekBarViewModel,
+    progress: SeekBarViewModel.Progress?,
+    playing: Boolean,
+    wave: Boolean,
+    inline: Boolean,
+) {
+    val state = progress ?: return
+    if (!state.enabled || !state.seekAvailable || state.duration <= 0) return
+    val elapsed = state.elapsedTime ?: return
+    var pending by remember(state.duration) { mutableStateOf<Int?>(null) }
+    val position = (pending ?: elapsed).coerceIn(0, state.duration)
+    val time = DateUtils.formatElapsedTime(position / 1000L)
+    val duration = DateUtils.formatElapsedTime(state.duration / 1000L)
+    StyledScrubBar(
+        MediaNavigationViewModel.Showing(
+            progress = position.toFloat() / state.duration,
+            left = MediaSecondaryActionViewModel.None,
+            right = MediaSecondaryActionViewModel.None,
+            isSquiggly = playing,
+            isScrubbing = pending != null,
+            onScrubChange = { pending = (it * state.duration).toInt() },
+            onScrubFinished = { _, commit ->
+                if (commit) pending?.let { model.onSeek(it.toLong()) }
+                pending = null
+            },
+            contentDescription = "$time / $duration",
+            durationText = duration,
+            progressText = time,
+        ),
+        compact = !inline,
+        inline = inline,
+        wave = wave,
+    )
+}
 
 /** The cards a styled panel's media player pages through, and how to tell it which one shows. */
 internal class StyledMediaCards(

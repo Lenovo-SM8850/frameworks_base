@@ -16,7 +16,14 @@
 
 package com.android.systemui.qs.composefragment
 
+import android.animation.ValueAnimator
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -34,6 +41,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -51,17 +59,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.android.compose.modifiers.thenIf
-import com.android.systemui.common.shared.model.Icon as CommonIcon
 import com.android.systemui.cos.LocalCosSeekColor
 import com.android.systemui.cos.cosSeekGlow
 import com.android.systemui.cos.rememberCosMediaColor
+import com.android.systemui.media.remedia.shared.flag.MediaControlsInComposeFlag
+import com.android.systemui.media.remedia.ui.compose.LocalLegacyMediaSource
 import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
 import com.android.systemui.media.remedia.ui.viewmodel.MediaCardViewModel
 import com.android.systemui.media.remedia.ui.viewmodel.MediaNavigationViewModel
@@ -69,6 +87,9 @@ import com.android.systemui.media.remedia.ui.viewmodel.MediaSecondaryActionViewM
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.qs.shared.style.glassRim
 import com.android.systemui.res.R
+import kotlin.math.PI
+import kotlin.math.sin
+import com.android.systemui.common.shared.model.Icon as CommonIcon
 
 private val OneUiArtworkCorner = 28.dp
 private val OneUiMediaControlSize = 40.dp
@@ -105,7 +126,8 @@ fun OneUiMediaCard(
                 OneUiWideMediaCard(
                     card = card,
                     navigation = card.navigation,
-                    height = height ?: qsModuleHeight(2),
+                    active = interactive && page == pagerState.currentPage,
+                    height = height ?: maxOf(qsModuleHeight(2), 168.dp),
                     dots = { OneUiPageDots(cards.size, pagerState.currentPage) },
                 )
             }
@@ -117,6 +139,7 @@ fun OneUiMediaCard(
 private fun OneUiWideMediaCard(
     card: MediaCardViewModel,
     navigation: MediaNavigationViewModel,
+    active: Boolean,
     height: Dp,
     dots: @Composable () -> Unit,
 ) {
@@ -151,7 +174,13 @@ private fun OneUiWideMediaCard(
                     }
                 }
                 OneUiTransport(card, navigation)
-                OneUiScrubBar(navigation, compact = true)
+                if (MediaControlsInComposeFlag.isEnabled) {
+                    StyledScrubBar(navigation, compact = true, wave = true, active = active)
+                } else if (active) {
+                    LocalLegacyMediaSource.current?.current?.invoke()?.let {
+                        SessionSeekBar(it, wave = true, inline = false)
+                    }
+                }
             }
         }
     }
@@ -241,10 +270,12 @@ private fun OneUiPageDots(count: Int, current: Int) {
 }
 
 @Composable
-private fun OneUiScrubBar(
+internal fun StyledScrubBar(
     navigation: MediaNavigationViewModel,
     compact: Boolean = false,
     inline: Boolean = false,
+    wave: Boolean = false,
+    active: Boolean = true,
 ) {
     val showing = navigation as? MediaNavigationViewModel.Showing ?: return
     val currentShowing by rememberUpdatedState(showing)
@@ -252,7 +283,12 @@ private fun OneUiScrubBar(
     var touching by remember { mutableStateOf(false) }
     val rest = if (compact) 4.dp else 6.dp
     val thickness by animateDpAsState(if (touching) 10.dp else rest, label = "ScrubBar")
-    val scrubbable = interactive && showing.onScrubChange != null
+    val scrubbable = active && interactive && showing.onScrubChange != null
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    fun position(x: Float, width: Int): Float {
+        val fraction = (x / width.coerceAtLeast(1)).coerceIn(0f, 1f)
+        return if (rtl) 1f - fraction else fraction
+    }
     val progressText: @Composable () -> Unit = {
         Text(
             text = showing.progressText,
@@ -270,61 +306,83 @@ private fun OneUiScrubBar(
     val bar: @Composable (Modifier) -> Unit = { barModifier ->
         Box(
             modifier =
-                barModifier
-                    .height(if (compact) 16.dp else 24.dp)
-                    .cosSeekGlow(showing.progress, showing.isSquiggly, touching || showing.isScrubbing)
-                    .semantics { contentDescription = showing.contentDescription }
-                    .thenIf(scrubbable) {
-                        Modifier.pointerInput(Unit) {
-                                detectTapGestures(
-                                    onPress = {
-                                        touching = true
-                                        tryAwaitRelease()
-                                        touching = false
-                                    },
-                                    onTap = {
-                                        currentShowing.onScrubChange?.invoke(
-                                            (it.x / size.width).coerceIn(0f, 1f)
-                                        )
-                                        currentShowing.onScrubFinished?.invoke(Offset.Zero, true)
-                                    },
+            barModifier
+                .height(if (compact) 16.dp else 24.dp)
+                .then(
+                    if (wave) {
+                        Modifier
+                    } else {
+                        Modifier.cosSeekGlow(showing.progress, showing.isSquiggly, touching)
+                    },
+                )
+                .progressSemantics(showing.progress.coerceIn(0f, 1f))
+                .semantics {
+                    contentDescription = showing.contentDescription
+                    if (scrubbable) {
+                        setProgress { value ->
+                            currentShowing.onScrubChange?.invoke(value.coerceIn(0f, 1f))
+                            currentShowing.onScrubFinished?.invoke(Offset.Zero, true)
+                            true
+                        }
+                    }
+                }
+                .thenIf(scrubbable) {
+                    Modifier.pointerInput(rtl) {
+                        detectTapGestures(
+                            onPress = {
+                                touching = true
+                                tryAwaitRelease()
+                                touching = false
+                            },
+                            onTap = {
+                                currentShowing.onScrubChange?.invoke(
+                                    position(it.x, size.width),
+                                )
+                                currentShowing.onScrubFinished?.invoke(Offset.Zero, true)
+                            },
+                        )
+                    }
+                        .pointerInput(rtl) {
+                            var total = Offset.Zero
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    total = Offset.Zero
+                                    touching = true
+                                },
+                                onDragEnd = {
+                                    touching = false
+                                    currentShowing.onScrubFinished?.invoke(total, true)
+                                },
+                                onDragCancel = {
+                                    touching = false
+                                    currentShowing.onScrubFinished?.invoke(Offset.Zero, false)
+                                },
+                            ) { change, dragAmount ->
+                                total += Offset(dragAmount, 0f)
+                                currentShowing.onScrubChange?.invoke(
+                                    position(change.position.x, size.width),
                                 )
                             }
-                            .pointerInput(Unit) {
-                                var total = Offset.Zero
-                                detectHorizontalDragGestures(
-                                    onDragStart = {
-                                        total = Offset.Zero
-                                        touching = true
-                                    },
-                                    onDragEnd = {
-                                        touching = false
-                                        currentShowing.onScrubFinished?.invoke(total, true)
-                                    },
-                                    onDragCancel = {
-                                        touching = false
-                                        currentShowing.onScrubFinished?.invoke(Offset.Zero, false)
-                                    },
-                                ) { change, dragAmount ->
-                                    total += Offset(dragAmount, 0f)
-                                    currentShowing.onScrubChange?.invoke(
-                                        (change.position.x / size.width).coerceIn(0f, 1f)
-                                    )
-                                }
-                            }
-                    },
+                        }
+                },
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.fillMaxWidth().height(thickness).clip(CircleShape)) {
-                Box(
-                    Modifier.fillMaxSize()
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
-                )
-                Box(
-                    Modifier.fillMaxWidth(showing.progress.coerceIn(0f, 1f))
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.onSurface)
-                )
+            if (wave && active && interactive && showing.isSquiggly && !touching &&
+                !showing.isScrubbing && ValueAnimator.areAnimatorsEnabled()
+            ) {
+                OneUiWave(showing.progress)
+            } else {
+                Box(Modifier.fillMaxWidth().height(thickness).clip(CircleShape)) {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)),
+                    )
+                    Box(
+                        Modifier.fillMaxWidth(showing.progress.coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.onSurface),
+                    )
+                }
             }
         }
     }
@@ -345,6 +403,46 @@ private fun OneUiScrubBar(
             progressText()
             Spacer(Modifier.weight(1f))
             durationText()
+        }
+    }
+}
+
+@Composable
+private fun OneUiWave(progress: Float) {
+    val seed = LocalCosSeekColor.current
+    val ink = MaterialTheme.colorScheme.onSurface
+    val color = if (seed == 0) ink else lerp(Color(seed), ink, 0.26f)
+    val path = remember { Path() }
+    val phase =
+        rememberInfiniteTransition(label = "playback")
+            .animateFloat(
+                initialValue = 0f,
+                targetValue = (2 * PI).toFloat(),
+                animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing)),
+                label = "wave",
+            )
+    Canvas(Modifier.fillMaxSize()) {
+        val end = size.width * progress.coerceIn(0f, 1f)
+        val y = center.y
+        val angle = phase.value
+        val wavelength = 26.dp.toPx()
+        val amplitude = minOf(3.dp.toPx(), y / 2)
+        val steps = (end / 1.5.dp.toPx()).toInt().coerceAtLeast(1)
+        val direction = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
+        scale(direction, 1f) {
+            drawLine(ink.copy(alpha = 0.22f), Offset(end, y), Offset(size.width, y), 3.dp.toPx())
+            if (end > 0f) {
+                path.reset()
+                path.moveTo(0f, y)
+                for (step in 1..steps) {
+                    val x = end * step / steps
+                    val taper = (minOf(x, end - x) / amplitude.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    val wave = sin(x / wavelength * (2 * PI).toFloat() - angle)
+                    path.lineTo(x, y + wave * taper * amplitude)
+                }
+                drawPath(path, color, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+            }
+            drawCircle(color, 3.dp.toPx(), Offset(end, y))
         }
     }
 }

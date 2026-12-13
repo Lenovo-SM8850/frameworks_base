@@ -151,6 +151,7 @@ import com.android.systemui.media.controls.domain.pipeline.MediaDataManager
 import com.android.systemui.media.controls.shared.model.MediaData
 import com.android.systemui.media.controls.ui.controller.MediaCarouselController
 import com.android.systemui.media.controls.ui.view.MediaHost
+import com.android.systemui.media.controls.ui.viewmodel.SeekBarViewModel
 import com.android.systemui.media.dialog.MediaOutputDialogManager
 import com.android.systemui.media.remedia.data.repository.MediaPipelineRepository
 import com.android.systemui.media.remedia.data.repository.MediaRepository
@@ -233,8 +234,10 @@ import com.android.systemui.util.kotlin.pairwise
 import com.android.systemui.util.printSection
 import com.android.systemui.util.println
 import java.io.PrintWriter
+import java.util.concurrent.Executor
 import java.util.function.Consumer
 import javax.inject.Inject
+import javax.inject.Provider
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
@@ -264,6 +267,8 @@ constructor(
     private val mediaPipelineRepository: dagger.Lazy<MediaPipelineRepository>,
     private val activityStarter: ActivityStarter,
     private val mediaOutputDialogManager: MediaOutputDialogManager,
+    seekBarModels: Provider<SeekBarViewModel>,
+    @Background seekExecutor: Executor,
     private val shadeAnimationInteractor: ShadeAnimationInteractor,
     private val qsPanelStyleRepository: QsPanelStyleRepository,
 ) : LifecycleFragment(), QS, Dumpable {
@@ -314,6 +319,7 @@ constructor(
 
     /** Media sessions for the ColorOS-style QS media card. */
     private val colorOSMediaSessions = ColorOSMediaSessions()
+    private val seekSource = StyledSeekSource(seekBarModels, seekExecutor)
 
     /**
      * The session the Remix Media tile and the media cards of the styled panels draw while the
@@ -425,6 +431,7 @@ constructor(
                                 LocalQsMediaStyle provides
                                     (if (remixStyle) remixTweaks.mediaFrom else null),
                                 LocalLegacyMediaSource provides legacyMediaSource,
+                                LocalStyledSeekSource provides seekSource,
                                 LocalQsBrightness provides
                                     viewModel.containerViewModel.brightnessSliderViewModel,
                                 LocalNothingQsOsColors provides (nothingStyle && nothingOsColors),
