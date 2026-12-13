@@ -8,6 +8,12 @@ package com.android.systemui.qs.composefragment
 import android.app.PendingIntent
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -61,6 +67,7 @@ import com.android.systemui.media.controls.shared.MediaControlDrawables
 import com.android.systemui.media.controls.shared.model.MediaAction
 import com.android.systemui.media.controls.shared.model.MediaData
 import com.android.systemui.res.R
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -153,6 +160,7 @@ private const val ColorOSMediaDimAlpha = 0.35f
 @Composable
 internal fun ColorOSMediaCard(
     data: MediaData,
+    listening: () -> Boolean,
     onOpen: (PendingIntent) -> Unit,
     onOutputSwitcher: (MediaData) -> Unit,
     modifier: Modifier = Modifier,
@@ -162,6 +170,8 @@ internal fun ColorOSMediaCard(
     val artwork by rememberColorOSMediaArtwork(data.artwork)
     val buttons = data.semanticActions
     val playing = data.isPlaying == true
+    val connecting =
+        buttons?.playOrPause?.rebindId == com.android.internal.R.drawable.progress_small_material
     val outputEnabled = data.device?.enabled != false && !data.resumption
     val deviceIcon = rememberDrawableBitmap(data.device?.icon, ColorOSMediaDeviceIconSize)
     val headphones = rememberColorOSHeadphonesOutput()
@@ -320,6 +330,7 @@ internal fun ColorOSMediaCard(
                         action = buttons?.playOrPause,
                         glyph = playPauseGlyph,
                         iconSize = 26.dp,
+                        loading = connecting && listening(),
                     )
                     ColorOSMediaButton(
                         action = next,
@@ -488,7 +499,12 @@ private fun ColorOSMediaNoteTile() {
  * leaves an empty slot, so the other buttons keep their place.
  */
 @Composable
-private fun ColorOSMediaButton(action: MediaAction?, glyph: Painter?, iconSize: Dp) {
+private fun ColorOSMediaButton(
+    action: MediaAction?,
+    glyph: Painter?,
+    iconSize: Dp,
+    loading: Boolean = false,
+) {
     val enabled = action?.action != null
     val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else ColorOSMediaDimAlpha)
     val actionIcon = rememberDrawableBitmap(if (glyph == null) action?.icon else null, iconSize, actionIcon = true)
@@ -500,7 +516,9 @@ private fun ColorOSMediaButton(action: MediaAction?, glyph: Painter?, iconSize: 
                 .clickable(enabled = enabled) { action?.action?.run() }
                 .semantics { contentDescription = action?.contentDescription?.toString().orEmpty() },
     ) {
-        if (glyph != null) {
+        if (loading) {
+            ColorOSLoadingDots(MaterialTheme.colorScheme.onSurface)
+        } else if (glyph != null) {
             Icon(
                 painter = glyph,
                 contentDescription = null,
@@ -513,6 +531,31 @@ private fun ColorOSMediaButton(action: MediaAction?, glyph: Painter?, iconSize: 
                 contentDescription = null,
                 tint = tint,
                 modifier = Modifier.size(iconSize),
+            )
+        }
+    }
+}
+
+/** Draw our own pulse so the connecting drawable stays bound to the other player. */
+@Composable
+private fun ColorOSLoadingDots(color: Color) {
+    val transition = rememberInfiniteTransition(label = "mediaLoading")
+    val phase by
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 3f,
+            animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing)),
+            label = "dotPhase",
+        )
+    Canvas(Modifier.size(24.dp)) {
+        val spacing = size.width / 3
+        repeat(3) { index ->
+            val distance = abs(phase - index)
+            val pulse = (1f - minOf(distance, 3f - distance)).coerceAtLeast(0f)
+            drawCircle(
+                color = color,
+                radius = 3.dp.toPx() * (0.5f + 0.5f * pulse),
+                center = Offset(spacing * (index + 0.5f), center.y),
             )
         }
     }

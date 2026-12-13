@@ -1263,11 +1263,12 @@ constructor(
 
     /** The ColorOS media card of the playing session, in the panel. */
     @Composable
-    private fun ColorOSMedia(data: MediaData, mediaModifier: Modifier) {
+    private fun ColorOSMedia(data: MediaData, mediaModifier: Modifier, listening: () -> Boolean) {
         val colorOSArtFill by
             qsPanelStyleRepository.colorOSMediaArtFill.collectAsStateWithLifecycle()
         ColorOSMediaCard(
             data = data,
+            listening = listening,
             artFill = colorOSArtFill,
             onOpen = { intent -> activityStarter.postStartActivityDismissingKeyguard(intent) },
             onOutputSwitcher = ::showMediaOutput,
@@ -1736,7 +1737,9 @@ constructor(
                                             }
                                         },
                                         media = { mediaModifier ->
-                                            if (selectedMedia != null) ColorOSMedia(selectedMedia, mediaModifier)
+                                                selectedMedia?.let {
+                                                    ColorOSMedia(it, mediaModifier, isListening)
+                                                }
                                         },
                                         listening = isListening,
                                         // ColorOS 17 uses ~39dp side margins; the stock QS
