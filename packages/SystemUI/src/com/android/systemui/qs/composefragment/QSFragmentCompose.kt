@@ -1906,6 +1906,10 @@ constructor(
                                         .collectAsStateWithLifecycle()
                                 Column {
                                     OneUiQuickSettingsPanel(
+                                            resume = colorOSMediaSessions.resumeAction,
+                                            onOutput = {
+                                                mediaOutputDialogManager.createAndShowForSystemRouting()
+                                            },
                                         tiles = containerViewModel.tileGridViewModel.tileViewModels,
                                         largeTileSpecs = largeTiles.map { it.spec }.toSet(),
                                         // The One UI pill, so brightness looks like the volume

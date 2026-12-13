@@ -91,6 +91,13 @@ class ColorOSMediaSessions : MediaDataManager.Listener {
             return active.lastOrNull { it.isPlaying == true } ?: active.lastOrNull()
         }
 
+    val resumeAction: Runnable?
+        get() =
+            entries.values
+                .filter { it.resumption && it.resumeAction != null }
+                .maxByOrNull { it.lastActive }
+                ?.resumeAction
+
     override fun onMediaDataLoaded(
         key: String,
         oldKey: String?,

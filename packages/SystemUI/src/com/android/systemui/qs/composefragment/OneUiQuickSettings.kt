@@ -191,6 +191,8 @@ fun OneUiQuickSettingsPanel(
     mediaViewModelFactory: MediaViewModel.Factory,
     mediaBehavior: MediaUiBehavior,
     showMedia: Boolean,
+    resume: Runnable?,
+    onOutput: () -> Unit,
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
 ) {
@@ -227,10 +229,10 @@ fun OneUiQuickSettingsPanel(
                 mediaViewModelFactory,
                 mediaBehavior,
                 interactive = interactive,
-                empty = { OneUiIdleMedia() },
+                empty = { OneUiIdleMedia(resume, onOutput, interactive) },
             )
         } else {
-            OneUiIdleMedia()
+            OneUiIdleMedia(resume, onOutput, interactive)
         }
         pills.chunked(2).forEach { row ->
             Row(horizontalArrangement = spacedBy(OneUiGap)) {
@@ -745,25 +747,59 @@ private fun OneUiSoundModeButton(size: Dp) {
 }
 
 @Composable
-private fun OneUiIdleMedia() {
+private fun OneUiIdleMedia(resume: Runnable?, onOutput: () -> Unit, interactive: Boolean) {
+    val play = stringResource(R.string.oneui_play_music)
     Row(
         modifier =
-            Modifier.fillMaxWidth()
-                .height(OneUiPillHeight)
-                .oneUiCard(OneUiPillCorner)
-                .padding(horizontal = 24.dp),
+        Modifier.fillMaxWidth()
+            .height(OneUiPillHeight)
+            .oneUiCard(OneUiPillCorner)
+            .padding(start = 12.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = spacedBy(14.dp),
     ) {
+        Row(
+            modifier =
+            Modifier.weight(1f)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .clickable(enabled = interactive && resume != null, role = Role.Button) {
+                    resume?.run()
+                }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = spacedBy(14.dp),
+        ) {
+            MaterialIcon(
+                painter =
+                painterResource(
+                    if (resume == null) {
+                        R.drawable.ic_music_note
+                    } else {
+                        R.drawable.ic_coloros_media_play
+                    },
+                ),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(24.dp),
+            )
+            Text(
+                text = play,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         MaterialIcon(
-            imageVector = Icons.Rounded.MusicNote,
-            contentDescription = null,
+            painter = painterResource(R.drawable.ic_media_home_devices),
+            contentDescription = stringResource(R.string.controls_media_output_chip),
             tint = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = stringResource(R.string.oneui_play_music),
-            color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.titleSmall,
+            modifier =
+            Modifier.size(48.dp)
+                .clip(CircleShape)
+                .background(oneUiOff())
+                .clickable(enabled = interactive, role = Role.Button, onClick = onOutput)
+                .padding(12.dp),
         )
     }
 }
