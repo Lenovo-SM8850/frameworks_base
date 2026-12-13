@@ -783,6 +783,7 @@ private fun ExpandedMediaContent(
                             CoreMediaAction(
                                 action = session?.playPauseAction,
                                 imageVector = playPauseIcon(session),
+                                loading = session?.state == MediaSessionState.Buffering,
                                 descriptionRes = playPauseDescription(session),
                                 animatedIconRes = R.drawable.ic_media_play_button,
                                 animatedIconAtEnd = session?.state == MediaSessionState.Playing,

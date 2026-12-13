@@ -20,7 +20,11 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,6 +34,7 @@ import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -40,20 +45,23 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,6 +74,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.android.systemui.common.shared.model.Icon as IconModel
 import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.media.remedia.domain.model.MediaActionModel
@@ -73,6 +82,7 @@ import com.android.systemui.media.remedia.domain.model.MediaSessionModel
 import com.android.systemui.media.remedia.shared.model.MediaSessionState
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
 import com.android.systemui.res.R
+import kotlin.math.abs
 
 @Composable
 internal fun MediaControls(
@@ -145,6 +155,7 @@ internal fun MediaControls(
                     CoreMediaAction(
                         action = session.playPauseAction,
                         imageVector = playPauseIcon(session),
+                        loading = session?.state == MediaSessionState.Buffering,
                         descriptionRes = playPauseDescription(session),
                         viewModel = viewModel,
                         width = actionSize,
@@ -226,6 +237,7 @@ internal fun CoreMediaAction(
     background: Color = Color.Transparent,
     shape: Shape = CircleShape,
     interactive: Boolean,
+    loading: Boolean = false,
 ) {
     when (action) {
         is MediaActionModel.Action ->
@@ -243,6 +255,7 @@ internal fun CoreMediaAction(
                 animatedIconRes = animatedIconRes,
                 animatedIconAtEnd = animatedIconAtEnd,
                 contentDescription = stringResource(descriptionRes),
+                loading = loading,
             )
         MediaActionModel.ReserveSpace -> Spacer(Modifier.size(width = width, height = height))
         MediaActionModel.None,
@@ -366,6 +379,7 @@ internal fun MediaAction(
     @DrawableRes animatedIconRes: Int? = null,
     animatedIconAtEnd: Boolean = false,
     contentDescription: String? = null,
+    loading: Boolean = false,
 ) {
     val buttonWidth by
         animateDpAsState(
@@ -403,7 +417,9 @@ internal fun MediaAction(
                             .clip(shape)
                             .background(buttonBackground),
                 ) {
-                    if (animatedIconRes != null) {
+                    if (loading) {
+                        MediaLoadingDots(tint, contentDescription)
+                    } else if (animatedIconRes != null) {
                         val painter =
                             rememberAnimatedVectorPainter(
                                 animatedImageVector =
@@ -443,6 +459,47 @@ internal fun MediaAction(
         MediaActionModel.None -> Unit
         MediaActionModel.ReserveSpace ->
             Spacer(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).size(width = buttonWidth, height = buttonHeight))
+    }
+}
+
+/** Three pulsing dots in place of the play button while the player connects. */
+@Composable
+internal fun MediaLoadingDots(color: Color, description: String?) {
+    var started by remember { mutableStateOf(false) }
+    LifecycleStartEffect(Unit) {
+        started = true
+        onStopOrDispose { started = false }
+    }
+    val phase =
+        if (started) {
+            val transition = rememberInfiniteTransition(label = "AxMediaLoading")
+            transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 3f,
+                animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing)),
+                label = "AxMediaLoadingPhase",
+            )
+        } else {
+            null
+        }
+    Canvas(
+        Modifier.size(width = 24.dp, height = 8.dp).semantics {
+            description?.let { contentDescription = it }
+        }
+    ) {
+        val radius = 3.dp.toPx()
+        val step = (size.width - 2 * radius) / 2
+        val position = phase?.value ?: 0f
+        repeat(3) { dot ->
+            // The distance around the loop, so that the pulse runs from the last dot to the first.
+            val distance = abs(position - dot).let { minOf(it, 3f - it) }
+            drawCircle(
+                color = color,
+                radius = radius,
+                center = Offset(radius + step * dot, center.y),
+                alpha = 1f - 0.7f * distance.coerceAtMost(1f),
+            )
+        }
     }
 }
 
