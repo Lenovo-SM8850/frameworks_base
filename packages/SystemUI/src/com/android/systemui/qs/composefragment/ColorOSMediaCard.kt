@@ -10,6 +10,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -45,6 +46,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
@@ -338,12 +340,15 @@ internal fun ColorOSMediaCard(
                         glyph = if (prevIsStandard) previousGlyph else null,
                         iconSize = 22.dp,
                     )
-                    ColorOSMediaButton(
-                        action = buttons?.playOrPause,
-                        glyph = playPauseGlyph,
-                        iconSize = 26.dp,
-                        loading = connecting && listening(),
-                    )
+                    key(data.instanceId, data.token) {
+                        ColorOSMediaButton(
+                            action = buttons?.playOrPause,
+                            glyph = playPauseGlyph,
+                            iconSize = 26.dp,
+                            loading = connecting && listening(),
+                            playing = playing.takeIf { listening() && !connecting },
+                        )
+                    }
                     ColorOSMediaButton(
                         action = next,
                         glyph = if (nextIsStandard) nextGlyph else null,
@@ -505,6 +510,29 @@ private fun ColorOSMediaNoteTile() {
     }
 }
 
+// Split the triangle into two pieces that can move apart without touching the action drawable.
+@Composable
+private fun PlayPauseGlyph(playing: Boolean, tint: Color, iconSize: Dp) {
+    val progress by animateFloatAsState(if (playing) 1f else 0f, label = "playPause")
+    val path = remember { Path() }
+    Canvas(Modifier.size(iconSize)) {
+        val t = progress.coerceIn(0f, 1f)
+        val height = size.height * 0.34f
+        fun piece(left: Float, right: Float, start: Float, end: Float) {
+            path.reset()
+            path.moveTo(left * size.width, center.y - start * height)
+            path.lineTo(right * size.width, center.y - end * height)
+            path.lineTo(right * size.width, center.y + end * height)
+            path.lineTo(left * size.width, center.y + start * height)
+            path.close()
+            drawPath(path, tint)
+        }
+        val middle = (1f + t) / 2
+        piece(0.24f, 0.55f - 0.14f * t, 1f, middle)
+        piece(0.55f + 0.04f * t, 0.86f - 0.10f * t, middle, t)
+    }
+}
+
 /**
  * One transport button. Uses [glyph] when given, otherwise the icon of [action] (a custom action
  * of the app). Without a usable action the button is dimmed, and a null [action] with no [glyph]
@@ -516,6 +544,7 @@ private fun ColorOSMediaButton(
     glyph: Painter?,
     iconSize: Dp,
     loading: Boolean = false,
+    playing: Boolean? = null,
 ) {
     val enabled = action?.action != null
     val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else ColorOSMediaDimAlpha)
@@ -530,6 +559,8 @@ private fun ColorOSMediaButton(
     ) {
         if (loading) {
             ColorOSLoadingDots(MaterialTheme.colorScheme.onSurface)
+        } else if (playing != null && enabled) {
+            PlayPauseGlyph(playing, tint, iconSize)
         } else if (glyph != null) {
             Icon(
                 painter = glyph,
