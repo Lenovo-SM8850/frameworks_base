@@ -270,6 +270,13 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 && (mHeadsUpGlass || LiquidGlassShade.ownsShade(getContext()));
     }
 
+    /** Whether the card is a plain see-through card resting in the shade, over its blur. */
+    boolean hasShadeGlass() {
+        return mIsBlurSupported && mGlassBlurAvailable && !mHeadsUpGlass && !mBlurHiddenInShelf
+                && !mExpandAnimationRunning
+                && mTintColor == SurfaceEffectColors.surfaceEffect1(getContext());
+    }
+
     /** Without window blur the card keeps its own color, as there is nothing to frost. */
     public void setGlassBlurAvailable(boolean available) {
         if (mGlassBlurAvailable == available) return;
