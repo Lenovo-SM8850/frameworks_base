@@ -37,9 +37,11 @@ import com.android.systemui.media.remedia.domain.model.MediaOutputDeviceModel
 import com.android.systemui.media.remedia.domain.model.MediaSessionModel
 import com.android.systemui.media.remedia.ui.viewmodel.MediaFalsingSystem
 import com.android.systemui.plugins.ActivityStarter
+import com.android.systemui.media.dialog.MediaOutputDialogManager
 import com.android.systemui.plugins.FalsingManager
 import com.android.systemui.qs.panels.data.repository.AxMediaHistoryRepository
 import com.android.systemui.qs.panels.shared.model.AxMediaSurface
+import com.android.systemui.settings.UserTracker
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import javax.inject.Inject
 import kotlin.math.abs
@@ -60,6 +62,8 @@ constructor(
     @Main private val mainDispatcher: CoroutineDispatcher,
     private val shadeInteractor: ShadeInteractor,
     private val keyguardTransitionInteractor: KeyguardTransitionInteractor,
+    private val mediaOutputDialogManager: MediaOutputDialogManager,
+    private val userTracker: UserTracker,
 ) {
     private var scrubbingSessionKey: Any? by mutableStateOf(null)
     private var gutsSessionKey: Any? by mutableStateOf(null)
@@ -73,6 +77,14 @@ constructor(
     val currentSession by derivedStateOf {
         val selected = sessions.getOrNull(interactor.currentCarouselIndex)
         selected?.takeIf { it.isDisplayable() } ?: activeSessions.firstOrNull()
+    }
+
+    /** Plays the last media again while nothing is shown, null when no app can. */
+    val resumeAction: MediaActionModel.Action? by derivedStateOf {
+        sessions
+            .firstOrNull { !it.isActive }
+            ?.let { it.playPauseAction as? MediaActionModel.Action }
+            ?.takeIf { it.onClick != null }
     }
 
     val showOnLockscreen = mediaCarouselInteractor.allowMediaOnLockscreen
@@ -199,6 +211,12 @@ constructor(
     fun openOutput(device: MediaOutputDeviceModel, expandable: Expandable) {
         falsingSystem.runIfNotFalseTap(FalsingManager.MODERATE_PENALTY) {
             device.onClick?.invoke(null, expandable)
+        }
+    }
+
+    fun openSystemOutput() {
+        falsingSystem.runIfNotFalseTap(FalsingManager.MODERATE_PENALTY) {
+            mediaOutputDialogManager.createAndShowForSystemRouting(userTracker.userHandle)
         }
     }
 
