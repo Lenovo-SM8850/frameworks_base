@@ -17,8 +17,7 @@
 package com.android.systemui.topwindoweffects.domain.interactor
 
 enum class PowerButtonSemantics {
-    START_SQUEEZE_WITHOUT_RUMBLE,
-    START_SQUEEZE_WITH_RUMBLE,
+    START_SQUEEZE,
     CANCEL_SQUEEZE,
     PLAY_DEFAULT_ASSISTANT_HAPTICS,
 }

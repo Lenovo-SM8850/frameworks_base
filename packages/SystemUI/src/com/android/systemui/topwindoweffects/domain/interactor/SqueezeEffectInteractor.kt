@@ -17,7 +17,6 @@
 package com.android.systemui.topwindoweffects.domain.interactor
 
 import com.android.systemui.dagger.SysUISingleton
-import com.android.systemui.shared.Flags
 import com.android.systemui.topwindoweffects.data.repository.SqueezeEffectRepository
 import java.io.PrintWriter
 import javax.inject.Inject
@@ -40,17 +39,10 @@ constructor(private val squeezeEffectRepository: SqueezeEffectRepository) {
                 squeezeEffectRepository.isPowerButtonPressedAsSingleGesture,
                 isPowerButtonLongPressed,
             ) { isEnabled, isPowerButtonPressedAsSingleGesture, isPowerButtonLongPressed ->
-                val useInitialRumble = Flags.enableLppAssistInvocationInitialRumble()
                 when {
                     !isPowerButtonPressedAsSingleGesture -> PowerButtonSemantics.CANCEL_SQUEEZE
-                    isEnabled && isPowerButtonPressedAsSingleGesture && useInitialRumble ->
-                        PowerButtonSemantics.START_SQUEEZE_WITH_RUMBLE
-                    isEnabled && isPowerButtonPressedAsSingleGesture && !useInitialRumble ->
-                        PowerButtonSemantics.START_SQUEEZE_WITHOUT_RUMBLE
-                    !isEnabled &&
-                        isPowerButtonPressedAsSingleGesture &&
-                        isPowerButtonLongPressed &&
-                        squeezeEffectRepository.isAssistantGesture() ->
+                    isEnabled -> PowerButtonSemantics.START_SQUEEZE
+                    isPowerButtonLongPressed && squeezeEffectRepository.isAssistantGesture() ->
                         PowerButtonSemantics.PLAY_DEFAULT_ASSISTANT_HAPTICS
                     else -> null
                 }

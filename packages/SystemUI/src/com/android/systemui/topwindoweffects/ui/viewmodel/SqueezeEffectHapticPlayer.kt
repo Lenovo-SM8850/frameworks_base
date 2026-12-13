@@ -75,32 +75,18 @@ constructor(
         }
     }
 
-    fun playRumble(rumbleDuration: Int) {
-        val effect =
-            SqueezeEffectHapticsBuilder.createRumbleEffect(
-                rumbleDuration = rumbleDuration,
-                lowTickDuration = primitiveDurations[0],
-            )
-        vibrate(effect)
-    }
-
-    fun playLppIndicator() {
-        vibratorHelper.cancel()
-        vibrate(lppIndicationEffect)
-    }
+    fun playLppIndicator() = vibrate(lppIndicationEffect)
 
     fun playDefaultAssistantEffect() = vibrate(defaultAssistantEffect)
 
-    fun cancel() {
+    private fun cancel() {
         vibrationJob?.cancel()
         vibrationJob = null
         vibratorHelper.cancel()
     }
 
-    private fun vibrate(effect: SqueezeEffectHapticsBuilder.SqueezeEffectHaptics?) {
-        effect?.let {
-            vibratorHelper.vibrate(it.vibration, SqueezeEffectHapticsBuilder.VIBRATION_ATTRIBUTES)
-        }
+    private fun vibrate(effect: SqueezeEffectHapticsBuilder.SqueezeEffectHaptics) {
+        vibratorHelper.vibrate(effect.vibration, SqueezeEffectHapticsBuilder.VIBRATION_ATTRIBUTES)
     }
 
     @AssistedFactory

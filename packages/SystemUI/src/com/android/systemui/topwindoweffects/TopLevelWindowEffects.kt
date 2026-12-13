@@ -88,26 +88,15 @@ constructor(
         applicationScope.launch {
             squeezeEffectInteractor.powerButtonSemantics.collectLatest { semantics ->
                 when (semantics) {
-                    PowerButtonSemantics.START_SQUEEZE_WITH_RUMBLE ->
+                    PowerButtonSemantics.START_SQUEEZE ->
                         startSqueeze(
-                            useHapticRumble = true,
+                            fromPowerButton = true,
                             inwardsAnimationDuration =
                                 squeezeEffectInteractor
                                     .getLppInvocationEffectInAnimationDurationMillis(),
                             delayMs =
                                 squeezeEffectInteractor.getLppInvocationEffectInitialDelayMillis(),
                         )
-
-                    PowerButtonSemantics.START_SQUEEZE_WITHOUT_RUMBLE ->
-                        startSqueeze(
-                            useHapticRumble = false,
-                            inwardsAnimationDuration =
-                                squeezeEffectInteractor
-                                    .getLppInvocationEffectInAnimationDurationMillis(),
-                            delayMs =
-                                squeezeEffectInteractor.getLppInvocationEffectInitialDelayMillis(),
-                        )
-
                     PowerButtonSemantics.CANCEL_SQUEEZE -> cancelSqueeze()
                     PowerButtonSemantics.PLAY_DEFAULT_ASSISTANT_HAPTICS ->
                         playDefaultAssistantHaptic()
@@ -144,7 +133,7 @@ constructor(
                         if (animator == null) {
                             isGestureOngoing = false
                             startSqueeze(
-                                useHapticRumble = false,
+                                fromPowerButton = false,
                                 inwardsAnimationDuration =
                                     squeezeEffectInteractor
                                         .getGestureInvocationEffectInAnimationDurationMillis(),
@@ -162,7 +151,7 @@ constructor(
     }
 
     private suspend fun startSqueeze(
-        useHapticRumble: Boolean,
+        fromPowerButton: Boolean,
         inwardsAnimationDuration: Long,
         delayMs: Long = 0L,
         velocityPerMs: Float = 0f,
@@ -171,18 +160,17 @@ constructor(
         setRequestTopUi(true)
         val outwardsAnimationDuration =
             squeezeEffectInteractor.getInvocationEffectOutAnimationDurationMillis()
-        if (useHapticRumble) {
-            hapticPlayer.playRumble(inwardsAnimationDuration.toInt())
-        }
         animateSqueezeProgressTo(
             targetProgress = 1f,
             duration = inwardsAnimationDuration,
             interpolator = getInwardsInterpolator(velocityPerMs, inwardsAnimationDuration),
         ) {
-            hapticPlayer.startZoomOutEffect(
-                durationMillis =
-                    (HAPTIC_OUTWARD_EFFECT_DURATION_SCALE * outwardsAnimationDuration).toInt()
-            )
+            if (!fromPowerButton) {
+                hapticPlayer.startZoomOutEffect(
+                    durationMillis =
+                        (HAPTIC_OUTWARD_EFFECT_DURATION_SCALE * outwardsAnimationDuration).toInt()
+                )
+            }
             animateSqueezeProgressTo(
                 targetProgress = 0f,
                 duration = outwardsAnimationDuration,
@@ -191,6 +179,7 @@ constructor(
                 finishAnimation()
             }
         }
+        if (!fromPowerButton) return
         squeezeEffectInteractor.isPowerButtonLongPressed.collectLatest { isLongPressed ->
             if (isLongPressed) {
                 isAnimationInterruptible = false
@@ -216,7 +205,6 @@ constructor(
 
     private fun cancelSqueeze() {
         if (isAnimationInterruptible && animator != null) {
-            hapticPlayer.cancel()
             animateSqueezeProgressTo(
                 targetProgress = 0f,
                 duration = squeezeEffectInteractor.getInvocationEffectOutAnimationDurationMillis(),
