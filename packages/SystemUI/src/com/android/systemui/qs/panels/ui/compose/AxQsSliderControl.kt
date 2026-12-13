@@ -818,6 +818,13 @@ private fun AxVolumeSliderContent(
             factory = if (interactive) viewModel.getSliderHapticsViewModelFactory() else null,
         )
 
+    val output =
+        if (LocalModularQsLook.current.volumeOutputIcon) {
+            rememberColorOSMediaOutput()
+        } else {
+            ColorOSMediaOutput.Other
+        }
+
     AxQsSlider(
         value = value,
         valueRange = state.valueRange,
@@ -837,8 +844,20 @@ private fun AxVolumeSliderContent(
         iconOnFill = ModularQsColors.palette.volumeIconOnFill,
         icon = { iconModifier ->
             val look = LocalModularQsLook.current
+            val muted = state.value <= state.valueRange.start
             val lookIcon =
-                if (state.value <= state.valueRange.start) look.volumeMutedIcon else look.volumeIcon
+                when (output) {
+                    ColorOSMediaOutput.Wired ->
+                        if (muted) {
+                            R.drawable.ic_coloros_volume_headphones_mute
+                        } else {
+                            R.drawable.ic_coloros_volume_headphones
+                        }
+                    ColorOSMediaOutput.Bluetooth ->
+                        if (muted) R.drawable.ic_volume_media_bt_mute
+                        else R.drawable.ic_volume_media_bt
+                    else -> if (muted) look.volumeMutedIcon else look.volumeIcon
+                }
             val icon = state.icon
             if (lookIcon != null) {
                 Icon(

@@ -109,6 +109,8 @@ data class ModularQsLook(
     @DrawableRes val brightnessIcon: Int? = null,
     @DrawableRes val volumeIcon: Int? = null,
     @DrawableRes val volumeMutedIcon: Int? = null,
+    /** Whether the volume icon shows a wired or Bluetooth output in place of the speaker. */
+    val volumeOutputIcon: Boolean = false,
     /** Whether tiles and sliders press, stretch and light up under the finger as on ColorOS. */
     val cosTouch: Boolean = false,
     /** Whether the icons of the tiles play the clips of ColorOS when they are toggled. */
@@ -150,6 +152,7 @@ private val ColorOsLook =
         brightnessIcon = R.drawable.ic_coloros_brightness,
         volumeIcon = R.drawable.ic_coloros_volume,
         volumeMutedIcon = R.drawable.ic_coloros_volume_mute,
+        volumeOutputIcon = true,
         cosTouch = true,
         tileClips = true,
         tileTitleLines = 2,
