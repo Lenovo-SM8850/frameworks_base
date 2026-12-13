@@ -199,6 +199,33 @@ public class BluetoothUtilsTest {
     }
 
     @Test
+    public void getBtDrawableWithDescription_stylusWithoutMainIcon_keepsStylusIcon() {
+        when(mCachedBluetoothDevice.getDevice()).thenReturn(mBluetoothDevice);
+        when(mCachedBluetoothDevice.getBtClass().getMajorDeviceClass())
+                .thenReturn(BluetoothClass.Device.Major.PERIPHERAL);
+        when(mCachedBluetoothDevice.isStylus()).thenReturn(true);
+        when(mBluetoothDevice.getMetadata(BluetoothDevice.METADATA_DEVICE_TYPE))
+                .thenReturn(BluetoothDevice.DEVICE_TYPE_STYLUS.getBytes());
+        Drawable icon = mock(Drawable.class);
+        doReturn(icon).when(mContext).getDrawable(com.android.settingslib.R.drawable.ic_stylus);
+
+        assertThat(BluetoothUtils.getBtDrawableWithDescription(mContext, mCachedBluetoothDevice)
+                .first).isSameInstanceAs(icon);
+    }
+
+    @Test
+    public void getBtClassDrawableWithDescription_genericPeripheral_keepsHidIcon() {
+        when(mCachedBluetoothDevice.getBtClass().getMajorDeviceClass())
+                .thenReturn(BluetoothClass.Device.Major.PERIPHERAL);
+        when(mCachedBluetoothDevice.getBtClass().getDeviceClass())
+                .thenReturn(BluetoothClass.Device.PERIPHERAL_NON_KEYBOARD_NON_POINTING);
+
+        BluetoothUtils.getBtClassDrawableWithDescription(mContext, mCachedBluetoothDevice);
+
+        verify(mContext).getDrawable(com.android.internal.R.drawable.ic_bt_misc_hid);
+    }
+
+    @Test
     public void getBtClassDrawableWithDescription_typePhone_returnPhoneDrawable() {
         when(mCachedBluetoothDevice.getBtClass().getMajorDeviceClass())
                 .thenReturn(BluetoothClass.Device.Major.PHONE);

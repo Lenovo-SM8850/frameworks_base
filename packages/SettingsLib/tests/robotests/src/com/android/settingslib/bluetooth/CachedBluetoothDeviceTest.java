@@ -2592,6 +2592,25 @@ public class CachedBluetoothDeviceTest {
     }
 
     @Test
+    public void isStylus_metadataArrivesAfterCaching_updatesDeviceType() {
+        mCachedDevice.setInputDevice(null);
+        assertThat(mCachedDevice.isStylus()).isFalse();
+
+        when(mDevice.getMetadata(BluetoothDevice.METADATA_DEVICE_TYPE))
+                .thenReturn(BluetoothDevice.DEVICE_TYPE_STYLUS.getBytes());
+
+        assertThat(mCachedDevice.isStylus()).isTrue();
+    }
+
+    @Test
+    public void isStylus_inputDeviceHasStylusSource_returnsTrue() {
+        when(mInputDevice.supportsSource(InputDevice.SOURCE_STYLUS)).thenReturn(true);
+        mCachedDevice.setInputDevice(mInputDevice);
+
+        assertThat(mCachedDevice.isStylus()).isTrue();
+    }
+
+    @Test
     public void getBatteryLevelsInfo_inputDeviceWithBattery_returnBatteryLevelsInfo() {
         when(mDevice.getMetadata(BluetoothDevice.METADATA_IS_UNTETHERED_HEADSET)).thenReturn(
                 "false".getBytes());
