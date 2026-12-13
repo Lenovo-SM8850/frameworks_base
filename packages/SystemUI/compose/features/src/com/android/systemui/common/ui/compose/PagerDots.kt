@@ -75,7 +75,7 @@ fun PagerDots(
     showArrows: Boolean = false,
     /** Whether to cycle through pages on click on the pager dots */
     clickToCyclePages: Boolean = false,
-    /** Whether the active dot is a round dot like the others, and not a wider pill. */
+    /** Use equal round dots with a highlight that follows the swipe. */
     roundDots: Boolean = false,
 ) {
     if (pagerState.pageCount < 2) return
@@ -90,8 +90,8 @@ fun PagerDots(
 
     // List of animated colors, one per page
     val colors =
-        remember(pagerState.pageCount, activeColor, nonActiveColor) {
-            List(pagerState.pageCount) { page ->
+        remember(roundDots, pagerState.pageCount, activeColor, nonActiveColor) {
+            List(if (roundDots) 0 else pagerState.pageCount) { page ->
                 Animatable(if (page == pagerState.currentPage) activeColor else nonActiveColor)
             }
         }
@@ -151,6 +151,20 @@ fun PagerDots(
         ) {
             val rtl = layoutDirection == LayoutDirection.Rtl
             scale(if (rtl) -1f else 1f, 1f) {
+                if (roundDots) {
+                    val count = pagerState.pageCount
+                    if (count < 2) return@scale
+                    val radius = size.height / 2
+                    val step = (size.width - 2 * radius) / (count - 1)
+                    val position =
+                        (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                            .coerceIn(0f, (count - 1).toFloat())
+                    repeat(count) { page ->
+                        drawCircle(nonActiveColor, radius, Offset(radius + step * page, radius))
+                    }
+                    drawCircle(activeColor, radius, Offset(radius + step * position, radius))
+                    return@scale
+                }
                 // The impacted index is the neighbor of the active index, in the direction dictated
                 // from the page offset. The impacted dot will have its width modified
                 val impactedIndex =
@@ -169,7 +183,6 @@ fun PagerDots(
                 repeat(pagerState.pageCount) { page ->
                     val width =
                         when {
-                            roundDots -> dotSizePx
                             page == impactedIndex -> dotSizePx + dotSizePx * offsetFraction
                             page == pagerState.currentPage ->
                                 activeDotWidthPx - dotSizePx * offsetFraction
