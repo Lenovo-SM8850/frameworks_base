@@ -24,10 +24,13 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.systemui.common.ui.binder.IconViewBinder
+import com.android.systemui.cos.CosFeature
+import com.android.systemui.cos.CosFeatures
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.StatusBarIconView
 import com.android.systemui.statusbar.StatusBarIconView.STATE_HIDDEN
+import com.android.systemui.statusbar.pipeline.shared.ui.CosWifiDrawable
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewBinding
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewVisibilityHelper
 import com.android.systemui.statusbar.pipeline.wifi.ui.model.VoWifiIcon
@@ -37,6 +40,7 @@ import com.android.systemui.utils.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -95,13 +99,34 @@ object WifiViewBinder {
                     }
                 }
 
+                var fan: CosWifiDrawable? = null
+                var showActivity = false
+                fun updateActivity() {
+                    activityContainerView.isVisible = showActivity && fan == null
+                    fan?.setActivity(
+                        showActivity && activityInView.isVisible,
+                        showActivity && activityOutView.isVisible,
+                    )
+                }
+
                 launch {
-                    viewModel.wifiIcon.collect { wifiIcon ->
-                        view.isVisible = wifiIcon is WifiIcon.Visible
-                        if (wifiIcon is WifiIcon.Visible) {
-                            IconViewBinder.bind(wifiIcon.icon, iconView)
+                    combine(
+                        viewModel.wifiIcon,
+                        CosFeatures.state(view.context, CosFeature.MobileIcons),
+                    ) { icon, styled -> icon to styled }
+                        .collect { (icon, styled) ->
+                            view.isVisible = icon is WifiIcon.Visible
+                            if (icon !is WifiIcon.Visible) return@collect
+                            fan = icon.signalLevel?.takeIf { styled }?.let { CosWifiDrawable(it) }
+                            val drawable = fan
+                            if (drawable == null) {
+                                IconViewBinder.bind(icon.icon, iconView)
+                            } else {
+                                iconView.contentDescription = icon.contentDescription.description
+                                iconView.setImageDrawable(drawable)
+                            }
+                            updateActivity()
                         }
-                    }
                 }
 
                 launch {
@@ -121,18 +146,21 @@ object WifiViewBinder {
                 launch {
                     viewModel.isActivityInViewVisible.distinctUntilChanged().collect { visible ->
                         activityInView.isVisible = visible
+                        updateActivity()
                     }
                 }
 
                 launch {
                     viewModel.isActivityOutViewVisible.distinctUntilChanged().collect { visible ->
                         activityOutView.isVisible = visible
+                        updateActivity()
                     }
                 }
 
                 launch {
                     viewModel.isActivityContainerVisible.distinctUntilChanged().collect { visible ->
-                        activityContainerView.isVisible = visible
+                        showActivity = visible
+                        updateActivity()
                     }
                 }
 

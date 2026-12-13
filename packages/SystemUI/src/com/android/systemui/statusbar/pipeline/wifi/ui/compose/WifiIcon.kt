@@ -37,8 +37,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.systemui.common.shared.model.Icon
+import com.android.systemui.cos.CosFeature
+import com.android.systemui.cos.rememberCosFeature
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.WifiStandardController
+import com.android.systemui.statusbar.pipeline.shared.ui.CosWifiDrawable
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.ActivityIndicators
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.themedWifiIcon
 import com.android.systemui.statusbar.shared.ui.compose.StatusBarIcon
@@ -49,6 +52,30 @@ import com.android.systemui.statusbar.systemstatusicons.ui.viewmodel.SystemStatu
 fun WifiIcon(viewModel: SystemStatusIconViewModel.Wifi, modifier: Modifier = Modifier) {
     val stock = viewModel.icon ?: return
     val themed = themedWifiIcon((stock as? Icon.Resource)?.resId)
+    val strength = viewModel.signalLevel
+    // The ColorOS fan draws its own activity arrows. An icon of a theme stays as it is.
+    if (rememberCosFeature(CosFeature.MobileIcons) && strength != null && themed == null) {
+        val receiving = viewModel.isActivityContainerVisible && viewModel.isActivityInVisible
+        val sending = viewModel.isActivityContainerVisible && viewModel.isActivityOutVisible
+        val fan =
+            remember(strength, receiving, sending) {
+                CosWifiDrawable(strength).apply { setActivity(receiving, sending) }
+            }
+        Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+            viewModel.voWifiIcon?.let {
+                StatusBarIcon(
+                    icon = it,
+                    iconHeightDp = dimensionResource(R.dimen.status_bar_composable_icon_height),
+                    modifier = Modifier.padding(end = 3.dp),
+                )
+            }
+            WifiSignalIcon(
+                Icon.Loaded(fan, stock.contentDescription),
+                dimensionResource(viewModel.iconSpecs.heightRes),
+            )
+        }
+        return
+    }
     val resources = LocalResources.current
     val icon =
         remember(stock, themed) {
