@@ -24,6 +24,9 @@ import android.media.AudioManager
 import android.os.Vibrator
 import android.service.quicksettings.Tile
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -59,6 +62,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,13 +72,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -292,66 +302,116 @@ private fun OneUiTogglesCard(
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
 ) {
-    val rows = OneUiToggleRows
+    val totalRows = (tiles.size + OneUiToggleColumns - 1) / OneUiToggleColumns
+    val height = LocalConfiguration.current.screenHeightDp.dp
+    val limit = ((height - 280.dp) / (OneUiToggleSize + 12.dp)).toInt()
+    val expandedRows = minOf(totalRows, limit.coerceIn(OneUiToggleRows + 1, 5))
+    val canExpand = expandedRows > OneUiToggleRows
+    var expanded by remember(canExpand) { mutableStateOf(false) }
+    var anchor by remember { mutableIntStateOf(0) }
+    val rows = if (expanded) expandedRows else OneUiToggleRows
     val toggleSize = OneUiToggleSize
     ListenTo(tiles)
     val perPage = OneUiToggleColumns * rows
     val pages = remember(tiles, perPage) { tiles.chunked(perPage).ifEmpty { listOf(emptyList()) } }
-    val pagerState = rememberPagerState(pageCount = { pages.size })
+    val pagerState =
+        key(rows) {
+            rememberPagerState(initialPage = (anchor / perPage).coerceAtMost(pages.lastIndex)) {
+                pages.size
+            }
+        }
     Box(modifier = modifier.fillMaxWidth()) {
-    Column(
-        modifier = Modifier.fillMaxWidth().oneUiCard().padding(top = 14.dp, bottom = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = spacedBy(8.dp),
-    ) {
-        HorizontalPager(
-            state = pagerState,
-            userScrollEnabled = interactive,
-            modifier = Modifier.fillMaxWidth(),
-        ) { page ->
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-                verticalArrangement = spacedBy(12.dp),
-            ) {
-                pages[page].chunked(OneUiToggleColumns).let { chunks ->
-                    chunks + List(rows - chunks.size) { emptyList() }
-                }.forEach { row ->
-                    Row(modifier = Modifier.fillMaxWidth().height(toggleSize)) {
-                        row.forEach { tile ->
-                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                OneUiToggle(tile, toggleSize, interactive)
+        Column(
+            modifier =
+            Modifier.fillMaxWidth()
+                .oneUiCard()
+                .animateContentSize()
+                .padding(top = 14.dp, bottom = if (canExpand) 0.dp else 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = spacedBy(8.dp),
+        ) {
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = interactive,
+                modifier = Modifier.fillMaxWidth(),
+            ) { page ->
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                    verticalArrangement = spacedBy(12.dp),
+                ) {
+                    pages[page].chunked(OneUiToggleColumns).let { chunks ->
+                        chunks + List(rows - chunks.size) { emptyList() }
+                    }.forEach { row ->
+                        Row(modifier = Modifier.fillMaxWidth().height(toggleSize)) {
+                            row.forEach { tile ->
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                    OneUiToggle(tile, toggleSize, interactive)
+                                }
                             }
+                            repeat(OneUiToggleColumns - row.size) { Box(Modifier.weight(1f)) }
                         }
-                        repeat(OneUiToggleColumns - row.size) { Box(Modifier.weight(1f)) }
+                    }
+                }
+            }
+            if (pages.size > 1) {
+                Row(horizontalArrangement = spacedBy(4.dp)) {
+                    repeat(pages.size) { index ->
+                        val current = index == pagerState.currentPage
+                        Box(
+                            Modifier.width(if (current) 20.dp else 6.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    MaterialTheme.colorScheme.onSurface.copy(
+                                        alpha = if (current) 0.6f else 0.25f,
+                                    ),
+                                ),
+                        )
+                    }
+                }
+            }
+            if (canExpand) {
+                val action =
+                    stringResource(
+                        if (expanded) {
+                            R.string.accessibility_collapse_group
+                        } else {
+                            R.string.accessibility_expand_group
+                        },
+                    )
+                Box(
+                    modifier =
+                    Modifier.size(88.dp, 48.dp)
+                        .clip(CircleShape)
+                        .semantics { contentDescription = action }
+                        .clickable(enabled = interactive, role = Role.Button) {
+                            if (anchor / perPage != pagerState.currentPage || anchor >= tiles.size) {
+                                anchor = pagerState.currentPage * perPage
+                            }
+                            expanded = !expanded
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    val bend by animateFloatAsState(if (expanded) -1f else 1f, label = "handle")
+                    Canvas(Modifier.size(32.dp, 10.dp)) {
+                        val tip = center.copy(y = center.y + bend * 2.dp.toPx())
+                        val y = center.y - bend * 2.dp.toPx()
+                        drawLine(tint, Offset(0f, y), tip, 3.dp.toPx(), StrokeCap.Round)
+                        drawLine(tint, tip, Offset(size.width, y), 3.dp.toPx(), StrokeCap.Round)
                     }
                 }
             }
         }
-        Row(horizontalArrangement = spacedBy(4.dp)) {
-            repeat(pages.size.coerceAtLeast(1)) { index ->
-                val current = index == pagerState.currentPage
-                Box(
-                    Modifier.width(if (current) 20.dp else 6.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(
-                            MaterialTheme.colorScheme.onSurface.copy(
-                                alpha = if (current) 0.6f else 0.25f
-                            )
-                        )
-                )
-            }
+        if (tiles.isEmpty()) {
+            Text(
+                text = stringResource(R.string.oneui_toggles_empty),
+                color = Color.White.copy(alpha = 0.75f),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+            )
         }
-    }
-    if (tiles.isEmpty()) {
-        Text(
-            text = stringResource(R.string.oneui_toggles_empty),
-            color = Color.White.copy(alpha = 0.75f),
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
-        )
-    }
     }
 }
 
