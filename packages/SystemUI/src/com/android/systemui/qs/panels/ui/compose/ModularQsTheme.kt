@@ -179,6 +179,8 @@ data class ModularQsLook(
     val mediaOutputButton: Boolean = false,
     /** The lines the title of a wide tile wraps over before it ends in an ellipsis. */
     val tileTitleLines: Int = 1,
+    /** Whether the page dots are all round, with a highlight that follows the swipe. */
+    val roundPageDots: Boolean = false,
 ) {
     val pillShape: RoundedCornerShape =
         pillCorner?.let { RoundedCornerShape(it) } ?: RoundedCornerShape(percent = 50)
@@ -215,6 +217,7 @@ private val ColorOsLook =
         tileIcons = ModularTileIcons.COLOROS,
         mediaThumbnail = true,
         tileTitleLines = 2,
+        roundPageDots = true,
     )
 
 private val MyUiLook =
