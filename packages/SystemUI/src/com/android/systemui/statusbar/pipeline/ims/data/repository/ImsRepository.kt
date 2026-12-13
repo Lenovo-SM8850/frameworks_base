@@ -27,7 +27,10 @@ import android.telephony.ims.ImsRegistrationAttributes
 import android.telephony.ims.ImsStateCallback
 import android.telephony.ims.RegistrationManager.RegistrationCallback
 import android.telephony.ims.feature.MmTelFeature
+import android.telephony.ims.feature.MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_VOICE
+import android.telephony.ims.stub.ImsRegistrationImplBase.REGISTRATION_TECH_LTE
 import android.telephony.ims.stub.ImsRegistrationImplBase.REGISTRATION_TECH_NONE
+import android.telephony.ims.stub.ImsRegistrationImplBase.REGISTRATION_TECH_NR
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.statusbar.pipeline.ims.data.model.ImsStateModel
@@ -42,6 +45,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.scan
@@ -62,132 +69,115 @@ class ImsRepositoryImpl(
     scope: CoroutineScope,
 ) : ImsRepository {
 
-    private val imsCallback: StateFlow<ImsCallbackState> = run {
-        val initial = ImsCallbackState()
+    private val executor = bgDispatcher.limitedParallelism(1).asExecutor()
+    private val manager = imsManager.getImsMmTelManager(subId)
+    private val empty = ImsStateModel(subId = subId)
 
-        if (imsManager == null) {
-            return@run kotlinx.coroutines.flow.MutableStateFlow(initial)
+    // A cached mobile repository can outlive the SIM or be created before it becomes active.
+    private val active = callbackFlow<Unit> {
+        val listener = object : SubscriptionManager.OnSubscriptionsChangedListener() {
+            override fun onSubscriptionsChanged() {
+                trySend(Unit)
+            }
         }
+        subscriptionManager.addOnSubscriptionsChangedListener(executor, listener)
+        trySend(Unit)
+        awaitClose { subscriptionManager.removeOnSubscriptionsChangedListener(listener) }
+    }.map { subscriptionManager.isActiveSubscriptionId(subId) }.distinctUntilChanged()
 
-        if (!SubscriptionManager.isValidSubscriptionId(subId)) {
-            return@run kotlinx.coroutines.flow.MutableStateFlow(initial)
-        }
-
-        val imsMmTelManager = runCatching { imsManager.getImsMmTelManager(subId) }.getOrNull()
-            ?: return@run kotlinx.coroutines.flow.MutableStateFlow(initial)
-
-        val imsEvents: Flow<CallbackEvent> = callbackFlow<CallbackEvent> {
-            val registrationCallback = object : RegistrationCallback() {
-                override fun onRegistered(attributes: ImsRegistrationAttributes) {
-                    trySend(CallbackEvent.OnImsRegistrationChanged(true, attributes))
-                }
-                override fun onUnregistered(info: ImsReasonInfo) {
-                    trySend(CallbackEvent.OnImsRegistrationChanged(false, null))
-                }
+    private val available = callbackFlow<Boolean> {
+        val callback = object : ImsStateCallback() {
+            override fun onAvailable() {
+                trySend(true)
             }
 
-            val capabilityCallback = object : ImsMmTelManager.CapabilityCallback() {
-                override fun onCapabilitiesStatusChanged(caps: MmTelFeature.MmTelCapabilities) {
-                    trySend(CallbackEvent.OnImsCapabilitiesStatusChanged(caps))
-                }
+            override fun onUnavailable(reason: Int) {
+                trySend(false)
+                if (reason == ImsStateCallback.REASON_SUBSCRIPTION_INACTIVE) onError()
             }
 
-            val stateCallback = object : ImsStateCallback() {
-                var registered = false
-                override fun onAvailable() {
-                    if (registered) return
-                    runCatching<Unit> {
-                        imsMmTelManager.registerImsRegistrationCallback(
-                            bgDispatcher.asExecutor(), registrationCallback
-                        )
-                        imsMmTelManager.registerMmTelCapabilityCallback(
-                            bgDispatcher.asExecutor(), capabilityCallback
-                        )
-                        registered = true
-                    }.onFailure { close(it) }
-                }
-                override fun onUnavailable(reason: Int) {
-                    if (!registered) return
-                    runCatching<Unit> {
-                        imsMmTelManager.unregisterImsRegistrationCallback(registrationCallback)
-                        imsMmTelManager.unregisterMmTelCapabilityCallback(capabilityCallback)
+            override fun onError() {
+                // Telephony drops this callback on binder death.
+                close(ImsException("IMS callback lost", ImsException.CODE_ERROR_SERVICE_UNAVAILABLE))
+            }
+        }
+        manager.registerImsStateCallback(executor, callback)
+        awaitClose { runCatching { manager.unregisterImsStateCallback(callback) } }
+    }.distinctUntilChanged()
+
+    private val events: Flow<CallbackEvent> = callbackFlow {
+        val registration = object : RegistrationCallback() {
+            override fun onRegistered(attributes: ImsRegistrationAttributes) {
+                trySend(CallbackEvent.Registration(attributes.registrationTechnology))
+            }
+
+            override fun onUnregistered(info: ImsReasonInfo) {
+                trySend(CallbackEvent.Registration(REGISTRATION_TECH_NONE))
+            }
+        }
+        val capability = object : ImsMmTelManager.CapabilityCallback() {
+            override fun onCapabilitiesStatusChanged(caps: MmTelFeature.MmTelCapabilities) {
+                trySend(CallbackEvent.Capabilities(caps))
+            }
+        }
+        manager.registerImsRegistrationCallback(executor, registration)
+        try {
+            manager.registerMmTelCapabilityCallback(executor, capability)
+            awaitClose {}
+        } finally {
+            runCatching { manager.unregisterImsRegistrationCallback(registration) }
+            runCatching { manager.unregisterMmTelCapabilityCallback(capability) }
+        }
+    }
+
+    // Query current availability when attaching to an already registered voice service.
+    private fun initialState(): ImsStateModel {
+        val tech = listOf(REGISTRATION_TECH_LTE, REGISTRATION_TECH_NR).firstOrNull {
+            runCatching { manager.isAvailable(CAPABILITY_TYPE_VOICE, it) }.getOrDefault(false)
+        } ?: return empty
+        return empty.copy(
+            registered = true,
+            capabilities = MmTelFeature.MmTelCapabilities(CAPABILITY_TYPE_VOICE),
+            registrationTech = tech,
+        )
+    }
+
+    override val imsState: StateFlow<ImsStateModel> =
+        active
+            .flatMapLatest { isActive ->
+                if (!isActive) return@flatMapLatest flowOf(empty)
+                available.flatMapLatest { ready ->
+                    if (ready) {
+                        events.scan(initialState()) { state, event -> event.applyTo(state) }
+                    } else {
+                        flowOf(empty)
                     }
-                    registered = false
-                    // Nothing reports that the registration is gone after this.
-                    trySend(CallbackEvent.OnImsRegistrationChanged(false, null))
-                }
-                override fun onError() {
-                    if (!registered) return
-                    runCatching<Unit> {
-                        imsMmTelManager.unregisterImsRegistrationCallback(registrationCallback)
-                        imsMmTelManager.unregisterMmTelCapabilityCallback(capabilityCallback)
-                    }
-                    registered = false
-                    // Nothing reports that the registration is gone after this.
-                    trySend(CallbackEvent.OnImsRegistrationChanged(false, null))
                 }
             }
-
-            val regResult: Result<Unit> = runCatching<Unit> {
-                imsMmTelManager.registerImsStateCallback(bgDispatcher.asExecutor(), stateCallback)
+            .map { state ->
+                state.copy(
+                    slotIndex = SubscriptionManager.getSlotIndex(subId),
+                    activeSubCount = subscriptionManager.activeSubscriptionInfoCount,
+                )
             }
-            if (regResult.isFailure) {
-                close(regResult.exceptionOrNull())
-                return@callbackFlow
-            }
-
-            awaitClose {
-                runCatching<Unit> {
-                    imsMmTelManager.unregisterImsStateCallback(stateCallback)
-                    imsMmTelManager.unregisterImsRegistrationCallback(registrationCallback)
-                    imsMmTelManager.unregisterMmTelCapabilityCallback(capabilityCallback)
-                }
-            }
-        }
-        imsEvents
-            .retryWhen { cause: Throwable, attempt: Long ->
+            .retryWhen { cause, attempt ->
                 // Early in boot the IMS service or the subscription may not be ready yet, which
                 // shows up as different errors. Keep trying, less often each time, unless the
                 // device doesn't support IMS.
                 val unsupported =
                     (cause as? ImsException)?.code ==
                         ImsException.CODE_ERROR_UNSUPPORTED_OPERATION
-                if (!unsupported) delay((1000L * (attempt + 1)).coerceAtMost(30_000L))
-                !unsupported
+                if (unsupported) return@retryWhen false
+                emit(empty)
+                delay((1000L * (attempt + 1)).coerceAtMost(30_000L))
+                true
             }
-            .catch { _: Throwable ->
-                // Nothing
+            .catch { cause ->
+                android.util.Log.w("ImsRepository", "Unable to observe IMS for subId=$subId", cause)
+                emit(empty)
             }
-            .scan(initial = initial) { state: ImsCallbackState, event: CallbackEvent ->
-                state.applyEvent(event)
-            }
-            .stateIn(scope = scope, started = SharingStarted.WhileSubscribed(), initial)
-    }
-
-    override val imsState: StateFlow<ImsStateModel> =
-        imsCallback
-            .map { callbackState ->
-                val registrationChanged = callbackState.onImsRegistrationChanged
-                val capabilitiesChanged = callbackState.onImsCapabilitiesStatusChanged
-                val registered = registrationChanged?.registered ?: false
-                val capabilities = capabilitiesChanged?.capabilities
-                val slotIndex = if (SubscriptionManager.isValidSubscriptionId(subId)) {
-                    SubscriptionManager.getSlotIndex(subId)
-                } else {
-                    SubscriptionManager.INVALID_SIM_SLOT_INDEX
-                }
-                ImsStateModel(
-                    subId = subId,
-                    slotIndex = slotIndex,
-                    activeSubCount = subscriptionManager.activeSubscriptionInfoCount,
-                    registered = registered,
-                    capabilities = capabilities,
-                    registrationTech = registrationChanged?.attributes?.registrationTechnology
-                        ?: REGISTRATION_TECH_NONE
-                )
-            }
-            .catch { emit(ImsStateModel()) /* on exception, just return default value */ }
-            .stateIn(scope, SharingStarted.WhileSubscribed(), ImsStateModel())
+            .flowOn(bgDispatcher)
+            .stateIn(scope, SharingStarted.WhileSubscribed(), empty)
 
     private class NoOpImsRepository(override val subId: Int) : ImsRepository {
         override val imsState: StateFlow<ImsStateModel> =
@@ -226,25 +216,16 @@ class ImsRepositoryImpl(
     }
 }
 
-sealed interface CallbackEvent {
-    data class OnImsRegistrationChanged(
-        val registered: Boolean,
-        val attributes: ImsRegistrationAttributes?
-    ) : CallbackEvent
+private sealed interface CallbackEvent {
+    data class Registration(val technology: Int) : CallbackEvent
+    data class Capabilities(val capabilities: MmTelFeature.MmTelCapabilities) : CallbackEvent
 
-    data class OnImsCapabilitiesStatusChanged(
-        val capabilities: MmTelFeature.MmTelCapabilities
-    ) : CallbackEvent
-}
-
-data class ImsCallbackState(
-    val onImsRegistrationChanged: CallbackEvent.OnImsRegistrationChanged? = null,
-    val onImsCapabilitiesStatusChanged: CallbackEvent.OnImsCapabilitiesStatusChanged? = null
-) {
-    fun applyEvent(event: CallbackEvent): ImsCallbackState {
-        return when (event) {
-            is CallbackEvent.OnImsRegistrationChanged -> copy(onImsRegistrationChanged = event)
-            is CallbackEvent.OnImsCapabilitiesStatusChanged -> copy(onImsCapabilitiesStatusChanged = event)
+    fun applyTo(state: ImsStateModel): ImsStateModel =
+        when (this) {
+            is Registration -> state.copy(
+                registered = technology != REGISTRATION_TECH_NONE,
+                registrationTech = technology,
+            )
+            is Capabilities -> state.copy(capabilities = capabilities)
         }
-    }
 }
