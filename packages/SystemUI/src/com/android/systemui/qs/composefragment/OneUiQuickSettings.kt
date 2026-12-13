@@ -72,14 +72,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -88,6 +98,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastMap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -497,13 +508,17 @@ private fun rememberAudioState(): Pair<AudioManager, AudioState> {
 @Composable
 private fun OneUiSlider(
     fraction: Float,
-    icon: Painter,
+    brightness: Boolean,
     onChange: (Float) -> Unit,
     onStop: (Float) -> Unit,
     modifier: Modifier = Modifier,
     onBlocked: (() -> Unit)? = null,
 ) {
-    fun at(x: Float, width: Int) = (x / width).coerceIn(0f, 1f)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    fun at(x: Float, width: Int): Float {
+        val position = (x / width.coerceAtLeast(1)).coerceIn(0f, 1f)
+        return if (rtl) 1f - position else position
+    }
     // The gesture detectors outlive a recomposition, so they read the latest state through these.
     val currentFraction by rememberUpdatedState(fraction)
     val currentOnChange by rememberUpdatedState(onChange)
@@ -511,49 +526,121 @@ private fun OneUiSlider(
     val currentOnBlocked by rememberUpdatedState(onBlocked)
     Box(
         modifier =
-            modifier
-                .clip(RoundedCornerShape(OneUiPillCorner))
-                .background(oneUiOff())
-                .glassRim(RoundedCornerShape(OneUiPillCorner))
-                .pointerInput(Unit) {
-                    detectTapGestures {
-                        val blocked = currentOnBlocked
-                        if (blocked != null) {
-                            blocked()
-                        } else {
-                            val f = at(it.x, size.width)
-                            currentOnChange(f)
-                            currentOnStop(f)
-                        }
+        modifier
+            .clip(RoundedCornerShape(OneUiPillCorner))
+            .background(oneUiOff())
+            .glassRim(RoundedCornerShape(OneUiPillCorner))
+            .pointerInput(rtl) {
+                detectTapGestures {
+                    val blocked = currentOnBlocked
+                    if (blocked != null) {
+                        blocked()
+                    } else {
+                        val f = at(it.x, size.width)
+                        currentOnChange(f)
+                        currentOnStop(f)
                     }
                 }
-                .pointerInput(Unit) {
-                    var last = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { last = currentFraction },
-                        onDragEnd = { if (currentOnBlocked == null) currentOnStop(last) },
-                        onDragCancel = { if (currentOnBlocked == null) currentOnStop(last) },
-                    ) { change, _ ->
-                        if (currentOnBlocked == null) {
-                            last = at(change.position.x, size.width)
-                            currentOnChange(last)
-                        }
+            }
+            .pointerInput(rtl) {
+                var last = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { last = currentFraction },
+                    onDragEnd = { if (currentOnBlocked == null) currentOnStop(last) },
+                    onDragCancel = { if (currentOnBlocked == null) currentOnStop(last) },
+                ) { change, _ ->
+                    if (currentOnBlocked == null) {
+                        last = at(change.position.x, size.width)
+                        currentOnChange(last)
                     }
-                },
+                }
+            },
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(
             Modifier.fillMaxHeight()
                 .fillMaxWidth(fraction.coerceIn(0f, 1f))
                 .clip(RoundedCornerShape(OneUiPillCorner))
-                .background(Color.White)
+                .background(Color.White),
         )
-        MaterialIcon(
-            painter = icon,
-            contentDescription = null,
-            tint = Color(0xFF1C1B1F),
-            modifier = Modifier.padding(start = 24.dp).size(26.dp),
+        OneUiSliderIcon(fraction.coerceIn(0f, 1f), brightness, rtl)
+    }
+}
+
+@Composable
+private fun OneUiSliderIcon(fraction: Float, brightness: Boolean, rtl: Boolean) {
+    val muted = fraction == 0f
+    val note =
+        rememberVectorPainter(
+            if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.Rounded.MusicNote,
         )
+    val waves by
+        animateFloatAsState(
+            when {
+                brightness || muted -> 0f
+                fraction < 0.33f -> 0f
+                fraction < 0.67f -> 1f
+                else -> 2f
+            },
+            label = "volumeWaves",
+        )
+    val mask = remember { Path() }
+    Canvas(Modifier.fillMaxSize()) {
+        val fill = fraction * size.width
+        val left = if (rtl) size.width - fill else 0f
+        val radius = minOf(fill, size.height) / 2
+        mask.reset()
+        if (fill > 0f) {
+            mask.addRoundRect(
+                RoundRect(left, 0f, left + fill, size.height, CornerRadius(radius, radius)),
+            )
+        }
+        val x = if (rtl) size.width - 37.dp.toPx() else 37.dp.toPx()
+        val origin = Offset(x, center.y)
+        val dark = Color(0xFF1C1B1F)
+        // Split the ink at the fill, including when the boundary runs through the glyph.
+        repeat(2) { pass ->
+            val filled = pass == 1
+            val tint = if (filled) dark else Color.White
+            clipPath(mask, if (filled) ClipOp.Intersect else ClipOp.Difference) {
+                if (brightness) {
+                    drawCircle(tint, (4.5f + fraction).dp.toPx(), origin)
+                    repeat(8) { ray ->
+                        rotate(ray * 45f, origin) {
+                            drawLine(
+                                tint,
+                                origin + Offset(8.dp.toPx(), 0f),
+                                origin + Offset((9f + 3f * fraction).dp.toPx(), 0f),
+                                2.dp.toPx(),
+                                StrokeCap.Round,
+                            )
+                        }
+                    }
+                } else {
+                    val side = 26.dp.toPx()
+                    val offset = if (muted) 0f else 3.dp.toPx()
+                    translate(x - side / 2 - offset, center.y - side / 2) {
+                        with(note) {
+                            draw(Size(side, side), colorFilter = ColorFilter.tint(tint))
+                        }
+                    }
+                    if (!muted) {
+                        repeat(2) { index ->
+                            val radius = (9 + index * 4).dp.toPx()
+                            drawArc(
+                                tint.copy(alpha = (waves - index).coerceIn(0f, 1f)),
+                                -38f,
+                                76f,
+                                false,
+                                origin - Offset(radius, radius),
+                                Size(radius * 2, radius * 2),
+                                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -581,7 +668,7 @@ internal fun OneUiBrightnessSlider(
 
     OneUiSlider(
         fraction = fraction,
-        icon = painterResource(R.drawable.ic_brightness_full),
+        brightness = true,
         modifier = modifier,
         onChange = { f ->
             dragging = f
@@ -612,11 +699,7 @@ private fun OneUiMediaVolumeSlider(modifier: Modifier = Modifier) {
     }
     OneUiSlider(
         fraction = volume.toFloat() / audio.max,
-        icon =
-            rememberVectorPainter(
-                if (volume == 0) Icons.AutoMirrored.Rounded.VolumeOff
-                else Icons.Rounded.MusicNote
-            ),
+        brightness = false,
         modifier = modifier,
         onChange = ::setTo,
         onStop = { dragged = -1 },
