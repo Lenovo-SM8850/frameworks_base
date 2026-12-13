@@ -161,6 +161,7 @@ public class FooterView extends StackScrollerDecorView {
         final boolean colorOS = LiquidGlassShade.isColorOsShade(mContext);
         if (colorOS == mColorOSClearAll) return;
         mColorOSClearAll = colorOS;
+        mClearAllButton.setPressAnimationEnabled(colorOS);
         if (colorOS) {
             final Resources res = getResources();
             final ConstraintLayout.LayoutParams params = new ConstraintLayout.LayoutParams(
