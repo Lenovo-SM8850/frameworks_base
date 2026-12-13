@@ -24,7 +24,7 @@ import com.android.systemui.qs.logging.QSLogger
 import com.android.systemui.qs.tileimpl.QSTileImpl
 import com.android.systemui.res.R
 import com.android.wm.shell.desktopmode.api.DesktopMode
-import com.android.wm.shell.desktopmode.data.DesktopRepository.DeskChangeListener
+import com.android.wm.shell.desktopmode.data.DesktopRepository.DesktopSessionListener
 import java.util.Optional
 import java.util.concurrent.Executor
 import javax.inject.Inject
@@ -53,7 +53,9 @@ class DesktopModeTile @Inject constructor(
     qsLogger,
 ) {
     private val callbackExecutor = Executor { mHandler.post(it) }
-    private val deskListener = object : DeskChangeListener {
+    private val deskListener = object : DesktopSessionListener {
+        override fun onDesktopSessionChanged() = refreshState()
+
         override fun onDeskAdded(displayId: Int, deskId: Int) = updateDisplay(displayId)
 
         override fun onDeskRemoved(displayId: Int, deskId: Int) = updateDisplay(displayId)

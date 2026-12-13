@@ -101,6 +101,10 @@ class DesktopDisplayEventHandler(
     }
 
     private fun onInit() {
+        desktopDisplayModeController.onAccessoryChoice =
+            desktopTasksController::onDesktopAccessoryChoice
+        desktopTasksController.onDesktopConvertedToFloating =
+            desktopDisplayModeController::onDesktopConvertedToFloating
         displayController.addDisplayWindowListener(this)
 
         desktopTasksController.onDeskRemovedListener = this

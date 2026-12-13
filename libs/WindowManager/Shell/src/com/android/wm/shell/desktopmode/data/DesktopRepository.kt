@@ -403,6 +403,22 @@ class DesktopRepository(
     fun isDeskActive(deskId: Int): Boolean =
         desktopData.getAllActiveDesks().any { desk -> desk.deskId == deskId }
 
+    // Home and fullscreen apps can cover a desk without ending the user's desktop session.
+    var isDefaultDesktopSessionEnabled = false
+        set(enabled) {
+            if (field == enabled) return
+            field = enabled
+            deskChangeListeners.forEach { (listener, executor) ->
+                if (listener is DesktopSessionListener) {
+                    executor.execute { listener.onDesktopSessionChanged() }
+                }
+            }
+        }
+
+    interface DesktopSessionListener : DeskChangeListener {
+        fun onDesktopSessionChanged()
+    }
+
     /** Sets the given desk as the active one in the given display. */
     fun setActiveDesk(displayId: Int, deskId: Int) {
         logD("setActiveDesk for displayId=%d and deskId=%d", displayId, deskId)
@@ -412,6 +428,7 @@ class DesktopRepository(
         }
         desktopData.setActiveDesk(displayId = displayId, deskId = deskId)
         if (desktopData.getDesk(deskId)?.transientDesk == true) return
+        if (displayId == DEFAULT_DISPLAY) isDefaultDesktopSessionEnabled = true
         deskChangeListeners.forEach { (listener, executor) ->
             executor.execute {
                 listener.onActiveDeskChanged(

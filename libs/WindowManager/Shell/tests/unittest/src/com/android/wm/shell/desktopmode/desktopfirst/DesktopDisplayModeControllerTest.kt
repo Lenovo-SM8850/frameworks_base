@@ -623,6 +623,71 @@ class DesktopDisplayModeControllerTest(
             .isEqualTo(WINDOWING_MODE_FULLSCREEN)
     }
 
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING)
+    fun preferredKeyboardDisconnect_exitsOnce() {
+        useAccessoryKeyboard()
+        val choices = mutableListOf<Boolean>()
+        controller.onAccessoryChoice = { choices.add(it) }
+        accessoryPreferences.set(USER_ID, listOf(KEYBOARD_KEY), true)
+        setKeyboardConnected(true)
+        controller.updateDefaultDisplayWindowingMode()
+        controller.updateDefaultDisplayWindowingMode()
+        setKeyboardConnected(false)
+        controller.updateDefaultDisplayWindowingMode()
+        controller.updateDefaultDisplayWindowingMode()
+
+        assertThat(choices).containsExactly(true, false).inOrder()
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING)
+    fun optedOutDisplayConnect_overridesConnectedKeyboardUntilNewChoice() {
+        useAccessoryKeyboard()
+        val choices = mutableListOf<Boolean>()
+        controller.onAccessoryChoice = { choices.add(it) }
+        accessoryPreferences.set(USER_ID, listOf(KEYBOARD_KEY), true)
+        accessoryPreferences.set(USER_ID, listOf(DISPLAY_KEY), false)
+        setKeyboardConnected(true)
+        controller.updateDefaultDisplayWindowingMode()
+        useExtendedDisplay()
+        controller.updateDefaultDisplayWindowingMode()
+
+        assertThat(choices).containsExactly(true, false).inOrder()
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FULLSCREEN)
+
+        controller.onUserDesktopModeChoice(DEFAULT_DISPLAY, enabled = true)?.invoke()
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FREEFORM)
+        disconnectExternalDisplay()
+        assertThat(choices).containsExactly(true, false, false).inOrder()
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FULLSCREEN)
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING)
+    fun floatingConversion_keepsKeyboardPreferenceUntilReconnect() {
+        useAccessoryKeyboard()
+        accessoryPreferences.set(USER_ID, listOf(KEYBOARD_KEY), true)
+        setKeyboardConnected(true)
+        controller.updateDefaultDisplayWindowingMode()
+
+        controller.onDesktopConvertedToFloating()
+        controller.updateDefaultDisplayWindowingMode()
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FULLSCREEN)
+        assertThat(accessoryPreferences.get(USER_ID, KEYBOARD_KEY)).isTrue()
+
+        setKeyboardConnected(false)
+        controller.updateDefaultDisplayWindowingMode()
+        setKeyboardConnected(true)
+        controller.updateDefaultDisplayWindowingMode()
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FREEFORM)
+    }
+
     private fun useAccessoryKeyboard() {
         desktopState.overrideDesktopModeSupportPerDisplay[DEFAULT_DISPLAY] = true
         whenever(keyboardDevice.vendorId).thenReturn(KEYBOARD_VENDOR_ID)

@@ -169,9 +169,45 @@ class DesktopDisplayModeController(
         updateDisplayWindowingMode(displayId, DESKTOP_FIRST_DISPLAY_WINDOWING_MODE)
     }
 
+    var onAccessoryChoice: ((Boolean) -> Unit)? = null
+    private var accessoryUser: Int? = null
+    private var connectedKeys = emptySet<String>()
+    private var suppressDesktopFirst = false
+
+    fun onDesktopConvertedToFloating() {
+        suppressDesktopFirst = true
+        updateDefaultDisplayWindowingMode()
+    }
+
+    private fun applyAccessoryChanges() {
+        val userId = shellController.currentUserId
+        if (accessoryUser != userId) {
+            accessoryUser = userId
+            connectedKeys = emptySet()
+            suppressDesktopFirst = false
+        }
+        val keys = (keyboardKeys().filterNotNull() + connectedDisplayKeys()).toSet()
+        if (keys == connectedKeys) return
+        val attached = keys - connectedKeys
+        val detached = connectedKeys - keys
+        connectedKeys = keys
+        val exit =
+            detached.any { accessoryPreferences.get(userId, it) == true } ||
+                attached.any { accessoryPreferences.get(userId, it) == false }
+        val enter = attached.any { accessoryPreferences.get(userId, it) == true }
+        // A remaining keyboard or display must not undo an explicit exit on the next input event.
+        if (exit || enter) {
+            suppressDesktopFirst = exit
+            onAccessoryChoice?.invoke(!exit)
+        } else if (attached.isNotEmpty()) {
+            suppressDesktopFirst = false
+        }
+    }
+
     fun updateDefaultDisplayWindowingMode() {
         if (!DesktopExperienceFlags.ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING.isTrue) return
 
+        applyAccessoryChanges()
         updateDisplayWindowingMode(DEFAULT_DISPLAY, getTargetWindowingModeForDefaultDisplay())
     }
 
@@ -189,7 +225,10 @@ class DesktopDisplayModeController(
         return {
             logV("onUserDesktopModeChoice enabled=%b keys=%s", enabled, keys)
             accessoryPreferences.set(userId, keys, enabled)
-            updateDefaultDisplayWindowingMode()
+            if (userId == shellController.currentUserId) {
+                suppressDesktopFirst = !enabled
+                updateDefaultDisplayWindowingMode()
+            }
         }
     }
 
@@ -325,7 +364,7 @@ class DesktopDisplayModeController(
     // [isDisplayDesktopFirst] instead.
     @VisibleForTesting
     fun getTargetWindowingModeForDefaultDisplay(): Int {
-        if (canDesktopFirstModeBeEnabledOnDefaultDisplay()) {
+        if (!suppressDesktopFirst && canDesktopFirstModeBeEnabledOnDefaultDisplay()) {
             return DESKTOP_FIRST_DISPLAY_WINDOWING_MODE
         }
 
