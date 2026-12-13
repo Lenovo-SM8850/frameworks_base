@@ -373,6 +373,7 @@ fun <T> AxQsTileGrid(
                     activeColor = ModularQsColors.onPanel(),
                     nonActiveColor = ModularQsColors.onPanel().copy(alpha = 0.3f),
                     showArrows = false,
+                    roundDots = look.roundPageDots,
                     modifier =
                         Modifier.onSizeChanged { dotsHeightPx = it.height }.padding(top = 12.dp),
                 )
