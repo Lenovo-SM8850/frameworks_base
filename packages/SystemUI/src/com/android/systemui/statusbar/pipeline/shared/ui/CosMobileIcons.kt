@@ -146,6 +146,97 @@ class CosNetworkTypeDrawable(
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
+/** Keep the fan and its traffic marks in the same slot as activity changes. */
+internal class CosWifiDrawable(private val strength: Int) : Drawable() {
+    private val paint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            strokeCap = Paint.Cap.ROUND
+            color = android.graphics.Color.WHITE
+        }
+    private var tint: ColorStateList? = null
+    private var opacity = 255
+    private var incoming = false
+    private var outgoing = false
+
+    fun setActivity(receiving: Boolean, sending: Boolean) {
+        if (incoming == receiving && outgoing == sending) return
+        incoming = receiving
+        outgoing = sending
+        invalidateSelf()
+    }
+
+    override fun getIntrinsicWidth() = 24
+
+    // The status bar fixes the height and derives the width from this aspect ratio.
+    override fun getIntrinsicHeight() = 16
+
+    override fun draw(canvas: Canvas) {
+        val count = canvas.save()
+        canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+        canvas.scale(bounds.width() / 24f, bounds.height() / 16f)
+        val color = tint?.let { it.getColorForState(state, it.defaultColor) } ?: android.graphics.Color.WHITE
+        val full = android.graphics.Color.alpha(color) * opacity / 255
+        paint.color = color
+        paint.alpha = if (strength > 0) full else full / 3
+        paint.style = Paint.Style.FILL
+        canvas.drawCircle(12f, 14.25f, 1.7f, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2.6f
+        for (ring in 1..3) {
+            val radius = 1.25f + 4.3f * ring
+            paint.alpha = if (strength > ring) full else full / 3
+            canvas.drawArc(
+                12f - radius,
+                15.5f - radius,
+                12f + radius,
+                15.5f + radius,
+                222f,
+                96f,
+                false,
+                paint,
+            )
+        }
+        paint.strokeWidth = 1.45f
+        paint.alpha = full
+        if (layoutDirection == android.util.LayoutDirection.RTL) canvas.scale(-1f, 1f, 12f, 8f)
+        if (incoming) {
+            canvas.drawLine(16.5f, 13f, 18.6f, 15.2f, paint)
+            canvas.drawLine(18.6f, 15.2f, 20.7f, 13f, paint)
+        }
+        if (outgoing) {
+            canvas.drawLine(18.6f, 11.5f, 20.7f, 9.3f, paint)
+            canvas.drawLine(20.7f, 9.3f, 22.8f, 11.5f, paint)
+        }
+        canvas.restoreToCount(count)
+    }
+
+    override fun setTintList(tint: ColorStateList?) {
+        this.tint = tint
+        invalidateSelf()
+    }
+
+    override fun isStateful() = tint?.isStateful == true
+
+    override fun onStateChange(state: IntArray): Boolean {
+        if (!isStateful) return false
+        invalidateSelf()
+        return true
+    }
+
+    override fun setAlpha(alpha: Int) {
+        opacity = alpha
+        invalidateSelf()
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        paint.colorFilter = colorFilter
+        invalidateSelf()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
 /**
  * ColorOS stepped signal bars for the view-based status bar icon, driven by SignalDrawable's
  * packed level (level, number of levels, cut/carrier-change state).

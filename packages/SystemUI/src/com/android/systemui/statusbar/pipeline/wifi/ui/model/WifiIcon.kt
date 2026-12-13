@@ -42,8 +42,12 @@ sealed interface WifiIcon : Diffable<WifiIcon> {
      * Represents a visible wifi icon that uses [res] as its image and [contentDescription] as its
      * description.
      */
-    class Visible(@DrawableRes val res: Int, val contentDescription: ContentDescription.Loaded) :
-        WifiIcon {
+    class Visible(
+        @DrawableRes val res: Int,
+        val contentDescription: ContentDescription.Loaded,
+        // Keep the actual strength before the default icons merge adjacent levels.
+        val signalLevel: Int? = null,
+    ) : WifiIcon {
         val icon = Icon.Resource(res, contentDescription)
 
         override fun toString() = contentDescription.description.toString()
@@ -135,7 +139,11 @@ sealed interface WifiIcon : Diffable<WifiIcon> {
                     ContentDescription.Loaded("$levelDesc,${context.getString(NO_INTERNET)}"),
                 )
             } else {
-                Visible(WifiIcons.WIFI_FULL_ICONS[this.level], ContentDescription.Loaded(levelDesc))
+                Visible(
+                    WifiIcons.WIFI_FULL_ICONS[this.level],
+                    ContentDescription.Loaded(levelDesc),
+                    signalLevel = level,
+                )
             }
         }
     }

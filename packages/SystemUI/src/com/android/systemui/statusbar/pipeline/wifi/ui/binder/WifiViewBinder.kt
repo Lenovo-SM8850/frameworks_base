@@ -25,11 +25,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.systemui.common.ui.binder.IconViewBinder
+import com.android.systemui.cos.CosFeature
+import com.android.systemui.cos.CosFeatures
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.StatusBarIconView
 import com.android.systemui.statusbar.connectivity.ThemeIconController
 import com.android.systemui.statusbar.StatusBarIconView.STATE_HIDDEN
+import com.android.systemui.statusbar.pipeline.shared.ui.CosWifiDrawable
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewBinding
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewVisibilityHelper
 import com.android.systemui.statusbar.pipeline.wifi.ui.model.VoWifiIcon
@@ -38,6 +41,7 @@ import com.android.systemui.statusbar.pipeline.wifi.ui.viewmodel.LocationBasedWi
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -96,39 +100,37 @@ object WifiViewBinder {
                     }
                 }
 
+                var fan: CosWifiDrawable? = null
+                var showActivity = false
+                fun updateActivity() {
+                    activityContainerView.isVisible = showActivity && fan == null
+                    fan?.setActivity(
+                        showActivity && activityInView.isVisible,
+                        showActivity && activityOutView.isVisible,
+                    )
+                }
+
                 launch {
-                    var lastWifiRes = 0
-
-                    val refreshCallback = Runnable {
-                        if (lastWifiRes == 0) return@Runnable
-                        val themed = ThemeIconController
-                            .getThemedWifiIcon(view.context, lastWifiRes)
-                        if (themed != null) {
-                            iconView.setImageDrawable(themed)
-                        } else {
-                            iconView.setImageResource(lastWifiRes)
-                        }
-                        groupView.invalidate()
-                    }
-                    ThemeIconController.registerRefreshCallback(refreshCallback)
-
-                    try {
-                        viewModel.wifiIcon.collect { wifiIcon ->
-                            view.isVisible = wifiIcon is WifiIcon.Visible
-                            if (wifiIcon is WifiIcon.Visible) {
-                                lastWifiRes = wifiIcon.res
-                                val themedDrawable = ThemeIconController
-                                    .getThemedWifiIcon(view.context, wifiIcon.res)
-                                if (themedDrawable != null) {
-                                    iconView.setImageDrawable(themedDrawable)
-                                } else {
-                                    IconViewBinder.bind(wifiIcon.icon, iconView)
-                                }
+                    combine(
+                        viewModel.wifiIcon,
+                        CosFeatures.state(view.context, CosFeature.MobileIcons),
+                        ThemeIconController.themeVersion,
+                    ) { icon, styled, _ -> icon to styled }
+                        .collect { (icon, styled) ->
+                            view.isVisible = icon is WifiIcon.Visible
+                            if (icon !is WifiIcon.Visible) return@collect
+                            val themed = ThemeIconController.getThemedWifiIcon(view.context, icon.res)
+                            fan = icon.signalLevel?.takeIf { styled && themed == null }
+                                ?.let { CosWifiDrawable(it) }
+                            val drawable = themed ?: fan
+                            if (drawable == null) {
+                                IconViewBinder.bind(icon.icon, iconView)
+                            } else {
+                                iconView.contentDescription = icon.contentDescription.description
+                                iconView.setImageDrawable(drawable)
                             }
+                            updateActivity()
                         }
-                    } finally {
-                        ThemeIconController.unregisterRefreshCallback(refreshCallback)
-                    }
                 }
 
                 launch {
@@ -148,18 +150,21 @@ object WifiViewBinder {
                 launch {
                     viewModel.isActivityInViewVisible.distinctUntilChanged().collect { visible ->
                         activityInView.isVisible = visible
+                        updateActivity()
                     }
                 }
 
                 launch {
                     viewModel.isActivityOutViewVisible.distinctUntilChanged().collect { visible ->
                         activityOutView.isVisible = visible
+                        updateActivity()
                     }
                 }
 
                 launch {
                     viewModel.isActivityContainerVisible.distinctUntilChanged().collect { visible ->
-                        activityContainerView.isVisible = visible
+                        showActivity = visible
+                        updateActivity()
                     }
                 }
 
