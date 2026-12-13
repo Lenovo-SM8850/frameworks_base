@@ -628,6 +628,201 @@ class DesktopDisplayModeControllerTest(
             .isEqualTo(WINDOWING_MODE_FULLSCREEN)
     }
 
+    @Test
+    fun preferredKeyboardDisconnect_exitsOnce() {
+        useAccessoryKeyboard()
+        val choices = mutableListOf<Boolean>()
+        controller.onAccessoryChoice = { choices.add(it) }
+        accessoryPreferences.set(USER_ID, listOf(KEYBOARD_KEY), true)
+        setKeyboardConnected(true)
+        controller.updateDefaultDisplayWindowingMode()
+        controller.updateDefaultDisplayWindowingMode()
+        setKeyboardConnected(false)
+        controller.updateDefaultDisplayWindowingMode()
+        controller.updateDefaultDisplayWindowingMode()
+
+        assertThat(choices).containsExactly(true, false).inOrder()
+    }
+
+    @Test
+    fun optedOutDisplayConnect_overridesConnectedKeyboardUntilNewChoice() {
+        useAccessoryKeyboard()
+        val choices = mutableListOf<Boolean>()
+        controller.onAccessoryChoice = { choices.add(it) }
+        accessoryPreferences.set(USER_ID, listOf(KEYBOARD_KEY), true)
+        accessoryPreferences.set(USER_ID, listOf(DISPLAY_KEY), false)
+        setKeyboardConnected(true)
+        controller.updateDefaultDisplayWindowingMode()
+        useExtendedDisplay()
+        controller.updateDefaultDisplayWindowingMode()
+
+        assertThat(choices).containsExactly(true, false).inOrder()
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FULLSCREEN)
+
+        controller.onUserDesktopModeChoice(DEFAULT_DISPLAY, enabled = true)?.invoke()
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FREEFORM)
+        disconnectExternalDisplay()
+        assertThat(choices).containsExactly(true, false, false).inOrder()
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FULLSCREEN)
+    }
+
+    @Test
+    fun floatingConversion_keepsKeyboardPreferenceUntilReconnect() {
+        useAccessoryKeyboard()
+        accessoryPreferences.set(USER_ID, listOf(KEYBOARD_KEY), true)
+        setKeyboardConnected(true)
+        controller.updateDefaultDisplayWindowingMode()
+
+        controller.onDesktopSessionEnded()
+        controller.updateDefaultDisplayWindowingMode()
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FULLSCREEN)
+        assertThat(accessoryPreferences.get(USER_ID, KEYBOARD_KEY)).isTrue()
+
+        setKeyboardConnected(false)
+        controller.updateDefaultDisplayWindowingMode()
+        setKeyboardConnected(true)
+        controller.updateDefaultDisplayWindowingMode()
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FREEFORM)
+    }
+
+    @Test
+    fun disconnectInTransition_exitsOnceAfterIdle() {
+        val choices = connectOptedInDisplay()
+
+        disconnectInTransition()
+
+        assertThat(controller.getTargetWindowingModeForDefaultDisplay())
+            .isEqualTo(WINDOWING_MODE_FULLSCREEN)
+        val posted = postedRunnable()
+        verify(transitions, never()).runOnIdle(any())
+        posted.run()
+        assertThat(choices).containsExactly(true)
+        idleRunnable().run()
+        disconnectExternalDisplay()
+        assertThat(choices).containsExactly(true, false).inOrder()
+    }
+
+    @Test
+    fun disconnectInTransition_newerChoiceBeforeIdle_dropsExit() {
+        val choices = connectOptedInDisplay()
+        disconnectInTransition()
+        postedRunnable().run()
+
+        controller.onUserDesktopModeChoice(DEFAULT_DISPLAY, enabled = true)
+        idleRunnable().run()
+
+        assertThat(choices).containsExactly(true)
+    }
+
+    @Test
+    fun disconnectInTransition_sessionEndedBeforeIdle_dropsExit() {
+        val choices = connectOptedInDisplay()
+        disconnectInTransition()
+        postedRunnable().run()
+
+        controller.onDesktopSessionEnded()
+        idleRunnable().run()
+
+        assertThat(choices).containsExactly(true)
+    }
+
+    @Test
+    fun disconnectInTransition_reconnectBeforeIdle_dropsExit() {
+        val choices = connectOptedInDisplay()
+        disconnectInTransition()
+        postedRunnable().run()
+
+        connectExternalDisplay()
+        idleRunnable().run()
+
+        assertThat(choices).containsExactly(true, true)
+    }
+
+    @Test
+    fun disconnectInTransition_addedBeforeDisplayAreaBeforeIdle_dropsExit() {
+        val choices = connectOptedInDisplay()
+        disconnectInTransition()
+        postedRunnable().run()
+
+        // The root task display area is not listed yet.
+        controller.cancelDeferredExitForDisplay(EXTERNAL_DISPLAY_ID)
+        idleRunnable().run()
+
+        assertThat(choices).containsExactly(true)
+    }
+
+    @Test
+    fun disconnectInTransition_virtualDisplayAddedBeforeIdle_stillExits() {
+        val choices = connectOptedInDisplay()
+        disconnectInTransition()
+        postedRunnable().run()
+        val virtualDisplay = mock<Display>()
+        whenever(virtualDisplay.type).thenReturn(Display.TYPE_VIRTUAL)
+        whenever(displayController.getDisplay(VIRTUAL_DISPLAY_ID)).thenReturn(virtualDisplay)
+
+        controller.cancelDeferredExitForDisplay(VIRTUAL_DISPLAY_ID)
+        idleRunnable().run()
+
+        assertThat(choices).containsExactly(true, false).inOrder()
+    }
+
+    @Test
+    fun disconnectInTransition_userChangedBeforeIdle_dropsExit() {
+        val choices = connectOptedInDisplay()
+        disconnectInTransition()
+        postedRunnable().run()
+
+        whenever(shellController.currentUserId).thenReturn(OTHER_USER_ID)
+        idleRunnable().run()
+
+        assertThat(choices).containsExactly(true)
+    }
+
+    @Test
+    fun disconnectWithoutTransition_exitsImmediately() {
+        val choices = connectOptedInDisplay()
+
+        disconnectExternalDisplay()
+
+        assertThat(choices).containsExactly(true, false).inOrder()
+        verify(mainExecutor, never()).executeDelayed(any(), any())
+    }
+
+    private fun connectOptedInDisplay(): List<Boolean> {
+        val choices = mutableListOf<Boolean>()
+        controller.onAccessoryChoice = { choices.add(it) }
+        accessoryPreferences.set(USER_ID, listOf(DISPLAY_KEY), true)
+        useExtendedDisplay()
+        return choices
+    }
+
+    // The display is still listed while its disconnect is requested and gone afterwards.
+    private fun disconnectInTransition() {
+        controller.updateDefaultDisplayWindowingMode(
+            WindowContainerTransaction(),
+            EXTERNAL_DISPLAY_ID,
+        )
+        whenever(rootTaskDisplayAreaOrganizer.getDisplayIds())
+            .thenReturn(intArrayOf(DEFAULT_DISPLAY))
+    }
+
+    private fun postedRunnable(): Runnable {
+        val captor = argumentCaptor<Runnable>()
+        verify(mainExecutor).executeDelayed(captor.capture(), eq(0L))
+        return captor.firstValue
+    }
+
+    private fun idleRunnable(): Runnable {
+        val captor = argumentCaptor<Runnable>()
+        verify(transitions).runOnIdle(captor.capture())
+        return captor.firstValue
+    }
+
     private fun useAccessoryKeyboard() {
         desktopState.overrideDesktopModeSupportPerDisplay[DEFAULT_DISPLAY] = true
         whenever(keyboardDevice.vendorId).thenReturn(KEYBOARD_VENDOR_ID)
@@ -721,6 +916,7 @@ class DesktopDisplayModeControllerTest(
         const val KEYBOARD_PRODUCT_ID = 0x34
         const val KEYBOARD_KEY = "keyboard:12ab:0034"
         const val DISPLAY_UNIQUE_ID = "local:1"
+        const val VIRTUAL_DISPLAY_ID = 7
         const val USER_ID = 0
         const val OTHER_USER_ID = 10
         val DISPLAY_KEY =

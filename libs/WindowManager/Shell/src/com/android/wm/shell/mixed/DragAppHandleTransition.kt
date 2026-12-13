@@ -329,6 +329,7 @@ constructor(
                     wct,
                     null, /* interest */
                 )
+            desktopTasksController.endSessionForFloating(taskInfo)
             if (miniCorner != null) {
                 desktopTasksController.onMiniEntryStarted(taskInfo, miniCorner, miniPrepared, transition)
             }

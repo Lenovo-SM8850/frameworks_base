@@ -98,6 +98,8 @@ class DesktopDisplayEventHandler(
         )
         if (appeared && displayId != DEFAULT_DISPLAY) {
             desktopDisplayModeController.updateExternalDisplayWindowingMode(displayId)
+            // A display counts as connected only from here on when it was added before its area.
+            desktopDisplayModeController.updateDefaultDisplayWindowingMode()
         }
         reconnectOrCreateDefaultDesk(displayId)
     }
@@ -116,6 +118,10 @@ class DesktopDisplayEventHandler(
     }
 
     private fun onInit() {
+        desktopDisplayModeController.onAccessoryChoice =
+            desktopTasksController::onDesktopAccessoryChoice
+        desktopTasksController.onDesktopSessionEnded =
+            desktopDisplayModeController::onDesktopSessionEnded
         displayController.addDisplayWindowListener(this)
 
         displayDisconnectTransitionHandler?.addOnDisplayDisconnectListener(
@@ -380,6 +386,9 @@ class DesktopDisplayEventHandler(
             Trace.TRACE_TAG_WINDOW_MANAGER,
             "DesktopDisplayEventHandler#onDisplayAdded: $displayId",
         ) {
+            if (displayId != DEFAULT_DISPLAY) {
+                desktopDisplayModeController.cancelDeferredExitForDisplay(displayId)
+            }
             rootTaskDisplayAreaOrganizer.registerListener(displayId, onDisplayAreaChangeListener)
             if (displayId != DEFAULT_DISPLAY) {
                 desktopDisplayModeController.updateExternalDisplayWindowingMode(displayId)

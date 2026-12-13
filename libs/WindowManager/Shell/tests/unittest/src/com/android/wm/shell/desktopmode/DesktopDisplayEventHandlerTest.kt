@@ -70,6 +70,7 @@ import org.junit.runner.RunWith
 import org.mockito.Mock
 import org.mockito.Mockito.anyInt
 import org.mockito.Mockito.anyString
+import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.spy
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
@@ -558,6 +559,18 @@ class DesktopDisplayEventHandlerTest : ShellTestCase() {
         verify(mockDesktopDisplayModeController, never())
             .updateExternalDisplayWindowingMode(any(), anyOrNull())
         verify(mockDesktopDisplayModeController).updateDefaultDisplayWindowingMode()
+        verify(mockDesktopDisplayModeController, never()).cancelDeferredExitForDisplay(anyInt())
+    }
+
+    @Test
+    fun testConnectExternalDisplay_cancelsDeferredExitFirst() {
+        onDisplaysChangedListenerCaptor.lastValue.onDisplayAdded(externalDisplayId)
+
+        val order = inOrder(mockDesktopDisplayModeController, mockRootTaskDisplayAreaOrganizer)
+        order.verify(mockDesktopDisplayModeController)
+            .cancelDeferredExitForDisplay(externalDisplayId)
+        order.verify(mockRootTaskDisplayAreaOrganizer)
+            .registerListener(eq(externalDisplayId), any())
     }
 
     @Test
@@ -578,6 +591,7 @@ class DesktopDisplayEventHandlerTest : ShellTestCase() {
         // Called twice: once in onDisplayAdded, once in onDisplayAreaAppeared
         verify(mockDesktopDisplayModeController, times(2))
             .updateExternalDisplayWindowingMode(SECOND_DISPLAY)
+        verify(mockDesktopDisplayModeController, times(2)).updateDefaultDisplayWindowingMode()
     }
 
     @Test

@@ -222,10 +222,81 @@ class DesktopDisplayModeController(
         updateDisplayWindowingMode(displayId, DESKTOP_FIRST_DISPLAY_WINDOWING_MODE, transitionWct)
     }
 
+    var onAccessoryChoice: ((Boolean) -> Unit)? = null
+    private var accessoryUser: Int? = null
+    private var connectedKeys = emptySet<String>()
+    private var suppressDesktopFirst = false
+    // Changes whenever a desktop exit still waiting for a display disconnect must not run.
+    private var deferredExitGeneration = 0
+
+    fun onDesktopSessionEnded() {
+        deferredExitGeneration++
+        suppressDesktopFirst = true
+        updateDefaultDisplayWindowingMode()
+    }
+
+    /** A reconnected display can be reported before [connectedDisplayKeys] can see it. */
+    fun cancelDeferredExitForDisplay(displayId: Int) {
+        val display = displayController.getDisplay(displayId) ?: return
+        if (DesktopAccessoryPreferences.displayKey(display) != null) deferredExitGeneration++
+    }
+
+    private fun applyAccessoryChanges(excluded: Int?, inDisconnect: Boolean) {
+        val userId = shellController.currentUserId
+        if (accessoryUser != userId) {
+            accessoryUser = userId
+            connectedKeys = emptySet()
+            suppressDesktopFirst = false
+            deferredExitGeneration++
+        }
+        val displayKeys = connectedDisplayKeys(excluded)
+        val keys = (keyboardKeys().filterNotNull() + displayKeys).toSet()
+        if (keys == connectedKeys) return
+        val attached = keys - connectedKeys
+        val detached = connectedKeys - keys
+        connectedKeys = keys
+        val exit =
+            detached.any { accessoryPreferences.get(userId, it) == true } ||
+                attached.any { accessoryPreferences.get(userId, it) == false }
+        val enter = attached.any { accessoryPreferences.get(userId, it) == true }
+        if (enter || attached.any { it in displayKeys }) deferredExitGeneration++
+        // A remaining keyboard or display must not undo an explicit exit on the next input event.
+        if (exit || enter) {
+            suppressDesktopFirst = exit
+            if (exit && inDisconnect) {
+                exitDesktopAfterDisconnect(userId)
+            } else {
+                onAccessoryChoice?.invoke(!exit)
+            }
+        } else if (attached.isNotEmpty()) {
+            suppressDesktopFirst = false
+        }
+    }
+
+    // The disconnect transition counts as pending only after its request has returned.
+    private fun exitDesktopAfterDisconnect(userId: Int) {
+        val generation = ++deferredExitGeneration
+        mainExecutor.executeDelayed(
+            {
+                transitions.runOnIdle {
+                    if (
+                        generation == deferredExitGeneration &&
+                            userId == shellController.currentUserId
+                    ) {
+                        onAccessoryChoice?.invoke(false)
+                    }
+                }
+            },
+            0,
+        )
+    }
+
     fun updateDefaultDisplayWindowingMode(
         transitionWct: WindowContainerTransaction? = null,
         externalDisplayToExclude: Int? = null,
     ) {
+        // Only a display disconnect passes a transaction for the default display.
+        applyAccessoryChanges(externalDisplayToExclude, inDisconnect = transitionWct != null)
         updateDisplayWindowingMode(
             DEFAULT_DISPLAY,
             getTargetWindowingModeForDefaultDisplay(externalDisplayToExclude),
@@ -240,13 +311,17 @@ class DesktopDisplayModeController(
      */
     fun onUserDesktopModeChoice(displayId: Int, enabled: Boolean): (() -> Unit)? {
         if (displayId != DEFAULT_DISPLAY) return null
+        deferredExitGeneration++
         val userId = shellController.currentUserId
         val keys = (keyboardKeys().filterNotNull() + connectedDisplayKeys()).distinct()
         if (keys.isEmpty()) return null
         return {
             ProtoLog.v(WM_SHELL_DESKTOP_MODE, "onUserDesktopModeChoice enabled=%b keys=%s", enabled, keys)
             accessoryPreferences.set(userId, keys, enabled)
-            updateDefaultDisplayWindowingMode()
+            if (userId == shellController.currentUserId) {
+                suppressDesktopFirst = !enabled
+                updateDefaultDisplayWindowingMode()
+            }
         }
     }
 
@@ -411,7 +486,7 @@ class DesktopDisplayModeController(
     // [RootTaskDisplayAreaOrganizer.isDisplayDesktopFirst] instead.
     @VisibleForTesting
     fun getTargetWindowingModeForDefaultDisplay(externalDisplayToExclude: Int? = null): Int {
-        if (canDesktopFirstModeBeEnabledOnDefaultDisplay(externalDisplayToExclude)) {
+        if (!suppressDesktopFirst && canDesktopFirstModeBeEnabledOnDefaultDisplay(externalDisplayToExclude)) {
             return DESKTOP_FIRST_DISPLAY_WINDOWING_MODE
         }
 

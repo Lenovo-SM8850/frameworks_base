@@ -519,6 +519,11 @@ class DesktopTasksController(
     // is nothing to store.
     var onUserDesktopModeChoice: ((displayId: Int, enabled: Boolean) -> (() -> Unit)?)? = null
 
+    var onDesktopSessionEnded: (() -> Unit)? = null
+
+    // Desks closed in Overview whose removal may still be pending.
+    private val desksClosedInOverview = mutableSetOf<Int>()
+
     // A handler for requests to preserve a disconnected display to potentially restore later.
     var preserveDisplayRequestHandler: PreserveDisplayRequestHandler? = null
 
@@ -769,11 +774,45 @@ class DesktopTasksController(
     ) {
         if (displayId != DEFAULT_DISPLAY) return
         if (transitionSource != null && transitionSource !in USER_MODE_CHOICE_SOURCES) return
-        val listener = onUserDesktopModeChoice ?: return
-        val commit = listener(displayId, enabled) ?: return
+        val repository = userRepositories.current
+        val commit = onUserDesktopModeChoice?.invoke(displayId, enabled) ?: return
         transitions.runOnIdle {
-            val active = userRepositories.current.getActiveDeskId(displayId) != null
-            if (active == enabled) commit()
+            if (repository.isAnyDeskActive(displayId) == enabled) commit()
+        }
+    }
+
+    /**
+     * Ends the desktop session once the user has closed every desk of the default display in
+     * Overview, unlike closing the last window, which keeps an empty desk. Call before removing
+     * [deskIds].
+     */
+    @VisibleForTesting
+    fun onDesksClosedInOverview(deskIds: Set<Int>) {
+        val repository = userRepositories.current
+        desksClosedInOverview.addAll(deskIds)
+        desksClosedInOverview.retainAll(repository.getAllDeskIds())
+        if (!repository.isDefaultDesktopSessionEnabled) return
+        val defaultDisplayDesks = repository.getDeskIds(DEFAULT_DISPLAY)
+        if (deskIds.none { it in defaultDisplayDesks }) return
+        if (!desksClosedInOverview.containsAll(defaultDisplayDesks)) return
+        repository.isDefaultDesktopSessionEnabled = false
+        onDesktopSessionEnded?.invoke()
+        notifyUserDesktopModeChoice(DEFAULT_DISPLAY, enabled = false)
+    }
+
+    // Accessory changes apply a stored choice without recording it for other devices.
+    fun onDesktopAccessoryChoice(enabled: Boolean) {
+        val repository = userRepositories.current
+        if (enabled && !desktopState.isDesktopModeSupportedOnDisplay(DEFAULT_DISPLAY)) return
+        repository.isDefaultDesktopSessionEnabled = enabled
+        if (enabled) return
+        repository.getActiveDeskId(DEFAULT_DISPLAY)?.let { deskId ->
+            deactivateDesk(
+                deskId = deskId,
+                userId = repository.userId,
+                skipWallpaperAndHomeOrdering = false,
+                exitReason = ExitReason.RETURN_HOME_OR_OVERVIEW,
+            )
         }
     }
 
@@ -783,7 +822,15 @@ class DesktopTasksController(
         if (lockTaskChangeListener.isTaskLocked) return
         val userId = shellController.currentUserId
         val repository = userRepositories.getProfile(userId)
-        repository.getActiveDeskId(displayId)?.let { deskId ->
+        val activeDeskId = repository.getActiveDeskId(displayId)
+        if (displayId == DEFAULT_DISPLAY && repository.isDefaultDesktopSessionEnabled) {
+            repository.isDefaultDesktopSessionEnabled = false
+            if (activeDeskId == null) {
+                notifyUserDesktopModeChoice(displayId, enabled = false)
+                return
+            }
+        }
+        activeDeskId?.let { deskId ->
             val focusedTask = getFocusedDesktopTask(displayId, userId)
             if (focusedTask != null) {
                 moveDesktopTaskToFullscreen(
@@ -2741,6 +2788,7 @@ class DesktopTasksController(
             return
         }
         val transition = dragToDesktopTransitionHandler.finishDragToDesktopTransition(wct)
+        if (transition != null) endSessionForFloating(taskInfo)
         if (miniCorner != null) onMiniEntryStarted(taskInfo, miniCorner, miniPrepared, transition)
     }
 
@@ -2913,6 +2961,7 @@ class DesktopTasksController(
             return null
         }
         snapController.removeTaskIfTiled(displayId, taskId)
+        val keepSession = displayId == DEFAULT_DISPLAY && repository.isDefaultDesktopSessionEnabled
         val exitAction =
             deskExitPolicy.getDeskExitAction(
                 triggerTaskId = taskId,
@@ -2920,7 +2969,7 @@ class DesktopTasksController(
                 displayId = displayId,
                 userId = userId,
                 triggerSite = "onDesktopWindowClose",
-                forceKeepDesk = forceKeepDesktop,
+                forceKeepDesk = forceKeepDesktop || keepSession,
             )
         val isLastTask = deskId?.let { repository.isOnlyTaskInDesk(taskInfo.taskId, it) } ?: false
         val desktopExitRunnable =
@@ -5369,6 +5418,7 @@ class DesktopTasksController(
     private fun isFullscreenRelaunch(
         triggerTask: RunningTaskInfo,
         @WindowManager.TransitionType requestType: Int,
+        visibleOnly: Boolean = false,
     ): Boolean {
         val repository = userRepositories.getProfile(triggerTask.userId)
         // Do not treat fullscreen-in-desktop as fullscreen.
@@ -5376,6 +5426,7 @@ class DesktopTasksController(
 
         val existingTask = shellTaskOrganizer.getRunningTaskInfo(triggerTask.taskId) ?: return false
         return triggerTask.isFullscreen &&
+            (!visibleOnly || existingTask.isVisible) &&
             TransitionUtil.isOpeningType(requestType) &&
             existingTask.isFullscreen &&
             existingTask.displayId == triggerTask.displayId
@@ -5845,6 +5896,8 @@ class DesktopTasksController(
                 // If there is an active desk on the target display, then it is already in desktop
                 // windowing so the new task should also be placed in desktop windowing.
                 anyDeskActive -> true
+                targetDisplayId == DEFAULT_DISPLAY && repository.isDefaultDesktopSessionEnabled &&
+                    !lockTaskChangeListener.isTaskLocked -> true
                 // Fully trust the LPM's decision under desktop-first mode.
                 rootTaskDisplayAreaOrganizer.isDisplayDesktopFirst(targetDisplayId) -> true
                 // In touch-first mode, new tasks should be forced into desktop, while known
@@ -6356,7 +6409,14 @@ class DesktopTasksController(
             return forceEnterDesktop
         }
 
-        // We're in touch-first mode.
+        // Resume a covered desk for a new app, without converting a fullscreen relaunch.
+        if (task.displayId == DEFAULT_DISPLAY && !isAnyDeskActive(task.displayId, task.userId) &&
+            userRepositories.getProfile(task.userId).isDefaultDesktopSessionEnabled &&
+            !lockTaskChangeListener.isTaskLocked && !keyguardManager.isKeyguardLocked &&
+            !isFullscreenRelaunch(task, requestType, visibleOnly = true)
+        ) {
+            return true
+        }
         val isAnyDeskActive = isAnyDeskActive(task.displayId, task.userId)
         val launchInFullscreenByAllowlist =
             desktopModeCompatPolicy.isPackageLaunchInFullscreen(task.topActivityInfo)
@@ -9081,12 +9141,12 @@ class DesktopTasksController(
     }
 
     /** Returns whether the given display is in Desktop Mode. */
-    fun isDisplayInDesktopMode(displayId: Int): Boolean =
-        desktopState.isDesktopModeSupportedOnDisplay(displayId) &&
-            // TODO: b/440645027 - Simplify this call.
-            userRepositories.current.getDeskDisplayStateForRemote().any {
-                it.displayId == displayId && it.activeDeskId != INVALID_DISPLAY
-            }
+    fun isDisplayInDesktopMode(displayId: Int): Boolean {
+        if (!desktopState.isDesktopModeSupportedOnDisplay(displayId)) return false
+        val repository = userRepositories.current
+        return repository.isAnyDeskActive(displayId) ||
+            (displayId == DEFAULT_DISPLAY && repository.isDefaultDesktopSessionEnabled)
+    }
 
     @VisibleForTesting
     fun setTaskbarIconPositionLocator(taskbarIconPositionLocator: ITaskbarIconPositionLocator?) =
@@ -9199,6 +9259,7 @@ class DesktopTasksController(
 
         override fun removeDesk(deskId: Int, transitionSource: DesktopModeTransitionSource) {
             executeRemoteCallWithTaskPermission(controller, "removeDesk") { c ->
+                c.onDesksClosedInOverview(setOf(deskId))
                 c.removeDesk(
                     deskId = deskId,
                     exitReason = transitionSource.getExitReason(),
@@ -9210,6 +9271,7 @@ class DesktopTasksController(
 
         override fun removeAllDesks(transitionSource: DesktopModeTransitionSource) {
             executeRemoteCallWithTaskPermission(controller, "removeAllDesks") { c ->
+                c.onDesksClosedInOverview(c.userRepositories.current.getAllDeskIds())
                 c.removeAllDesks(
                     exitReason = transitionSource.getExitReason(),
                     shouldEndUpAtHome = false,
@@ -9434,6 +9496,9 @@ class DesktopTasksController(
             transitionSource: DesktopModeTransitionSource,
         ) {
             executeRemoteCallWithTaskPermission(controller, "removeDefaultDeskInDisplay") { c ->
+                c.userRepositories.current.getDefaultDeskId(displayId)?.let { deskId ->
+                    c.onDesksClosedInOverview(setOf(deskId))
+                }
                 c.removeDefaultDeskInDisplay(
                     displayId = displayId,
                     exitReason = transitionSource.getExitReason(),
@@ -9658,7 +9723,10 @@ class DesktopTasksController(
             controller.getFloatingLaunchBounds(recentTask)?.let { options.setLaunchBounds(it) }
             return try {
                 // Let WM request the transition so pinned-layer preparation also runs on restore.
-                ActivityTaskManager.getService().startActivityFromRecents(taskId, options.toBundle())
+                val result = ActivityTaskManager.getService()
+                    .startActivityFromRecents(taskId, options.toBundle())
+                if (!ActivityManager.isStartResultSuccessful(result)) return false
+                endSessionForFloating(recentTask)
                 true
             } catch (e: RemoteException) {
                 ProtoLog.e(WM_SHELL_DESKTOP_MODE, "Failed to start floating task=%d: %s", taskId, e)
@@ -9678,7 +9746,16 @@ class DesktopTasksController(
         } else {
             transitions.startTransition(TRANSIT_CHANGE, wct, null)
         }
+        endSessionForFloating(task)
         return true
+    }
+
+    internal fun endSessionForFloating(task: TaskInfo) {
+        if (task.displayId != DEFAULT_DISPLAY) return
+        val repository = userRepositories.getProfile(task.userId)
+        if (!repository.isDefaultDesktopSessionEnabled) return
+        repository.isDefaultDesktopSessionEnabled = false
+        onDesktopSessionEnded?.invoke()
     }
 
     fun canMoveDeskToFloating(task: TaskInfo): Boolean {
@@ -9721,6 +9798,7 @@ class DesktopTasksController(
         val transition = transitions.startTransition(TRANSIT_CHANGE, wct, null)
         cleanup?.invoke(transition)
         ordered.forEach { repository.removeTaskFromDesk(deskId, it.taskId) }
+        endSessionForFloating(selected)
         return true
     }
 
