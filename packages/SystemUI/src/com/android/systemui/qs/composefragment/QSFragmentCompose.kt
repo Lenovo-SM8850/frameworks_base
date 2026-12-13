@@ -388,6 +388,16 @@ constructor(
                             SideEffect { myUiQsStyle = myUiStyle }
                             val oneUiStyle = panelStyle == QsPanelStyle.ONEUI
                             SideEffect { oneUiQsStyle = oneUiStyle }
+                            val customPlayer =
+                                myUiStyle || (colorOSStyle && viewModel.qqsHeaderHeight <= 0)
+                            SideEffect {
+                                // Only One UI and the large ColorOS panel use the stock player
+                                // in QQS. MyUI and Harmony already show their own header there.
+                                viewModel.qsMediaHost.guidedFadeInPlace =
+                                    if (customPlayer) ::quickQuickSettingsTilesFadeAlpha else null
+                                viewModel.qqsMediaHost.guidedFadeInPlace =
+                                    if (myUiStyle && !oneUiStyle) ({ 0f }) else null
+                            }
                             val nothingStyle = panelStyle == QsPanelStyle.NOTHING
                             val remixStyle = panelStyle == QsPanelStyle.REMIX
                             val remixLook by
@@ -967,12 +977,6 @@ constructor(
                     )
                 else ColorOSTabletColumns
             )
-        // The large screen panel has no stock player to move to, so the collapsed or lock screen
-        // one fades out where it is, with the tiles.
-        SideEffect {
-            viewModel.qsMediaHost.guidedFadeInPlace =
-                if (colorOSTablet) ::quickQuickSettingsTilesFadeAlpha else null
-        }
         // The items of the large screen panel that are not tiles, as the collapsed panel shows them.
         val colorOSItemContent: @Composable (ColorOSTabletEntry, Boolean, Modifier) -> Unit =
             { entry, wide, itemModifier ->
@@ -1403,14 +1407,9 @@ constructor(
         // The ColorOS header is taller than the stock one. A large screen header (no qqs padding)
         // is not changed by the style.
         val colorOSHeader = LocalColorOSQsStyle.current && qqsPadding > 0
-        // The large screen panel of the ColorOS style, which keeps its own header.
-        val colorOSLargeScreen = LocalColorOSQsStyle.current && qqsPadding <= 0
-        // As in the collapsed panel, for a style change while only the panel is composed.
-        SideEffect {
-            viewModel.qsMediaHost.guidedFadeInPlace =
-                if (colorOSLargeScreen) ::quickQuickSettingsTilesFadeAlpha else null
-        }
-        val colorOSSameTop = colorOSLargeScreen
+        // The tablet panel has its own header in both orientations. Start at the collapsed
+        // panel's top so the grid can use the space otherwise reserved for the stock header.
+        val colorOSSameTop = LocalColorOSQsStyle.current && qqsPadding <= 0
         val qsExtraPadding =
             dimensionResource(
                 if (colorOSHeader) {

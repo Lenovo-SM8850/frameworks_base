@@ -63,6 +63,7 @@ class MediaHost(
      * Set on the QS host when the player should not move to it in a guided transformation, from
      * QQS as QS expands or from the lock screen as the split shade expands: it stays where it is
      * in the start host and its alpha is this function of the progress. Null moves it.
+     * The QQS host can override the alpha for expansions starting there.
      */
     internal var guidedFadeInPlace: ((Float) -> Float)? = null
 

@@ -1141,7 +1141,10 @@ constructor(
             isSplitShadeExpanding() &&
                 previousLocation == LOCATION_LOCKSCREEN &&
                 desiredLocation == LOCATION_QS
-        if (getQSTransformationProgress() < 0 && !fromLockscreen) return null
+        if (!fromLockscreen) {
+            if (getQSTransformationProgress() < 0) return null
+            getHost(LOCATION_QQS)?.guidedFadeInPlace?.let { return it }
+        }
         return getHost(LOCATION_QS)?.guidedFadeInPlace
     }
 
