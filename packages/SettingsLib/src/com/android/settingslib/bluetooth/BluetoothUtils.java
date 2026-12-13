@@ -165,6 +165,12 @@ public class BluetoothUtils {
      */
     public static Pair<Drawable, String> getBtClassDrawableWithDescription(
             Context context, CachedBluetoothDevice cachedDevice) {
+        if (cachedDevice.isStylus()) {
+            return new Pair<>(
+                    getBluetoothDrawable(context, R.drawable.ic_stylus),
+                    context.getString(R.string.bluetooth_talkback_input_peripheral));
+        }
+
         BluetoothClass btClass = cachedDevice.getBtClass();
         if (btClass != null) {
             switch (btClass.getMajorDeviceClass()) {
@@ -355,7 +361,7 @@ public class BluetoothUtils {
                 } catch (SecurityException e) {
                     Log.e(TAG, "Failed to get permission for: " + iconUri, e);
                 }
-            } else {
+            } else if (!cachedDevice.isStylus()) {
                 return new Pair<>(context.getDrawable(R.drawable.ic_earbuds_advanced), pair.second);
             }
         }

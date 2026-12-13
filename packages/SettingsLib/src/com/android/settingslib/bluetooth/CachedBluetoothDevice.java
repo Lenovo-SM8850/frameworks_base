@@ -2835,6 +2835,11 @@ public class CachedBluetoothDevice implements Comparable<CachedBluetoothDevice> 
         addMemberDevice(newMainDevice);
     }
 
+    boolean isStylus() {
+        // A pen may publish its device type after the Bluetooth device was cached.
+        return BluetoothUtils.isDeviceStylus(mInputDevice, this);
+    }
+
     /** Get cached bluetooth icon with description */
     public Pair<Drawable, String> getDrawableWithDescription() {
         Uri uri = BluetoothUtils.getUriMetaData(mDevice, BluetoothDevice.METADATA_MAIN_ICON);

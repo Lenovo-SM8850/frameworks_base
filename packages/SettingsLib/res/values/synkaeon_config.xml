@@ -22,4 +22,7 @@
          canvas that is cut out to display config_signalVoltePath. -->
     <item name="config_volteCutoutWidthFraction" format="float" type="dimen">12</item>
     <item name="config_volteCutoutHeightFraction" format="float" type="dimen">9</item>
+
+    <!-- Settings supplies its own ic_stylus. Other clients can use the system pencil. -->
+    <item type="drawable" name="ic_stylus">@*android:drawable/ic_mode_edit</item>
 </resources>
