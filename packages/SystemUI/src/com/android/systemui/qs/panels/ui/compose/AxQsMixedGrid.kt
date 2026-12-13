@@ -35,10 +35,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,8 +55,8 @@ import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.modifiers.thenIf
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
-import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
+import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.qs.panels.shared.model.AxMediaSurface
 import com.android.systemui.qs.panels.shared.model.AxQsControl
 import com.android.systemui.qs.panels.shared.model.AxQsGridItem
@@ -74,6 +79,7 @@ import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements.toElementKey
 import com.android.systemui.qs.tiles.ringer.RingerSliderTileContent
 import com.android.systemui.res.R
+import com.android.systemui.shade.rememberShadeBlur
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
 
 /**
@@ -621,7 +627,7 @@ private fun AxTileGridLabel(tile: TileViewModel, span: AxQsSpan) {
         Text(
             text = state.label?.toString().orEmpty(),
             color = ModularQsColors.onPanel(),
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(shadow = tileLabelShadow()),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -635,6 +641,20 @@ private fun AxTileGridLabel(tile: TileViewModel, span: AxQsSpan) {
                 modifier = Modifier.padding(start = 1.dp).size(12.dp),
             )
         }
+    }
+}
+
+/** Labels sit directly on the backdrop, outside the glass that separates the glyphs. */
+@Composable
+private fun tileLabelShadow(): Shadow? {
+    val shadeBlur = rememberShadeBlur()
+    if (!LocalModularQsLook.current.tileLabelShadow || !shadeBlur) {
+        return MaterialTheme.typography.labelSmall.shadow
+    }
+    val lightText = ModularQsColors.onPanel().luminance() > 0.5f
+    val radius = with(LocalDensity.current) { 1.5.dp.toPx() }
+    return remember(lightText, radius) {
+        Shadow(if (lightText) Color(0x66000000) else Color(0x80FFFFFF), blurRadius = radius)
     }
 }
 

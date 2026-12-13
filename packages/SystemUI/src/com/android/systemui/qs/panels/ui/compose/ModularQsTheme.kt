@@ -119,6 +119,8 @@ data class ModularQsLook(
     val tileTitleLines: Int = 1,
     /** Whether the page dots are all round, with a highlight that follows the swipe. */
     val roundPageDots: Boolean = false,
+    /** Whether the labels under the tiles have a shadow while the panel is glass. */
+    val tileLabelShadow: Boolean = false,
 ) {
     val pillShape: RoundedCornerShape =
         pillCorner?.let { RoundedCornerShape(it) } ?: RoundedCornerShape(percent = 50)
@@ -152,6 +154,7 @@ private val ColorOsLook =
         tileClips = true,
         tileTitleLines = 2,
         roundPageDots = true,
+        tileLabelShadow = true,
     )
 
 private val MyUiLook =
