@@ -16,15 +16,22 @@
 
 package com.android.systemui.statusbar.notification.row;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Rect;
 import android.util.AttributeSet;
 import android.view.ViewGroup;
 
+import com.android.app.animation.Interpolators;
 import com.android.systemui.statusbar.AlphaOptimizedButton;
 import com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout;
 
 public class FooterViewButton extends AlphaOptimizedButton {
+    private static final long PRESS_DURATION_MS = 200;
+    private static final long RELEASE_DURATION_MS = 340;
+    private static final long MIN_PRESS_MS = 80;
+    private boolean mPressAnimationEnabled;
+    private ValueAnimator mPressAnimator;
 
     public FooterViewButton(Context context) {
         this(context, null);
@@ -41,6 +48,60 @@ public class FooterViewButton extends AlphaOptimizedButton {
     public FooterViewButton(Context context, AttributeSet attrs, int defStyleAttr,
             int defStyleRes) {
         super(context, attrs, defStyleAttr, defStyleRes);
+    }
+
+    public void setPressAnimationEnabled(boolean enabled) {
+        mPressAnimationEnabled = enabled;
+        if (!enabled) resetPressAnimation();
+    }
+
+    @Override
+    public void setPressed(boolean pressed) {
+        boolean changed = pressed != isPressed();
+        super.setPressed(pressed);
+        if (!changed || !mPressAnimationEnabled || !isShown()) return;
+        // Let a quick tap register visually without delaying the click.
+        if (!pressed && mPressAnimator != null && mPressAnimator.isRunning()
+                && mPressAnimator.getCurrentPlayTime() < MIN_PRESS_MS) {
+            return;
+        }
+        animatePress(pressed);
+    }
+
+    private void animatePress(boolean pressed) {
+        if (mPressAnimator != null) mPressAnimator.cancel();
+        mPressAnimator = ValueAnimator.ofFloat(getScaleX(), pressed ? 0.92f : 1f);
+        mPressAnimator.setDuration(pressed ? PRESS_DURATION_MS : RELEASE_DURATION_MS);
+        mPressAnimator.setInterpolator(Interpolators.FAST_OUT_SLOW_IN);
+        mPressAnimator.addUpdateListener(animation -> {
+            float scale = (float) animation.getAnimatedValue();
+            setScaleX(scale);
+            setScaleY(scale);
+            if (pressed && !isPressed() && animation.getCurrentPlayTime() >= MIN_PRESS_MS) {
+                animatePress(false);
+            }
+        });
+        mPressAnimator.start();
+    }
+
+    private void resetPressAnimation() {
+        if (mPressAnimator == null) return;
+        mPressAnimator.cancel();
+        mPressAnimator = null;
+        setScaleX(1f);
+        setScaleY(1f);
+    }
+
+    @Override
+    public void onVisibilityAggregated(boolean isVisible) {
+        super.onVisibilityAggregated(isVisible);
+        if (!isVisible) resetPressAnimation();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        resetPressAnimation();
+        super.onDetachedFromWindow();
     }
 
     /**
