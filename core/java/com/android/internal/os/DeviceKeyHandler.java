@@ -28,4 +28,7 @@ public interface DeviceKeyHandler {
      * @return null if event is consumed, KeyEvent to be handled otherwise
      */
     public KeyEvent handleKeyEvent(KeyEvent event);
+
+    /** Called after the foreground window declines both edges of a key press. */
+    default void onUnhandledKeyUp(KeyEvent event, int windowOwnerUid) {}
 }
