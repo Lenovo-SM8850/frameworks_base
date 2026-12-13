@@ -134,7 +134,10 @@ final class DisplayRotationImmersiveAppCompatPolicy {
             return false;
         }
 
-        final ActivityRecord activityRecord = mDisplayContent.topRunningActivity();
+        // An immersive app can remain focused behind the keyguard. Only let it constrain
+        // rotation if it can actually show over the keyguard.
+        final ActivityRecord activityRecord =
+                mDisplayContent.topRunningActivity(true /* considerKeyguardState */);
         if (activityRecord == null) {
             return false;
         }
