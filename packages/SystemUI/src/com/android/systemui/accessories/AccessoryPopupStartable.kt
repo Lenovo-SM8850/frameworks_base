@@ -118,6 +118,15 @@ constructor(
         val id = new.info.id
         val content = createContent(tracker, new)
         when {
+            // A BLE pen has no data link until the first bond succeeds.
+            !new.isConnected && new.info.type == AccessoryType.ACTIVE_PEN &&
+                new.pairingStatus != PairingStatus.IDLE -> {
+                if (old.pairingStatus != new.pairingStatus) {
+                    mainExecutor.execute { popup.show(id, content) }
+                } else {
+                    mainExecutor.execute { popup.update(id, content) }
+                }
+            }
             !new.isConnected || (old.isCharging && !new.isCharging) ->
                 mainExecutor.execute { popup.dismiss(id) }
             (!old.isConnected && new.isConnected) ||
