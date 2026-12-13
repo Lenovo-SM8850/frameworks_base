@@ -117,6 +117,7 @@ import com.android.systemui.cos.cosPress
 import com.android.systemui.cos.cosSpring
 import com.android.systemui.cos.cosStretch
 import com.android.systemui.cos.rememberCosPressScale
+import com.android.systemui.cos.rememberCosSliderLight
 import com.android.systemui.common.ui.compose.PagerDots
 import com.android.systemui.grid.ui.compose.GridSpan
 import com.android.systemui.grid.ui.compose.PlacedGridItem
@@ -137,7 +138,6 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSGridRows
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSMinGridRows
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSRingerRed
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSRingerLightBubble
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSSliderFill
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.colorOSLabelShadow
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSGlassBlur
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSGlassBlur
@@ -805,11 +805,16 @@ private fun ColorOSVerticalSlider(
     // The icon at the foot of the slider, as far as a tap on it reaches.
     val iconZone = with(LocalDensity.current) { (ColorOSSliderIconBottomInset * 2 + iconSize).toPx() }
 
+    val light = rememberCosSliderLight(glass.blurred)
+    val track =
+        modifier
+            .cosStretch()
+            .glassSurface(glass, shape)
+            .then(light.input)
+            .then(light.overlay)
+            .cosSliderFill(local, glass.blurred)
     Box(
-        modifier =
-            modifier
-                .cosStretch()
-                .glassSurface(glass, shape)
+        modifier = track
                 .semantics { contentDescription = label }
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -871,13 +876,6 @@ private fun ColorOSVerticalSlider(
                     }
                 }
     ) {
-        Box(
-            modifier =
-                Modifier.align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .fillMaxHeight(local.coerceIn(0.001f, 1f))
-                    .background(ColorOSSliderFill)
-        )
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,

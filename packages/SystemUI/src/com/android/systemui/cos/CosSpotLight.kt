@@ -17,14 +17,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.launch
 
 internal class CosSpotLightParams(
@@ -47,13 +50,44 @@ internal fun Modifier.cosSpotLight(
     shape: Shape,
     params: CosSpotLightParams = CosSpotLightSmall,
 ): Modifier {
+    val light = rememberSpotLight(shape, params)
+    return then(light.input).then(light.overlay)
+}
+
+// The volume slider keeps its full touch target while the glass narrows and moves.
+internal class CosSpotLightModifiers(val input: Modifier, val overlay: Modifier)
+
+private val NoLight = CosSpotLightModifiers(Modifier, Modifier)
+
+@Composable
+internal fun rememberCosSliderLight(
+    enabled: Boolean,
+    toTrack: DrawScope.(Offset) -> Offset = { it },
+): CosSpotLightModifiers {
+    if (!enabled) return NoLight
+    val density = LocalDensity.current.density
+    val params =
+        remember(density) {
+            CosSpotLightParams(0.38f, 36 * density, 108 * density, 32 * density, 0.35f, 0.5f, 0.04f)
+        }
+    return rememberSpotLight(null, params, toTrack)
+}
+
+@Composable
+private fun rememberSpotLight(
+    shape: Shape?,
+    params: CosSpotLightParams,
+    toTrack: DrawScope.(Offset) -> Offset = { it },
+): CosSpotLightModifiers {
     val shader = remember { lazy(LazyThreadSafetyMode.NONE) { RuntimeShader(SPOT_LIGHT_SHADER) } }
+    val brush = remember { lazy(LazyThreadSafetyMode.NONE) { ShaderBrush(shader.value) } }
     val progress = remember { Animatable(0f) }
     val x = remember { Animatable(0f) }
     val y = remember { Animatable(0f) }
     var fading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    return pointerInput(Unit) {
+    val input =
+        Modifier.pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 scope.launch {
@@ -83,7 +117,8 @@ internal fun Modifier.cosSpotLight(
                 }
             }
         }
-        .drawWithContent {
+    val overlay =
+        Modifier.drawWithContent {
             drawContent()
             val p = progress.value
             if (p <= 0f) return@drawWithContent
@@ -91,12 +126,19 @@ internal fun Modifier.cosSpotLight(
             if (fading) radius += (1f - p) * 2f * params.endRadius
             val shader = shader.value
             shader.setFloatUniform("resolution", size.width, size.height)
-            shader.setFloatUniform("u_lightPosAndHeight", x.value, y.value, radius, params.intensity * p)
+            val center = toTrack(Offset(x.value, y.value))
+            shader.setFloatUniform("u_lightPosAndHeight", center.x, center.y, radius, params.intensity * p)
             shader.setFloatUniform("u_lightColorAndAmbient", 1f, 1f, 1f, params.ambient)
             shader.setFloatUniform("u_lightingParams", params.diffuse, params.height, params.noise, 0f)
-            val clip = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithContent)) }
-            clipPath(clip) { drawRect(ShaderBrush(shader), blendMode = params.blend) }
+            if (shape == null) {
+                // Slider glass already clips the overlay to the moving track.
+                drawRect(brush.value, blendMode = params.blend)
+            } else {
+                val clip = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithContent)) }
+                clipPath(clip) { drawRect(brush.value, blendMode = params.blend) }
+            }
         }
+    return CosSpotLightModifiers(input, overlay)
 }
 
 private const val SPOT_LIGHT_SHADER =

@@ -168,7 +168,7 @@ internal fun rememberColorOSGlassBlur(alpha: () -> Float): ColorOSGlassBlur? {
 }
 
 @Composable
-private fun rememberCrossWindowBlurEnabled(): Boolean {
+internal fun rememberCrossWindowBlurEnabled(): Boolean {
     val supported = remember {
         CrossWindowBlurListeners.CROSS_WINDOW_BLUR_SUPPORTED &&
             ActivityManager.isHighEndGfx() &&

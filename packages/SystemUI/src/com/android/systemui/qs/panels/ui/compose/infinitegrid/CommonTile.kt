@@ -169,9 +169,6 @@ private const val BLUETOOTH_TILE_SPEC = "bt"
 /** White of an active ColorOS bubble on a dark panel, a touch short of opaque like ColorOS. */
 internal val ColorOSActiveFill = Color(0xF2FFFFFF)
 
-/** White fill of the ColorOS sliders, which lets a little of the glass show through. */
-internal val ColorOSSliderFill = Color(0xF7FFFFFF)
-
 /** Labels sit directly on the backdrop, outside the glass that separates the glyphs. */
 @Composable
 internal fun colorOSLabelShadow(glass: Boolean): Shadow? {
