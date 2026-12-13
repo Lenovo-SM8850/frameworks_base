@@ -60,6 +60,7 @@ import com.android.systemui.volume.ui.compose.slider.AccessibilityParams
 import com.android.systemui.volume.ui.compose.slider.Haptics
 import com.android.systemui.volume.ui.compose.slider.Slider
 import com.android.systemui.volume.ui.compose.slider.SliderIcon
+import kotlin.math.abs
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -434,6 +435,19 @@ fun VolumePanelSlider(
                 spring(dampingRatio = 1f, stiffness = 987f),
                 label = "cosVolumeWiden",
             )
+        // The glass is clipped to the slider. Compress the active end inside those bounds.
+        val endCompression by
+            animateFloatAsState(
+                when {
+                    !nudge || showLabel || touching || dragged || span <= 0f -> 0f
+                    fraction == 1f -> 0.02f
+                    fraction == 0f -> -0.02f
+                    else -> 0f
+                },
+                spring(dampingRatio = 0.7f, stiffness = 620f),
+                visibilityThreshold = 0.0005f,
+                label = "cosVolumeEndCompression",
+            )
         val shape = RoundedCornerShape(50)
         val glass = rememberCosSliderGlass()
         val light =
@@ -465,7 +479,11 @@ fun VolumePanelSlider(
                     .absoluteOffset(x = shift)
                     .fillMaxHeight()
                     .width(width * barWidth)
-                    .graphicsLayer { scaleX = widen }
+                    .graphicsLayer {
+                        scaleX = widen
+                        scaleY = 1f - abs(endCompression)
+                        translationY = size.height * endCompression / 2f
+                    }
                     .cosGlass(shape)
                     .then(light.overlay)
                     .cosSliderFill(fraction, glass),
