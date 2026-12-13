@@ -29,21 +29,9 @@ object SqueezeEffectHapticsBuilder {
     private const val LOW_TICK_SCALE = 0.09f
     private const val QUICK_RISE_SCALE = 0.25f
     private const val TICK_SCALE = 1f
-    private const val CLICK_SCALE = 0.8f
 
     val VIBRATION_ATTRIBUTES =
         VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_HARDWARE_FEEDBACK).build()
-
-    fun createRumbleEffect(rumbleDuration: Int, lowTickDuration: Int): SqueezeEffectHaptics? {
-        // If the lowTickDuration is zero, the effect is not supported
-        if (lowTickDuration == 0) {
-            Log.d(TAG, "The LOW_TICK, primitive is not supported. No rumble added")
-            return null
-        }
-        val composition = VibrationEffect.startComposition()
-        addRumble(rumbleDuration, lowTickDuration, composition)
-        return SqueezeEffectHaptics(composition.compose())
-    }
 
     fun createZoomOutEffect(
         lowTickDuration: Int,
@@ -124,15 +112,8 @@ object SqueezeEffectHapticsBuilder {
         composition.addPrimitive(Composition.PRIMITIVE_TICK, TICK_SCALE, RISE_TO_TICK_DELAY)
     }
 
-    fun createLppIndicatorEffect(): SqueezeEffectHaptics {
-        val composition = VibrationEffect.startComposition()
-        composition.addPrimitive(
-            Composition.PRIMITIVE_CLICK,
-            /*scale=*/ CLICK_SCALE,
-            /*delay=*/ 0,
-        )
-        return SqueezeEffectHaptics(composition.compose())
-    }
+    fun createLppIndicatorEffect() =
+        SqueezeEffectHaptics(VibrationEffect.get(VibrationEffect.EFFECT_CLICK))
 
     fun createDefaultAssistantEffect(supportsRiseEffect: Boolean): SqueezeEffectHaptics {
         if (supportsRiseEffect) {

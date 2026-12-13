@@ -215,7 +215,7 @@ class TopLevelWindowEffectsTest : SysuiTestCase() {
             assertThat(vibratorHelper.hasVibratedWithEffects(zoomOutHaptics.vibration)).isFalse()
             assertThat(vibratorHelper.hasVibratedWithEffects(lppIndicatorEffect.vibration))
                 .isFalse()
-            assertThat(vibratorHelper.timesCancelled).isEqualTo(timesCancelledBefore + 1)
+            assertThat(vibratorHelper.timesCancelled).isEqualTo(timesCancelledBefore)
         }
 
     @Test
@@ -283,9 +283,7 @@ class TopLevelWindowEffectsTest : SysuiTestCase() {
             fakeSqueezeEffectRepository.isPowerButtonPressedAsSingleGesture.value = false
             runCurrent() // Triggers cancelSqueeze, but it should not interrupt
 
-            // On long-press the LPP haptic effect plays cancelling any previous haptic effect
-            var expectedCancellations = timesCancelledBefore + 1
-            assertThat(vibratorHelper.timesCancelled).isEqualTo(expectedCancellations)
+            assertThat(vibratorHelper.totalVibrations).isEqualTo(1)
             assertThat(vibratorHelper.hasVibratedWithEffects(lppIndicatorEffect.vibration)).isTrue()
 
             // Animation continues: complete inward animation
@@ -294,14 +292,11 @@ class TopLevelWindowEffectsTest : SysuiTestCase() {
             assertThat(fakeAppZoomOut.lastTopLevelProgress).isEqualTo(1f)
 
             // Animation continues: complete outward animation (triggered by inward animation's end)
-            // ZoomOut haptics have been played at this point after cancelling any previous
-            // vibration job
             animatorTestRule.advanceTimeBy(DEFAULT_OUTWARD_EFFECT_DURATION_MS)
-            expectedCancellations++
             runCurrent()
             assertThat(fakeAppZoomOut.lastTopLevelProgress).isEqualTo(0f)
-            assertThat(vibratorHelper.hasVibratedWithEffects(zoomOutHaptics.vibration)).isTrue()
-            assertThat(vibratorHelper.timesCancelled).isEqualTo(expectedCancellations)
+            assertThat(vibratorHelper.totalVibrations).isEqualTo(1)
+            assertThat(vibratorHelper.timesCancelled).isEqualTo(timesCancelledBefore)
         }
 
     @Test
@@ -327,10 +322,8 @@ class TopLevelWindowEffectsTest : SysuiTestCase() {
             runCurrent()
             assertThat(fakeAppZoomOut.lastTopLevelProgress).isEqualTo(0f)
 
-            // ZoomOut Haptics play and are not cancelled when animation completes without
-            // interruption
-            assertThat(vibratorHelper.timesCancelled).isEqualTo(timesCancelledBefore + 1)
-            assertThat(vibratorHelper.hasVibratedWithEffects(zoomOutHaptics.vibration)).isTrue()
+            assertThat(vibratorHelper.totalVibrations).isEqualTo(0)
+            assertThat(vibratorHelper.timesCancelled).isEqualTo(timesCancelledBefore)
 
             // Release power button (does not affect completed animation)
             fakeSqueezeEffectRepository.isPowerButtonPressedAsSingleGesture.value = false
@@ -338,7 +331,7 @@ class TopLevelWindowEffectsTest : SysuiTestCase() {
         }
 
     @Test
-    fun animationInterruptsMidway_andHapticsAreCorrectlyCancelled() =
+    fun animationInterruptsMidway_withoutVibrating() =
         kosmos.runTest {
             val initialDelay = 50L
             fakeSqueezeEffectRepository.invocationEffectInitialDelayMs = initialDelay
@@ -362,8 +355,8 @@ class TopLevelWindowEffectsTest : SysuiTestCase() {
             fakeSqueezeEffectRepository.isPowerButtonPressedAsSingleGesture.value = false
             runCurrent() // Process button release, triggers cancelSqueeze
 
-            // cancelSqueeze calls hapticPlayer.cancel()
-            assertThat(vibratorHelper.timesCancelled).isEqualTo(timesCancelledBefore + 1)
+            assertThat(vibratorHelper.totalVibrations).isEqualTo(0)
+            assertThat(vibratorHelper.timesCancelled).isEqualTo(timesCancelledBefore)
 
             // Complete the cancellation (outward) animation
             animatorTestRule.advanceTimeBy(DEFAULT_OUTWARD_EFFECT_DURATION_MS)
@@ -526,6 +519,11 @@ class TopLevelWindowEffectsTest : SysuiTestCase() {
             runCurrent()
 
             assertThat(fakeAppZoomOut.lastTopLevelProgress).isGreaterThan(0f)
+            animatorTestRule.advanceTimeBy(
+                fakeSqueezeEffectRepository.getGestureInvocationEffectInAnimationDurationMillis()
+            )
+            runCurrent()
+            assertThat(vibratorHelper.hasVibratedWithEffects(zoomOutHaptics.vibration)).isTrue()
         }
 
     @Test
