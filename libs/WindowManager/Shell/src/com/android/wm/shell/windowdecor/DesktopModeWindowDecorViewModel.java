@@ -1468,12 +1468,12 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
     }
 
     /**
-     * Closes a pinned task and announces the new focused window if the task has been closed.
+     * Closes a pinned task by the user: the task goes to the back instead of being removed.
      *
      * @param task The pinned task to be closed.
      */
     private void closePinnedTask(RunningTaskInfo task) {
-        mPinnedLayerController.closeTask(task);
+        mPinnedLayerController.sendTaskToBack(task);
     }
 
     private void moveTaskToFront(ActivityManager.RunningTaskInfo taskInfo) {

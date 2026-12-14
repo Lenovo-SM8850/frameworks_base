@@ -143,7 +143,7 @@ class PinnedLayerController(
     }
     fun dismissMini(task: TaskInfo) {
         miniInteractions?.finishDismiss(task)
-        closeTask(task)
+        sendTaskToBack(task)
     }
     fun beginMiniPinch(task: TaskInfo, span: Float, x: Float, y: Float): Boolean =
         !keyguardShowing && !recentsRunning && !overviewShowing &&
@@ -1003,6 +1003,27 @@ class PinnedLayerController(
         wct.removeTask(task.token)
         val transition = transitions.startTransition(TRANSIT_CLOSE, wct, /* handler= */ null)
         activeTransitions[transition] = mutableSetOf(ActiveTransition.Unpin(task))
+        return true
+    }
+
+    /**
+     * Starts a transition that moves a pinned task to the back after the user closed its window.
+     *
+     * Unlike [closeTask] the task is not removed: it stays in Recents with its process alive.
+     *
+     * @param task a [TaskInfo] of the task to send to the back.
+     * @return `true` if the transition has been started, `false` otherwise.
+     */
+    fun sendTaskToBack(task: TaskInfo): Boolean {
+        if (isNotPinned(task.taskId)) {
+            logV("sendTaskToBack: the task=%s is not pinned. Skipping.", task)
+            return false
+        }
+
+        logV("sendTaskToBack: starting exit transition task=%s", task)
+        val transition = transitions.startTransition(TRANSIT_TO_BACK, getExitToBackWct(task), null)
+        activeTransitions[transition] = mutableSetOf(
+            ActiveTransition.Unpin(task, exitFloating = true))
         return true
     }
 

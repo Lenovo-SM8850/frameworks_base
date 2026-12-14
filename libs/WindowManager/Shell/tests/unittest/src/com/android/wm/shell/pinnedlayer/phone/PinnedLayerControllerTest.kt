@@ -1043,6 +1043,68 @@ class PinnedLayerControllerTest : ShellTestCase() {
     }
 
     @Test
+    fun sendTaskToBack_startsBackTransitionWithoutRemovingTask() {
+        val task = setupTask(bounds = Rect(100, 200, 900, 800), taskId = 201).apply { isFloatingWindow = true }
+        pinTask(task)
+
+        assertTrue(pinnedLayerController.sendTaskToBack(task))
+
+        val wct = argumentCaptor<WindowContainerTransaction>()
+        verify(transitions).startTransition(eq(TRANSIT_TO_BACK), wct.capture(), anyOrNull())
+        verify(transitions, never()).startTransition(eq(TRANSIT_CLOSE), any(), anyOrNull())
+        assertFalse(wct.firstValue.hierarchyOps.any {
+            it.type == WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_REMOVE_TASK
+        })
+        val change = requireNotNull(wct.firstValue.changes[task.token.asBinder()])
+        assertFalse(change.floatingWindow)
+        assertEquals(WINDOWING_MODE_UNDEFINED, change.windowingMode)
+        assertFalse(change.hidden)
+        assertFalse(wct.firstValue.hierarchyOps.any { it.toTop })
+    }
+
+    @Test
+    fun sendTaskToBack_notPinnedTask_returnsFalseWithoutTransition() {
+        val task = setupTask(taskId = 202)
+
+        assertFalse(pinnedLayerController.sendTaskToBack(task))
+
+        verify(transitions, never()).startTransition(any(), anyOrNull(), anyOrNull())
+    }
+
+    @Test
+    fun sendTaskToBack_afterTransitionReady_unpinsTask() {
+        val task = setupTask(bounds = Rect(100, 200, 900, 800), taskId = 203).apply { isFloatingWindow = true }
+        pinTask(task)
+        val transition = mock<IBinder>()
+        whenever(transitions.startTransition(eq(TRANSIT_TO_BACK), any(), anyOrNull()))
+            .thenReturn(transition)
+        pinnedLayerController.sendTaskToBack(task)
+
+        pinnedLayerController.onTransitionReady(transition,
+            TransitionInfo(TRANSIT_TO_BACK, FLAG_NONE), startTransaction, finishTransaction)
+
+        assertFalse(pinnedLayerController.getPinnedTasks().any { it.taskId == task.taskId })
+        assertFalse(pinnedLayerController.getActiveTransitions(transition).isEmpty())
+        pinnedLayerController.onTransitionFinished(transition, false)
+        assertTrue(pinnedLayerController.getActiveTransitions(transition).isEmpty())
+    }
+
+    @Test
+    fun closeTask_stillRemovesTask() {
+        val task = setupTask(bounds = Rect(100, 200, 900, 800), taskId = 204).apply { isFloatingWindow = true }
+        pinTask(task)
+
+        assertTrue(pinnedLayerController.closeTask(task))
+
+        val wct = argumentCaptor<WindowContainerTransaction>()
+        verify(transitions).startTransition(eq(TRANSIT_CLOSE), wct.capture(), anyOrNull())
+        verify(transitions, never()).startTransition(eq(TRANSIT_TO_BACK), any(), anyOrNull())
+        assertTrue(wct.firstValue.hierarchyOps.any {
+            it.type == WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_REMOVE_TASK
+        })
+    }
+
+    @Test
     fun rootBackAfterHomeFocus_doesNotTargetAnotherFloatingTask() {
         val home = setupTask().apply {
             isFloatingWindow = false

@@ -350,7 +350,8 @@ class DesktopModeWindowDecorViewModelTests : DesktopModeWindowDecorViewModelTest
         val view = mock<View> { on { id } doReturn R.id.close_window }
         onClickListenerCaptor.firstValue.onClick(view)
 
-        verify(mockPinnedLayerController).closeTask(decor.taskInfo)
+        verify(mockPinnedLayerController).sendTaskToBack(decor.taskInfo)
+        verify(mockPinnedLayerController, never()).closeTask(decor.taskInfo)
     }
 
     @Test
