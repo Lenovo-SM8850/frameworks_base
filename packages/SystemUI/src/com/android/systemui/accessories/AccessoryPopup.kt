@@ -172,9 +172,14 @@ constructor(
         if (shownKey != key || content == newContent) {
             return
         }
+        val oldDurationMs = content?.durationMs
         content = newContent
         crossfade(shownPill)
         bindInteraction(shownPill, newContent)
+        if (newContent.durationMs != oldDurationMs) {
+            mainHandler.removeCallbacks(dismissRunnable)
+            mainHandler.postDelayed(dismissRunnable, newContent.durationMs)
+        }
     }
 
     fun dismiss(key: String) {
