@@ -148,7 +148,23 @@ object MobileIconBinder {
                 view.requestLayout()
             }
             mobileHdView.isVisible = showInlineHd && !hdInLabel
-            mobileHdSpace.isVisible = mobileHdView.isVisible
+            mobileHdSpace.isVisible = mobileHdView.isVisible && typeVisibility != VISIBLE
+
+            // A network type drawn as bare glyphs needs less room before the signal icon than
+            // one on a background.
+            val typeParams = networkTypeContainer.layoutParams as MarginLayoutParams
+            val typeMarginEnd =
+                view.resources.getDimensionPixelSize(
+                    if (useCosLabel || viewModel.networkTypeBackground.value != null) {
+                        R.dimen.status_bar_mobile_type_container_margin_end
+                    } else {
+                        R.dimen.status_bar_mobile_type_signal_margin_end
+                    }
+                )
+            if (NewStatusBarIcons.isEnabled && typeParams.marginEnd != typeMarginEnd) {
+                typeParams.marginEnd = typeMarginEnd
+                networkTypeContainer.layoutParams = typeParams
+            }
 
             // The mark covers the upper corner of the signal icon. Move the icon along until
             // its rising edge is clear of the mark.

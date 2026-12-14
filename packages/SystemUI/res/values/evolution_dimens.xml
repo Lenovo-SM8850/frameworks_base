@@ -16,6 +16,8 @@
     <dimen name="status_bar_hd_badge_margin_end">3.5sp</dimen>
     <!-- The same badge next to the signal icon, while no network type is shown -->
     <dimen name="status_bar_hd_badge_signal_margin_end">6sp</dimen>
+    <!-- Gap between a network type icon without background and the signal icon -->
+    <dimen name="status_bar_mobile_type_signal_margin_end">3sp</dimen>
     <!-- How far the signal icon moves along under the HD calling mark in its upper corner -->
     <dimen name="status_bar_mobile_hd_signal_inset">3sp</dimen>
 
