@@ -18,6 +18,7 @@ package com.android.systemui.statusbar.quickactions.media.ui.view
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -490,6 +491,7 @@ internal class RedesignedMediaView(context: Context) : ViewGroup(context) {
         private var downAt = -1000L
         private var releaseAt = -1000L
         private var releasedPress = 0f
+        private var iconScale = 1f
 
         init {
             isFocusable = true
@@ -501,6 +503,10 @@ internal class RedesignedMediaView(context: Context) : ViewGroup(context) {
         }
 
         fun bind(value: Action?) {
+            // Only the outer slots draw the app's own icons.
+            if ((index == 0 || index == 4) && value?.icon !== action?.icon) {
+                iconScale = value?.icon?.let(::paddedIconScale) ?: 1f
+            }
             action = value
             // An action with no icon, label or run only holds the slot's place.
             val placeholder =
@@ -573,7 +579,7 @@ internal class RedesignedMediaView(context: Context) : ViewGroup(context) {
                 else -> {
                     val icon = action?.icon
                     if (icon != null) {
-                        val half = side * .3f
+                        val half = side * .3f * iconScale
                         // Fit the icon's own aspect ratio into the square icon box.
                         val w = icon.intrinsicWidth
                         val h = icon.intrinsicHeight
@@ -697,8 +703,53 @@ internal class RedesignedMediaView(context: Context) : ViewGroup(context) {
         paint.strokeWidth = 0f
     }
 
+    /**
+     * How much to enlarge an app's action icon so that a glyph with wide transparent padding
+     * comes out as large as one that fills its box.
+     */
+    private fun paddedIconScale(icon: Drawable): Float {
+        val w = icon.intrinsicWidth
+        val h = icon.intrinsicHeight
+        val size = ICON_PROBE_SIZE
+        val probeW = if (w > 0 && h > 0 && w < h) size * w / h else size
+        val probeH = if (w > 0 && h > 0 && h < w) size * h / w else size
+        if (probeW <= 0 || probeH <= 0) return 1f
+        val bitmap = Bitmap.createBitmap(probeW, probeH, Bitmap.Config.ARGB_8888)
+        val oldAlpha = icon.alpha
+        val oldBounds = icon.copyBounds()
+        icon.alpha = 255
+        icon.setBounds(0, 0, probeW, probeH)
+        icon.draw(Canvas(bitmap))
+        icon.bounds = oldBounds
+        icon.alpha = oldAlpha
+        val pixels = IntArray(probeW * probeH)
+        bitmap.getPixels(pixels, 0, probeW, 0, 0, probeW, probeH)
+        bitmap.recycle()
+        var left = probeW
+        var top = probeH
+        var right = -1
+        var bottom = -1
+        for (y in 0 until probeH) {
+            for (x in 0 until probeW) {
+                if (pixels[y * probeW + x] ushr 24 >= 0x20) {
+                    if (x < left) left = x
+                    if (x > right) right = x
+                    if (y < top) top = y
+                    if (y > bottom) bottom = y
+                }
+            }
+        }
+        if (right < left) return 1f
+        val filled = maxOf(right - left + 1, bottom - top + 1) / size.toFloat()
+        return (ICON_GLYPH_FILL / filled).coerceIn(1f, 2f)
+    }
+
     private fun formatTime(position: Long) =
         DateUtils.formatElapsedTime(position.coerceAtLeast(0L) / 1000L)
 
     private fun dp(value: Float) = (value * density).roundToInt()
 }
+
+private const val ICON_PROBE_SIZE = 48
+/** The share of its box a glyph fills in an icon without extra padding. */
+private const val ICON_GLYPH_FILL = .75f
