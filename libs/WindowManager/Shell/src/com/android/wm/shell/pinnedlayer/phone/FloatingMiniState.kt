@@ -29,22 +29,38 @@ class FloatingMiniState {
             bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(),
             bounds.bottom.toFloat(), stable, threshold)
 
-        /** Expanded windows use their own edges; the drag direction picks among reached corners. */
-        fun dragCorner(bounds: Rect, stable: Rect, threshold: Int, travelX: Float = 0f,
-            travelY: Float = 0f): Corner? {
-            if (bounds.isEmpty || stable.isEmpty) return null
-            val left = bounds.left <= stable.left + threshold
-            val right = bounds.right >= stable.right - threshold
-            val top = bounds.top <= stable.top + threshold
-            val bottom = bounds.bottom >= stable.bottom - threshold
-            return Corner.entries.filter {
-                when (it) {
-                    Corner.TOP_LEFT -> left && top
-                    Corner.TOP_RIGHT -> right && top
-                    Corner.BOTTOM_LEFT -> left && bottom
-                    Corner.BOTTOM_RIGHT -> right && bottom
-                }
-            }.maxByOrNull { cornerTravel(it, travelX, travelY) }
+        /** Whether a point is in [corner]'s zone: the [mini] snapped there, open past its display edges. */
+        fun inCornerZone(x: Int, y: Int, mini: Rect, stable: Rect, corner: Corner,
+            margin: Int): Boolean {
+            val zone = snap(mini, stable, corner, margin)
+            val left = corner == Corner.TOP_LEFT || corner == Corner.BOTTOM_LEFT
+            val top = corner == Corner.TOP_LEFT || corner == Corner.TOP_RIGHT
+            return (if (left) x < zone.right else x >= zone.left) &&
+                (if (top) y < zone.bottom else y >= zone.top)
+        }
+
+        /**
+         * Corner an expanded window takes while dragged by its handle, the top centre of [end]:
+         * the nearest stable corner whose zone holds the handle. A drag that started in that zone
+         * also needs [threshold] of travel toward the corner.
+         */
+        fun handleCorner(start: Rect, end: Rect, mini: Rect, stable: Rect, margin: Int,
+            threshold: Int): Corner? {
+            if (end.isEmpty || stable.isEmpty || mini.isEmpty) return null
+            val x = end.centerX()
+            val y = end.top
+            val corner = Corner.entries.filter { inCornerZone(x, y, mini, stable, it, margin) }
+                .minByOrNull {
+                    val dx = (if (it == Corner.TOP_LEFT || it == Corner.BOTTOM_LEFT)
+                        stable.left else stable.right) - x.toDouble()
+                    val dy = (if (it == Corner.TOP_LEFT || it == Corner.TOP_RIGHT)
+                        stable.top else stable.bottom) - y.toDouble()
+                    dx * dx + dy * dy
+                } ?: return null
+            if (inCornerZone(start.centerX(), start.top, mini, stable, corner, margin) &&
+                cornerTravel(corner, (end.left - start.left).toFloat(),
+                    (end.top - start.top).toFloat()) < threshold) return null
+            return corner
         }
 
         /** Signed travel toward [corner]. */
@@ -54,10 +70,6 @@ class FloatingMiniState {
             Corner.BOTTOM_LEFT -> -x + y
             Corner.BOTTOM_RIGHT -> x + y
         }
-
-        /** Large windows sit near corners anyway, so reaching one also takes a deliberate drag. */
-        fun needsCornerTravel(bounds: Rect, stable: Rect): Boolean =
-            bounds.width().toFloat() * bounds.height() / stable.width() / stable.height() > .2f
 
         private fun corner(left: Float, top: Float, right: Float, bottom: Float,
             stable: Rect, threshold: Int): Corner? {

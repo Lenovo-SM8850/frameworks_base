@@ -210,10 +210,11 @@ class FloatingMiniController(
     }
 
     fun getDragTarget(task: TaskInfo, start: Rect, end: Rect): DragTarget? =
-        getDragTarget(task, start, end, false, requireTravel = true)
+        getDragTarget(task, start, end, false)
 
+    /** One decision for preview and release: an expanded window follows its held handle. */
     private fun getDragTarget(task: TaskInfo, start: Rect, end: Rect,
-        allowUnmoved: Boolean, requireTravel: Boolean = false): DragTarget? {
+        allowUnmoved: Boolean): DragTarget? {
         if (!task.isFloatingWindow || (!allowUnmoved && start == end) ||
             task.taskId !in leashes) return null
         val entry = state.get(task.userId, task.taskId)
@@ -223,18 +224,11 @@ class FloatingMiniController(
         if (stable.isEmpty) return null
         val margin = (8 * density(task)).toInt()
         val threshold = cornerThreshold(task)
-        val travelX = (end.left - start.left).toFloat()
-        val travelY = (end.top - start.top).toFloat()
-        val corner = if (entry == null) {
-            FloatingMiniState.dragCorner(end, stable, threshold, travelX, travelY)
-        } else FloatingMiniState.corner(end, stable, threshold)
-        if (corner == null) return null
-        // The preview shows only what a caption release, checked by onDragEnded, would accept.
-        if (requireTravel && entry == null && FloatingMiniState.needsCornerTravel(end, stable) &&
-            !hasCornerTravel(travelX, travelY, stable, corner)) return null
         val scale = entry?.scale ?: minimum(task, stable)
         val sized = if (entry == null) FloatingMiniState.sized(
             task.configuration.windowConfiguration.bounds, scale, end.left, end.top) else Rect(end)
+        val corner = (if (entry == null) FloatingMiniState.handleCorner(start, end, sized, stable,
+            margin, threshold) else FloatingMiniState.corner(end, stable, threshold)) ?: return null
         val fallback = FloatingMiniState.snap(sized, stable, corner, margin)
         val occupied = occupiedMiniBounds(task)
         val bounds = FloatingMiniState.tidyBounds(fallback, sized, stable, margin, occupied,
@@ -269,28 +263,16 @@ class FloatingMiniController(
         return DragTarget(bounds, miniScale, radius, corner)
     }
 
-    private fun hasCornerTravel(dx: Float, dy: Float, stable: Rect,
-        corner: FloatingMiniState.Corner?): Boolean {
-        if (!dx.isFinite() || !dy.isFinite()) return false
-        if (corner == null) return false
-        return FloatingMiniState.cornerTravel(corner, dx, dy) >=
-            min(stable.width(), stable.height()) / 4f
-    }
-
+    /** The target a caption release at [end] takes; it is the same decision the preview shows. */
     private fun captionDropTarget(task: TaskInfo, start: Rect, end: Rect,
-        captionTravel: android.graphics.PointF?, stable: Rect): DragTarget? {
-        val target = getDragTarget(task, start, end, captionTravel != null) ?: return null
-        if (captionTravel != null && FloatingMiniState.needsCornerTravel(end, stable) &&
-            !hasCornerTravel(captionTravel.x, captionTravel.y, stable, target.corner)) return null
-        return target
-    }
+        captionTravel: android.graphics.PointF?): DragTarget? =
+        getDragTarget(task, start, end, captionTravel != null)
 
     /** Whether releasing an expanded window's caption here would turn it into a mini window. */
     fun acceptsCaptionDrop(task: TaskInfo, start: Rect, end: Rect,
         captionTravel: android.graphics.PointF?): Boolean {
         if (task.taskId !in leashes || state.get(task.userId, task.taskId) != null) return false
-        val stable = stable(task)
-        return !stable.isEmpty && captionDropTarget(task, start, end, captionTravel, stable) != null
+        return !stable(task).isEmpty && captionDropTarget(task, start, end, captionTravel) != null
     }
 
     @JvmOverloads
@@ -305,7 +287,7 @@ class FloatingMiniController(
         val margin = (8 * density(task)).toInt()
         val corner = FloatingMiniState.corner(end, stable, cornerThreshold(task))
         if (entry == null) {
-            val target = captionDropTarget(task, start, end, captionTravel, stable) ?: return false
+            val target = captionDropTarget(task, start, end, captionTravel) ?: return false
             val restore = FloatingWindowGeometry.movedBaseBounds(
                 task.floatingWindowRestoreBounds, start, end) ?: task.floatingWindowRestoreBounds
             enter(task, FloatingMiniState.clamp(restore, stable),

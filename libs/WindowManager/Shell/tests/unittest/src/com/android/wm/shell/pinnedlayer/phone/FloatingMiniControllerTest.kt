@@ -145,7 +145,7 @@ class FloatingMiniControllerTest : ShellTestCase() {
         verify(h.transaction, times(2)).setPosition(h.leash, -332f, 108f)
     }
 
-    @Test fun captionDrag_shortLargeWindowNudgeDoesNotEnterMini() {
+    @Test fun captionDrag_largeWindowEdgesAtACornerDoNotEnterMiniWithTheHandleOutsideTheZone() {
         val h = Harness()
         h.state.remove(h.task.userId, h.task.taskId)
         h.task.configuration.windowConfiguration.setBounds(Rect(0, 0, 2242, 1401))
@@ -166,26 +166,61 @@ class FloatingMiniControllerTest : ShellTestCase() {
         verify(h.animator, never()).start()
     }
 
-    @Test fun captionDrag_mediumWindowEntersBottomCornersIncludingClampedTravel() {
+    @Test fun captionDrag_handleInsideACornerZoneEntersMiniAtThatCorner() {
         for (right in listOf(false, true)) {
-            for (clamped in listOf(false, true)) {
-                val h = Harness()
-                h.state.remove(h.task.userId, h.task.taskId)
-                h.task.floatingWindowScale = .75f
-                h.task.floatingWindowPosition.set(100, 200)
-                val end = if (right) Rect(600, 1000, 1200, 1900)
-                    else Rect(0, 1000, 600, 1900)
-                val start = if (clamped) Rect(end) else Rect(100, 200, 700, 1100)
-                h.task.floatingWindowPosition.set(start.left, start.top)
-                val travel = android.graphics.PointF(if (right) 500f else -100f, 800f)
+            val h = Harness()
+            h.state.remove(h.task.userId, h.task.taskId)
+            h.task.floatingWindowScale = .75f
+            h.task.floatingWindowPosition.set(100, 200)
+            // The mini is 360x540: the bottom zones start at y 1352, x below 368 or from 832.
+            val end = if (right) Rect(600, 1352, 1200, 2252) else Rect(-100, 1352, 500, 2252)
+            val start = Rect(100, 200, 700, 1100)
+            val travel = android.graphics.PointF(if (right) 500f else -200f, 1152f)
 
-                assertThat(h.controller.onDragEnded(h.task, start, end, travel)).isTrue()
+            val preview = requireNotNull(h.controller.getDragTarget(h.task, start, end))
+            assertThat(h.controller.acceptsCaptionDrop(h.task, start, end, travel)).isTrue()
+            assertThat(h.controller.onDragEnded(h.task, start, end, travel)).isTrue()
 
-                assertThat(h.state.get(h.task.userId, h.task.taskId)).isNotNull()
-                verify(h.animator).start()
-                h.animatorListener.onAnimationEnd(h.animator)
-            }
+            val corner = if (right) FloatingMiniState.Corner.BOTTOM_RIGHT
+                else FloatingMiniState.Corner.BOTTOM_LEFT
+            assertThat(preview.corner).isEqualTo(corner)
+            assertThat(requireNotNull(h.state.get(h.task.userId, h.task.taskId)).bounds)
+                .isEqualTo(preview.bounds)
+            verify(h.animator).start()
+            h.animatorListener.onAnimationEnd(h.animator)
         }
+    }
+
+    @Test fun captionDrag_handleBeyondTheDisplayEdgeAtACornerEntersMini() {
+        val h = Harness()
+        h.state.remove(h.task.userId, h.task.taskId)
+        h.task.floatingWindowScale = .75f
+        val start = Rect(100, 200, 700, 1100)
+        val end = Rect(1100, 1500, 1700, 2400)
+        assertThat(requireNotNull(h.controller.getDragTarget(h.task, start, end)).corner)
+            .isEqualTo(FloatingMiniState.Corner.BOTTOM_RIGHT)
+        assertThat(h.controller.onDragEnded(h.task, start, end)).isTrue()
+    }
+
+    @Test fun captionDrag_startedInsideTheZoneNeedsTravelTowardTheCorner() {
+        val h = Harness()
+        h.state.remove(h.task.userId, h.task.taskId)
+        h.task.floatingWindowScale = .75f
+        val travel = android.graphics.PointF(0f, 0f)
+        // Parked with the handle in the top-left zone: H0 is (250, 200).
+        val start = Rect(-50, 200, 550, 1100)
+        val away = Rect(start).apply { offset(20, 20) }
+        val nudge = Rect(start).apply { offset(-14, -13) }
+        val toward = Rect(start).apply { offset(-14, -14) }
+        for (end in listOf(away, nudge)) {
+            assertThat(h.controller.getDragTarget(h.task, start, end)).isNull()
+            assertThat(h.controller.acceptsCaptionDrop(h.task, start, end, travel)).isFalse()
+            assertThat(h.controller.onDragEnded(h.task, start, end, travel)).isFalse()
+        }
+        val preview = requireNotNull(h.controller.getDragTarget(h.task, start, toward))
+        assertThat(preview.corner).isEqualTo(FloatingMiniState.Corner.TOP_LEFT)
+        assertThat(h.controller.acceptsCaptionDrop(h.task, start, toward, travel)).isTrue()
+        assertThat(h.controller.onDragEnded(h.task, start, toward, travel)).isTrue()
     }
 
     @Test fun cornerDropRestore_leavesExpandedGeometryAvailableForCornerResize() {
@@ -194,9 +229,9 @@ class FloatingMiniControllerTest : ShellTestCase() {
         h.task.floatingWindowScale = .75f
         h.task.floatingWindowPosition.set(100, 200)
         val start = Rect(h.task.presentationBounds)
-        val end = Rect(600, 1000, 1200, 1900)
+        val end = Rect(600, 1352, 1200, 2252)
         assertThat(h.controller.onDragEnded(h.task, start, end,
-            android.graphics.PointF(500f, 800f))).isTrue()
+            android.graphics.PointF(500f, 1152f))).isTrue()
         h.animatorListener.onAnimationEnd(h.animator)
         h.controller.restore(h.task)
         h.animatorListener.onAnimationEnd(h.animator)
@@ -212,22 +247,26 @@ class FloatingMiniControllerTest : ShellTestCase() {
         assertThat(resized.visible).isNotEqualTo(restored.presentationBounds)
     }
 
-    @Test fun largeCaptionDrag_previewAndReleaseNeedTheSameCornerTravel() {
+    @Test fun largeCaptionDrag_previewAndReleaseShareTheHandleDecision() {
         val h = Harness()
         h.state.remove(h.task.userId, h.task.taskId)
         h.task.configuration.windowConfiguration.setBounds(Rect(0, 0, 1000, 1200))
         h.task.floatingWindowScale = 1f
         h.task.floatingWindowPosition.set(100, 300)
         val start = Rect(h.task.presentationBounds)
-        val near = Rect(190, 690, 1190, 1890)
-        val early = Rect(200, 700, 1200, 1900)
-        assertThat(h.controller.getDragTarget(h.task, near, early)).isNull()
-        assertThat(h.controller.onDragEnded(h.task, near, early,
+        // The edges reach the bottom-right corner, the handle (690, 690) is far from it.
+        val early = Rect(190, 690, 1190, 1890)
+        assertThat(h.controller.getDragTarget(h.task, start, early)).isNull()
+        assertThat(h.controller.acceptsCaptionDrop(h.task, start, early, null)).isFalse()
+        assertThat(h.controller.onDragEnded(h.task, start, early,
             android.graphics.PointF(10f, 10f))).isFalse()
-        val end = Rect(500, 1100, 1500, 2300)
+        // The mini is 360x432: the bottom-right zone is x from 832 and y from 1460.
+        val end = Rect(500, 1460, 1500, 2660)
         val preview = requireNotNull(h.controller.getDragTarget(h.task, start, end))
+        assertThat(h.controller.acceptsCaptionDrop(h.task, start, end,
+            android.graphics.PointF(400f, 1160f))).isTrue()
         assertThat(h.controller.onDragEnded(h.task, start, end,
-            android.graphics.PointF(400f, 800f))).isTrue()
+            android.graphics.PointF(400f, 1160f))).isTrue()
         assertThat(requireNotNull(h.state.get(h.task.userId, h.task.taskId)).bounds)
             .isEqualTo(preview.bounds)
     }

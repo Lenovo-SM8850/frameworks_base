@@ -16,33 +16,77 @@ class FloatingMiniStateTest {
     private val stable = Rect(0, 100, 1200, 1900)
     private val logical = Rect(100, 200, 900, 1400)
 
-    @Test fun dragCorner_smallWindowsKeepTheOriginalCornerReference() {
-        val stable = Rect(0, 0, 1000, 1000)
-        for (corner in FloatingMiniState.Corner.values()) {
-            val bounds = FloatingMiniState.snap(Rect(0, 0, 400, 400), stable, corner, 48)
-            assertThat(FloatingMiniState.dragCorner(bounds, stable, 48)).isEqualTo(corner)
-        }
+    private val area = Rect(0, 0, 1000, 1000)
+    private val mini = Rect(0, 0, 300, 400)
+
+    private fun handleCorner(start: Rect, end: Rect, area: Rect = this.area) =
+        FloatingMiniState.handleCorner(start, end, mini, area, 10, 28)
+
+    /** A window [w] wide whose handle, the top centre, is at ([x], [y]). */
+    private fun held(x: Int, y: Int, w: Int = 800) = Rect(x - w / 2, y, x + w / 2, y + 900)
+
+    @Test fun cornerZone_isTheSnappedMiniOpenPastTheDisplayEdges() {
+        val tl = FloatingMiniState.Corner.TOP_LEFT
+        val br = FloatingMiniState.Corner.BOTTOM_RIGHT
+        assertThat(FloatingMiniState.inCornerZone(309, 409, mini, area, tl, 10)).isTrue()
+        assertThat(FloatingMiniState.inCornerZone(310, 409, mini, area, tl, 10)).isFalse()
+        assertThat(FloatingMiniState.inCornerZone(309, 410, mini, area, tl, 10)).isFalse()
+        assertThat(FloatingMiniState.inCornerZone(-500, -500, mini, area, tl, 10)).isTrue()
+        assertThat(FloatingMiniState.inCornerZone(690, 590, mini, area, br, 10)).isTrue()
+        assertThat(FloatingMiniState.inCornerZone(689, 590, mini, area, br, 10)).isFalse()
+        assertThat(FloatingMiniState.inCornerZone(1500, 1500, mini, area, br, 10)).isTrue()
     }
 
-    @Test fun dragCorner_largeWindowsFollowTheDragDirection() {
-        val stable = Rect(0, 0, 1000, 1000)
-        val bounds = Rect(10, 10, 990, 990)
-        assertThat(FloatingMiniState.dragCorner(bounds, stable, 48, -100f, -100f))
+    @Test fun handleCorner_needsTheHandleInsideTheZoneNotTheWindowEdges() {
+        // The window edges reach every corner, but the handle is at the top centre.
+        val end = Rect(0, 0, 1000, 1000)
+        assertThat(handleCorner(Rect(100, 100, 900, 900), end)).isNull()
+        assertThat(handleCorner(Rect(100, 100, 900, 900), held(200, 300)))
             .isEqualTo(FloatingMiniState.Corner.TOP_LEFT)
-        assertThat(FloatingMiniState.dragCorner(bounds, stable, 48, 100f, -100f))
+        assertThat(handleCorner(Rect(100, 100, 900, 900), held(800, 300)))
             .isEqualTo(FloatingMiniState.Corner.TOP_RIGHT)
-        assertThat(FloatingMiniState.dragCorner(bounds, stable, 48, -100f, 100f))
+        assertThat(handleCorner(Rect(100, 100, 900, 900), held(200, 700)))
             .isEqualTo(FloatingMiniState.Corner.BOTTOM_LEFT)
-        assertThat(FloatingMiniState.dragCorner(bounds, stable, 48, 100f, 100f))
+        assertThat(handleCorner(Rect(100, 100, 900, 900), held(800, 700)))
             .isEqualTo(FloatingMiniState.Corner.BOTTOM_RIGHT)
-        assertThat(FloatingMiniState.dragCorner(Rect(), stable, 48)).isNull()
-        assertThat(FloatingMiniState.dragCorner(bounds, Rect(), 48)).isNull()
     }
 
-    @Test fun needsCornerTravel_onlyAboveOneFifthOfTheDisplay() {
-        val stable = Rect(0, 0, 1000, 1000)
-        assertThat(FloatingMiniState.needsCornerTravel(Rect(0, 0, 400, 500), stable)).isFalse()
-        assertThat(FloatingMiniState.needsCornerTravel(Rect(0, 0, 500, 500), stable)).isTrue()
+    @Test fun handleCorner_countsAHandleBeyondTheDisplayEdge() {
+        val start = Rect(100, 100, 900, 900)
+        assertThat(handleCorner(start, held(-300, -200)))
+            .isEqualTo(FloatingMiniState.Corner.TOP_LEFT)
+        assertThat(handleCorner(start, held(1400, 1300)))
+            .isEqualTo(FloatingMiniState.Corner.BOTTOM_RIGHT)
+    }
+
+    @Test fun handleCorner_startedInsideTheZoneNeedsTravelTowardTheCorner() {
+        val start = held(200, 300)
+        assertThat(handleCorner(start, Rect(start).apply { offset(10, 10) })).isNull()
+        assertThat(handleCorner(start, Rect(start).apply { offset(30, 0) })).isNull()
+        assertThat(handleCorner(start, Rect(start).apply { offset(-14, -14) }))
+            .isEqualTo(FloatingMiniState.Corner.TOP_LEFT)
+        assertThat(handleCorner(start, Rect(start).apply { offset(-27, 0) })).isNull()
+        assertThat(handleCorner(start, Rect(start).apply { offset(-28, 0) }))
+            .isEqualTo(FloatingMiniState.Corner.TOP_LEFT)
+        // Entering the zone from outside needs no travel beyond reaching it.
+        assertThat(handleCorner(held(500, 500), held(200, 300)))
+            .isEqualTo(FloatingMiniState.Corner.TOP_LEFT)
+    }
+
+    @Test fun handleCorner_overlappingZonesPickTheNearestStableCorner() {
+        val area = Rect(0, 0, 500, 500)
+        // The mini is wider and taller than half the area, so all zones overlap at the centre.
+        val start = Rect(0, 0, 100, 100)
+        assertThat(handleCorner(start, held(100, 100), area)).isEqualTo(FloatingMiniState.Corner.TOP_LEFT)
+        assertThat(handleCorner(start, held(400, 100), area)).isEqualTo(FloatingMiniState.Corner.TOP_RIGHT)
+        assertThat(handleCorner(start, held(100, 400), area)).isEqualTo(FloatingMiniState.Corner.BOTTOM_LEFT)
+        assertThat(handleCorner(start, held(400, 400), area)).isEqualTo(FloatingMiniState.Corner.BOTTOM_RIGHT)
+    }
+
+    @Test fun handleCorner_emptyInputsHaveNoCorner() {
+        val start = Rect(100, 100, 900, 900)
+        assertThat(handleCorner(start, Rect())).isNull()
+        assertThat(handleCorner(start, held(200, 300), Rect())).isNull()
     }
 
     @Test fun cornerThreshold_requiresBothEdgesAndIncludesBoundary() {
