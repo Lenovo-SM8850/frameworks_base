@@ -942,9 +942,6 @@ public class InputManagerService extends IInputManager.Stub
         if (flags == 0) {
             return monitorGestureInput(monitorToken, requestedName, displayId);
         }
-        if (Binder.getCallingUid() != Process.SYSTEM_UID) {
-            throw new SecurityException("Gesture monitor flags require the system UID");
-        }
         mContext.enforceCallingPermission(Manifest.permission.MONITOR_INPUT,
                 "monitorGestureInputWithFlags()");
         return createGestureInputMonitor(monitorToken, requestedName, displayId, true);
