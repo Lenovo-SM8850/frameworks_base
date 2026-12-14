@@ -70,25 +70,13 @@
             android:layout_marginEnd="1sp"
             android:visibility="gone"
             >
-            <!-- Align both labels at the start. The HD end margin reserves room for
-                 the first signal bar and a gap even when the network label is narrow. -->
             <ImageView
                 android:id="@+id/mobile_type"
                 android:layout_height="@dimen/status_bar_mobile_type_size"
                 android:layout_width="wrap_content"
-                android:layout_gravity="start|center_vertical"
+                android:layout_gravity="center_vertical"
                 android:adjustViewBounds="true"
                 />
-            <ImageView
-                android:id="@+id/mobile_type_hd"
-                android:layout_width="7.5sp"
-                android:layout_height="5sp"
-                android:layout_gravity="start|center_vertical"
-                android:layout_marginEnd="3.5sp"
-                android:layout_marginTop="3.25sp"
-                android:src="@drawable/ic_hd_calling"
-                android:contentDescription="@string/status_bar_hd_calling"
-                android:visibility="gone" />
         </FrameLayout>
         <Space
             android:id="@+id/mobile_hd_space"

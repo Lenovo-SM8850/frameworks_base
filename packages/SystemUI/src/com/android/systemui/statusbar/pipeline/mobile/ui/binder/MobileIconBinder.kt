@@ -33,6 +33,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.settingslib.graph.SignalDrawable
+import com.android.systemui.common.shared.model.Icon
+import com.android.systemui.common.ui.binder.ContentDescriptionViewBinder
 import com.android.systemui.common.ui.binder.IconViewBinder
 import com.android.systemui.cos.CosFeature
 import com.android.systemui.cos.CosFeatures
@@ -47,6 +49,7 @@ import com.android.systemui.statusbar.pipeline.mobile.domain.model.SignalIconMod
 import com.android.systemui.statusbar.pipeline.mobile.ui.MobileViewLogger
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.LocationBasedMobileViewModel
 import com.android.systemui.statusbar.pipeline.shared.ui.CosNetworkTypeDrawable
+import com.android.systemui.statusbar.pipeline.shared.ui.cosNetworkTypeParts
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewBinding
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewVisibilityHelper
 import com.android.systemui.util.kotlin.pairwiseBy
@@ -90,25 +93,61 @@ object MobileIconBinder {
             drawable.level = packedState
             return packedState and 0xff
         }
-        val typeHdView = view.requireViewById<ImageView>(R.id.mobile_type_hd)
         val mobileHdView = view.requireViewById<ImageView>(R.id.mobile_hd)
         val mobileHdSpace = view.requireViewById<Space>(R.id.mobile_hd_space)
         val mobileHdBadgeView = view.requireViewById<ImageView>(R.id.mobile_hd_badge)
         val endSideRoamingView = view.requireViewById<ImageView>(R.id.mobile_roaming_updated)
         val dotView = view.requireViewById<StatusBarIconView>(R.id.status_bar_dot)
         val signalContainer = iconView.parent as View
+        var networkType: Icon.Resource? = null
+        var shownLabel: Any? = null
         var showInlineHd = false
 
-        // Keep the network label over the first bar. When it occupies the upper corner,
-        // place HD below the label instead of reserving another column before the bars.
+        // Keep the network label over the first bar. With the ColorOS bars HD is a part of
+        // that label: a line below the network type, or in its place while none is shown.
         fun updateCosLabelOverlap() {
-            val useCosLabel =
-                iconView.drawable === cosDrawable &&
-                    networkTypeContainer.isVisible &&
-                    networkTypeContainer.background == null &&
-                    networkTypeView.drawable is CosNetworkTypeDrawable
-            typeHdView.isVisible = showInlineHd && useCosLabel
-            mobileHdView.isVisible = showInlineHd && !useCosLabel
+            val type = networkType
+            val parts =
+                if (cosIcons.value && type != null) {
+                    cosNetworkTypeParts(view.context, type.resId)
+                } else {
+                    null
+                }
+            val cosBars =
+                iconView.drawable === cosDrawable && viewModel.networkTypeBackground.value == null
+            val hdInLabel = showInlineHd && cosBars && (parts != null || type == null)
+            val useCosLabel = cosBars && (parts != null || hdInLabel)
+            val label = Triple(type, parts, hdInLabel)
+            if (label == shownLabel) {
+                // The view already shows it.
+            } else if (parts != null || hdInLabel) {
+                networkTypeView.setImageDrawable(
+                    CosNetworkTypeDrawable(
+                        view.context,
+                        parts?.first.orEmpty(),
+                        parts?.second.orEmpty(),
+                        mobileTypeHeightSp,
+                        hdInLabel,
+                    )
+                )
+                val hdDescription =
+                    if (hdInLabel) view.context.getString(R.string.status_bar_hd_calling) else null
+                ContentDescriptionViewBinder.bind(type?.contentDescription, networkTypeView)
+                if (hdDescription != null) {
+                    networkTypeView.contentDescription =
+                        listOfNotNull(networkTypeView.contentDescription, hdDescription)
+                            .joinToString()
+                }
+            } else if (type != null) {
+                IconViewBinder.bind(type, networkTypeView)
+            }
+            shownLabel = label
+            val typeVisibility = if (type != null || hdInLabel) VISIBLE else GONE
+            if (networkTypeContainer.visibility != typeVisibility) {
+                networkTypeContainer.visibility = typeVisibility
+                view.requestLayout()
+            }
+            mobileHdView.isVisible = showInlineHd && !hdInLabel
             mobileHdSpace.isVisible = mobileHdView.isVisible
 
             val overlap =
@@ -283,45 +322,14 @@ object MobileIconBinder {
                         viewModel.networkTypeIcon
                             .combine(cosIcons) { dataTypeId, cos -> dataTypeId to cos }
                             .distinctUntilChanged()
-                            .collect { (dataTypeId, cos) ->
+                            .collect { (dataTypeId, _) ->
                                 viewModel.verboseLogger?.logBinderReceivedNetworkTypeIcon(
                                     view,
                                     viewModel.subscriptionId,
                                     dataTypeId,
                                 )
-                                dataTypeId?.let {
-                                    val parts =
-                                        if (cos) {
-                                            com.android.systemui.statusbar.pipeline.shared.ui
-                                                .cosNetworkTypeParts(view.context, it.resId)
-                                        } else {
-                                            null
-                                        }
-                                    if (parts != null) {
-                                        networkTypeView.setImageDrawable(
-                                            com.android.systemui.statusbar.pipeline.shared.ui
-                                                .CosNetworkTypeDrawable(
-                                                    view.context,
-                                                    parts.first,
-                                                    parts.second,
-                                                    mobileTypeHeightSp,
-                                                )
-                                        )
-                                        com.android.systemui.common.ui.binder
-                                            .ContentDescriptionViewBinder
-                                            .bind(it.contentDescription, networkTypeView)
-                                    } else {
-                                        IconViewBinder.bind(it, networkTypeView)
-                                    }
-                                }
-                                val prevVis = networkTypeContainer.visibility
-                                networkTypeContainer.visibility =
-                                    if (dataTypeId != null) VISIBLE else GONE
+                                networkType = dataTypeId
                                 updateCosLabelOverlap()
-
-                                if (prevVis != networkTypeContainer.visibility) {
-                                    view.requestLayout()
-                                }
                             }
                     }
 
@@ -406,7 +414,6 @@ object MobileIconBinder {
                             }
 
                             endSideRoamingView.imageTintList = tint
-                            typeHdView.imageTintList = tint
                             mobileHdView.imageTintList = tint
                             mobileHdBadgeView.imageTintList = tint
                             activityIn.imageTintList = tint

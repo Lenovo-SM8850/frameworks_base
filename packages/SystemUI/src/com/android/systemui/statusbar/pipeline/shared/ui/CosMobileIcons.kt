@@ -14,9 +14,11 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.util.LayoutDirection
 import android.util.TypedValue
 import kotlin.math.ceil
 
@@ -72,6 +74,9 @@ const val COS_LABEL_FONT_SP = 6.5f
 const val COS_LABEL_BOTTOM_SP = 6.5f
 const val COS_SUPERSCRIPT_SCALE = 0.8f
 const val COS_SUPERSCRIPT_SHIFT = 0.06f
+private const val COS_HD_LABEL = "HD"
+/** Room after the HD line for the first signal bar, which the label ends over, and a gap. */
+private const val COS_HD_BAR_CLEARANCE_SP = 3.5f
 
 private fun Context.sp(value: Float): Float =
     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
@@ -80,47 +85,109 @@ private fun Context.sp(value: Float): Float =
  * Network type label for the view-based status bar icon. As tall as the type view, with the
  * label at the top of the centred icon band, like ColorOS. As wide as its text, so that its end
  * can be laid out over the first bar.
+ *
+ * With [hd] the HD calling mark is a second line in the same type, down at the foot of the
+ * band, and the drawable stays wide enough to keep that line clear of the first bar. Without a
+ * network type the mark takes the label's place.
  */
 class CosNetworkTypeDrawable(
     private val context: Context,
     private val base: String,
     private val sup: String,
     private val heightSp: Float,
+    private val hd: Boolean = false,
 ) : Drawable() {
     private var tint: ColorStateList? = null
     private val paint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textSize = context.sp(COS_LABEL_FONT_SP)
             letterSpacing = -0.02f
         }
-    private val supPaint =
-        Paint(paint).apply { textSize = context.sp(COS_LABEL_FONT_SP * COS_SUPERSCRIPT_SCALE) }
+    private val supPaint = Paint(paint)
+    private val ink = Rect()
+
+    init {
+        scaleText()
+    }
+
+    /** Follows the font scale, as the band and the height do. */
+    private fun scaleText() {
+        paint.textSize = context.sp(COS_LABEL_FONT_SP)
+        supPaint.textSize = context.sp(COS_LABEL_FONT_SP * COS_SUPERSCRIPT_SCALE)
+    }
+
+    // The line at the top of the band, and the one at its foot when there are two.
+    private val top = if (base.isEmpty() && hd) COS_HD_LABEL else base
+    private val foot = if (base.isNotEmpty() && hd) COS_HD_LABEL else ""
+
+    /** Where the ink of [text] starts and ends after its first glyph is moved to the edge. */
+    private fun inkOf(text: String): Rect {
+        paint.getTextBounds(text, 0, text.length, ink)
+        return ink
+    }
+
+    private fun widthOf(text: String): Float =
+        if (text.isEmpty()) 0f else paint.measureText(text) - inkOf(text).left
 
     override fun getIntrinsicHeight(): Int = Math.round(context.sp(heightSp))
 
-    override fun getIntrinsicWidth(): Int =
-        ceil(paint.measureText(base) + (if (sup.isEmpty()) 0f else supPaint.measureText(sup)))
-            .toInt()
+    private fun topWidth(): Float =
+        widthOf(top) + (if (sup.isEmpty()) 0f else supPaint.measureText(sup))
+
+    override fun getIntrinsicWidth(): Int {
+        scaleText()
+        val footWidth =
+            if (foot.isEmpty()) 0f else widthOf(foot) + context.sp(COS_HD_BAR_CLEARANCE_SP)
+        return ceil(maxOf(topWidth(), footWidth)).toInt()
+    }
+
+    override fun onLayoutDirectionChanged(layoutDirection: Int): Boolean {
+        invalidateSelf()
+        return true
+    }
 
     override fun draw(canvas: Canvas) {
         val color = tint?.getColorForState(state, tint!!.defaultColor) ?: 0xFFFFFFFF.toInt()
         paint.color = color
         supPaint.color = color
         val box = getBounds()
+        val width = intrinsicWidth.toFloat()
         val scale = box.height() / intrinsicHeight.toFloat()
         canvas.save()
         canvas.translate(box.left.toFloat(), box.top.toFloat())
         canvas.scale(scale, scale)
-        val bandTop = (intrinsicHeight - context.sp(COS_ICON_BAND_SP)) / 2f
-        val baseline = bandTop + context.sp(COS_LABEL_BOTTOM_SP) - paint.fontMetrics.descent
-        canvas.drawText(base, 0f, baseline, paint)
+        val height = intrinsicHeight.toFloat()
+        val band = context.sp(COS_ICON_BAND_SP)
+        val bandTop = (height - band) / 2f
+        // The bars are at the other end in a right-to-left status bar.
+        val rtl = layoutDirection == LayoutDirection.RTL
+        // Both lines start at their ink, and neither leaves the drawable where the band is
+        // as tall as the view.
+        val topEdge = if (rtl) width - topWidth() else 0f
+        val topInk = inkOf(top)
+        val topStart = topEdge - topInk.left
+        val baseline =
+            maxOf(
+                bandTop + context.sp(COS_LABEL_BOTTOM_SP) - paint.fontMetrics.descent,
+                1f - topInk.top,
+            )
+        canvas.drawText(top, topStart, baseline, paint)
         if (sup.isNotEmpty()) {
             canvas.drawText(
                 sup,
-                paint.measureText(base),
+                topStart + paint.measureText(top),
                 baseline - paint.textSize * COS_SUPERSCRIPT_SHIFT,
                 supPaint,
+            )
+        }
+        if (foot.isNotEmpty()) {
+            val footEdge = if (rtl) width - widthOf(foot) else 0f
+            val footInk = inkOf(foot)
+            canvas.drawText(
+                foot,
+                footEdge - footInk.left,
+                minOf(bandTop + band, height - 1f - footInk.bottom),
+                paint,
             )
         }
         canvas.restore()
