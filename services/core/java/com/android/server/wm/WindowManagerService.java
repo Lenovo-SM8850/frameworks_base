@@ -776,6 +776,13 @@ public class WindowManagerService extends IWindowManager.Stub
     @Nullable
     private Runnable mPointerDownOutsideFocusRunnable;
 
+    /** How long after a pointer down took focus from a floating task a swipe may return it. */
+    private static final int FLOATING_FOCUS_RESTORE_TIMEOUT_MS = 500;
+
+    /** Floating task the latest pointer down outside focus took focus from. */
+    private int mFloatingFocusLostTaskId = INVALID_TASK_ID;
+    private long mFloatingFocusLostTime;
+
     boolean mSwitchingUser = false;
 
     @VisibleForTesting
@@ -10087,6 +10094,15 @@ public class WindowManagerService extends IWindowManager.Stub
             }
 
             ProtoLog.i(WM_DEBUG_FOCUS_LIGHT, "onPointerDownOutsideFocusLocked called on %s", t);
+            final WindowState focusedWindow = getFocusedWindowLocked();
+            final Task focusedTask = focusedWindow != null ? focusedWindow.getTask() : null;
+            if (focusedTask != null && focusedTask.isFloatingWindow()
+                    && (w == null || w.getTask() != focusedTask)) {
+                mFloatingFocusLostTaskId = focusedTask.mTaskId;
+                mFloatingFocusLostTime = SystemClock.uptimeMillis();
+            } else {
+                mFloatingFocusLostTaskId = INVALID_TASK_ID;
+            }
             if (mFocusedInputTarget != t && mFocusedInputTarget != null) {
                 mFocusedInputTarget.handleTapOutsideFocusOutsideSelf();
             }
@@ -10094,6 +10110,37 @@ public class WindowManagerService extends IWindowManager.Stub
             mAtmService.mTaskSupervisor.mUserLeaving = true;
             t.handleTapOutsideFocusInsideSelf();
             mAtmService.mTaskSupervisor.mUserLeaving = false;
+        }
+    }
+
+    /**
+     * Keeps focus on the floating task when the pointer down of a swipe that reveals the system
+     * bars landed on the app below it. The swipe is not a tap on that app.
+     */
+    void restoreFloatingFocusAfterBarSwipe(int displayId) {
+        synchronized (mGlobalLock) {
+            final WindowState focusedWindow = getFocusedWindowLocked();
+            final Task focusedTask = focusedWindow != null ? focusedWindow.getTask() : null;
+            if (focusedTask != null && focusedTask.isFloatingWindow()) {
+                if (focusedTask.getDisplayId() != displayId) {
+                    return;
+                }
+                // The pointer down has not moved focus yet.
+                clearPointerDownOutsideFocusRunnable();
+                return;
+            }
+            final int taskId = mFloatingFocusLostTaskId;
+            mFloatingFocusLostTaskId = INVALID_TASK_ID;
+            if (taskId == INVALID_TASK_ID || SystemClock.uptimeMillis() - mFloatingFocusLostTime
+                    > FLOATING_FOCUS_RESTORE_TIMEOUT_MS) {
+                return;
+            }
+            final Task task = mRoot.anyTaskForId(taskId, MATCH_ATTACHED_TASK_ONLY);
+            if (task == null || task.getDisplayId() != displayId || !task.isFloatingWindow()
+                    || !task.isVisibleRequested()) {
+                return;
+            }
+            mAtmService.setFocusedTask(taskId, null /* touchedActivity */);
         }
     }
 

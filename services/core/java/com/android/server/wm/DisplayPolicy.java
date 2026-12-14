@@ -2470,6 +2470,7 @@ public class DisplayPolicy {
         if (com.android.window.flags.Flags.enableTransientGestureInSystemUi()) {
             return;
         }
+        mService.restoreFloatingFocusAfterBarSwipe(mDisplayContent.getDisplayId());
         if (swipeTarget == null || !mService.mPolicy.isUserSetupComplete()) {
             // Swipe-up for navigation bar is disabled during setup
             return;
