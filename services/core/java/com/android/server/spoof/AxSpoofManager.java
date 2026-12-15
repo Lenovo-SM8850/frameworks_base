@@ -33,6 +33,7 @@ import android.os.SystemProperties;
 import android.os.UserHandle;
 import android.provider.Settings;
 import android.security.pif.PlayIntegritySpoofService;
+import android.security.trickystore.KeyBoxFetcher;
 import android.security.trickystore.KeyBoxManager;
 import android.security.trickystore.TrickyStoreService;
 import android.util.Base64;
@@ -42,8 +43,6 @@ import com.android.internal.util.evolution.PixelDeviceRepository;
 import com.android.server.NtServiceInjector;
 import com.android.server.security.rkp.DuckRkpManager;
 
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Map;
@@ -79,6 +78,7 @@ public class AxSpoofManager implements IAxSpoofManager {
     private static final long BOOTSTRAP_RETRY_MS = TimeUnit.MINUTES.toMillis(10);
     private static final int BOOTSTRAP_MAX_RETRIES = 6;
     private static final long REFRESH_STEP_DEADLINE_MS = TimeUnit.SECONDS.toMillis(20);
+    private static final long KEYBOX_FETCH_DEADLINE_MS = TimeUnit.SECONDS.toMillis(45);
     // After the PIF config is cleared (reset to defaults, or deleted), give the
     // rest of a multi-key reset a moment to land, then refresh straight away
     // rather than leaving the device without a fingerprint until the next tick.
@@ -114,8 +114,6 @@ public class AxSpoofManager implements IAxSpoofManager {
             "spoof_trickystore_last_revocation_status";
     private static final String LAST_REVOCATION_REASON_KEY =
             "spoof_trickystore_last_revocation_reason";
-    private static final String OFFICIAL_KEYBOX_URL =
-            "https://gitea.com/Evolution-X/keybox/raw/branch/main/keybox.xml";
 
     private static final String VENDING_PACKAGE = "com.android.vending";
     private static final String[] GMS_FAMILY = {
@@ -675,9 +673,14 @@ public class AxSpoofManager implements IAxSpoofManager {
      * and the hourly reschedule.
      */
     private <T> T runBounded(ExecutorService pool, Callable<T> task) throws Exception {
+        return runBounded(pool, REFRESH_STEP_DEADLINE_MS, task);
+    }
+
+    private <T> T runBounded(ExecutorService pool, long deadlineMs, Callable<T> task)
+            throws Exception {
         Future<T> future = pool.submit(task);
         try {
-            return future.get(REFRESH_STEP_DEADLINE_MS, TimeUnit.MILLISECONDS);
+            return future.get(deadlineMs, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             future.cancel(true);
             throw e;
@@ -756,9 +759,10 @@ public class AxSpoofManager implements IAxSpoofManager {
     }
 
     /**
-     * Fetches the official keybox mirror and writes it to Settings.Secure if
-     * different from what's cached and structurally valid. Revocation checking
-     * is handled separately by TrickyStoreService and Evolver.
+     * Fetches a validated keybox from the configured mirror and catalog sources
+     * and writes it to Settings.Secure if different from what's cached. The
+     * fetcher checks the certificate chain, expiry and Google revocation before
+     * returning a candidate.
      */
     private void refreshKeyboxIfStale() throws Exception {
         if (mResolver == null) return;
@@ -776,33 +780,21 @@ public class AxSpoofManager implements IAxSpoofManager {
             return; // user manages their own keybox — never overwrite it
         }
 
-        String xml = runBounded(mNetworkExecutor, () -> {
-            HttpURLConnection conn = (HttpURLConnection) new URL(OFFICIAL_KEYBOX_URL).openConnection();
-            conn.setConnectTimeout(10_000);
-            conn.setReadTimeout(10_000);
-            if (conn.getResponseCode() != HttpURLConnection.HTTP_OK) return null;
-            return new String(conn.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        });
-        if (xml == null || xml.trim().isEmpty()) return;
-        if (!looksLikeKeybox(xml)) {
-            // A captive portal or error page can come back as a 200; never let
-            // that replace a working keybox.
-            Log.w(TAG, "Keybox mirror returned something that is not a keybox, keeping the current one");
+        KeyBoxFetcher.Result fetched = runBounded(mNetworkExecutor,
+                KEYBOX_FETCH_DEADLINE_MS, KeyBoxFetcher::fetch);
+        if (fetched == null || !fetched.isValid() || fetched.xml.trim().isEmpty()) {
+            Log.w(TAG, "No valid keybox found ("
+                    + (fetched != null ? fetched.error : "timeout")
+                    + "), keeping the current one");
             return;
         }
+        String xml = fetched.xml;
 
         // The stored value is Base64 (that's how Evolver writes it) while the
         // download is raw XML, so compare decoded XML with decoded XML.
         String currentXml = decodeKeyboxXml(getCached(Settings.Secure.SPOOF_TRICKYSTORE_KEYBOX));
         if (currentXml != null && sha256(currentXml).equals(sha256(xml))) {
             return; // unchanged
-        }
-
-        String problem = KeyBoxManager.validate(xml);
-        if (problem != null) {
-            Log.w(TAG, "Official keybox failed validation (" + problem
-                    + "), keeping the current one");
-            return;
         }
 
         String encoded = Base64.encodeToString(xml.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
@@ -822,7 +814,7 @@ public class AxSpoofManager implements IAxSpoofManager {
                 mResolver, LAST_REVOCATION_REASON_KEY, "", UserHandle.USER_SYSTEM);
 
         killGmsFamily();
-        Log.i(TAG, "Auto-refreshed official keybox");
+        Log.i(TAG, "Auto-refreshed keybox from " + fetched.source);
     }
 
     /** Keybox XML from a stored value that is either raw XML or Base64 of it; null if neither. */
@@ -837,11 +829,6 @@ public class AxSpoofManager implements IAxSpoofManager {
         } catch (IllegalArgumentException e) {
             return null;
         }
-    }
-
-    private static boolean looksLikeKeybox(String xml) {
-        String head = xml.substring(0, Math.min(xml.length(), 4096));
-        return xml.trim().startsWith("<") && head.contains("Keybox");
     }
 
     /**

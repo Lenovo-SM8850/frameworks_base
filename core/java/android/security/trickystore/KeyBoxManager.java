@@ -32,18 +32,22 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
 import java.security.KeyPair;
+import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.SecureRandom;
 import java.security.Signature;
 import java.security.cert.Certificate;
+import java.security.cert.CertificateExpiredException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.CertificateEncodingException;
+import java.security.cert.CertificateNotYetValidException;
 import java.security.cert.X509Certificate;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.RSAPrivateCrtKeySpec;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -62,6 +66,13 @@ public class KeyBoxManager {
     private static final Pattern PEM_HEADER = Pattern.compile("-----BEGIN ([^-]+)-----");
     private static final Pattern XML_COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
     private static final Pattern ZERO_WIDTH = Pattern.compile("[\\u200B-\\u200D\\u2060\\uFEFF]");
+
+    /** SHA-256 of the DER of the Google hardware attestation roots a keybox may chain to. */
+    private static final String[] TRUSTED_ROOT_SHA256 = {
+            "1ef1a04b8ba58ab94589ac498c8982a783f24ea7307e0159a0c3a73b377d87cc",
+            "cedb1cb6dc896ae5ec797348bce9286753c2b38ee71ce0fbe34a9a1248800dfc",
+            "6d9db4ce6c5c0b293166d08986e05774a8776ceb525d9e4329520de12ba4bcc0",
+    };
 
     /** @hide */
     public static class KeyBox {
@@ -176,14 +187,16 @@ public class KeyBoxManager {
     }
 
     /**
-     * Dry run of {@link #parseKeybox}: runs the checks the framework applies when it loads a
-     * keybox, without loading anything. Lets a caller refuse a keybox up front instead of
-     * storing one that silently never takes effect. The work includes a sign and verify per
-     * key, so keep it off latency-sensitive paths.
+     * Dry run of {@link #parseKeybox} plus the checks a keybox needs to be usable:
+     * every certificate is a CA allowed to sign, non-root certificates are inside
+     * their validity period, and the chain ends at a Google attestation root.
+     * The loader stays lenient so an already stored expired keybox keeps loading,
+     * while imported or downloaded candidates are refused up front. The work
+     * includes a sign and verify per key, so keep it off latency-sensitive paths.
      *
      * @param rawXml keybox XML text; decode a base64 payload with
      *               {@link TrickyStoreService#decodeKeybox} first
-     * @return null if the keybox would load, otherwise a short reason
+     * @return null if the keybox is usable, otherwise a short reason
      */
     public static String validate(String rawXml) {
         if (rawXml == null || rawXml.trim().isEmpty()) return "Keybox is empty";
@@ -196,7 +209,105 @@ public class KeyBoxManager {
         if (!new KeyBoxManager().parseInto(parsed, rawXml)) {
             return "Incomplete or truncated keybox";
         }
-        return parsed.isEmpty() ? "No key passed validation" : null;
+        if (parsed.isEmpty()) return "No key passed validation";
+        long now = System.currentTimeMillis();
+        for (KeyBox keybox : parsed.values()) {
+            problem = validateUsable(keybox, now);
+            if (problem != null) return problem;
+        }
+        return null;
+    }
+
+    /**
+     * Checks one parsed keybox for the properties an attestation chain needs:
+     * the leaf signs generated certificates (so it must be a CA allowed to sign),
+     * non-root certificates are valid now, and the self-signed root is a Google
+     * attestation root. Root dates are ignored, as verifiers treat it as a trust
+     * anchor; its key is pinned by certificate fingerprint.
+     */
+    private static String validateUsable(KeyBox keybox, long now) {
+        List<Certificate> certificates = keybox.certificates;
+        if (certificates.size() < 2) return "Incomplete keybox certificate chain";
+        Date nowDate = new Date(now);
+        for (int i = 0; i < certificates.size(); i++) {
+            Certificate certificate = certificates.get(i);
+            if (!(certificate instanceof X509Certificate)) {
+                return "Unsupported keybox certificate";
+            }
+            X509Certificate cert = (X509Certificate) certificate;
+            if (cert.getBasicConstraints() < 0) {
+                return "Keybox certificate is not a CA";
+            }
+            boolean[] keyUsage = cert.getKeyUsage();
+            if (keyUsage != null && (keyUsage.length <= 5 || !keyUsage[5])) {
+                return "Keybox certificate cannot sign certificates";
+            }
+            if (i < certificates.size() - 1) {
+                try {
+                    cert.checkValidity(nowDate);
+                } catch (CertificateExpiredException e) {
+                    return "Keybox certificate expired";
+                } catch (CertificateNotYetValidException e) {
+                    return "Keybox certificate not yet valid";
+                }
+            }
+        }
+        X509Certificate root = (X509Certificate) certificates.get(certificates.size() - 1);
+        if (!root.getSubjectX500Principal().equals(root.getIssuerX500Principal())) {
+            return "Incomplete keybox certificate chain";
+        }
+        try {
+            root.verify(root.getPublicKey());
+        } catch (Exception e) {
+            return "Keybox root is not self-signed";
+        }
+        String fingerprint;
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(root.getEncoded());
+            fingerprint = AttestationUtils.bytesToHex(digest);
+        } catch (Exception e) {
+            return "Could not check keybox root";
+        }
+        for (String trusted : TRUSTED_ROOT_SHA256) {
+            if (trusted.equals(fingerprint)) return null;
+        }
+        return "Keybox root is not a trusted Google attestation root";
+    }
+
+    /**
+     * Certificate serial spellings Google's revocation list uses for [rawXml]:
+     * lowercase hex without leading zeros and plain decimal for every certificate.
+     */
+    static List<String> serialKeys(String rawXml) {
+        List<String> serials = new ArrayList<>();
+        Map<String, KeyBox> parsed = new ConcurrentHashMap<>();
+        if (!new KeyBoxManager().parseInto(parsed, rawXml)) return serials;
+        for (KeyBox keybox : parsed.values()) {
+            for (Certificate certificate : keybox.certificates) {
+                if (!(certificate instanceof X509Certificate)) continue;
+                java.math.BigInteger serial = ((X509Certificate) certificate).getSerialNumber();
+                String hex = serial.toString(16);
+                if (!serials.contains(hex)) serials.add(hex);
+                String decimal = serial.toString();
+                if (!serials.contains(decimal)) serials.add(decimal);
+            }
+        }
+        return serials;
+    }
+
+    /** Earliest notAfter of [rawXml]'s certificates, or 0 when none could be read. */
+    static long earliestExpiry(String rawXml) {
+        Map<String, KeyBox> parsed = new ConcurrentHashMap<>();
+        if (!new KeyBoxManager().parseInto(parsed, rawXml)) return 0L;
+        long earliest = Long.MAX_VALUE;
+        for (KeyBox keybox : parsed.values()) {
+            for (Certificate certificate : keybox.certificates) {
+                if (!(certificate instanceof X509Certificate)) continue;
+                earliest = Math.min(earliest,
+                        ((X509Certificate) certificate).getNotAfter().getTime());
+            }
+        }
+        return earliest == Long.MAX_VALUE ? 0L : earliest;
     }
 
     /**

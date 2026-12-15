@@ -6,45 +6,30 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <!-- Button that copies the url to the log of a crashed application -->
     <string name="aerr_copy">复制崩溃日志链接</string>
-    <string name="url_copy_success">已复制链接</string>
+    <string name="url_copy_success">已成功复制链接</string>
     <string name="url_copy_failed">将日志上传到 Pasty 时出错</string>
     <!-- PowerOffAlarmService -->
     <string name="notification_channel_poweroff_alarm">关机闹钟</string>
     <string name="poweroff_alarm_title">关机闹钟已设置</string>
-    <string name="poweroff_alarm_body">已检测到闹钟，设备将在闹钟响起前 2 分钟开机</string>
+    <string name="poweroff_alarm_body">检测到闹钟，设备将在启动前 2 分钟开启</string>
     <!-- Settings Restart -->
-    <string name="settings_restart_title">需要重启“设置”</string>
-    <string name="settings_restart_message">所有更改需重启“设置”应用才能生效。立即重启？</string>
+    <string name="settings_restart_title">需要重启设置</string>
+    <string name="settings_restart_message">要使所有更改生效，需要重新启动“设置”应用。 立即重启设置？</string>
     <!-- System Reboot -->
     <string name="system_restart_title">需要重启系统</string>
-    <string name="system_restart_message">所有更改需重启系统才能生效。立即重启？</string>
+    <string name="system_restart_message">要使所有更改生效，需要重新启动系统。现在执行系统重启？</string>
     <!-- SystemUI Restart -->
-    <string name="systemui_restart_title">需要重启系统界面</string>
-    <string name="systemui_restart_message">所有更改需重启系统界面才能生效。立即重启？</string>
+    <string name="systemui_restart_title">需要重启 SystemUI</string>
+    <string name="systemui_restart_message">要使所有更改生效，需要重新启动系统界面。现在重新启动系统界面？</string>
     <!-- Launcher Restart -->
     <string name="launcher_restart_title">需要重启启动器</string>
-    <string name="launcher_restart_message">所有更改需重启启动器才能生效。立即重启？</string>
+    <string name="launcher_restart_message">要使所有更改生效，需要重新启动启动器。现在重新启动启动器吗？</string>
     <!-- Pocket Lock -->
     <string name="pocket_mode_title">口袋模式已启用</string>
-    <string name="pocket_mode_illustration_description">手机放在口袋中的示意图</string>
-    <string name="pocket_mode_instructions_header">如需使用手机：</string>
-    <string name="pocket_mode_instruction_step1">1. 确保上方蓝色区域（距离传感器）未被遮挡，且无污垢或灰尘。</string>
-    <string name="pocket_mode_instruction_step2">2. 长按电源键退出口袋模式。</string>
+    <string name="pocket_mode_illustration_description">口袋检测说明</string>
+    <string name="pocket_mode_instructions_header">如需使用您的手机：</string>
+    <string name="pocket_mode_instruction_step1">1. 确保蓝色区域（接近传感器）不被遮挡，无泥土或灰尘。</string>
+    <string name="pocket_mode_instruction_step2">2. 按住电源键退出口袋模式。</string>
     <!-- Cycle through ringer modes -->
-    <string name="volume_dialog_ringer_guidance_normal">来电和通知将响铃</string>
-    <string name="keybox_alerts_channel_name">Keybox 提醒</string>
-    <string name="keybox_alerts_channel_description">在 TrickyStore 的 Keybox 被 Google 吊销、即将过期或已过期时提醒</string>
-    <string name="keybox_alert_revoked_title">Keybox 已被吊销</string>
-    <string name="keybox_alert_suspended_title">Keybox 已被暂停</string>
-    <string name="keybox_alert_reason_unknown">未提供</string>
-    <string name="keybox_alert_revoked_text_official">Google 已封禁官方 Keybox（原因：%1$s），因此 Strong Integrity 验证会失败。替代 Keybox 通常很快发布并自动安装。如需立即修复，请导入自己的 Keybox。</string>
-    <string name="keybox_alert_revoked_text_user">Google 已封禁当前使用的 Keybox（原因：%1$s），在导入新的 Keybox 之前，Strong Integrity 验证都会失败。</string>
-    <string name="keybox_alert_expiry_text_official">官方 Keybox 将于 %1$s 到期。替代 Keybox 通常会在此之前发布并自动安装。如果没有，请导入自己的 Keybox。</string>
-    <string name="keybox_alert_expiry_text_user">当前使用的 Keybox 将于 %1$s 到期。请在此之前导入新的 Keybox，以便继续通过 Strong Integrity 验证。</string>
-    <string name="keybox_alert_expired_title">Keybox 已过期</string>
-    <string name="keybox_alert_expired_text_official">官方 Keybox 已过期，因此 Strong Integrity 验证会失败。替代 Keybox 通常很快发布并自动安装。如需立即修复，请导入自己的 Keybox。</string>
-    <string name="keybox_alert_expired_text_user">当前使用的 Keybox 已过期，在导入新的 Keybox 之前，Strong Integrity 验证都会失败。</string>
-    <plurals name="keybox_alert_expiry_title">
-        <item quantity="other">Keybox 将在 %d 天后过期</item>
-    </plurals>
+    <string name="volume_dialog_ringer_guidance_normal">来电和通知时将响铃</string>
 </resources>
