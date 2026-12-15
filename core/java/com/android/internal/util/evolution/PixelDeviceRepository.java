@@ -453,8 +453,12 @@ public final class PixelDeviceRepository {
     private static boolean isStale(PixelProfile p) {
         if (SOURCE_STABLE.equals(p.source)) return true;
         if (!p.isCanary) return false;
-        Long daysLeft = getDaysUntilExpiry(p.getCanaryMonth(), p.releaseDate);
-        return daysLeft != null && daysLeft < 0;
+        Long daysLeft = getDaysUntilExpiry(p);
+        return daysLeft != null && daysLeft < 0L;
+    }
+
+    private static Long getDaysUntilExpiry(PixelProfile p) {
+        return getDaysUntilExpiry(p.getCanaryMonth(), p.releaseDate);
     }
 
     private static boolean chainPreferred(PixelProfile p, boolean legacy, String own) {
@@ -470,8 +474,8 @@ public final class PixelDeviceRepository {
     /** Negative when [a] is fresher than [b]. */
     private static int compareFreshness(PixelProfile a, PixelProfile b) {
         if (a.isCanary && b.isCanary) {
-            Long da = getDaysUntilExpiry(a.getCanaryMonth(), a.releaseDate);
-            Long db = getDaysUntilExpiry(b.getCanaryMonth(), b.releaseDate);
+            Long da = getDaysUntilExpiry(a);
+            Long db = getDaysUntilExpiry(b);
             long la = da != null ? da : Long.MIN_VALUE;
             long lb = db != null ? db : Long.MIN_VALUE;
             if (la != lb) return Long.compare(lb, la);
@@ -711,12 +715,21 @@ public final class PixelDeviceRepository {
         }
     }
 
-    /** Profiles offered by [channel]: {@link #CHANNEL_BETA} or, otherwise, Canary. */
+    /**
+     * Profiles offered by [channel]: {@link #CHANNEL_BETA} or, otherwise, Canary.
+     * When Canary has no live print, as in the auto-refresh, the Beta channel's
+     * profiles are returned instead so picking Canary cannot leave an expired
+     * fingerprint selected.
+     */
     public static List<PixelProfile> getProfilesForChannel(Context context, String channel,
             boolean forceRefresh) {
-        return CHANNEL_BETA.equals(channel)
-                ? getBetaProfiles(context, forceRefresh)
-                : getProfiles(context, forceRefresh);
+        if (CHANNEL_BETA.equals(channel)) {
+            return getBetaProfiles(context, forceRefresh);
+        }
+        List<PixelProfile> canary = getProfiles(context, forceRefresh);
+        if (isLiveCanary(defaultPifProfile(context, canary))) return canary;
+        List<PixelProfile> beta = getBetaProfiles(context, forceRefresh);
+        return beta.isEmpty() ? canary : beta;
     }
 
     /** The channel a PIF config was fetched from; Canary when it names none. */
@@ -807,8 +820,8 @@ public final class PixelDeviceRepository {
     /** Whether [p] is a canary build that is usable and not past its expiry. */
     private static boolean isLiveCanary(PixelProfile p) {
         if (p == null || !p.isCanary || !isValidFingerprint(p.fingerprint)) return false;
-        Long daysLeft = getDaysUntilExpiry(p.getCanaryMonth(), p.releaseDate);
-        return daysLeft == null || daysLeft >= 0;
+        Long daysLeft = getDaysUntilExpiry(p);
+        return daysLeft == null || daysLeft >= 0L;
     }
 
     /**
@@ -853,19 +866,23 @@ public final class PixelDeviceRepository {
 
     /**
      * Returns days remaining until a canary profile's estimated expiry (~6 weeks
-     * from its release date, falling back to the 1st of its canary month), or
-     * null if unparseable. Negative once expired.
+     * from the 1st of its canary month, falling back to [releaseDate] when the
+     * month is unknown), or null if unparseable. Negative once expired.
      */
     public static Long getDaysUntilExpiry(String canaryMonth, String releaseDate) {
         try {
             java.text.SimpleDateFormat sdf =
                     new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
-            String base = (releaseDate != null && !releaseDate.isEmpty())
-                    ? releaseDate : canaryMonth + "-01";
+            String base = (canaryMonth != null && canaryMonth.length() >= 7)
+                    ? canaryMonth.substring(0, 7) + "-01"
+                    : (releaseDate != null && !releaseDate.isEmpty())
+                            ? releaseDate : null;
+            if (base == null) return null;
             java.util.Date parsed = sdf.parse(base);
             if (parsed == null) return null;
             long expiry = parsed.getTime() + 42L * 24 * 60 * 60 * 1000;
-            return (expiry - System.currentTimeMillis()) / (1000L * 60 * 60 * 24);
+            long remaining = expiry - System.currentTimeMillis();
+            return Math.floorDiv(remaining, 1000L * 60 * 60 * 24);
         } catch (Exception e) {
             return null;
         }
