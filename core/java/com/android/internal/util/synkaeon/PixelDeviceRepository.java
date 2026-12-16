@@ -275,6 +275,9 @@ public final class PixelDeviceRepository {
             new HashSet<>(Arrays.asList(
                     "felix", "comet", "rango", "yogi", "tangorpro")));
 
+    /** Live Pixel 6a canary print preferred whenever one is offered. */
+    private static final String PREFERRED_CANARY_CODENAME = "bluejay";
+
     /** DEVICE_INITIAL_SDK_INT used when a device's launch SDK isn't known. */
     public static final String DEFAULT_INITIAL_SDK = "32";
 
@@ -399,12 +402,13 @@ public final class PixelDeviceRepository {
      * Order of Play Integrity profiles, most likely to pass first. AeonLab's picker,
      * the default device and the auto-refresh all use it, so they can't drift.
      *  1. Expired canary prints and stable stand-ins last.
-     *  2. The chain: on an RKP chain (or unknown) this device's own print first, as
+     *  2. A live Pixel 6a canary print first, when one is offered.
+     *  3. The chain: on an RKP chain (or unknown) this device's own print first, as
      *     a fingerprint matching the hardware holds longest; on a legacy keybox,
      *     devices that launched on Android 12L or earlier first, the ones Google
      *     still expects factory-provisioned keys from.
-     *  3. Freshness: canary days left, otherwise newest beta release, then patch.
-     *  4. PICKER_ORDER, newest generation first, as the tiebreak.
+     *  4. Freshness: canary days left, otherwise newest beta release, then patch.
+     *  5. PICKER_ORDER, newest generation first, as the tiebreak.
      */
     public static java.util.Comparator<PixelProfile> profileOrder(Context context) {
         final Boolean rkp = isRkpChain(context);
@@ -413,6 +417,8 @@ public final class PixelDeviceRepository {
         return (a, b) -> {
             int c = Boolean.compare(isStale(a), isStale(b));
             if (c != 0) return c;
+            c = Boolean.compare(!isPreferredCanary(a), !isPreferredCanary(b));
+            if (c != 0) return c;
             c = Boolean.compare(!chainPreferred(a, legacy, own), !chainPreferred(b, legacy, own));
             if (c != 0) return c;
             c = compareFreshness(a, b);
@@ -420,6 +426,14 @@ public final class PixelDeviceRepository {
             return Integer.compare(PICKER_ORDER.indexOf(a.codename),
                     PICKER_ORDER.indexOf(b.codename));
         };
+    }
+
+    /**
+     * Whether [p] is a live Pixel 6a canary print. The model picker and the
+     * default PIF device prefer it whenever the Canary list offers one.
+     */
+    public static boolean isPreferredCanary(PixelProfile p) {
+        return p != null && PREFERRED_CANARY_CODENAME.equals(p.codename) && isLiveCanary(p);
     }
 
     /** [available] sorted with {@link #profileOrder}. */
