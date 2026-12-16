@@ -277,6 +277,42 @@ public class KeyBoxManager {
     }
 
     /**
+     * Certificate serial spellings Google's revocation list uses for [rawXml]:
+     * lowercase hex without leading zeros and plain decimal for every certificate.
+     */
+    static List<String> serialKeys(String rawXml) {
+        List<String> serials = new ArrayList<>();
+        Map<String, KeyBox> parsed = new ConcurrentHashMap<>();
+        if (!new KeyBoxManager().parseInto(parsed, rawXml)) return serials;
+        for (KeyBox keybox : parsed.values()) {
+            for (Certificate certificate : keybox.certificates) {
+                if (!(certificate instanceof X509Certificate)) continue;
+                java.math.BigInteger serial = ((X509Certificate) certificate).getSerialNumber();
+                String hex = serial.toString(16);
+                if (!serials.contains(hex)) serials.add(hex);
+                String decimal = serial.toString();
+                if (!serials.contains(decimal)) serials.add(decimal);
+            }
+        }
+        return serials;
+    }
+
+    /** Earliest notAfter of [rawXml]'s certificates, or 0 when none could be read. */
+    static long earliestExpiry(String rawXml) {
+        Map<String, KeyBox> parsed = new ConcurrentHashMap<>();
+        if (!new KeyBoxManager().parseInto(parsed, rawXml)) return 0L;
+        long earliest = Long.MAX_VALUE;
+        for (KeyBox keybox : parsed.values()) {
+            for (Certificate certificate : keybox.certificates) {
+                if (!(certificate instanceof X509Certificate)) continue;
+                earliest = Math.min(earliest,
+                        ((X509Certificate) certificate).getNotAfter().getTime());
+            }
+        }
+        return earliest == Long.MAX_VALUE ? 0L : earliest;
+    }
+
+    /**
      * Parses [xmlContent] into [next] without touching the loaded keyboxes.
      *
      * @return false if the document was rejected as incomplete, true if [next] is to be used
