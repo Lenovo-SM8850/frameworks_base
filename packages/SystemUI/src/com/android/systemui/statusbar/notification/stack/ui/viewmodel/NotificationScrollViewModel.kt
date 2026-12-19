@@ -637,7 +637,7 @@ constructor(
         if (SceneContainerFlag.isUnexpectedlyInLegacyMode()) {
             MutableStateFlow(false)
         } else {
-            keyguardInteractor.get().isAodAvailable
+            MutableStateFlow(true)
         }
     }
 
