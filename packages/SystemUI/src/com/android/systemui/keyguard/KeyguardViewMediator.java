@@ -3807,6 +3807,17 @@ public class KeyguardViewMediator implements CoreStartable,
         }
     }
 
+    void finishKeyguardExitIfStillHiding(String reason) {
+        synchronized (this) {
+            if (!mShowing || (!mHiding && !mWakeAndUnlocking)) {
+                return;
+            }
+            mHiding = false;
+            onKeyguardExitFinished(reason);
+        }
+        finishSurfaceBehindRemoteAnimation(false /* showKeyguard */);
+    }
+
     private void onKeyguardExitFinished(String reason) {
         if (DEBUG) Log.d(TAG, "onKeyguardExitFinished()");
         // only play "unlock" noises if not on a call (since the incall UI

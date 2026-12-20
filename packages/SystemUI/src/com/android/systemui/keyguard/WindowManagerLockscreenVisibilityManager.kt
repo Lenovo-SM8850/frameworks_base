@@ -61,6 +61,7 @@ constructor(
     private val deviceEntryInteractor: Lazy<DeviceEntryInteractor>,
     private val trustManager: TrustManager,
     private val notificationShadeWindowController: Lazy<NotificationShadeWindowController>,
+    private val keyguardViewMediator: Lazy<KeyguardViewMediator>,
 ) {
 
     /**
@@ -135,6 +136,8 @@ constructor(
     /** Params for the going away animation, including the callback to use once it is complete. */
     private var goingAwayRemoteAnimationParams: SurfaceTransition.Params? = null
 
+    @Volatile private var goingAwayGeneration = 0
+
     private val enableNewKeyguardShellTransitions: Boolean =
         WmFlags.ensureKeyguardDoesTransitionStartingBugFix()
 
@@ -166,6 +169,7 @@ constructor(
                 return
             }
 
+            val generation = ++goingAwayGeneration
             isKeyguardGoingAway = true
             Log.d(TAG, "Enqueuing ATMS#keyguardGoingAway() on uiBgExecutor")
             uiBgExecutor.execute {
@@ -175,7 +179,11 @@ constructor(
                 try {
                     activityTaskManagerService.keyguardGoingAway(0)
                 } catch (e: RemoteException) {
-                    isKeyguardGoingAway = false
+                    executor.execute {
+                        if (goingAwayGeneration == generation) {
+                            isKeyguardGoingAway = false
+                        }
+                    }
                     Log.e(TAG, "Remote exception", e)
                 }
             }
@@ -352,6 +360,20 @@ constructor(
             return
         }
 
+        val cancelledGoingAway =
+            SceneContainerFlag.isEnabled &&
+                SysuiFlags.endGoingAwayTransitionOnLockscreenShown() &&
+                lockscreenShowing &&
+                isKeyguardGoingAway
+        val cancelledParams =
+            if (cancelledGoingAway) {
+                goingAwayGeneration++
+                isKeyguardGoingAway = false
+                goingAwayRemoteAnimationParams.also { goingAwayRemoteAnimationParams = null }
+            } else {
+                null
+            }
+
         this.isLockscreenShowing = lockscreenShowing
         this.isAodVisible = aodVisible
         Log.d(
@@ -370,21 +392,40 @@ constructor(
                 startKeyguardTransition(lockscreenShowing, aodVisible)
             } else {
                 try {
-                    if (
-                        SceneContainerFlag.isEnabled &&
-                            SysuiFlags.endGoingAwayTransitionOnLockscreenShown()
-                    )
-                        if (lockscreenShowing && isKeyguardGoingAway) {
-                            Log.d(
-                                TAG,
-                                "Re-showing lockscreen while keyguard is going away -" +
-                                    " end going away animation.",
-                            )
-                            // If we're showing lockscreen explicitly while keyguard is going away,
-                            // cancel the going away animation since we're no longer going away.
-                            endKeyguardGoingAwayAnimation()
+                    if (cancelledGoingAway) {
+                        Log.d(
+                            TAG,
+                            "Re-showing lockscreen while keyguard is going away -" +
+                                " end going away animation.",
+                        )
+                        executor.execute {
+                            Log.d(TAG, "Finishing remote animation.")
+                            cancelledParams?.invokeCallback()
+                            keyguardSurfaceBehindAnimator.notifySurfaceReleased()
                         }
+                    }
                     activityTaskManagerService.setLockScreenShown(lockscreenShowing, aodVisible)
+                    if (SceneContainerFlag.isEnabled && !lockscreenShowing) {
+                        val expectedGeneration = goingAwayGeneration
+                        executor.execute {
+                            // WM can unlock without invoking ExitTransition after a concurrent
+                            // setLockScreenShown(true) clears mKeyguardGoingAway.
+                            if (goingAwayRemoteAnimationParams == null) {
+                                keyguardViewMediator
+                                    .get()
+                                    .finishKeyguardExitIfStillHiding(
+                                        "setLockScreenShown(false) without exit transition"
+                                    )
+                                if (
+                                    goingAwayGeneration == expectedGeneration &&
+                                        isKeyguardGoingAway
+                                ) {
+                                    isKeyguardGoingAway = false
+                                    keyguardSurfaceBehindAnimator.notifySurfaceReleased()
+                                }
+                            }
+                        }
+                    }
                 } catch (e: RemoteException) {
                     Log.e(TAG, "Remote exception", e)
                 }

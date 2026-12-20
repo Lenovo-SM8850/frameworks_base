@@ -33,6 +33,7 @@ import com.android.systemui.SysuiTestCase
 import com.android.systemui.deviceentry.domain.interactor.DeviceEntryInteractor
 import com.android.systemui.flags.DisableSceneContainer
 import com.android.systemui.flags.EnableSceneContainer
+import com.android.systemui.keyguard.KeyguardViewMediator
 import com.android.systemui.keyguard.WindowManagerLockscreenVisibilityManager
 import com.android.systemui.keyguard.domain.interactor.KeyguardDismissTransitionInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardShowWhileAwakeInteractor
@@ -86,6 +87,7 @@ class WindowManagerLockscreenVisibilityManagerTest : SysuiTestCase() {
     @Mock private lateinit var deviceEntryInteractor: DeviceEntryInteractor
     @Mock private lateinit var trustManager: TrustManager
     @Mock private lateinit var notificationShadeWindowController: NotificationShadeWindowController
+    @Mock private lateinit var keyguardViewMediator: KeyguardViewMediator
 
     @Before
     fun setUp() {
@@ -108,6 +110,7 @@ class WindowManagerLockscreenVisibilityManagerTest : SysuiTestCase() {
                 deviceEntryInteractor = { deviceEntryInteractor },
                 trustManager = trustManager,
                 notificationShadeWindowController = { notificationShadeWindowController },
+                keyguardViewMediator = { keyguardViewMediator },
             )
     }
 
