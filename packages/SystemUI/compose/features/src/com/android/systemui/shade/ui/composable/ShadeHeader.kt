@@ -187,7 +187,12 @@ object ShadeHeader {
         val MinHorizontalPadding: Dp
             @Composable
             @ReadOnlyComposable
-            get() = maxOf(LocalScreenCornerRadius.current / 2f, 16.dp)
+            get() =
+                maxOf(
+                    LocalScreenCornerRadius.current / 2f,
+                    dimensionResource(R.dimen.rounded_corner_content_padding),
+                    16.dp,
+                )
     }
 
     object Colors {
