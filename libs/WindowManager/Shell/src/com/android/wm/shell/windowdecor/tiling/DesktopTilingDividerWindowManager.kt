@@ -67,6 +67,10 @@ class DesktopTilingDividerWindowManager(
     private lateinit var viewHost: SurfaceControlViewHost
     private var tilingDividerView: TilingDividerView? = null
     private var dividerShown = false
+
+    val isDividerShown: Boolean
+        get() = dividerShown
+
     private val handleRegionSize: Size =
         Size(
             displayContext.resources.getDimensionPixelSize(

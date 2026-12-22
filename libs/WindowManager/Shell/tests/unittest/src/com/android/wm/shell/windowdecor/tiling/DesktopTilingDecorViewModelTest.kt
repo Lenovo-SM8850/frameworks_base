@@ -23,6 +23,7 @@ import android.platform.test.annotations.DisableFlags
 import android.platform.test.annotations.EnableFlags
 import android.testing.AndroidTestingRunner
 import android.util.SparseArray
+import android.window.WindowContainerTransaction
 import androidx.test.filters.SmallTest
 import com.android.internal.jank.InteractionJankMonitor
 import com.android.window.flags.Flags
@@ -397,6 +398,34 @@ class DesktopTilingDecorViewModelTest : ShellTestCase() {
         // Reset tiling session only called once for the removed desk.
         verify(desktopTilingDecoration, times(1)).resetTilingSession()
         assertThat(decorationByDeskId.contains(1)).isFalse()
+    }
+
+    @Test
+    fun displayOrientationChange_pairThatStillFitsIsKept() {
+        val decorationByDeskId = SparseArray<DesktopTilingWindowDecoration>()
+        decorationByDeskId.put(1, desktopTilingDecoration)
+        whenever(desktopTilingDecoration.displayId).thenReturn(1)
+        val wct = WindowContainerTransaction()
+        whenever(desktopTilingDecoration.onQuarterTurn(wct)).thenReturn(true)
+        desktopTilingDecorViewModel.tilingHandlerByUserAndDeskId.put(1, decorationByDeskId)
+
+        desktopTilingDecorViewModel.onDisplayChange(1, 1, 2, null, wct)
+
+        verify(desktopTilingDecoration, never()).resetTilingSession()
+    }
+
+    @Test
+    fun isInTiledPair_looksAtEveryDeskOfDisplay() {
+        val decorationByDeskId = SparseArray<DesktopTilingWindowDecoration>()
+        decorationByDeskId.put(1, mock<DesktopTilingWindowDecoration>())
+        decorationByDeskId.put(2, desktopTilingDecoration)
+        whenever(desktopTilingDecoration.displayId).thenReturn(3)
+        whenever(desktopTilingDecoration.isInTiledPair(7)).thenReturn(true)
+        desktopTilingDecorViewModel.tilingHandlerByUserAndDeskId.put(1, decorationByDeskId)
+
+        assertThat(desktopTilingDecorViewModel.isInTiledPair(3, 7)).isTrue()
+        assertThat(desktopTilingDecorViewModel.isInTiledPair(3, 8)).isFalse()
+        assertThat(desktopTilingDecorViewModel.isInTiledPair(4, 7)).isFalse()
     }
 
     @Test

@@ -1132,6 +1132,33 @@ class DesktopModeWindowDecorViewModelTests : DesktopModeWindowDecorViewModelTest
     }
 
     @Test
+    fun testOnDisplayRotation_tiledPair_taskBoundsNotUpdated() {
+        val task = createTask(windowingMode = WINDOWING_MODE_FREEFORM)
+        val tiledTask =
+            createTask(displayId = task.displayId, windowingMode = WINDOWING_MODE_FREEFORM)
+        ExtendedMockito.doReturn(true).`when` {
+            DragPositioningCallbackUtility.snapTaskBoundsIfNecessary(any(), any())
+        }
+        whenever(mockTilingWindowDecoration.isInTiledPair(task.displayId, tiledTask.taskId))
+            .thenReturn(true)
+        setUpMockDecorationsForTasks(task, tiledTask)
+        onTaskOpening(task)
+        onTaskOpening(tiledTask)
+        val wct = mock<WindowContainerTransaction>()
+
+        displayChangingListener.onDisplayChange(
+            task.displayId,
+            Surface.ROTATION_0,
+            Surface.ROTATION_90,
+            null,
+            wct,
+        )
+
+        verify(wct).setBounds(eq(task.token), any())
+        verify(wct, never()).setBounds(eq(tiledTask.token), any())
+    }
+
+    @Test
     fun testOnDisplayRotation_taskInValidArea_taskBoundsNotUpdated() {
         val task = createTask(windowingMode = WINDOWING_MODE_FREEFORM)
         val secondTask =

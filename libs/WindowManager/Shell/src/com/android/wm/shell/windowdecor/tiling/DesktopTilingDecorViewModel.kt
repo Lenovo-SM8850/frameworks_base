@@ -262,8 +262,21 @@ class DesktopTilingDecorViewModel(
         // Exit if the rotation hasn't changed or is changed by 180 degrees. [fromRotation] and
         // [toRotation] can be one of the [@Surface.Rotation] values.
         if ((fromRotation % 2 == toRotation % 2)) return
-        resetAllDesksWithDisplayId(displayId)
+        for (userHandlerList in tilingHandlerByUserAndDeskId.valueIterator()) {
+            for (handler in userHandlerList.valueIterator()) {
+                if (displayId != handler.displayId) continue
+                if (t == null || !handler.onQuarterTurn(t)) handler.resetTilingSession()
+            }
+        }
     }
+
+    /** Whether [taskId] is one of two apps tiled side by side on a desk of [displayId]. */
+    fun isInTiledPair(displayId: Int, taskId: Int): Boolean =
+        tilingHandlerByUserAndDeskId.valueIterator().asSequence().any { userHandlerList ->
+            userHandlerList.valueIterator().asSequence().any {
+                it.displayId == displayId && it.isInTiledPair(taskId)
+            }
+        }
 
     /**
      * Resets tiling sessions for all desks on the disconnected display and retains tiling data if
@@ -282,16 +295,6 @@ class DesktopTilingDecorViewModel(
                 }
             }
             desksToRemove.forEach { desk -> userHandlerList.remove(desk) }
-        }
-    }
-
-    private fun resetAllDesksWithDisplayId(displayId: Int) {
-        for (userHandlerList in tilingHandlerByUserAndDeskId.valueIterator()) {
-            for (handler in userHandlerList.valueIterator()) {
-                if (displayId == handler.displayId) {
-                    handler.resetTilingSession()
-                }
-            }
         }
     }
 

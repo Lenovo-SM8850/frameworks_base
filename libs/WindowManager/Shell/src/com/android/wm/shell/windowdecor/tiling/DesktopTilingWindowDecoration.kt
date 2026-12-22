@@ -80,6 +80,8 @@ import com.android.wm.shell.windowdecor.dragresize.DragResizeWindowGeometry.Disa
 import com.android.wm.shell.windowdecor.dragresize.DragResizeWindowGeometry.DisabledEdge.NONE
 import com.android.wm.shell.windowdecor.extension.isFullscreen
 import java.util.function.Supplier
+import kotlin.math.ceil
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainCoroutineDispatcher
@@ -149,6 +151,36 @@ class DesktopTilingWindowDecoration(
             newDividerBounds.left = (newDividerCenter - dividerWidth / 2)
             newDividerBounds.right = newDividerBounds.left + dividerWidth
             return newDividerBounds
+        }
+
+        /**
+         * Splits [newStableBounds] between the pair in the proportion they are split now, moving
+         * the divider as far as needed to keep both minimum widths. As with snapping, half of the
+         * area is always wide enough.
+         */
+        @VisibleForTesting
+        fun getRotatedPairBounds(
+            leftBounds: Rect,
+            rightBounds: Rect,
+            newStableBounds: Rect,
+            leftMinWidth: Int,
+            rightMinWidth: Int,
+        ): Pair<Rect, Rect> {
+            val dividerWidth = rightBounds.left - leftBounds.right
+            val halfWidth = (newStableBounds.width() - dividerWidth) / 2
+            val minDividerLeft = newStableBounds.left + min(leftMinWidth, halfWidth)
+            val maxDividerLeft =
+                newStableBounds.right - min(rightMinWidth, halfWidth) - dividerWidth
+            val oldCenter = leftBounds.right + dividerWidth / 2
+            val newCenter =
+                newStableBounds.left +
+                    (oldCenter - leftBounds.left) * newStableBounds.width() /
+                        (rightBounds.right - leftBounds.left)
+            val dividerLeft =
+                (newCenter - dividerWidth / 2).coerceIn(minDividerLeft, maxDividerLeft)
+            val newLeftBounds = Rect(newStableBounds).apply { right = dividerLeft }
+            val newRightBounds = Rect(newStableBounds).apply { left = dividerLeft + dividerWidth }
+            return Pair(newLeftBounds, newRightBounds)
         }
     }
 
@@ -971,17 +1003,95 @@ class DesktopTilingWindowDecoration(
     ) {
         updateTiledAppsBounds(oldStableBounds, newToOldDpiRatio)
         if (isTilingManagerInitialised) {
-            desktopTilingDividerWindowManager?.release()
-            // If there is a new configuration, use it. If not, it's possible no display change -
-            // re-use what we had.
             val config = newConfig ?: leftTaskResizingHelper?.taskInfo?.configuration
-            if (config != null) {
-                desktopTilingDividerWindowManager = initTilingManagerForDisplay(displayId, config)
-                isTilingManagerInitialised = desktopTilingDividerWindowManager != null
-            }
+            if (config != null) rebuildDivider(config)
+        } else {
+            notifyScrimController(isVisible = false)
         }
-        notifyScrimController(isVisible = (desktopTilingDividerWindowManager != null))
     }
+
+    /** Rebuilds the divider for the pair's current bounds, keeping it hidden if it is now. */
+    private fun rebuildDivider(config: Configuration) {
+        val wasHidden = desktopTilingDividerWindowManager?.isDividerShown == false
+        desktopTilingDividerWindowManager?.release()
+        desktopTilingDividerWindowManager = initTilingManagerForDisplay(displayId, config)
+        isTilingManagerInitialised = desktopTilingDividerWindowManager != null
+        if (wasHidden) hideDividerBar()
+        notifyScrimController(isVisible = isTilingManagerInitialised && !wasHidden)
+    }
+
+    /** Whether [taskId] is one of two apps tiled side by side. */
+    fun isInTiledPair(taskId: Int): Boolean {
+        val left = leftTaskResizingHelper?.taskInfo?.taskId ?: return false
+        val right = rightTaskResizingHelper?.taskInfo?.taskId ?: return false
+        return taskId == left || taskId == right
+    }
+
+    /**
+     * Lays the tiled pair out for a display turned by a quarter, adding the new task bounds to the
+     * display change's [wct]. Returns false, changing nothing, if there is no pair or an app is too
+     * tall for the turned display.
+     */
+    fun onQuarterTurn(wct: WindowContainerTransaction): Boolean {
+        if (!isTilingManagerInitialised) return false
+        val left = leftTaskResizingHelper ?: return false
+        val right = rightTaskResizingHelper ?: return false
+        val displayLayout = displayController.getDisplayLayout(displayId) ?: return false
+        val stableBounds = Rect()
+        displayLayout.getStableBounds(stableBounds)
+        if (!rotatePair(left, right, stableBounds)) return false
+        wct.setBounds(left.taskInfo.token, left.bounds)
+        wct.setBounds(right.taskInfo.token, right.bounds)
+        rebuildDivider(configuration)
+        return true
+    }
+
+    private fun rotatePair(
+        left: AppResizingHelper,
+        right: AppResizingHelper,
+        stableBounds: Rect,
+    ): Boolean {
+        if (!isTallEnough(left, stableBounds) || !isTallEnough(right, stableBounds)) return false
+        val (leftBounds, rightBounds) =
+            getRotatedPairBounds(
+                left.bounds,
+                right.bounds,
+                stableBounds,
+                getMinWidth(left),
+                getMinWidth(right),
+            )
+
+        if (isResizing) {
+            left.hideVeil()
+            right.hideVeil()
+            isResizing = false
+        }
+        left.bounds.set(leftBounds)
+        left.newBounds.set(leftBounds)
+        right.bounds.set(rightBounds)
+        right.newBounds.set(rightBounds)
+        return true
+    }
+
+    private fun getMinWidth(helper: AppResizingHelper): Int =
+        ceil(
+                DragPositioningCallbackUtility.getMinWidth(
+                    displayController,
+                    helper.windowDecoration,
+                    desktopState.canEnterDesktopMode,
+                )
+            )
+            .toInt()
+
+    private fun isTallEnough(helper: AppResizingHelper, stableBounds: Rect): Boolean =
+        !DragPositioningCallbackUtility.isViolatingHeightConstraints(
+            stableBounds.height(),
+            stableBounds.height(),
+            stableBounds,
+            displayController,
+            helper.windowDecoration,
+            desktopState.canEnterDesktopMode,
+        )
 
     override fun onDisplayConfigurationChanged(displayId: Int, config: Configuration?) {
         if (displayId != this.displayId) return
@@ -1167,12 +1277,30 @@ class DesktopTilingWindowDecoration(
         val dividerLeftBound = leftTaskResizingHelper?.bounds
         val newStableBounds = Rect()
         newLayout.getStableBounds(newStableBounds)
+        // With repositioning enabled the controller applies both bounds from this divider.
+        if (Flags.enableWindowRepositioningOnRotation() && isTilingManagerInitialised &&
+            (oldStableBounds.width() > oldStableBounds.height()) !=
+                (newStableBounds.width() > newStableBounds.height())) {
+            val left = leftTaskResizingHelper
+            val right = rightTaskResizingHelper
+            if (left != null && right != null) {
+                if (!rotatePair(left, right, newStableBounds)) resetTilingSession()
+                return
+            }
+        }
+        // A pair turned with the display spans the new area already, not the old one.
+        val spannedBounds =
+            if (dividerLeftBound != null && dividerRightBound != null) {
+                Rect(dividerLeftBound).apply { union(dividerRightBound) }
+            } else {
+                oldStableBounds
+            }
         val newDividerBounds =
             getDividerBoundsForZombieSession(
                 dividerLeftBound,
                 dividerRightBound,
                 newStableBounds,
-                oldStableBounds,
+                spannedBounds,
                 newToOldDpiRatio,
                 newContext,
             ) ?: return
@@ -1229,6 +1357,7 @@ class DesktopTilingWindowDecoration(
             shellTaskOrganizer.removeTaskVanishedListener(this)
             displayController.removeDisplayWindowListener(this)
         }
+        isResizing = false
         isTilingManagerInitialised = false
         hiddenByOverviewAnimation = false
         hiddenByMinimize = false

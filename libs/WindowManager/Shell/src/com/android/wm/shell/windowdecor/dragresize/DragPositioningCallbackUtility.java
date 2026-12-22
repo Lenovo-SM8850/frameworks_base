@@ -350,7 +350,8 @@ public class DragPositioningCallbackUtility {
         };
     }
 
-    private static float getMinWidth(DisplayController displayController,
+    /** Returns the narrowest width that the decorated task may be resized to. */
+    public static float getMinWidth(DisplayController displayController,
             WindowDecorationWrapper windowDecoration, boolean canEnterDesktopMode) {
         return Math.max(
                 windowDecoration.getTaskInfo().minWidth,

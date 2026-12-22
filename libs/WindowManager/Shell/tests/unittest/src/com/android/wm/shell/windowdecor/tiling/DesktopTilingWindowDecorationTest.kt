@@ -1048,6 +1048,78 @@ class DesktopTilingWindowDecorationTest : ShellTestCase() {
     }
 
     @Test
+    fun rotatedPairBounds_keepProportionInNewStableBounds() {
+        val (left, right) =
+            DesktopTilingWindowDecoration.getRotatedPairBounds(
+                leftBounds = Rect(0, 0, 595, 700),
+                rightBounds = Rect(605, 0, 1000, 700),
+                newStableBounds = Rect(0, 50, 500, 1000),
+                leftMinWidth = 100,
+                rightMinWidth = 100,
+            )
+
+        assertThat(left).isEqualTo(Rect(0, 50, 295, 1000))
+        assertThat(right).isEqualTo(Rect(305, 50, 500, 1000))
+    }
+
+    @Test
+    fun rotatedPairBounds_moveDividerToKeepMinimumWidths() {
+        val (left, right) =
+            DesktopTilingWindowDecoration.getRotatedPairBounds(
+                leftBounds = Rect(0, 0, 700, 500),
+                rightBounds = Rect(700, 0, 1000, 500),
+                newStableBounds = Rect(0, 0, 1000, 1600),
+                leftMinWidth = 400,
+                rightMinWidth = 350,
+            )
+
+        assertThat(left).isEqualTo(Rect(0, 0, 650, 1600))
+        assertThat(right).isEqualTo(Rect(650, 0, 1000, 1600))
+    }
+
+    @Test
+    fun rotatedPairBounds_allowHalvesBelowMinimumWidths() {
+        val (left, right) =
+            DesktopTilingWindowDecoration.getRotatedPairBounds(
+                leftBounds = Rect(0, 0, 895, 500),
+                rightBounds = Rect(905, 0, 1500, 500),
+                newStableBounds = Rect(0, 0, 1000, 1600),
+                leftMinWidth = 600,
+                rightMinWidth = 600,
+            )
+
+        assertThat(left).isEqualTo(Rect(0, 0, 495, 1600))
+        assertThat(right).isEqualTo(Rect(505, 0, 1000, 1600))
+    }
+
+    @Test
+    fun resetDuringDividerDrag_nextDragShowsVeilAgain() {
+        val task = createVisibleTask()
+        task.minWidth = 0
+        task.minHeight = 0
+        task.defaultMinSize = 0
+        whenever(displayController.getDisplayLayout(any())).thenReturn(displayLayout)
+        whenever(displayLayout.getStableBounds(any())).thenAnswer { i ->
+            (i.arguments.first() as Rect).set(STABLE_BOUNDS_MOCK)
+        }
+        whenever(context.resources).thenReturn(resources)
+        whenever(windowDecoration.taskInfo).thenReturn(task)
+        whenever(windowDecoration.decorWindowContext).thenReturn(context)
+        initTiledTaskHelperMock(task)
+        tilingDecoration.leftTaskResizingHelper = tiledTaskHelper
+        tilingDecoration.rightTaskResizingHelper = tiledTaskHelper
+        tilingDecoration.onDividerHandleMoved(BOUNDS, transaction)
+
+        tilingDecoration.resetTilingSession()
+        tilingDecoration.leftTaskResizingHelper = tiledTaskHelper
+        tilingDecoration.rightTaskResizingHelper = tiledTaskHelper
+        tilingDecoration.onDividerHandleMoved(BOUNDS, transaction)
+
+        verify(tiledTaskHelper, times(4)).showVeil(any())
+        verify(tiledTaskHelper, never()).updateVeil(any())
+    }
+
+    @Test
     fun showDividerWithFadeIn_afterRecentsTransition() {
         val task1 = createVisibleTask()
         val task2 = createVisibleTask()

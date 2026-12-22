@@ -589,6 +589,10 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
                     final Rect validDragArea = decoration.getValidDragArea();
                     // If not draggable, return
                     if (validDragArea == null) return;
+                    // A pair kept through the turn already got its new bounds in this change.
+                    if (desktopTilingDecorViewModel.isInTiledPair(displayId, taskInfo.taskId)) {
+                        continue;
+                    }
                     // Check if the task bounds on the rotated display will be out of bounds.
                     // If so, then update task bounds to be within reachable area.
                     final Rect taskBounds = new Rect(
