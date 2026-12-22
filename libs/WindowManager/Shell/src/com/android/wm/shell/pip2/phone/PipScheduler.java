@@ -86,6 +86,8 @@ public class PipScheduler implements PipTransitionState.PipTransitionStateChange
 
     @NonNull private final PipSurfaceTransactionHelper mPipSurfaceTransactionHelper;
 
+    @Nullable private Runnable mPendingRestart;
+    @Nullable private WindowContainerToken mPendingRestartToken;
     @Nullable private Runnable mUpdateMovementBoundsRunnable;
     @Nullable private PipAlphaAnimator mOverlayFadeoutAnimator;
 
@@ -170,6 +172,37 @@ public class PipScheduler implements PipTransitionState.PipTransitionStateChange
     @Nullable
     public SurfaceControl getPipLeash() {
         return mPipTransitionState.getPinnedTaskLeash();
+    }
+
+    void onActivityRestartAttempt(@Nullable WindowContainerToken token, boolean wasVisible,
+            int displayId) {
+        if (token == null) return;
+        // A multi-activity candidate can enter PiP in a new task.
+        if (mPipTransitionState.getState() != PipTransitionState.SCHEDULED_ENTER_PIP
+                && !token.equals(mPipTransitionState.getPipTaskToken())) return;
+
+        clearPendingRestart();
+        if (!mPipTransitionState.isEnterPipScheduled()) {
+            scheduleExitPipViaExpand(wasVisible, displayId);
+            return;
+        }
+        mPendingRestartToken = token;
+        mPendingRestart = () -> {
+            mPendingRestart = null;
+            mPendingRestartToken = null;
+            if (token.equals(mPipTransitionState.getPipTaskToken())
+                    && displayId == mPipDisplayLayoutState.getDisplayId()) {
+                scheduleExitPipViaExpand(wasVisible, displayId);
+            }
+        };
+    }
+
+    void clearPendingRestart() {
+        if (mPendingRestart != null) {
+            mMainExecutor.removeCallbacks(mPendingRestart);
+            mPendingRestart = null;
+            mPendingRestartToken = null;
+        }
     }
 
     /**
@@ -444,7 +477,26 @@ public class PipScheduler implements PipTransitionState.PipTransitionStateChange
             @PipTransitionState.TransitionState int newState,
             @android.annotation.Nullable Bundle extra) {
         switch (newState) {
+            case PipTransitionState.ENTERED_PIP:
+                if (mPendingRestartToken != null
+                        && !mPendingRestartToken.equals(mPipTransitionState.getPipTaskToken())) {
+                    clearPendingRestart();
+                } else if (mPendingRestart != null) {
+                    // Finish dispatching entry to all listeners before starting an exit.
+                    mMainExecutor.executeDelayed(mPendingRestart, 0);
+                }
+                break;
+            case PipTransitionState.SCHEDULED_ENTER_PIP:
+                clearPendingRestart();
+                break;
+            case PipTransitionState.EXITED_PIP:
             case PipTransitionState.EXITING_PIP:
+                if (mPendingRestartToken != null
+                        && mPendingRestartToken.equals(mPipTransitionState.getPipTaskToken())) {
+                    clearPendingRestart();
+                }
+                if (newState == PipTransitionState.EXITED_PIP) break;
+                // Fall through.
             case PipTransitionState.SCHEDULED_BOUNDS_CHANGE:
                 if (mOverlayFadeoutAnimator != null && mOverlayFadeoutAnimator.isStarted()) {
                     mOverlayFadeoutAnimator.end();
