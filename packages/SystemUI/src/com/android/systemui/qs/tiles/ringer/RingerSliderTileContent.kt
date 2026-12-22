@@ -16,17 +16,20 @@
 
 package com.android.systemui.qs.tiles.ringer
 
+import android.media.AudioManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,12 +46,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.android.systemui.qs.panels.ui.compose.AxTileDefaults
 import com.android.systemui.qs.panels.ui.compose.LocalModularQsLook
 import com.android.systemui.qs.panels.ui.compose.ModularQsColors
 import com.android.systemui.qs.panels.ui.compose.modularSurface
+import com.android.systemui.res.R
 import kotlin.math.roundToInt
 
 @Composable
@@ -88,24 +95,6 @@ fun RingerSliderTileContent(
 
     val neutralDot = MaterialTheme.colorScheme.onSurface
 
-    val canInteract = interactable && !isZenMuted
-
-    val interactionModifier = if (canInteract) {
-        Modifier
-            .pointerInput(viewModel.availableModes, viewModel.numModes) {
-                detectTapGestures { tapOffset ->
-                    val sectionWidth = size.width / viewModel.numModes.toFloat()
-                    val maxModeIndex = (viewModel.numModes - 1).coerceAtLeast(0)
-                    val tappedIndex = (tapOffset.x / sectionWidth)
-                        .toInt()
-                        .coerceIn(0, maxModeIndex)
-                    viewModel.setRingerMode(viewModel.availableModes[tappedIndex].mode)
-                }
-            }
-    } else {
-        Modifier
-    }
-
     val zenAlpha = if (isZenMuted) 0.5f else 1f
 
     BoxWithConstraints(
@@ -113,8 +102,7 @@ fun RingerSliderTileContent(
             .modularSurface(shape)
             .graphicsLayer { alpha = zenAlpha }
             .background(neutralBg, shape)
-            .clip(shape)
-            .then(interactionModifier),
+            .clip(shape),
         contentAlignment = Alignment.CenterStart
     ) {
         val controlWidth = maxWidth
@@ -183,6 +171,36 @@ fun RingerSliderTileContent(
                 tint = activeIcon,
                 modifier = Modifier.size(iconSize),
             )
+        }
+
+        // A target per mode, for touch, keyboards and screen readers alike. It follows the layout
+        // direction, as the indicator does.
+        if (interactable) {
+            Row(Modifier.fillMaxSize()) {
+                viewModel.availableModes.forEach { option ->
+                    val label =
+                        stringResource(
+                            when (option.mode) {
+                                AudioManager.RINGER_MODE_VIBRATE ->
+                                    R.string.volume_ringer_status_vibrate
+                                AudioManager.RINGER_MODE_SILENT ->
+                                    R.string.volume_ringer_status_silent
+                                else -> R.string.volume_ringer_status_normal
+                            }
+                        )
+                    Box(
+                        Modifier.weight(1f)
+                            .fillMaxHeight()
+                            .selectable(
+                                selected = option.mode == currentRingerMode,
+                                enabled = !isZenMuted,
+                                role = Role.RadioButton,
+                                onClick = { viewModel.setRingerMode(option.mode) },
+                            )
+                            .semantics { contentDescription = label }
+                    )
+                }
+            }
         }
     }
 }
