@@ -460,6 +460,7 @@ public class PipController implements ConfigurationChangeListener, UserChangeLis
 
     @Override
     public void onUserChanged(int newUserId, @NonNull Context userContext) {
+        mPipBoundsState.clearRestoreBounds();
         mMediaController.registerSessionListenerForCurrentUser();
         mMediaController.onActivityPinned();
     }
@@ -525,6 +526,7 @@ public class PipController implements ConfigurationChangeListener, UserChangeLis
             return;
         }
 
+        mPipBoundsState.clearRestoreBounds();
         final float snapFraction = mPipBoundsAlgorithm.getSnapAlgorithm().getSnapFraction(
                 mPipBoundsState.getBounds(),
                 mPipBoundsAlgorithm.getMovementBounds(mPipBoundsState.getBounds()),

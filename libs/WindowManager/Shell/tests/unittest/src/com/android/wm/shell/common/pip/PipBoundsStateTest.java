@@ -339,4 +339,25 @@ public class PipBoundsStateTest extends ShellTestCase {
         // Updating the bounds makes the listener call back back with the new rect.
         verify(callback).accept(newBounds);
     }
+    @Test
+    public void imeBounds_noPipDoesNotCapturePreviousBounds() {
+        mPipBoundsState.setBounds(new Rect(10, 20, 110, 120));
+        mPipBoundsState.setImeVisibility(true, 100, false);
+        assertEquals(new Rect(), mPipBoundsState.getRestoreBounds());
+    }
+
+    @Test
+    public void imeBounds_preservePreviousMoveUntilInteractionDuringIme() {
+        Rect original = new Rect(50, 300, 150, 400);
+        mPipBoundsState.setBounds(original);
+        mPipBoundsState.setHasUserMovedPip(true);
+        mPipBoundsState.setImeVisibility(true, 100);
+        mPipBoundsState.setBounds(new Rect(50, 200, 150, 300));
+        mPipBoundsState.setImeVisibility(true, 200);
+        assertEquals(original, mPipBoundsState.getRestoreBounds());
+
+        mPipBoundsState.setHasUserResizedPip(true);
+        mPipBoundsState.setImeVisibility(true, 150);
+        assertEquals(new Rect(), mPipBoundsState.getRestoreBounds());
+    }
 }

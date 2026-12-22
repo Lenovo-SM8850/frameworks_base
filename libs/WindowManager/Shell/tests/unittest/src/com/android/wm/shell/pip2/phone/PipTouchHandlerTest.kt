@@ -56,6 +56,7 @@ import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doNothing
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
@@ -173,6 +174,24 @@ class PipTouchHandlerTest : ShellTestCase() {
             )
             .thenReturn(GLOBAL_BOUNDS)
         pipTouchHandler.mAccessibilityManager = mockAccessibilityManager
+    }
+
+    @Test
+    fun imeHidden_withoutRestoreOrInteraction_returnsToEntry() {
+        val bounds = Rect(10, 20, 110, 120)
+        whenever(mockPipResizeGestureHandler.userResizeBounds).thenReturn(bounds)
+        whenever(mockPipBoundsState.bounds).thenReturn(bounds)
+        whenever(mockPipBoundsState.movementBounds).thenReturn(Rect(0, 0, 500, 500))
+        whenever(mockPipBoundsState.restoreBounds).thenReturn(Rect())
+        whenever(mockPipBoundsAlgorithm.entryDestinationBounds).thenReturn(Rect(30, 60, 130, 160))
+        whenever(mockPipTransitionState.isPipStateIdle).thenReturn(true)
+        doAnswer { it.getArgument<Runnable>(0).run() }
+            .`when`(mockPipTransitionState)
+            .setOnIdlePipTransitionStateRunnable(any())
+
+        pipTouchHandler.onImeVisibilityChanged(false, 0)
+
+        verify(mockPipMotionHelper).animateToOffset(bounds, 20, 40)
     }
 
     @Test

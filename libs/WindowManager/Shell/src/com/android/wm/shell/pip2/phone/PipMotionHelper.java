@@ -587,18 +587,22 @@ public class PipMotionHelper implements PipAppOpsListener.Callback,
      * Animates the PiP to offset it from the IME or shelf.
      */
     void animateToOffset(Rect originalBounds, int offset) {
+        animateToOffset(originalBounds, 0, offset);
+    }
+
+    void animateToOffset(Rect originalBounds, int offsetX, int offset) {
         ProtoLog.d(ShellProtoLogGroup.WM_SHELL_PICTURE_IN_PICTURE,
                 "%s: animateToOffset: originalBounds=%s offset=%d"
                         + " callers=\n%s", TAG, originalBounds, offset,
                 Debug.getCallers(5, "    "));
-        if (offset == 0) {
+        if (offsetX == 0 && offset == 0) {
             return;
         }
 
         cancelPhysicsAnimation();
 
         Rect adjustedBounds = new Rect(originalBounds);
-        adjustedBounds.offset(0, offset);
+        adjustedBounds.offset(offsetX, offset);
 
         setAnimatingToBounds(adjustedBounds);
         Bundle extra = new Bundle();
