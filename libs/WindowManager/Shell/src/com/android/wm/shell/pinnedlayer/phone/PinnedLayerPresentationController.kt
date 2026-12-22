@@ -84,6 +84,14 @@ class PinnedLayerPresentationController(
         rememberBounds(task, bounds)
     }
 
+    fun rememberHandle(userId: Int, right: Boolean, fractionY: Float) {
+        geometryStore.storeHandle(userId,
+            FloatingWindowGeometryStore.HandlePosition(right, fractionY))
+    }
+
+    fun getRememberedHandle(userId: Int): FloatingWindowGeometryStore.HandlePosition? =
+        geometryStore.restoreHandle(userId)
+
     fun removeUser(userId: Int) {
         miniState.removeUser(userId)
         geometryStore.removeUser(userId)

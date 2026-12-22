@@ -308,6 +308,7 @@ class PinnedLayerController(
         minimizeHandles = FloatingMinimizeHandles(context, displayController, minimizeState,
             mainExecutor, backgroundExecutor, { shellTaskOrganizer.getRunningTaskInfo(it) },
             ::restoreMinimizedTask, ::closeMinimizedTask,
+            { presentationController.rememberHandle(it.userId, it.right, it.fractionY) },
             { canDragMinimizedTask(it.taskId) })
         transitions.setFloatingHandleBoundsProvider(::getTransitionHandleBounds)
         displayController.addDisplayChangingController { displayId, from, to, _, wct ->
@@ -333,9 +334,13 @@ class PinnedLayerController(
         })
     }
 
-    private fun addMinimizeHandle(task: TaskInfo, right: Boolean = true,
+    /** Without a requested side the handle keeps its own, or takes the one the user last chose. */
+    private fun addMinimizeHandle(task: TaskInfo, right: Boolean? = null,
         bounds: Rect = task.floatingWindowRestoreBounds) {
-        minimizeState.minimize(task.taskId, task.userId, bounds, right, .5f)
+        val remembered = presentationController.getRememberedHandle(task.userId)
+        minimizeState.minimize(task.taskId, task.userId, bounds,
+            right ?: minimizeState.entries[task.taskId]?.right ?: remembered?.right ?: true,
+            remembered?.fractionY ?: .5f)
         minimizeHandles?.update()
         if (minimizeState.entries[task.taskId]?.shown == true) return
         // The caller starts its transition right after this. Whatever becomes of that transition,
@@ -801,7 +806,7 @@ class PinnedLayerController(
 
     @JvmOverloads
     fun prepareFloatingTask(task: TaskInfo, wct: WindowContainerTransaction,
-        visibleBounds: Rect?, minimized: Boolean, right: Boolean = true,
+        visibleBounds: Rect?, minimized: Boolean, right: Boolean? = null,
         manualOrientation: Boolean = true): Boolean {
         if (!isPinningSupported(task)) return false
         val mini = presentationController.miniState.get(task.userId, task.taskId)
@@ -899,7 +904,7 @@ class PinnedLayerController(
 
     /** Minimizes a task into the floating edge handles while retaining its Recents identity. */
     @JvmOverloads
-    fun minimizeTask(task: TaskInfo, right: Boolean = true): Boolean {
+    fun minimizeTask(task: TaskInfo, right: Boolean? = null): Boolean {
         val wct = if (isPinned(task.taskId)) {
             presentationController.rememberBounds(task)
             unpin(task, rememberAsPinned = true, right = right)
@@ -1642,7 +1647,7 @@ class PinnedLayerController(
     }
 
     private fun unpin(taskInfo: TaskInfo, rememberAsPinned: Boolean = false,
-        right: Boolean = true) {
+        right: Boolean? = null) {
         if (!rememberAsPinned) miniInteractions?.remove(taskInfo)
         frameRates?.update()
         visiblePinnedTasks -= taskInfo.taskId

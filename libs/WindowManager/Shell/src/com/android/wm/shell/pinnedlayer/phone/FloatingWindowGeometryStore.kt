@@ -26,6 +26,7 @@ class FloatingWindowGeometryStore(
 
     data class Entry(val bounds: Rect, val manual: Boolean, val landscape: Boolean,
         val scale: Float = FloatingWindowGeometry.DEFAULT_SCALE)
+    data class HandlePosition(val right: Boolean, val fractionY: Float)
     private val users = mutableMapOf<Int, JSONObject>()
     private val loadingUsers = mutableSetOf<Int>()
     private val pendingWrites = mutableMapOf<Int, ByteArray>()
@@ -118,6 +119,24 @@ class FloatingWindowGeometryStore(
         return Entry(bounds, value.optBoolean("manual"), value.optBoolean("landscape"), scale)
     }
 
+    /** Remembers the screen edge and relative height the user last gave a minimized handle. */
+    fun storeHandle(userId: Int, position: HandlePosition) {
+        if (!position.fractionY.isFinite() || position.fractionY !in 0f..1f) return
+        val value = JSONObject().put("right", position.right)
+            .put("y", position.fractionY.toDouble())
+        val data = user(userId)
+        if (data.optJSONObject(HANDLE_KEY)?.toString() == value.toString()) return
+        data.put(HANDLE_KEY, value)
+        persist(userId)
+    }
+
+    fun restoreHandle(userId: Int): HandlePosition? {
+        val value = user(userId).optJSONObject(HANDLE_KEY) ?: return null
+        val y = value.optDouble("y", Double.NaN)
+        if (!value.has("right") || !y.isFinite() || y !in 0.0..1.0) return null
+        return HandlePosition(value.optBoolean("right"), y.toFloat())
+    }
+
     fun removeUser(userId: Int) {
         users[userId] = JSONObject()
         synchronized(pendingWrites) { pendingWrites.remove(userId) }
@@ -158,5 +177,9 @@ class FloatingWindowGeometryStore(
         }
     }
 
-    companion object { private const val TAG = "FloatingGeometryStore" }
+    companion object {
+        private const val TAG = "FloatingGeometryStore"
+        // Window entries are keyed "package:orientation", so this cannot collide with one.
+        private const val HANDLE_KEY = "handle"
+    }
 }

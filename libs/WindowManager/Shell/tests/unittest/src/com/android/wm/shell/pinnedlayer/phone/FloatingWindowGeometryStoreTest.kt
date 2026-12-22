@@ -167,6 +167,22 @@ class FloatingWindowGeometryStoreTest {
             .isNotNull()
     }
 
+    @Test fun handlePosition_survivesNewInstancePerUserAndLeavesWithTheUser() {
+        val left = FloatingWindowGeometryStore.HandlePosition(false, .25f)
+        val store = repository()
+        store.store("test.app", 10, 1, bounds, stable, 1200, 1920, 320, false, false)
+        store.storeHandle(10, left)
+        store.storeHandle(10, FloatingWindowGeometryStore.HandlePosition(true, Float.NaN))
+        store.storeHandle(10, FloatingWindowGeometryStore.HandlePosition(true, 1.5f))
+        assertThat(repository().restoreHandle(10)).isEqualTo(left)
+        assertThat(repository().restoreHandle(11)).isNull()
+        assertThat(repository().restore("test.app", 10, 1, stable, 1200, 1920, 320)!!.bounds)
+            .isEqualTo(bounds)
+        store.removeUser(10)
+        assertThat(store.restoreHandle(10)).isNull()
+        assertThat(repository().restoreHandle(10)).isNull()
+    }
+
     @Test fun corruptedFile_usesEmptyMemory() {
         File(temporaryFolder.root, "floating_window_geometry_0.json").writeText("invalid json")
         assertThat(repository().restore("test.app", 0, 1, stable, 1200, 1920, 320)).isNull()

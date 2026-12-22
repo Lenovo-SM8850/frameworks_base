@@ -99,15 +99,15 @@ class FloatingMinimizeStateTest {
         val state = FloatingMinimizeState()
         val stable = Rect(0, 100, 1200, 1900)
         state.minimize(1, 0, Rect(), true, .5f)
-        fun drop(left: Int) {
-            state.drop(1, Rect(left, 300, left + 48, 348), state.entries.values.toList(),
+        fun drop(left: Int): Boolean {
+            return state.drop(1, Rect(left, 300, left + 48, 348), state.entries.values.toList(),
                 stable, 1200, 48, 24, 8, 48)
         }
-        drop(24)
+        assertThat(drop(24)).isTrue()
         assertThat(state.entries.getValue(1).fractionX).isNull()
         assertThat(state.handleBounds(state.entries.getValue(1), stable, 1200, 48, 24))
             .isEqualTo(Rect(-24, 300, 24, 348))
-        drop(25)
+        assertThat(drop(25)).isFalse()
         assertThat(state.entries.getValue(1).fractionX).isNotNull()
         assertThat(state.handleBounds(state.entries.getValue(1), stable, 1200, 48, 24))
             .isEqualTo(Rect(25, 300, 73, 348))

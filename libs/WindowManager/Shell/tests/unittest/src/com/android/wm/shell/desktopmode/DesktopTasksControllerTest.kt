@@ -13287,13 +13287,13 @@ class DesktopTasksControllerTest : ShellTestCase() {
     private fun stubPreviewEntry(floating: PinnedLayerController) {
         whenever(
                 floating.prepareFloatingTask(
-                    any(), any(), any(), eq(false), anyBoolean(), eq(false)))
+                    any(), any(), any(), eq(false), anyOrNull(), eq(false)))
             .thenReturn(true)
     }
 
     private fun verifyPreviewEntry(floating: PinnedLayerController, task: RunningTaskInfo) {
         verify(floating)
-            .prepareFloatingTask(eq(task), any(), any(), eq(false), anyBoolean(), eq(false))
+            .prepareFloatingTask(eq(task), any(), any(), eq(false), anyOrNull(), eq(false))
     }
 
     private fun setUpLandscapeDisplay() {

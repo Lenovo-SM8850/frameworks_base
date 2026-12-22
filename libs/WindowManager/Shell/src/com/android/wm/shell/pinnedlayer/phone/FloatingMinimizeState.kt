@@ -94,14 +94,15 @@ class FloatingMinimizeState {
                 top.coerceIn(stable.top, (stable.bottom - height()).coerceAtLeast(stable.top)))
         }
 
+    /** Returns whether the handle landed on a screen edge. */
     fun drop(taskId: Int, requested: Rect, ordered: List<Entry>, stable: Rect,
-        displayWidth: Int, size: Int, peek: Int, gap: Int, snapDistance: Int) {
-        val entry = entries[taskId] ?: return
+        displayWidth: Int, size: Int, peek: Int, gap: Int, snapDistance: Int): Boolean {
+        val entry = entries[taskId] ?: return false
         val y = (requested.top - stable.top).toFloat() / (stable.height() - size).coerceAtLeast(1)
         if (requested.exactCenterX() <= snapDistance ||
             requested.exactCenterX() >= displayWidth - snapDistance) {
             move(taskId, requested.exactCenterX() >= displayWidth / 2f, y)
-            return
+            return true
         }
         val occupied = positions(ordered.filter { it.taskId != taskId }, stable,
             displayWidth, size, peek, gap).values
@@ -110,6 +111,7 @@ class FloatingMinimizeState {
             (stable.width() - size).coerceAtLeast(1)).coerceIn(0f, 1f)
         entry.fractionY = ((bounds.top - stable.top).toFloat() /
             (stable.height() - size).coerceAtLeast(1)).coerceIn(0f, 1f)
+        return false
     }
 
     private fun freeBounds(requested: Rect, stable: Rect, occupied: Collection<Rect>, gap: Int): Rect {

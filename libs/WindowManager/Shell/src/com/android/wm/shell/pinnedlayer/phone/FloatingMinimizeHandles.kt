@@ -39,6 +39,7 @@ class FloatingMinimizeHandles(
     private val taskForId: (Int) -> TaskInfo?,
     private val onRestore: (Int) -> Unit,
     private val onClose: (Int) -> Unit,
+    private val onEdgeDrop: (FloatingMinimizeState.Entry) -> Unit,
     private val canDragToSplit: (TaskInfo) -> Boolean = { false },
 ) {
     private data class Handle(val view: ImageView, val params: WindowManager.LayoutParams) {
@@ -343,11 +344,12 @@ class FloatingMinimizeHandles(
                         if (offerToDismissTarget(handle, event)) return@setOnTouchListener true
                         endDrag(handle)
                         val resources = windowContext.resources
-                        state.drop(task.taskId, requested, wanted(), stableBounds, displayWidth,
-                            handleSize,
+                        val onEdge = state.drop(task.taskId, requested, wanted(), stableBounds,
+                            displayWidth, handleSize,
                             resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_peek),
                             resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_gap),
                             resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_snap_distance))
+                        if (onEdge) onEdgeDrop(state.entries.getValue(task.taskId))
                         update()
                     } else view.performClick()
                 }
