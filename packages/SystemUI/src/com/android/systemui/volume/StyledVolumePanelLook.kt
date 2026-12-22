@@ -62,8 +62,10 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
             AudioManager.STREAM_RING,
             AudioManager.STREAM_NOTIFICATION,
             AudioManager.STREAM_ALARM,
-            AudioManager.STREAM_VOICE_CALL,
-        )
+        ) +
+            // The active stream always has a slider, so a call still brings its volume.
+            if (style == VolumePanelStyle.ONE_UI || isCos) emptySet()
+            else setOf(AudioManager.STREAM_VOICE_CALL)
 
     override val mainSliderFirst: Boolean = style == VolumePanelStyle.ONE_UI
 
