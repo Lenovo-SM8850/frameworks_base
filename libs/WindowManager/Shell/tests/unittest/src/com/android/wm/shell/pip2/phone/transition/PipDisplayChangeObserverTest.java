@@ -200,6 +200,7 @@ public class PipDisplayChangeObserverTest {
 
         mPipDisplayChangeObserver.onTransitionFinished(transition, false /* aborted */);
 
+        verify(mMockPipTransitionState).maybeRunOnIdlePipTransitionStateCallback();
         verify(mMockPipBoundsState, never()).setBounds(any());
         verify(mMockPipTransitionState, never()).setState(anyInt());
         assertTrue("Transition should be removed from cache after finishing",

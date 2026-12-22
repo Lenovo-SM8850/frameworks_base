@@ -108,7 +108,11 @@ public class PipDisplayChangeObserver implements Transitions.TransitionObserver 
         mPipTransitionState.setIsDisplayChangeScheduled(false);
 
         final TransitionInfo.Change pipChange = PipTransitionUtils.getPipChange(info);
-        if (pipChange == null || !mPipTransitionState.isInPip()) return;
+        if (pipChange == null) {
+            mPipTransitionState.maybeRunOnIdlePipTransitionStateCallback();
+            return;
+        }
+        if (!mPipTransitionState.isInPip()) return;
 
         final Rect endBounds = pipChange.getEndAbsBounds();
         mPipBoundsState.setBounds(endBounds);
