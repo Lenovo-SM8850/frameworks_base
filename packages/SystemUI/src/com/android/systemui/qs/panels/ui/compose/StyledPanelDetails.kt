@@ -51,10 +51,23 @@ import com.android.systemui.statusbar.phone.SystemUIDialogFactory
 import com.android.systemui.statusbar.phone.create
 import com.android.systemui.volume.domain.interactor.VolumePanelNavigationInteractor
 import com.android.systemui.volume.ui.navigation.VolumeNavigator
+import android.media.AudioManager
+import com.android.systemui.plugins.VolumeDialogController
+import com.android.systemui.volume.Events
+import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogCallbacksInteractor
+import com.android.systemui.volume.dialog.domain.model.VolumeDialogEventModel
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** What a long press on the sliders of the modular panel opens. */
-class StyledPanelDetails(val onBrightness: () -> Unit, val onVolume: () -> Unit)
+/** What the sliders of the modular panel open on a long press, and the volume keys they follow. */
+class StyledPanelDetails(
+    val onBrightness: () -> Unit,
+    val onVolume: () -> Unit,
+    val mediaVolumeRequests: Flow<Unit>,
+)
 
 internal val LocalStyledPanelDetails = staticCompositionLocalOf<StyledPanelDetails?> { null }
 
@@ -67,8 +80,38 @@ constructor(
     private val shadeDialogContextInteractor: ShadeDialogContextInteractor,
     private val volumeNavigator: VolumeNavigator,
     private val volumePanelNavigationInteractor: VolumePanelNavigationInteractor,
+    private val volumeCallbacksInteractor: VolumeDialogCallbacksInteractor,
+    private val volumeDialogController: VolumeDialogController,
 ) {
     private var current: SystemUIDialog? = null
+
+    /** Emits when the media volume is asked for with the keys, at a limit too. */
+    val mediaVolumeRequests: Flow<Unit> = channelFlow {
+        // Unknown until the first state.
+        var stream: Int? = null
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            volumeCallbacksInteractor.event.collect { event ->
+                when (event) {
+                    is VolumeDialogEventModel.StateChanged ->
+                        if (event.state.activeStream >= 0) {
+                            stream = event.state.activeStream
+                        } else if (stream == null) {
+                            stream = AudioManager.STREAM_MUSIC
+                        }
+                    is VolumeDialogEventModel.ShowRequested ->
+                        if (
+                            event.reason == Events.SHOW_REASON_VOLUME_CHANGED &&
+                                stream == AudioManager.STREAM_MUSIC
+                        ) {
+                            send(Unit)
+                        }
+                    else -> Unit
+                }
+            }
+        }
+        // Reports the stream that is active already, which only a change would tell otherwise.
+        volumeDialogController.getState()
+    }
 
     fun showBrightness() = show { dialog ->
         AlertDialogContent(

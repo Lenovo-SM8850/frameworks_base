@@ -136,7 +136,11 @@ constructor(
             ringerSliderViewModel = ringerSliderViewModel.get(),
             sliderDetails =
                 detailsController.get().let {
-                    StyledPanelDetails(it::showBrightness, it::showVolume)
+                    StyledPanelDetails(
+                        it::showBrightness,
+                        it::showVolume,
+                        it.mediaVolumeRequests,
+                    )
                 },
             editTilesResetInteractor = editTilesResetInteractor.get(),
             tileHapticsViewModelFactory = tileHapticsViewModelFactory,

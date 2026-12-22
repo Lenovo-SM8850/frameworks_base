@@ -18,6 +18,9 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.Flow
+import android.media.AudioManager
 import android.view.MotionEvent
 import android.view.View
 import androidx.compose.animation.core.Animatable
@@ -150,6 +153,7 @@ private fun AxQsSliderControl(
     mirrorInOverlay: Boolean = false,
     fillHeight: Boolean = false,
     entranceProgress: () -> Float = { 1f },
+    limits: Flow<Boolean>? = null,
     content: @Composable (sliderHeight: Dp, vertical: Boolean) -> Unit,
 ) {
     val mirrorModifier =
@@ -162,7 +166,8 @@ private fun AxQsSliderControl(
     val surfaceModifier =
         if (fillHeight) Modifier.modularSurface(LocalModularQsLook.current.pillShape) else Modifier
     val touchModifier =
-        if (vertical && LocalModularQsLook.current.cosTouch) Modifier.cosStretch() else Modifier
+        if (vertical && LocalModularQsLook.current.cosTouch) Modifier.cosStretch(limits)
+        else Modifier
     Box(
         modifier = modifier.then(touchModifier).then(surfaceModifier).then(mirrorModifier),
         contentAlignment = Alignment.Center,
@@ -770,10 +775,24 @@ internal fun AxQsVolumeControl(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.slider.collectAsStateWithLifecycle()
+    val details = LocalStyledPanelDetails.current
+    val context = LocalContext.current
+    val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
+    val limits =
+        remember(details, audioManager) {
+            details?.mediaVolumeRequests?.mapNotNull {
+                when (audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC)) {
+                    audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) -> true
+                    audioManager?.getStreamMinVolume(AudioManager.STREAM_MUSIC) -> false
+                    else -> null
+                }
+            }
+        }
     AxQsSliderControl(
         vertical = vertical,
         modifier = modifier,
         fillHeight = verticalStyle == AxQsVerticalSliderStyle.FLAT,
+        limits = limits,
     ) { sliderHeight, rotated ->
         AxVolumeSliderContent(
             state = state,

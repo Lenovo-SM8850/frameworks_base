@@ -9,6 +9,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -22,6 +23,8 @@ import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sign
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 private fun rubber(distance: Float, ratio: Float, limit: Float): Float =
@@ -35,8 +38,15 @@ private fun maxStretch(width: Float, height: Float): Float {
     return max(0.17f * (1f - damp) + 1.03f, 1.03f)
 }
 
+/** The stretch of a volume key pressed at a limit, a light touch past the end. */
+private const val LIMIT_STRETCH = 1.03f
+
+/**
+ * Stretches past the end the finger is dragged over. [limits] does the same for a moment without a
+ * touch, with true at the top end and false at the bottom one.
+ */
 @Composable
-internal fun Modifier.cosStretch(): Modifier {
+internal fun Modifier.cosStretch(limits: Flow<Boolean>? = null): Modifier {
     val density = LocalDensity.current
     val deformLimit = with(density) { 150f * this.density }
     val followLimit = 30f
@@ -44,6 +54,13 @@ internal fun Modifier.cosStretch(): Modifier {
     val follow = remember { Animatable(0f) }
     val origin = remember { floatArrayOf(1f) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(limits) {
+        limits?.collectLatest { top ->
+            origin[0] = if (top) 1f else 0f
+            stretch.animateTo(LIMIT_STRETCH, cosSpring(0.15f, 0.15f))
+            stretch.animateTo(1f, cosSpring(0.65f, 0.42f))
+        }
+    }
     return pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
