@@ -120,32 +120,33 @@
          The pills sit in a packed horizontal chain, so that a collapsed panel centres its single
          pill instead of leaving it stuck against the end of the card.
     -->
-    <LinearLayout
-        android:id="@+id/volume_dialog_floating_sliders_container"
-        android:layout_width="wrap_content"
-        android:layout_height="@dimen/volume_panel_oneui_slider_container_height"
-        android:layout_marginStart="@dimen/volume_panel_oneui_padding"
-        android:divider="@drawable/volume_panel_oneui_sliders_spacer"
-        android:orientation="horizontal"
-        android:showDividers="middle"
-        app:layout_constraintEnd_toStartOf="@id/volume_dialog_main_slider_container"
-        app:layout_constraintHorizontal_chainStyle="packed"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="@id/volume_dialog_main_slider_container"/>
-
     <include
         android:id="@+id/volume_dialog_main_slider_container"
         layout="@layout/volume_dialog_slider"
         android:layout_width="@dimen/volume_panel_oneui_slider_width"
         android:layout_height="@dimen/volume_panel_oneui_slider_container_height"
-        android:layout_marginStart="@dimen/volume_panel_oneui_slider_spacing"
+        android:layout_marginStart="@dimen/volume_panel_oneui_padding"
         android:layout_marginTop="@dimen/volume_panel_oneui_padding"
-        android:layout_marginEnd="@dimen/volume_panel_oneui_padding"
         android:layout_marginBottom="@dimen/volume_panel_oneui_padding"
         app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/volume_dialog_floating_sliders_container"
+        app:layout_constraintHorizontal_chainStyle="packed"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/volume_dialog_oneui_header"
+        app:layout_goneMarginEnd="@dimen/volume_panel_oneui_padding"/>
+
+    <LinearLayout
+        android:id="@+id/volume_dialog_floating_sliders_container"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/volume_panel_oneui_slider_container_height"
+        android:layout_marginStart="@dimen/volume_panel_oneui_slider_spacing"
+        android:layout_marginEnd="@dimen/volume_panel_oneui_padding"
+        android:divider="@drawable/volume_panel_oneui_sliders_spacer"
+        android:orientation="horizontal"
+        android:showDividers="middle"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toEndOf="@id/volume_dialog_floating_sliders_container"
-        app:layout_constraintTop_toBottomOf="@id/volume_dialog_oneui_header"/>
+        app:layout_constraintStart_toEndOf="@id/volume_dialog_main_slider_container"
+        app:layout_constraintTop_toTopOf="@id/volume_dialog_main_slider_container"/>
 
     <!--
          Expands the panel while it is collapsed, where there is no header to put a chevron in. Sits

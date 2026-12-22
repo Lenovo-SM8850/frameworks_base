@@ -60,6 +60,10 @@ interface VolumePanelLook {
     val overscrollEnabled: Boolean
         get() = true
 
+    /** Whether the main slider leads the others, which follow it in their order. */
+    val mainSliderFirst: Boolean
+        get() = false
+
     interface PanelHost {
         val mainSliderContainer: View
         val floatingSlidersContainer: ViewGroup

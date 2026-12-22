@@ -22,13 +22,14 @@
          Fixed rather than themed, because the card is translucent over the wallpaper and these are
          the colors the design uses whichever theme is in use. -->
     <!-- Tint over the blurred wallpaper. -->
-    <color name="volume_panel_oneui_background_blur">#4DFFFFFF</color>
+    <color name="volume_panel_oneui_background_blur">#8CFFFFFF</color>
     <!-- Card drawn when blur is unavailable: opaque, or the pills would sit on the wallpaper. -->
     <color name="volume_panel_oneui_background_fallback">#E6C7C7C9</color>
     <color name="volume_panel_oneui_track_active">#FFF7F7F7</color>
-    <color name="volume_panel_oneui_track_inactive">#59FFFFFF</color>
+    <color name="volume_panel_oneui_track_inactive">#26000000</color>
+    <!-- The collapsed pill has no card behind it, its icons need a light track over any app. -->
+    <color name="volume_panel_oneui_track_inactive_collapsed">#CCC8C8CA</color>
     <color name="volume_panel_oneui_icon">#FF1B1B1B</color>
-    <color name="volume_panel_oneui_label">#FF3C3C3C</color>
     <color name="volume_panel_oneui_button_selected">#33000000</color>
     <!-- MyUI volume panel style, light theme; values-night has the dark one. -->
     <color name="volume_panel_myui_background_blur">#B3F4F5F8</color>

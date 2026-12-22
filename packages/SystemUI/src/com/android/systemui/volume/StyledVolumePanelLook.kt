@@ -65,6 +65,8 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
             AudioManager.STREAM_VOICE_CALL,
         )
 
+    override val mainSliderFirst: Boolean = style == VolumePanelStyle.ONE_UI
+
     override val cardLayout: Int? =
         when (style) {
             VolumePanelStyle.ONE_UI -> R.layout.volume_dialog_oneui
@@ -163,7 +165,7 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
             hapticsViewModelFactory = slider.hapticsViewModelFactory,
             isVolumeDialogVertical = true,
             panelStyle = style,
-            showLabel = isExpanded,
+            isPanelExpanded = isExpanded,
         )
     }
 
@@ -351,8 +353,9 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
     }
 
     private fun View.applyOneUiChrome(isExpanded: Boolean) {
-        findViewById<View>(R.id.volume_dialog_oneui_header)?.visibility =
-            if (isExpanded) View.VISIBLE else View.GONE
+        val expandedOnly = if (isExpanded) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.volume_dialog_oneui_header)?.visibility = expandedOnly
+        findViewById<View>(R.id.volume_dialog_floating_sliders_container)?.visibility = expandedOnly
         minimumWidth =
             if (isExpanded) {
                 context.resources.getDimensionPixelSize(R.dimen.volume_panel_oneui_min_width)

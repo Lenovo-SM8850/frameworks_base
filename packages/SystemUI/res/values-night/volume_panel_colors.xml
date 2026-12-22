@@ -4,6 +4,12 @@
      SPDX-License-Identifier: Apache-2.0
 -->
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <!-- OneUI volume panel style, dark theme. The card gets darker, and keeps its dark icons. -->
+    <color name="volume_panel_oneui_background_blur">#8C9A9A9A</color>
+    <color name="volume_panel_oneui_background_fallback">#E69A9A9A</color>
+    <color name="volume_panel_oneui_track_active">#FFE5E5E5</color>
+    <color name="volume_panel_oneui_track_inactive_collapsed">#CCA6A6A9</color>
+
     <!-- MyUI volume panel style, dark theme. -->
     <color name="volume_panel_myui_background_blur">#B31E2126</color>
     <color name="volume_panel_myui_background_fallback">#F21E2126</color>

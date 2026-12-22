@@ -75,6 +75,8 @@ constructor(
                 val floatingSliders =
                     when {
                         expansionInteractor.look == null -> sliderTypes.drop(1)
+                        isExpanded && expansionInteractor.look?.mainSliderFirst == true ->
+                            sliderTypes.drop(1)
                         isExpanded -> sliderTypes.drop(1).reversed()
                         else -> emptyList()
                     }

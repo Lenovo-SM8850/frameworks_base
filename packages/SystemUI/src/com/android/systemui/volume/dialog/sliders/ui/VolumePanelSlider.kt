@@ -21,12 +21,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,14 +38,12 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.modifiers.thenIf
 import com.android.systemui.common.ui.compose.Icon
@@ -93,7 +89,7 @@ fun VolumePanelSlider(
     hapticsViewModelFactory: SliderHapticsViewModel.Factory,
     isVolumeDialogVertical: Boolean,
     panelStyle: VolumePanelStyle = VolumePanelStyle.DEFAULT,
-    showLabel: Boolean = false,
+    isPanelExpanded: Boolean = false,
     modifier: Modifier = Modifier,
     dimensions: VolumeSliderDimensions =
         if (isVolumeDialogVertical) {
@@ -135,7 +131,14 @@ fun VolumePanelSlider(
             }
             isOneUi -> {
                 val active = colorResource(R.color.volume_panel_oneui_track_active)
-                val inactive = colorResource(R.color.volume_panel_oneui_track_inactive)
+                val inactive =
+                    colorResource(
+                        if (isPanelExpanded) {
+                            R.color.volume_panel_oneui_track_inactive
+                        } else {
+                            R.color.volume_panel_oneui_track_inactive_collapsed
+                        }
+                    )
                 SliderDefaults.colors(
                     activeTrackColor = active,
                     inactiveTrackColor = inactive,
@@ -414,8 +417,8 @@ fun VolumePanelSlider(
         val lastTouch = remember { longArrayOf(0L) }
         // The slim bar is the collapsed panel's volume key feedback. A value change that is not
         // a touch, like the ringer mode moving the ring slider, must not slim an expanded one.
-        LaunchedEffect(showLabel) {
-            if (showLabel) {
+        LaunchedEffect(isPanelExpanded) {
+            if (isPanelExpanded) {
                 slim = false
                 nudge = false
                 lastKeyChange[0] = 0L
@@ -424,7 +427,7 @@ fun VolumePanelSlider(
         LaunchedEffect(sliderStateModel.value) {
             val now = SystemClock.uptimeMillis()
             if (
-                showLabel ||
+                isPanelExpanded ||
                     touching ||
                     dragged ||
                     now - lastTouch[0] < COS_VOLUME_TOUCH_GRACE_MS
@@ -477,7 +480,7 @@ fun VolumePanelSlider(
         val endCompression by
             animateFloatAsState(
                 when {
-                    !nudge || showLabel || touching || dragged || span <= 0f -> 0f
+                    !nudge || isPanelExpanded || touching || dragged || span <= 0f -> 0f
                     fraction == 1f -> 0.02f
                     fraction == 0f -> -0.02f
                     else -> 0f
@@ -552,20 +555,6 @@ fun VolumePanelSlider(
                 icon = sliderStateModel.icon,
                 tint = { iconTint },
                 modifier = Modifier.padding(top = 12.dp).size(dimensions.iconSize + 4.dp),
-            )
-        }
-    } else if (isOneUi && showLabel) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier) {
-            slider(Modifier.weight(1f))
-            Text(
-                text = sliderStateModel.label,
-                color = colorResource(R.color.volume_panel_oneui_label),
-                // Shrinks to fit the pill, at a fixed height so the pills stay in line.
-                autoSize = TextAutoSize.StepBased(8.sp, 12.sp, 0.5.sp),
-                maxLines = 1,
-                modifier =
-                    Modifier.padding(top = 10.dp)
-                        .height(with(LocalDensity.current) { 16.sp.toDp() }),
             )
         }
     } else {
