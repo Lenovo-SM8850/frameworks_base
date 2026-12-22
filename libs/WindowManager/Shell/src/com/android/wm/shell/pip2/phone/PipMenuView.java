@@ -44,6 +44,7 @@ import android.util.Size;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.window.WindowContainerToken;
 import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
@@ -89,6 +90,7 @@ public abstract class PipMenuView extends FrameLayout {
     protected static final int TRACE_COOKIE_SHOW_MENU = 1;
 
     protected int mMenuState;
+    private int mTargetMenuState = MENU_STATE_NONE;
     protected boolean mAllowMenuTimeout = true;
     protected boolean mAllowTouches = true;
 
@@ -101,7 +103,64 @@ public abstract class PipMenuView extends FrameLayout {
     protected final int mPipForceCloseDelay;
     protected Context mContextForUser;
 
+    protected View mSplitButton;
+    private boolean mSplitAvailable;
+    @Nullable private WindowContainerToken mSplitTask;
+
     protected final Runnable mHideMenuRunnable = this::hideMenu;
+
+    protected void setTargetMenuState(int state) {
+        mTargetMenuState = state;
+        requestLayout();
+    }
+
+    protected void initSplitButton() {
+        mSplitButton = findViewById(R.id.split_button);
+        mSplitButton.setAlpha(0);
+        mSplitButton.setOnClickListener(v -> {
+            if (mTargetMenuState == MENU_STATE_FULL && v.isShown() && v.getAlpha() != 0) {
+                expandPipIntoSplit();
+            }
+        });
+    }
+
+    /** Offers the split button, which is shown only while the menu has room for it. */
+    void setSplitButton(boolean available, boolean leftRight,
+            @Nullable WindowContainerToken pipTask) {
+        mSplitAvailable = available;
+        mSplitTask = pipTask;
+        // The icon draws two side-by-side panes.
+        mSplitButton.setRotation(leftRight ? 0 : 90);
+        requestLayout();
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        mSplitButton.setVisibility(mTargetMenuState == MENU_STATE_FULL && !hasOverlayActions()
+                && mSplitAvailable && hasRoomForSplitButton(MeasureSpec.getSize(widthMeasureSpec),
+                        MeasureSpec.getSize(heightMeasureSpec))
+                ? View.VISIBLE : View.GONE);
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+    }
+
+    private boolean hasRoomForSplitButton(int width, int height) {
+        final int actionSize = getResources().getDimensionPixelSize(R.dimen.pip_action_size);
+        final int expandSize =
+                getResources().getDimensionPixelSize(R.dimen.pip_expand_action_size);
+        // The actions row moves the expand button up by this much in total.
+        final int expandShift =
+                getResources().getDimensionPixelSize(R.dimen.pip_expand_container_edge_margin)
+                - getResources().getDimensionPixelSize(R.dimen.pip_action_padding);
+        // Settings, split and close share the top row without covering the expand button.
+        return width >= 3 * actionSize && (width >= 4 * actionSize + expandSize
+                || height >= 2 * actionSize + expandSize + expandShift);
+    }
+
+    private void expandPipIntoSplit() {
+        final WindowContainerToken pipTask = mSplitTask;
+        hideMenu(() -> mController.onPipExpandToSplit(pipTask),
+                false /* notifyMenuVisibility */, true /* resize */, ANIM_TYPE_HIDE);
+    }
 
     public PipMenuView(Context context, PhonePipMenuController controller,
             ShellExecutor mainExecutor, Handler mainHandler, PipUiEventLogger pipUiEventLogger) {
@@ -336,7 +395,9 @@ public abstract class PipMenuView extends FrameLayout {
         if (!android.app.Flags.enablePipOverlayActions()) {
             return;
         }
+        requestLayout();
         if (hasOverlayActions) {
+            mSplitButton.setVisibility(View.GONE);
             setVisibility(View.VISIBLE);
             if (mMenuState == MENU_STATE_NONE) {
                 fadeOutMenu();

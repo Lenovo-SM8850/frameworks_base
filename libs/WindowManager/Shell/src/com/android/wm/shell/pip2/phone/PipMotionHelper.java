@@ -36,6 +36,7 @@ import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.Debug;
 import android.view.SurfaceControl;
+import android.window.WindowContainerToken;
 
 import com.android.internal.protolog.ProtoLog;
 import com.android.internal.util.Preconditions;
@@ -353,7 +354,13 @@ public class PipMotionHelper implements PipAppOpsListener.Callback,
     /**
      * Resizes the pinned task to split-screen mode.
      */
-    void expandIntoSplit() {
+    void expandIntoSplit(@Nullable WindowContainerToken clickedTask) {
+        // The PiP can be replaced while the menu fades out.
+        if (clickedTask == null
+                || !clickedTask.equals(mPipTransitionState.getPipTaskToken())
+                || PipUtils.isContentPip(mPipTransitionState.getPipTaskInfo())) {
+            return;
+        }
         expandLeavePip(false, true /* enterSplit */);
     }
 
@@ -370,6 +377,8 @@ public class PipMotionHelper implements PipAppOpsListener.Callback,
 
         if (PipUtils.isContentPip(mPipTransitionState.getPipTaskInfo())) {
             mPipScheduler.scheduleRemovePip(true /* withFadeout */);
+        } else if (enterSplit) {
+            mPipScheduler.scheduleExitPipViaExpandToSplit();
         } else {
             mPipScheduler.scheduleExitPipViaExpand(true /* wasVisible */,
                     mPipDisplayLayoutState.getDisplayId());

@@ -404,6 +404,33 @@ public class PipExpandHandlerTest {
                 eq(PipInteractionHandler.INTERACTION_EXIT_PIP_TO_SPLIT));
     }
 
+    @Test
+    public void startAnimation_pipTaskExitToSplit_startExpandAnimator() {
+        final ActivityManager.RunningTaskInfo pipTaskInfo = createPipTaskInfo(
+                1, WINDOWING_MODE_FULLSCREEN, new PictureInPictureParams.Builder().build());
+        final ActivityManager.RunningTaskInfo stageTaskInfo = createPipTaskInfo(
+                2, WINDOWING_MODE_FULLSCREEN, null /* params */);
+        when(mMockPipTransitionState.getPipTaskToken()).thenReturn(pipTaskInfo.getToken());
+
+        final TransitionInfo info = new TransitionInfoBuilder(TRANSIT_EXIT_PIP_TO_SPLIT)
+                .addChange(TRANSIT_CHANGE, pipTaskInfo)
+                .addChange(TRANSIT_CHANGE, stageTaskInfo)
+                .build();
+        final TransitionInfo.Change pipChange = info.getChanges().get(0);
+        pipChange.setParent(stageTaskInfo.getToken());
+        pipChange.setRotation(Surface.ROTATION_0, Surface.ROTATION_0);
+        pipChange.setStartAbsBounds(PIP_BOUNDS);
+        pipChange.setEndAbsBounds(RIGHT_HALF_DISPLAY_BOUNDS);
+        pipChange.setLeash(mPipLeash);
+
+        mPipExpandHandler.startAnimation(mMockTransitionToken, info, mStartT, mFinishT,
+                (wct) -> {});
+
+        verify(mMockSplitScreenController, times(1)).finishEnterSplitScreen(eq(mFinishT));
+        verify(mMockPipExpandAnimator, times(1)).start();
+        verify(mMockPipBoundsState, times(1)).saveReentryState(SNAP_FRACTION);
+    }
+
     private TransitionInfo getExpandFromPipTransitionInfo(@WindowManager.TransitionType int type,
             @Nullable ActivityManager.RunningTaskInfo pipTaskInfo,
             @Nullable WindowContainerToken lastParent, int startDisplayId, int endDisplayId,

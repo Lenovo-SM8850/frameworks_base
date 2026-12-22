@@ -60,6 +60,7 @@ import static org.mockito.ArgumentMatchers.notNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -2677,4 +2678,63 @@ public class StageCoordinatorTests extends ShellTestCase {
                 any(), anyInt(), anyBoolean(), anyInt());
     }
 
+
+    @Test
+    public void pipSplitTransition_unrelatedTransition_keepsSplit() {
+        mStageCoordinator.trackPipSplit(1, 2, STAGE_TYPE_MAIN);
+        mStageCoordinator.setPipSplitTransition(new Binder());
+        doReturn(true).when(mStageCoordinator).isSplitActive();
+
+        mStageCoordinator.onPipSplitTransitionFinished(new Binder());
+
+        verify(mStageCoordinator, never()).prepareExitSplitScreen(anyInt(), any(), anyInt());
+    }
+
+    @Test
+    public void pipSplitTransition_oneTaskMissing_leavesSplit() {
+        final IBinder transition = new Binder();
+        final IBinder playing = new Binder();
+        mStageCoordinator.trackPipSplit(1, 2, STAGE_TYPE_MAIN);
+        mStageCoordinator.setPipSplitTransition(transition);
+        mStageCoordinator.onPipSplitTransitionMerged(transition, playing);
+        doReturn(true).when(mStageCoordinator).isSplitActive();
+        doReturn(null).when(mStageCoordinator).getCurrentStageOfTask(1);
+        doReturn(mMainStage).when(mStageCoordinator).getCurrentStageOfTask(2);
+        doNothing().when(mStageCoordinator).prepareExitSplitScreen(anyInt(), any(), anyInt());
+
+        mStageCoordinator.onPipSplitTransitionFinished(playing);
+        verify(mStageCoordinator, never()).prepareExitSplitScreen(anyInt(), any(), anyInt());
+        mMainExecutor.flushAll();
+
+        verify(mStageCoordinator).prepareExitSplitScreen(
+                eq(STAGE_TYPE_MAIN), any(), eq(EXIT_REASON_UNKNOWN));
+    }
+
+    @Test
+    public void pipSplitTransition_bothTasksArrived_completesEntry() {
+        final IBinder transition = new Binder();
+        mStageCoordinator.trackPipSplit(1, 2, STAGE_TYPE_MAIN);
+        mStageCoordinator.setPipSplitTransition(transition);
+        doReturn(true).when(mStageCoordinator).isSplitActive();
+        doReturn(mSideStage).when(mStageCoordinator).getCurrentStageOfTask(1);
+        doReturn(mMainStage).when(mStageCoordinator).getCurrentStageOfTask(2);
+
+        mStageCoordinator.onPipSplitTransitionFinished(transition);
+
+        verify(mSyncQueue).runInSync(any());
+        verify(mStageCoordinator, never()).prepareExitSplitScreen(anyInt(), any(), anyInt());
+    }
+
+    @Test
+    public void fitsMinimalSize_checksBothSidesAndTheDefault() {
+        final ActivityManager.RunningTaskInfo task = new TestRunningTaskInfoBuilder().build();
+        task.defaultMinSize = 100;
+        task.minWidth = -1;
+        task.minHeight = -1;
+
+        assertTrue(StageCoordinator.fitsMinimalSize(task, new Rect(0, 0, 200, 200), 2f));
+        assertFalse(StageCoordinator.fitsMinimalSize(task, new Rect(0, 0, 199, 200), 2f));
+        task.minHeight = 300;
+        assertFalse(StageCoordinator.fitsMinimalSize(task, new Rect(0, 0, 200, 200), 2f));
+    }
 }

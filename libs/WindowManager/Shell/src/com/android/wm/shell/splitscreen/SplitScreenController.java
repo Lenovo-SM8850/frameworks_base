@@ -59,6 +59,7 @@ import android.graphics.Rect;
 import android.hardware.input.InputManager;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.RemoteException;
 import android.os.UserHandle;
 import android.util.ArrayMap;
@@ -102,6 +103,7 @@ import com.android.wm.shell.common.RemoteCallable;
 import com.android.wm.shell.common.ShellExecutor;
 import com.android.wm.shell.common.SingleInstanceRemoteListener;
 import com.android.wm.shell.common.SyncTransactionQueue;
+import com.android.wm.shell.common.pip.PipUtils;
 import com.android.wm.shell.common.split.SplitScreenUtils;
 import com.android.wm.shell.common.split.SplitState;
 import com.android.wm.shell.desktopmode.DesktopTasksController;
@@ -829,6 +831,72 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
     public void onPipExpandToSplit(WindowContainerTransaction wct,
             ActivityManager.RunningTaskInfo taskInfo) {
         mStageCoordinator.onPipExpandToSplit(wct, taskInfo);
+    }
+
+    /** Whether the PiP task can expand beside the one fullscreen app behind it. */
+    public boolean canExpandPipToSplit(int pipTaskId) {
+        return getPipSplitCompanion(mTaskOrganizer.getRunningTaskInfo(pipTaskId)) != null;
+    }
+
+    /**
+     * Adds a new split of the expanding PiP task and the app behind it to {@code wct}.
+     *
+     * @return {@code false}, leaving {@code wct} untouched, if that is not possible.
+     */
+    public boolean preparePipExpandToSplit(WindowContainerTransaction wct, int pipTaskId,
+            @SplitPosition int position) {
+        final ActivityManager.RunningTaskInfo pip = mTaskOrganizer.getRunningTaskInfo(pipTaskId);
+        final ActivityManager.RunningTaskInfo companion = getPipSplitCompanion(pip);
+        if (companion == null) return false;
+        mStageCoordinator.preparePipSplit(wct, pip, companion, position);
+        return true;
+    }
+
+    /** The transition carrying the split added by {@link #preparePipExpandToSplit}. */
+    public void setPipExpandToSplitTransition(IBinder transition) {
+        mStageCoordinator.setPipSplitTransition(transition);
+    }
+
+    /** To be called for every merged transition. */
+    public void onPipExpandToSplitTransitionMerged(IBinder merged, IBinder playing) {
+        mStageCoordinator.onPipSplitTransitionMerged(merged, playing);
+    }
+
+    /** To be called for every finished or aborted transition. */
+    public void onPipExpandToSplitTransitionFinished(IBinder transition) {
+        mStageCoordinator.onPipSplitTransitionFinished(transition);
+    }
+
+    @Nullable
+    private ActivityManager.RunningTaskInfo getPipSplitCompanion(
+            @Nullable ActivityManager.RunningTaskInfo pip) {
+        // A PiP holding only one activity of a task returns to that task instead.
+        if (pip == null || pip.displayId != DEFAULT_DISPLAY || !pip.supportsMultiWindow
+                || PipUtils.isContentPip(pip)
+                || pip.lastParentTaskIdBeforePip != INVALID_TASK_ID
+                || !mStageCoordinator.canStartPipSplit()) {
+            return null;
+        }
+        try {
+            final java.util.List<ActivityManager.RunningTaskInfo> tasks =
+                    mActivityTaskManager.getTasks(100, false, false, pip.displayId);
+            if (tasks == null) return null;
+            final java.util.List<ActivityManager.RunningTaskInfo> behind = tasks.stream()
+                    .filter(task -> task.taskId != pip.taskId && task.displayId == pip.displayId
+                            && task.isVisible && !task.isFloatingWindow
+                            && task.getWindowingMode() == WINDOWING_MODE_FULLSCREEN)
+                    .toList();
+            if (behind.size() != 1) return null;
+            final ActivityManager.RunningTaskInfo companion = behind.get(0);
+            return companion.getActivityType()
+                    == android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD
+                    && companion.supportsMultiWindow
+                    && mStageCoordinator.canFitPipSplit(pip)
+                    && mStageCoordinator.canFitPipSplit(companion) ? companion : null;
+        } catch (RemoteException e) {
+            Log.w(TAG, "Unable to find fullscreen split companion", e);
+            return null;
+        }
     }
 
     /** Keeps surviving multi-app leaves in split when one task moves to floating. */

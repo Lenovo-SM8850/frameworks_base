@@ -127,6 +127,30 @@ class PhonePipMenuControllerTest : ShellTestCase() {
 
     @Test
     @RequiresFlagsDisabled(android.app.Flags.FLAG_ENABLE_PIP_UMO_EXPERIENCE)
+    fun splitButton_measuredBeforeFadeInAndGoneWhenCollapsed() {
+        phonePipMenuController.attach(mock())
+        val captor = ArgumentCaptor.forClass(View::class.java)
+        verify(systemWindows).addView(captor.capture(), any(), any(), any(), anyOrNull())
+        val menu = captor.value as StandardPipMenuView
+        val button = menu.requireViewById<View>(R.id.split_button)
+        val size = View.MeasureSpec.makeMeasureSpec(2048, View.MeasureSpec.EXACTLY)
+        menu.setSplitButton(true, true, null)
+        menu.measure(size, size)
+        assertTrue(button.visibility == View.GONE)
+
+        menu.showMenu(PhonePipMenuController.MENU_STATE_FULL, Rect(0, 0, 2048, 2048),
+            false, true, true)
+        menu.measure(size, size)
+        assertTrue(button.visibility == View.VISIBLE)
+        assertTrue(button.alpha == 0f)
+
+        menu.fadeOutMenu()
+        menu.measure(size, size)
+        assertTrue(button.visibility == View.GONE)
+    }
+
+    @Test
+    @RequiresFlagsDisabled(android.app.Flags.FLAG_ENABLE_PIP_UMO_EXPERIENCE)
     fun attachPipMenuView_umoFlagDisabled_attachesStandardMenu() {
         phonePipMenuController.attach(mock())
 

@@ -440,11 +440,10 @@ public class PipExpandHandler implements Transitions.TransitionHandler,
             @NonNull Transitions.TransitionFinishCallback finishCallback) {
         WindowContainerToken pipToken = mPipTransitionState.getPipTaskToken();
 
-        // Expanding PiP to Split-screen makes sense only if we are dealing with multi-activity PiP
-        // and the lastParentBeforePip is still in one of the split-stages.
-        //
-        // This means we should be animating the PiP activity leash, since we do the reparenting
-        // of the PiP activity back to its original task in startWCT.
+        // With a multi-activity PiP whose lastParentBeforePip is still in one of the
+        // split-stages we animate the PiP activity leash, since we do the reparenting of the PiP
+        // activity back to its original task in startWCT. Otherwise the PiP task itself moves
+        // into a stage.
         TransitionInfo.Change pipChange = null;
         for (TransitionInfo.Change change : info.getChanges()) {
             if (change.getTaskInfo() == null
@@ -454,8 +453,12 @@ public class PipExpandHandler implements Transitions.TransitionHandler,
                 break;
             }
         }
+        if (pipChange == null) {
+            return startExpandTaskToSplitAnimation(info, startTransaction, finishTransaction,
+                    finishCallback);
+        }
         // failsafe
-        if (pipChange == null || pipChange.getLeash() == null) {
+        if (pipChange.getLeash() == null) {
             return false;
         }
         mPipTransitionState.setState(PipTransitionState.EXITING_PIP);
@@ -498,6 +501,82 @@ public class PipExpandHandler implements Transitions.TransitionHandler,
                 // sure PiP activity leash is offset at origin relative to its task as we reparent
                 // targets back from the transition root leash.
                 finishTransaction.setPosition(pipLeash, 0, 0);
+            }
+            finishTransition();
+            mPipInteractionHandler.end();
+        });
+        cacheAndStartTransitionAnimator(animator);
+        saveReentryState();
+        return true;
+    }
+
+    private boolean startExpandTaskToSplitAnimation(@NonNull TransitionInfo info,
+            @NonNull SurfaceControl.Transaction startTransaction,
+            @NonNull SurfaceControl.Transaction finishTransaction,
+            @NonNull Transitions.TransitionFinishCallback finishCallback) {
+        final TransitionInfo.Change pipChange =
+                getChangeByToken(info, mPipTransitionState.getPipTaskToken());
+        if (pipChange == null || pipChange.getLeash() == null || pipChange.getParent() == null) {
+            return false;
+        }
+        final TransitionInfo.Change stage = getChangeByToken(info, pipChange.getParent());
+        final int rootIndex = info.findRootIndex(mPipDisplayLayoutState.getDisplayId());
+        if (stage == null || rootIndex < 0) {
+            return false;
+        }
+        mPipTransitionState.setState(PipTransitionState.EXITING_PIP);
+        mFinishCallback = finishCallback;
+
+        final TransitionInfo.Root root = info.getRoot(rootIndex);
+        for (TransitionInfo.Change change : info.getChanges()) {
+            if (change.getParent() == null && TransitionUtil.isOpeningType(change.getMode())) {
+                final Rect bounds = change.getEndAbsBounds();
+                startTransaction
+                        .show(change.getLeash())
+                        .setAlpha(change.getLeash(), 1f)
+                        .setPosition(change.getLeash(), bounds.left - root.getOffset().x,
+                                bounds.top - root.getOffset().y)
+                        .setWindowCrop(change.getLeash(), bounds.width(), bounds.height());
+            }
+        }
+
+        // The stage would clip the task while it travels from the PiP bounds.
+        final SurfaceControl pipLeash = pipChange.getLeash();
+        startTransaction.reparent(pipLeash, root.getLeash());
+        startTransaction.setLayer(pipLeash, Integer.MAX_VALUE);
+        // We define delta = startRotation - endRotation, so we need to flip the sign.
+        final int delta = Math.floorMod(
+                -getFixedRotationDelta(info, pipChange, mPipDisplayLayoutState), 4);
+        final int endWidth = pipChange.getEndAbsBounds().width();
+        final int endHeight = pipChange.getEndAbsBounds().height();
+        if (delta != ROTATION_0) {
+            handleExpandFixedRotation(pipChange, delta);
+        }
+        final Rect startBounds = new Rect(pipChange.getStartAbsBounds());
+        final Rect endBounds = new Rect(pipChange.getEndAbsBounds());
+        startBounds.offset(-root.getOffset().x, -root.getOffset().y);
+        endBounds.offset(-root.getOffset().x, -root.getOffset().y);
+        final PipExpandAnimator animator = mPipExpandAnimatorSupplier.get(mContext,
+                mSurfaceTransactionHelper, pipLeash,
+                startTransaction, finishTransaction, endBounds, startBounds, endBounds,
+                null /* srcRectHint */, delta,
+                getHandoverTarget(pipChange, stage),
+                mPipDesktopState.isPipInDesktopMode());
+
+        mSplitScreenControllerOptional.ifPresent(splitController -> {
+            splitController.finishEnterSplitScreen(finishTransaction);
+        });
+
+        animator.setAnimationStartCallback(() -> mPipInteractionHandler.begin(pipLeash,
+                PipInteractionHandler.INTERACTION_EXIT_PIP_TO_SPLIT));
+        animator.setAnimationEndCallback(() -> {
+            finishTransaction.reparent(pipLeash, stage.getLeash());
+            finishTransaction.setPosition(pipLeash, pipChange.getEndRelOffset().x,
+                    pipChange.getEndRelOffset().y);
+            if (delta != ROTATION_0) {
+                // The stage is not rotated along with the animation.
+                finishTransaction.setMatrix(pipLeash, 1, 0, 0, 1);
+                finishTransaction.setWindowCrop(pipLeash, endWidth, endHeight);
             }
             finishTransition();
             mPipInteractionHandler.end();

@@ -48,6 +48,7 @@ import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
+import android.window.WindowContainerToken;
 
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.protolog.ProtoLog;
@@ -172,6 +173,21 @@ public class PipTouchHandler implements PipTransitionState.PipTransitionStateCha
         @Override
         public void onPipMenuStateChangeFinish(int menuState) {
             setMenuState(menuState);
+        }
+
+        @Override
+        public boolean canPipExpandToSplit() {
+            return mPipScheduler.canExpandPipToSplit();
+        }
+
+        @Override
+        public boolean isPipSplitLeftRight() {
+            return mPipScheduler.isSplitLeftRight();
+        }
+
+        @Override
+        public void onPipExpandToSplit(@Nullable WindowContainerToken pipTask) {
+            mMotionHelper.expandIntoSplit(pipTask);
         }
 
         @Override

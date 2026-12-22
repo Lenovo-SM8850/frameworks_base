@@ -97,6 +97,7 @@ public class StandardPipMenuView extends PipMenuView {
         mMenuContainer = findViewById(R.id.menu_container);
         mMenuContainer.setAlpha(0);
         mTopEndContainer = findViewById(R.id.top_end_container);
+        initSplitButton();
         mSettingsButton = findViewById(R.id.settings);
         mSettingsButton.setAlpha(0);
         mSettingsButton.setOnClickListener((v) -> {
@@ -133,16 +134,19 @@ public class StandardPipMenuView extends PipMenuView {
             if (mMenuContainerAnimator != null) {
                 mMenuContainerAnimator.cancel();
             }
+            setTargetMenuState(menuState);
             mMenuContainerAnimator = new AnimatorSet();
             ObjectAnimator menuAnim = ObjectAnimator.ofFloat(mMenuContainer, View.ALPHA,
                     mMenuContainer.getAlpha(), 1f);
             menuAnim.addUpdateListener(mMenuBgUpdateListener);
             ObjectAnimator settingsAnim = ObjectAnimator.ofFloat(mSettingsButton, View.ALPHA,
                     mSettingsButton.getAlpha(), 1f);
+            ObjectAnimator splitAnim = ObjectAnimator.ofFloat(mSplitButton, View.ALPHA,
+                    mSplitButton.getAlpha(), 1f);
             ObjectAnimator dismissAnim = ObjectAnimator.ofFloat(mDismissButton, View.ALPHA,
                     mDismissButton.getAlpha(), 1f);
             if (menuState == MENU_STATE_FULL) {
-                mMenuContainerAnimator.playTogether(menuAnim, settingsAnim, dismissAnim);
+                mMenuContainerAnimator.playTogether(menuAnim, splitAnim, settingsAnim, dismissAnim);
             }
             mMenuContainerAnimator.setInterpolator(Interpolators.ALPHA_IN);
             mMenuContainerAnimator.setDuration(ANIMATION_HIDE_DURATION_MS);
@@ -190,10 +194,13 @@ public class StandardPipMenuView extends PipMenuView {
 
     @Override
     public void fadeOutMenu() {
+        setTargetMenuState(MENU_STATE_NONE);
         mMenuContainer.setAlpha(0f);
+        mSplitButton.setAlpha(0f);
         mSettingsButton.setAlpha(0f);
         mDismissButton.setAlpha(0f);
         mMenuContainer.setVisibility(View.GONE);
+        mSplitButton.setVisibility(View.GONE);
         mSettingsButton.setVisibility(View.GONE);
         mDismissButton.setVisibility(View.GONE);
     }
@@ -212,20 +219,25 @@ public class StandardPipMenuView extends PipMenuView {
             menuAnim.addUpdateListener(mMenuBgUpdateListener);
             ObjectAnimator settingsAnim = ObjectAnimator.ofFloat(mSettingsButton, View.ALPHA,
                     mSettingsButton.getAlpha(), 0f);
+            ObjectAnimator splitAnim = ObjectAnimator.ofFloat(mSplitButton, View.ALPHA,
+                    mSplitButton.getAlpha(), 0f);
             ObjectAnimator dismissAnim = ObjectAnimator.ofFloat(mDismissButton, View.ALPHA,
                     mDismissButton.getAlpha(), 0f);
-            mMenuContainerAnimator.playTogether(menuAnim, settingsAnim, dismissAnim);
+            mMenuContainerAnimator.playTogether(menuAnim, splitAnim, settingsAnim, dismissAnim);
             mMenuContainerAnimator.setInterpolator(Interpolators.ALPHA_OUT);
             mMenuContainerAnimator.setDuration(getFadeOutDuration(animationType));
             mMenuContainerAnimator.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
+                    setTargetMenuState(MENU_STATE_NONE);
                     if (hasOverlayActions()) {
                         setVisibility(VISIBLE);
                         mMenuContainer.setAlpha(0f);
+                        mSplitButton.setAlpha(0f);
                         mSettingsButton.setAlpha(0f);
                         mDismissButton.setAlpha(0f);
                         mMenuContainer.setVisibility(View.GONE);
+                        mSplitButton.setVisibility(View.GONE);
                         mSettingsButton.setVisibility(View.GONE);
                         mDismissButton.setVisibility(View.GONE);
                     } else {

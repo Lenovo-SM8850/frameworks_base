@@ -118,6 +118,7 @@ public class PipUmoMenuView extends PipMenuView {
             }
         });
 
+        initSplitButton();
         mSettingsButton = findViewById(R.id.settings);
         mSettingsButton.setAlpha(0);
         mSettingsButton.setOnClickListener(v -> {
@@ -158,6 +159,7 @@ public class PipUmoMenuView extends PipMenuView {
             if (mMenuAnimator != null) {
                 mMenuAnimator.cancel();
             }
+            setTargetMenuState(menuState);
             mMenuAnimator = new AnimatorSet();
             ObjectAnimator menuAnim = ObjectAnimator.ofFloat(mMenuContainer, View.ALPHA,
                     mMenuContainer.getAlpha(), 1f);
@@ -166,13 +168,15 @@ public class PipUmoMenuView extends PipMenuView {
                     mDismissButton.getAlpha(), 1f);
             ObjectAnimator settingsAnim = ObjectAnimator.ofFloat(mSettingsButton, View.ALPHA,
                     mSettingsButton.getAlpha(), 1f);
+            ObjectAnimator splitAnim = ObjectAnimator.ofFloat(mSplitButton, View.ALPHA,
+                    mSplitButton.getAlpha(), 1f);
             ObjectAnimator actionsAnim = ObjectAnimator.ofFloat(mBottomActionsContainer, View.ALPHA,
                     mBottomActionsContainer.getAlpha(), 1f);
             ObjectAnimator expandAnim = ObjectAnimator.ofFloat(mExpandButton, View.ALPHA,
                     mExpandButton.getAlpha(), 1f);
 
             if (menuState == MENU_STATE_FULL) {
-                mMenuAnimator.playTogether(menuAnim, dismissAnim, settingsAnim, actionsAnim,
+                mMenuAnimator.playTogether(menuAnim, splitAnim, dismissAnim, settingsAnim, actionsAnim,
                         expandAnim);
             }
 
@@ -242,22 +246,26 @@ public class PipUmoMenuView extends PipMenuView {
                     mDismissButton.getAlpha(), 0f);
             ObjectAnimator settingsAnim = ObjectAnimator.ofFloat(mSettingsButton, View.ALPHA,
                     mSettingsButton.getAlpha(), 0f);
+            ObjectAnimator splitAnim = ObjectAnimator.ofFloat(mSplitButton, View.ALPHA,
+                    mSplitButton.getAlpha(), 0f);
             ObjectAnimator actionsAnim = ObjectAnimator.ofFloat(mBottomActionsContainer, View.ALPHA,
                     mBottomActionsContainer.getAlpha(), 0f);
             ObjectAnimator expandAnim = ObjectAnimator.ofFloat(mExpandButton, View.ALPHA,
                     mExpandButton.getAlpha(), 0f);
 
-            mMenuAnimator.playTogether(menuAnim, dismissAnim, settingsAnim, actionsAnim,
+            mMenuAnimator.playTogether(menuAnim, splitAnim, dismissAnim, settingsAnim, actionsAnim,
                     expandAnim);
             mMenuAnimator.setInterpolator(Interpolators.ALPHA_OUT);
             mMenuAnimator.setDuration(getFadeOutDuration(animationType));
             mMenuAnimator.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
+                    setTargetMenuState(MENU_STATE_NONE);
                     if (hasOverlayActions()) {
                         setVisibility(VISIBLE);
                         mMenuContainer.setAlpha(0f);
                         mDismissButton.setAlpha(0f);
+                        mSplitButton.setAlpha(0f);
                         mSettingsButton.setAlpha(0f);
                         mBottomActionsContainer.setAlpha(0f);
                         mExpandButton.setAlpha(0f);
@@ -296,8 +304,10 @@ public class PipUmoMenuView extends PipMenuView {
 
     @Override
     public void fadeOutMenu() {
+        setTargetMenuState(MENU_STATE_NONE);
         mMenuContainer.setAlpha(0f);
         mDismissButton.setAlpha(0f);
+        mSplitButton.setAlpha(0f);
         mSettingsButton.setAlpha(0f);
         mBottomActionsContainer.setAlpha(0f);
         mExpandButton.setAlpha(0f);

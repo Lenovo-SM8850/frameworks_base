@@ -41,6 +41,7 @@ import android.view.ViewGroup;
 import android.view.ViewRootImpl;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityManager;
+import android.window.WindowContainerToken;
 
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.protolog.ProtoLog;
@@ -117,6 +118,11 @@ public class PhonePipMenuController implements PipMenuController,
          * Called when overlay actions change.
          */
         default void onOverlayActionsChanged(boolean hasOverlayActions) {}
+        boolean canPipExpandToSplit();
+
+        boolean isPipSplitLeftRight();
+
+        void onPipExpandToSplit(@Nullable WindowContainerToken pipTask);
     }
 
     private final Context mContext;
@@ -478,6 +484,9 @@ public class PhonePipMenuController implements PipMenuController,
                 PipMenuController.ALPHA_NO_CHANGE);
         updateMenuBounds(bounds);
 
+        mPipMenuView.setSplitButton(mListeners.stream().anyMatch(Listener::canPipExpandToSplit),
+                mListeners.stream().anyMatch(Listener::isPipSplitLeftRight),
+                mPipTransitionState.getPipTaskToken());
         mPipMenuView.showMenu(menuState, bounds, allowMenuTimeout, willResizeMenu, withDelay);
     }
 
@@ -676,6 +685,10 @@ public class PhonePipMenuController implements PipMenuController,
 
     void onPipDismiss() {
         mListeners.forEach(Listener::onPipDismiss);
+    }
+
+    void onPipExpandToSplit(@Nullable WindowContainerToken pipTask) {
+        mListeners.forEach(listener -> listener.onPipExpandToSplit(pipTask));
     }
 
     /**

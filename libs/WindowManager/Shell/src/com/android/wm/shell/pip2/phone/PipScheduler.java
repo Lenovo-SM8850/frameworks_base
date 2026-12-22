@@ -237,6 +237,52 @@ public class PipScheduler implements PipTransitionState.PipTransitionStateChange
         });
     }
 
+    /** Whether the PiP can expand beside the app behind it. */
+    boolean canExpandPipToSplit() {
+        final TaskInfo task = mPipTransitionState.getPipTaskInfo();
+        return task != null && mPipTransitionState.isInPip()
+                && !mPipDesktopState.isPipInDesktopMode()
+                && !mPipDesktopState.isRecentsAnimating()
+                && mSplitScreenControllerOptional
+                        .map(split -> split.canExpandPipToSplit(task.taskId)).orElse(false);
+    }
+
+    boolean isSplitLeftRight() {
+        return mSplitScreenControllerOptional
+                .map(SplitScreenController::isLeftRightSplit).orElse(false);
+    }
+
+    /** Expands the PiP into a new split, or leaves it in PiP if that is no longer possible. */
+    void scheduleExitPipViaExpandToSplit() {
+        mMainExecutor.execute(() -> {
+            if (!canExpandPipToSplit()) return;
+            final WindowContainerTransaction expandWct = getExitPipViaExpandTransaction();
+            if (expandWct == null) return;
+
+            final SplitScreenController split = mSplitScreenControllerOptional.get();
+            final WindowContainerTransaction wct = new WindowContainerTransaction();
+            if (!split.preparePipExpandToSplit(wct, mPipTransitionState.getPipTaskInfo().taskId,
+                    getPipSplitPosition(mPipBoundsState.getBounds(),
+                            mPipDisplayLayoutState.getDisplayBounds(),
+                            split.isLeftRightSplit()))) {
+                return;
+            }
+            wct.merge(expandWct, true /* transfer */);
+            split.setPipExpandToSplitTransition(mPipTransitionController.startExpandTransition(
+                    wct, true /* toSplit */, true /* hasFirstHandler */));
+        });
+    }
+
+    /** The side of a new split closest to where the PiP currently is. */
+    @VisibleForTesting
+    static int getPipSplitPosition(Rect pipBounds, Rect displayBounds, boolean leftRight) {
+        final boolean topOrLeft = leftRight
+                ? pipBounds.centerX() < displayBounds.centerX()
+                : pipBounds.centerY() < displayBounds.centerY();
+        return topOrLeft ? SplitScreenConstants.SPLIT_POSITION_TOP_OR_LEFT
+                : SplitScreenConstants.SPLIT_POSITION_BOTTOM_OR_RIGHT;
+    }
+
     /**
      * Helper to add necessary changes for Desktop Windowing to exit-Pip-via-expand wct.
      *

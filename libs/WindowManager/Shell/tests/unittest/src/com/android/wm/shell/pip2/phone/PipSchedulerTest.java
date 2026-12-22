@@ -16,6 +16,10 @@
 
 package com.android.wm.shell.pip2.phone;
 
+import static com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_BOTTOM_OR_RIGHT;
+import static com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_TOP_OR_LEFT;
+
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -537,6 +541,22 @@ public class PipSchedulerTest {
         mRunnableArgumentCaptor.getValue().run();
         verify(mMockPipTransitionController, times(1))
                 .startExpandTransition(any(), anyBoolean(), eq(true));
+    }
+
+    @Test
+    public void getPipSplitPosition_takesTheSideNearestThePip() {
+        final Rect display = new Rect(0, 0, 1000, 600);
+        final Rect topRight = new Rect(800, 0, 1000, 100);
+        final Rect bottomLeft = new Rect(0, 500, 200, 600);
+
+        assertEquals(SPLIT_POSITION_BOTTOM_OR_RIGHT,
+                PipScheduler.getPipSplitPosition(topRight, display, true /* leftRight */));
+        assertEquals(SPLIT_POSITION_TOP_OR_LEFT,
+                PipScheduler.getPipSplitPosition(topRight, display, false /* leftRight */));
+        assertEquals(SPLIT_POSITION_TOP_OR_LEFT,
+                PipScheduler.getPipSplitPosition(bottomLeft, display, true /* leftRight */));
+        assertEquals(SPLIT_POSITION_BOTTOM_OR_RIGHT,
+                PipScheduler.getPipSplitPosition(bottomLeft, display, false /* leftRight */));
     }
 
     private void setNullPipTaskToken() {

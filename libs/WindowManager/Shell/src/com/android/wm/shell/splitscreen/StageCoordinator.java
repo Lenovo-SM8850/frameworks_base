@@ -120,6 +120,7 @@ import android.os.RemoteException;
 import android.os.UserHandle;
 import android.util.ArrayMap;
 import android.util.ArraySet;
+import android.util.DisplayMetrics;
 import android.util.IntArray;
 import android.util.Log;
 import android.util.Slog;
@@ -310,6 +311,23 @@ public class StageCoordinator extends StageCoordinatorAbstract {
     private SplitRequest mSplitRequest;
     private RunningTaskInfo mPendingSidebarSplitSelect;
     private int mPendingSidebarSplitPosition;
+    /** The split added for an expanding PiP whose transition has not finished yet. */
+    @Nullable
+    private PipSplit mPipSplit;
+
+    private static final class PipSplit {
+        final int mPipTaskId;
+        final int mCompanionTaskId;
+        @StageType final int mCompanionStage;
+        IBinder mTransition;
+        boolean mEntered;
+
+        PipSplit(int pipTaskId, int companionTaskId, @StageType int companionStage) {
+            mPipTaskId = pipTaskId;
+            mCompanionTaskId = companionTaskId;
+            mCompanionStage = companionStage;
+        }
+    }
 
     /** Notifies others when shell is animating into split screen */
     private final SplitAnimationStatusNotifier mSplitAnimationStatusNotifier;
@@ -820,6 +838,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
      * @param stageToTop stage which we want to put on top
      */
     private void deactivateSplit(WindowContainerTransaction wct, @StageType int stageToTop) {
+        mPipSplit = null;
         mMainStage.deactivate(
                 wct, stageToTop == STAGE_TYPE_MAIN,
                 getNewParentTokenForStage(mMainStage, mRootTDAOrganizer));
@@ -2410,6 +2429,9 @@ public class StageCoordinator extends StageCoordinatorAbstract {
             @Nullable ActivityManager.RunningTaskInfo sideTaskInfo,
             SurfaceControl.Transaction finishT) {
         ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "finishEnterSplitScreen");
+        if (mPipSplit != null) {
+            mPipSplit.mEntered = true;
+        }
         mSplitLayout.updateStateWithCurrentPosition();
         mSplitLayout.update(null, true /* resetImePosition */);
         mMainStage.getSplitDecorManager().inflate(mContext, mMainStage.mRootLeash);
@@ -4979,6 +5001,110 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         boolean replacingMainStage = getMainStagePosition() == mSplitRequest.mActivatePosition;
         (replacingMainStage ? mMainStage : mSideStage).evictOtherChildren(wct,
                 Set.of(taskInfo.taskId));
+    }
+
+    /** Whether an expanding PiP task can start a new split right now. */
+    boolean canStartPipSplit() {
+        return !isSplitActive() && !mKeyguardActive && canStartSplitEntry()
+                && getPendingSidebarSplitSelect() == null;
+    }
+
+    /** Whether the task would keep its minimal size in either stage of a new split. */
+    boolean canFitPipSplit(RunningTaskInfo task) {
+        if (mSplitRootTaskInfo == null) return false;
+        final float density = mSplitRootTaskInfo.configuration.densityDpi
+                / (float) DisplayMetrics.DENSITY_DEFAULT;
+        final java.util.List<SplitScreenController.AppDragSlot> slots =
+                getPairAppDragSlots(task.displayId);
+        return !slots.isEmpty() && slots.stream()
+                .allMatch(slot -> fitsMinimalSize(task, slot.bounds, density));
+    }
+
+    /** Whether WM would leave the bounds as they are for a task with these minimal sizes. */
+    @VisibleForTesting
+    static boolean fitsMinimalSize(TaskInfo task, Rect bounds, float density) {
+        final int defaultMinSize = (int) (task.defaultMinSize * density);
+        return bounds.width() >= (task.minWidth < 0 ? defaultMinSize : task.minWidth)
+                && bounds.height() >= (task.minHeight < 0 ? defaultMinSize : task.minHeight);
+    }
+
+    /** Adds a new split of the expanding PiP task and the fullscreen task behind it. */
+    void preparePipSplit(WindowContainerTransaction wct, RunningTaskInfo pipTask,
+            RunningTaskInfo companion, @SplitPosition int position) {
+        ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "preparePipSplit: task=%d companion=%d position=%d",
+                pipTask.taskId, companion.taskId, position);
+        onSplitScreenEnter();
+        mMultiSplit.forgetGroup(pipTask.taskId);
+        mMultiSplit.forgetGroup(companion.taskId);
+        if (DesktopExperienceFlags.ENABLE_NON_DEFAULT_DISPLAY_SPLIT_BUGFIX.isTrue()) {
+            updateSplitLayoutConfig(mRootTDAOrganizer, pipTask.displayId, mSplitLayout);
+            prepareMovingSplitScreenRoot(wct, pipTask.displayId, true /* onTop */);
+        }
+        setDividerVisibility(false, null);
+        wct.setReparentLeafTaskIfRelaunch(mSplitRootTaskInfo.token,
+                false /* reparentLeafTaskIfRelaunch */);
+        setSideStagePosition(position, wct);
+        // Both tasks are placed explicitly, so activation must not pull in the top task.
+        activateSplit(wct, false /* reparentToTop */);
+        final StageTaskListener pipStage = mSideStage;
+        final StageTaskListener companionStage = mMainStage;
+        companionStage.addTask(companion, wct);
+        pipStage.addTask(pipTask, wct);
+        prepareSplitLayout(wct, false /* resizeAnim */);
+        trackPipSplit(pipTask.taskId, companion.taskId, companionStage.getId());
+    }
+
+    @VisibleForTesting
+    void trackPipSplit(int pipTaskId, int companionTaskId, @StageType int companionStage) {
+        mPipSplit = new PipSplit(pipTaskId, companionTaskId, companionStage);
+    }
+
+    /** The transition which carries the split added by {@link #preparePipSplit}. */
+    void setPipSplitTransition(IBinder transition) {
+        if (mPipSplit != null) {
+            mPipSplit.mTransition = transition;
+        }
+    }
+
+    void onPipSplitTransitionMerged(IBinder merged, IBinder playing) {
+        if (mPipSplit != null && mPipSplit.mTransition == merged) {
+            mPipSplit.mTransition = playing;
+        }
+    }
+
+    /**
+     * Completes the split added by {@link #preparePipSplit} if both of its tasks arrived, and
+     * leaves it otherwise. Other transitions are ignored.
+     */
+    void onPipSplitTransitionFinished(IBinder transition) {
+        if (mPipSplit == null || mPipSplit.mTransition != transition) return;
+        final PipSplit split = mPipSplit;
+        mPipSplit = null;
+        if (!isSplitActive() || isMultiSplitActive()) return;
+        final StageTaskListener pipStage = getCurrentStageOfTask(split.mPipTaskId);
+        final boolean companionArrived = getCurrentStageOfTask(split.mCompanionTaskId) != null;
+        if (pipStage != null && companionArrived) {
+            // The entry was merged into another transition or could not be animated.
+            if (!split.mEntered) {
+                mSyncQueue.runInSync(this::finishEnterSplitScreen);
+            }
+            return;
+        }
+        // The finish transaction, applied right after this callback, may still show the divider.
+        mMainExecutor.execute(() -> leavePipSplit(split));
+    }
+
+    private void leavePipSplit(PipSplit split) {
+        if (!isSplitActive() || isMultiSplitActive()) return;
+        // Keep whichever task did arrive in front.
+        final StageTaskListener pipStage = getCurrentStageOfTask(split.mPipTaskId);
+        final WindowContainerTransaction wct = new WindowContainerTransaction();
+        prepareExitSplitScreen(pipStage != null ? pipStage.getId() : split.mCompanionStage,
+                wct, EXIT_REASON_UNKNOWN);
+        setDividerVisibility(false, null);
+        clearSplitPairedInRecents(EXIT_REASON_UNKNOWN);
+        onExitingSplit();
+        mSyncQueue.queue(wct);
     }
 
     boolean isHomeOrRecents(TaskInfo taskInfo) {

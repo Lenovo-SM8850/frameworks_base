@@ -355,6 +355,8 @@ public class PipTransition extends PipTransitionController implements
 
     @Override
     public void onTransitionMerged(@NonNull IBinder merged, @NonNull IBinder playing) {
+        mSplitScreenControllerOptional.ifPresent(
+                split -> split.onPipExpandToSplitTransitionMerged(merged, playing));
         if (merged == mExitViaExpandTransition) {
             mExitViaExpandTransition = playing;
         }
@@ -365,6 +367,8 @@ public class PipTransition extends PipTransitionController implements
 
     @Override
     public void onTransitionFinished(@NonNull IBinder transition, boolean aborted) {
+        mSplitScreenControllerOptional.ifPresent(
+                split -> split.onPipExpandToSplitTransitionFinished(transition));
         if (transition == mBoundsChangeTransition) {
             mBoundsChangeTransition = null;
             mBoundsChangeDuration = BOUNDS_CHANGE_JUMPCUT_DURATION;
@@ -401,6 +405,8 @@ public class PipTransition extends PipTransitionController implements
         }
         if (!aborted) return;
 
+        mSplitScreenControllerOptional.ifPresent(
+                split -> split.onPipExpandToSplitTransitionFinished(transition));
         if (mRemoveHandler.isRemoveTransition(transition)) {
             mRemoveHandler.onTransitionConsumed(transition, aborted, finishT);
         } else if (transition == mExitViaExpandTransition || transition == mBoundsChangeTransition) {
