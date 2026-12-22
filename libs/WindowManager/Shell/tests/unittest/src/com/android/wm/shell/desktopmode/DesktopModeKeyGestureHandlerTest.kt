@@ -346,6 +346,26 @@ class DesktopModeKeyGestureHandlerTest : ShellTestCase() {
     }
 
     @Test
+    fun keyGestureToggleFreeformWindowSize_fullImmersive_doesNothing() {
+        val task = setUpDesktopTask()
+        task.isFocused = true
+        whenever(shellTaskOrganizer.getRunningTasks()).thenReturn(arrayListOf(task))
+        whenever(focusTransitionObserver.hasGlobalFocus(eq(task))).thenReturn(true)
+        repository.setTaskInFullImmersiveState(task.displayId, task.taskId, immersive = true)
+
+        val event =
+            KeyGestureEvent.Builder()
+                .setKeyGestureType(KeyGestureEvent.KEY_GESTURE_TYPE_TOGGLE_MAXIMIZE_FREEFORM_WINDOW)
+                .setKeycodes(intArrayOf(KeyEvent.KEYCODE_EQUALS))
+                .setModifierState(KeyEvent.META_META_ON)
+                .build()
+        keyGestureEventHandler.handleKeyGestureEvent(event, null)
+        testExecutor.flushAll()
+
+        verify(desktopTasksController, never()).toggleDesktopTaskSize(any(), any())
+    }
+
+    @Test
     fun keyGestureMinimizeFreeformWindow_shouldMinimizeTask() {
         val task = setUpDesktopTask()
         task.isFocused = true

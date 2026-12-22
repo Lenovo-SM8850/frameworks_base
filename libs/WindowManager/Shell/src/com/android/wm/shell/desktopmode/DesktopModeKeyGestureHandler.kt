@@ -247,6 +247,12 @@ class DesktopModeKeyGestureHandler(
                     return
                 }
                 getGloballyFocusedDesktopTask()?.let { taskInfo ->
+                    if (
+                        desktopUserRepositories.current.isTaskInFullImmersiveState(taskInfo.taskId)
+                    ) {
+                        ProtoLog.v(WM_SHELL_DESKTOP_MODE, "Toggle maximize is ignored because the task is full immersive")
+                        return
+                    }
                     val displayId = taskInfo.displayId
                     val displayLayout = displayController.getDisplayLayout(displayId)
                     if (displayLayout == null) {
