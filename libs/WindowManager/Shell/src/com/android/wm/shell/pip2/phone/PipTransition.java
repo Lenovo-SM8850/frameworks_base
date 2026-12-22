@@ -99,7 +99,7 @@ import java.util.Optional;
  */
 public class PipTransition extends PipTransitionController implements
         PipTransitionState.PipTransitionStateChangedListener,
-        PipDisplayLayoutState.DisplayIdListener {
+        PipDisplayLayoutState.DisplayIdListener, Transitions.TransitionObserver {
     private static final String TAG = PipTransition.class.getSimpleName();
 
     // Used when for ENTERING_PIP state update.
@@ -218,6 +218,7 @@ public class PipTransition extends PipTransitionController implements
         if (PipFlags.isPip2ExperimentEnabled()) {
             mTransitions.addHandler(this);
             mTransitions.registerObserver(mPipDisplayChangeObserver);
+            mTransitions.registerObserver(this);
         }
     }
 
@@ -343,6 +344,52 @@ public class PipTransition extends PipTransitionController implements
                 finishCallback);
     }
 
+    private boolean isTaskStillPinned() {
+        final TaskInfo task = mPipTransitionState.getPipTaskInfo();
+        if (task == null || task.token == null) return false;
+
+        final TaskInfo current = mShellTaskOrganizer.getRunningTaskInfo(task.taskId);
+        return current != null && current.getWindowingMode() == WINDOWING_MODE_PINNED
+                && task.token.equals(current.token);
+    }
+
+    @Override
+    public void onTransitionMerged(@NonNull IBinder merged, @NonNull IBinder playing) {
+        if (merged == mExitViaExpandTransition) {
+            mExitViaExpandTransition = playing;
+        }
+        if (merged == mBoundsChangeTransition) {
+            mBoundsChangeTransition = playing;
+        }
+    }
+
+    @Override
+    public void onTransitionFinished(@NonNull IBinder transition, boolean aborted) {
+        if (transition == mBoundsChangeTransition) {
+            mBoundsChangeTransition = null;
+            mBoundsChangeDuration = BOUNDS_CHANGE_JUMPCUT_DURATION;
+            final int state = mPipTransitionState.getState();
+            if (aborted && state == PipTransitionState.CHANGING_PIP_BOUNDS) {
+                mFinishCallback = null;
+            }
+            if (state == PipTransitionState.SCHEDULED_BOUNDS_CHANGE
+                    || (aborted && state == PipTransitionState.CHANGING_PIP_BOUNDS)) {
+                onTransitionAborted();
+            }
+        }
+        // An invisible PiP can expand without a preferred handler.
+        if (transition == mExitViaExpandTransition) {
+            mExitViaExpandTransition = null;
+            if (aborted) {
+                mExpandHandler.onExpandAborted();
+            }
+            if (mPipTransitionState.getState() == PipTransitionState.EXITING_PIP) {
+                mPipTransitionState.setState(isTaskStillPinned()
+                        ? PipTransitionState.CHANGED_PIP_BOUNDS : PipTransitionState.EXITED_PIP);
+            }
+        }
+    }
+
     @Override
     public void onTransitionConsumed(@NonNull IBinder transition, boolean aborted,
             @Nullable SurfaceControl.Transaction finishT) {
@@ -356,8 +403,11 @@ public class PipTransition extends PipTransitionController implements
 
         if (mRemoveHandler.isRemoveTransition(transition)) {
             mRemoveHandler.onTransitionConsumed(transition, aborted, finishT);
-        } else if (transition == mBoundsChangeTransition
-                || mPipTransitionState.getState() == PipTransitionState.SCHEDULED_ENTER_PIP) {
+        } else if (transition == mExitViaExpandTransition || transition == mBoundsChangeTransition) {
+            onTransitionFinished(transition, true /* aborted */);
+        } else if (transition == mEnterTransition
+                && mPipTransitionState.getState() == PipTransitionState.SCHEDULED_ENTER_PIP) {
+            mEnterTransition = null;
             onTransitionAborted();
         }
     }
@@ -451,11 +501,9 @@ public class PipTransition extends PipTransitionController implements
             return startBoundsTypeEnterAnimation(info, startTransaction, finishTransaction,
                     finishCallback);
         } else if (transition == mExitViaExpandTransition) {
-            mExitViaExpandTransition = null;
             return mExpandHandler.startAnimation(transition, info, startTransaction,
                     finishTransaction, finishCallback);
         } else if (transition == mBoundsChangeTransition) {
-            mBoundsChangeTransition = null;
             return startBoundsChangeAnimation(info, startTransaction, finishTransaction,
                     finishCallback);
         }
@@ -1139,6 +1187,7 @@ public class PipTransition extends PipTransitionController implements
     @Override
     public void finishTransition() {
         final int currentState = mPipTransitionState.getState();
+        if (mFinishCallback == null && currentState != PipTransitionState.EXITING_PIP) return;
         int nextState = PipTransitionState.UNDEFINED;
         switch (currentState) {
             case PipTransitionState.ENTERING_PIP:
@@ -1175,7 +1224,11 @@ public class PipTransition extends PipTransitionController implements
         int nextState = PipTransitionState.UNDEFINED;
         switch (currentState) {
             case PipTransitionState.SCHEDULED_BOUNDS_CHANGE:
-                nextState = PipTransitionState.CHANGED_PIP_BOUNDS;
+            case PipTransitionState.CHANGING_PIP_BOUNDS:
+                mBoundsChangeTransition = null;
+                mBoundsChangeDuration = BOUNDS_CHANGE_JUMPCUT_DURATION;
+                nextState = isTaskStillPinned()
+                        ? PipTransitionState.CHANGED_PIP_BOUNDS : PipTransitionState.EXITED_PIP;
                 break;
             case PipTransitionState.SCHEDULED_ENTER_PIP:
                 if (mPipTransitionState.getPipTaskToken() != null) {
@@ -1237,6 +1290,8 @@ public class PipTransition extends PipTransitionController implements
                 break;
 
             case PipTransitionState.EXITED_PIP:
+                mBoundsChangeTransition = null;
+                mExitViaExpandTransition = null;
                 if (!mPipDisplayTransferHandler.isWaitingForDisplayTransfer()) {
                     mPipTransitionState.setPinnedTaskLeash(null);
                 }

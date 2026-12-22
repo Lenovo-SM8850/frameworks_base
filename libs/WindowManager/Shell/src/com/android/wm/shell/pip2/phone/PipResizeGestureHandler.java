@@ -600,6 +600,12 @@ public class PipResizeGestureHandler implements
     @Override
     public void onPipTransitionStateChanged(@PipTransitionState.TransitionState int oldState,
             @PipTransitionState.TransitionState int newState, @Nullable Bundle extra) {
+        if (mWaitingForBoundsChangeTransition
+                && newState != PipTransitionState.CHANGING_PIP_BOUNDS) {
+            mWaitingForBoundsChangeTransition = false;
+            resetState();
+            cleanUpHighPerfSessionMaybe();
+        }
         switch (newState) {
             case PipTransitionState.SCHEDULED_BOUNDS_CHANGE:
                 if (!extra.getBoolean(RESIZE_BOUNDS_CHANGE)) break;
@@ -615,6 +621,18 @@ public class PipResizeGestureHandler implements
                     boolean inTopHalf = snapFraction < 1.5 || snapFraction > 3.5;
                     int offsetY = inTopHalf ? 1 : -1;
                     mLastResizeBounds.offset(0 /* dx */, offsetY);
+                }
+                if (mPipTransitionState.getPipTaskToken() == null) {
+                    resetState();
+                    cleanUpHighPerfSessionMaybe();
+                    mMainExecutor.executeDelayed(() -> {
+                        if (mPipTransitionState.getState()
+                                == PipTransitionState.SCHEDULED_BOUNDS_CHANGE
+                                && mPipTransitionState.getPipTaskToken() == null) {
+                            mPipTransitionState.setState(PipTransitionState.EXITED_PIP);
+                        }
+                    }, 0);
+                    break;
                 }
                 mWaitingForBoundsChangeTransition = true;
 
