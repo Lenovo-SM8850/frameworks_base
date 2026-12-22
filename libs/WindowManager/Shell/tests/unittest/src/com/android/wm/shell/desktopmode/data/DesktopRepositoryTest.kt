@@ -2592,6 +2592,24 @@ class DesktopRepositoryTest : ShellTestCase() {
 
     @Test
     @EnableFlags(Flags.FLAG_ENABLE_REMEMBERED_BOUNDS)
+    fun rememberedBoundsRatio_perOrientationWithUnorientedFallback() = runTest {
+        val packageName = "com.test.app"
+        val unoriented = RectF(0.1f, 0.2f, 0.8f, 0.9f)
+        val portrait = RectF(0.2f, 0.3f, 0.7f, 0.6f)
+
+        repo.setRememberedBoundsRatio(packageName, unoriented)
+        repo.setRememberedBoundsRatio(packageName, portrait, isLandscape = false)
+
+        assertThat(repo.getRememberedBoundsRatio(packageName, false)).isEqualTo(portrait)
+        assertThat(repo.getRememberedBoundsRatio(packageName, true)).isEqualTo(unoriented)
+
+        repo.clearRememberedBoundsRatio(packageName)
+
+        assertThat(repo.getRememberedBoundsRatio(packageName, false)).isNull()
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_REMEMBERED_BOUNDS)
     fun setRememberedBoundsRatio_clearRememberedBoundsRatio() = runTest {
         val packageName = "com.test.app"
         val bounds = RectF(0.1f, 0.2f, 0.8f, 0.9f)

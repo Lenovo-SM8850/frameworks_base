@@ -58,10 +58,11 @@ import org.junit.Test
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyString
-import org.mockito.ArgumentMatchers.eq
+import org.mockito.kotlin.eq
 import org.mockito.ArgumentMatchers.isA
 import org.mockito.Mockito
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.isNull
 import org.mockito.kotlin.mock
@@ -413,7 +414,7 @@ class DesktopTasksTransitionObserverTest : ShellTestCase() {
                 (endBounds.bottom - stableBounds.top).toFloat() / stableBounds.height(),
             )
 
-        verify(taskRepository).setRememberedBoundsRatio(packageName, expectedBoundsRatio)
+        verify(taskRepository).setRememberedBoundsRatio(eq(packageName), eq(expectedBoundsRatio), anyOrNull())
     }
 
     @Test
@@ -442,7 +443,7 @@ class DesktopTasksTransitionObserverTest : ShellTestCase() {
             info = createChangeTransition(task, startBounds, endBounds),
         )
 
-        verify(taskRepository, never()).setRememberedBoundsRatio(any(), any())
+        verify(taskRepository, never()).setRememberedBoundsRatio(any(), any(), anyOrNull())
     }
 
     @Test
@@ -469,7 +470,7 @@ class DesktopTasksTransitionObserverTest : ShellTestCase() {
             info = createChangeTransition(task, startBounds, endBounds),
         )
 
-        verify(taskRepository, never()).setRememberedBoundsRatio(any(), any())
+        verify(taskRepository, never()).setRememberedBoundsRatio(any(), any(), anyOrNull())
     }
 
     @Test
@@ -507,7 +508,7 @@ class DesktopTasksTransitionObserverTest : ShellTestCase() {
                 (endBounds.bottom - stableBounds.top).toFloat() / stableBounds.height(),
             )
 
-        verify(taskRepository).setRememberedBoundsRatio(realPackageName, expectedBoundsRatio)
+        verify(taskRepository).setRememberedBoundsRatio(eq(realPackageName), eq(expectedBoundsRatio), anyOrNull())
     }
 
     @Test
@@ -534,7 +535,7 @@ class DesktopTasksTransitionObserverTest : ShellTestCase() {
             info = createChangeTransition(task, startBounds, endBounds),
         )
 
-        verify(taskRepository, never()).setRememberedBoundsRatio(any(), any())
+        verify(taskRepository, never()).setRememberedBoundsRatio(any(), any(), anyOrNull())
     }
 
     @Test
@@ -560,7 +561,7 @@ class DesktopTasksTransitionObserverTest : ShellTestCase() {
             transition = mock(),
             info = createChangeTransition(task, startBounds, endBounds),
         )
-        verify(taskRepository, never()).setRememberedBoundsRatio(any(), any())
+        verify(taskRepository, never()).setRememberedBoundsRatio(any(), any(), anyOrNull())
     }
 
     @Test
@@ -586,7 +587,7 @@ class DesktopTasksTransitionObserverTest : ShellTestCase() {
             transition = mock(),
             info = createChangeTransition(task, startBounds, endBounds),
         )
-        verify(taskRepository, never()).setRememberedBoundsRatio(any(), any())
+        verify(taskRepository, never()).setRememberedBoundsRatio(any(), any(), anyOrNull())
     }
 
     @Test
@@ -612,7 +613,7 @@ class DesktopTasksTransitionObserverTest : ShellTestCase() {
             transition = mock(),
             info = createChangeTransition(task, startBounds, endBounds),
         )
-        verify(taskRepository, never()).setRememberedBoundsRatio(any(), any())
+        verify(taskRepository, never()).setRememberedBoundsRatio(any(), any(), anyOrNull())
     }
 
     @Test
@@ -671,7 +672,7 @@ class DesktopTasksTransitionObserverTest : ShellTestCase() {
                 (endBounds.bottom - stableBounds.top).toFloat() / stableBounds.height(),
             )
 
-        verify(taskRepository).setRememberedBoundsRatio(packageName, expectedBoundsRatio)
+        verify(taskRepository).setRememberedBoundsRatio(eq(packageName), eq(expectedBoundsRatio), anyOrNull())
     }
 
     private fun createBackNavigationTransition(

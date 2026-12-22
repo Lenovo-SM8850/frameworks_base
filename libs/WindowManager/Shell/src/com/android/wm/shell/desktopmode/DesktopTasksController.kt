@@ -4185,7 +4185,7 @@ class DesktopTasksController(
             )
             return null
         }
-        val ratio = repository.getRememberedBoundsRatio(packageName) ?: return null
+        val ratio = repository.getRememberedBoundsRatio(packageName, displayLayout.isLandscape) ?: return null
         val clippedRatio =
             if (
                 Flags.enableClippingRememberedBoundsBugfix() &&

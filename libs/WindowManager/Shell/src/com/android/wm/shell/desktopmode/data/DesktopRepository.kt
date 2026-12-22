@@ -1604,33 +1604,49 @@ class DesktopRepository(
             }
             .toTypedArray()
 
-    /** Returns the remembered bounds ratio for the given package. */
-    fun getRememberedBoundsRatio(packageName: String): RectF? {
+    /**
+     * Returns the remembered bounds ratio for the given package on a display of the given
+     * orientation, falling back to the one stored without an orientation.
+     */
+    fun getRememberedBoundsRatio(packageName: String, isLandscape: Boolean? = null): RectF? {
         if (!Flags.enableRememberedBounds()) {
             return null
         }
-        return rememberedBoundsRatioByPackageName[packageName]
+        return rememberedBoundsRatioByPackageName[rememberedBoundsKey(packageName, isLandscape)]
+            ?: rememberedBoundsRatioByPackageName[packageName]
     }
 
-    /** Sets the remembered bounds ratio for the given package. */
-    fun setRememberedBoundsRatio(packageName: String, bounds: RectF) {
+    /** Sets the remembered bounds ratio for the given package and display orientation. */
+    fun setRememberedBoundsRatio(
+        packageName: String,
+        bounds: RectF,
+        isLandscape: Boolean? = null,
+    ) {
         if (!Flags.enableRememberedBounds()) {
             return
         }
-        rememberedBoundsRatioByPackageName[packageName] = bounds
+        rememberedBoundsRatioByPackageName[rememberedBoundsKey(packageName, isLandscape)] = bounds
     }
 
-    /** Clears the remembered bounds ratio for the given package. */
+    /** Clears the remembered bounds ratios for the given package. */
     fun clearRememberedBoundsRatio(packageName: String) {
         if (!Flags.enableRememberedBounds()) {
             return
         }
-        rememberedBoundsRatioByPackageName.remove(packageName)?.let {
+        val keys = listOf(null, true, false).map { rememberedBoundsKey(packageName, it) }
+        if (rememberedBoundsRatioByPackageName.keys.removeAll(keys.toSet())) {
             // The display ID doesn't matter actually because only
             // [rememberedBoundsRatioByPackageName] needs to be updated.
             updatePersistentRepository(DEFAULT_DISPLAY)
         }
     }
+
+    private fun rememberedBoundsKey(packageName: String, isLandscape: Boolean?): String =
+        when (isLandscape) {
+            null -> packageName
+            true -> "$packageName:landscape"
+            false -> "$packageName:portrait"
+        }
 
     /** Clears the remembered bounds ratio for all package. */
     fun clearAllRememberedBoundsRatio() {

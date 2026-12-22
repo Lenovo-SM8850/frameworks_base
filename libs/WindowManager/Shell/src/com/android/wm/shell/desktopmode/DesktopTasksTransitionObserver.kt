@@ -392,7 +392,11 @@ class DesktopTasksTransitionObserver(
                         bounds,
                         boundsRatio,
                     )
-                    desktopRepository.setRememberedBoundsRatio(packageName, boundsRatio)
+                    desktopRepository.setRememberedBoundsRatio(
+                        packageName,
+                        boundsRatio,
+                        displayLayout.isLandscape,
+                    )
                 }
             }
         }
