@@ -441,6 +441,8 @@
     <string name="exit_tablet_mode_text">Switched to desktop mode</string>
     <string name="floating_window_restore">Restore %1$s floating window</string>
     <string name="floating_window_handle">Floating window handle</string>
+    <!-- Toast shown when opening another window minimizes the oldest one. -->
+    <string name="floating_window_limit_reached">Window limit reached. Oldest window minimized.</string>
     <!-- Action to close the floating window from its handle menu. -->
     <!-- Split handle menu actions. -->
     <string name="handle_menu_swap_horizontal">Swap apps left and right</string>

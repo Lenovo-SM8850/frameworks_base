@@ -103,6 +103,9 @@ class PinnedLayerController(
     private val handleTransitions = mutableMapOf<Int, IBinder>()
     // Handles just removed, for the transition that brings their windows back.
     private val restoredHandleBounds = mutableMapOf<Int, Rect>()
+    // Tasks the window limit minimized whose handles have not appeared yet.
+    private val overflowTasks = mutableSetOf<Int>()
+    private var showOverflowNotice: () -> Unit = {}
     private var hasPendingSplit: (Int) -> Boolean = { false }
     private var visibleTaskOrder = emptyList<Int>()
 
@@ -305,6 +308,11 @@ class PinnedLayerController(
                 }
             }
         }, android.content.IntentFilter(android.content.Intent.ACTION_USER_REMOVED), null, null)
+        showOverflowNotice = {
+            android.widget.Toast.makeText(context,
+                com.android.wm.shell.R.string.floating_window_limit_reached,
+                android.widget.Toast.LENGTH_SHORT).show()
+        }
         minimizeHandles = FloatingMinimizeHandles(context, displayController, minimizeState,
             mainExecutor, backgroundExecutor, { shellTaskOrganizer.getRunningTaskInfo(it) },
             ::restoreMinimizedTask, ::closeMinimizedTask,
@@ -357,10 +365,16 @@ class PinnedLayerController(
             .forEach(::removeMinimizeHandle)
         taskIds.forEach { handleTransitions.remove(it) }
         if (minimizeState.show(taskIds)) minimizeHandles?.update()
+        if (taskIds.any { it in overflowTasks }) {
+            // One notice covers every window of the same overflow.
+            overflowTasks.clear()
+            if (!keyguardShowing && !recentsRunning && !overviewShowing) showOverflowNotice()
+        }
     }
 
     private fun removeMinimizeHandle(taskId: Int) {
         handleTransitions.remove(taskId)
+        overflowTasks -= taskId
         if (minimizeState.entries[taskId]?.shown == true) {
             minimizeHandles?.getBounds(taskId)?.let { bounds ->
                 restoredHandleBounds[taskId] = bounds
@@ -846,15 +860,15 @@ class PinnedLayerController(
     private fun minimizeOldestIfNeeded(task: TaskInfo, wct: WindowContainerTransaction) {
         val split = MultitaskingWindowLimit.splitLeaves(
             shellTaskOrganizer.getRunningTasks(task.displayId)) - task.taskId
-        minimizeOverflow(split, wct, task.taskId)
+        overflowTasks += minimizeOverflow(split, wct, task.taskId)
     }
 
     private fun minimizeOverflow(split: Set<Int>, wct: WindowContainerTransaction,
-        incoming: Int? = null) {
+        incoming: Int? = null): List<Int> {
         val floating = visiblePinnedTasks.filter { id ->
             shellTaskOrganizer.getRunningTaskInfo(id)?.displayId == DEFAULT_DISPLAY
         }
-        MultitaskingWindowLimit.overflow(split, floating, incoming).forEach { oldestId ->
+        return MultitaskingWindowLimit.overflow(split, floating, incoming).onEach { oldestId ->
             visiblePinnedTasks -= oldestId
             minimizedTasks += oldestId
             shellTaskOrganizer.getRunningTaskInfo(oldestId)?.let { oldest ->
@@ -887,7 +901,7 @@ class PinnedLayerController(
         } while (removed.isNotEmpty())
         val split = MultitaskingWindowLimit.splitLeaves(tasks.values)
         val wct = WindowContainerTransaction()
-        minimizeOverflow(split, wct)
+        overflowTasks += minimizeOverflow(split, wct)
         if (!wct.isEmpty) shellTaskOrganizer.applyTransaction(wct)
     }
 
