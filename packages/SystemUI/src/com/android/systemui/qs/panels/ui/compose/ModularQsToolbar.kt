@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -67,7 +68,18 @@ internal fun ModularQsToolbar(viewModel: ToolbarViewModel, modifier: Modifier = 
                 )
             ModularQsToolbarLook.END -> Unit
         }
-        Spacer(Modifier.weight(1f))
+        // ColorOS shows the new state of a toggled round tile between the buttons.
+        val tileStatus = LocalColorOSTileStatus.current.takeIf { isRound }
+        if (tileStatus != null) {
+            ColorOSTileStatusLine(
+                tileStatus,
+                color = ModularQsColors.onPanel(),
+                modifier =
+                    Modifier.weight(1f).padding(horizontal = LocalModularQsLook.current.spacing),
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
         // The icons line up with the edge of the grid, not their touch targets.
         val edge = if (isRound) 0.dp else (ActionButtonSize - ActionIconSize) / 2
         Row(Modifier.offset(x = edge), Arrangement.spacedBy(if (isRound) 10.dp else 0.dp)) {

@@ -166,6 +166,7 @@ fun ContentScope.AxTile(
                 tileUiState
             }
         val isClickable = uiState.visualState != STATE_UNAVAILABLE
+        val toggleStatus = LocalColorOSTileStatus.current
 
         // A round ColorOS tile records at once, its chevron opens the recording options.
         val isDualTarget =
@@ -292,6 +293,7 @@ fun ContentScope.AxTile(
                     }
                     if (uiState.isToggleable && compact) {
                         requestToggleTextFeedback(tile.spec)
+                        toggleStatus?.onToggled(tile, tileUiState)
                     }
                 },
                 onLongClick = longClick,

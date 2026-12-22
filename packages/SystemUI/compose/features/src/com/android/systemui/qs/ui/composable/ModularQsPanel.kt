@@ -38,9 +38,6 @@ import com.android.compose.animation.scene.ContentScope
 import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
 import com.android.settingslib.volume.data.repository.AudioRepository
 import com.android.settingslib.volume.shared.model.AudioStream
-import com.android.systemui.qs.panels.ui.compose.StyledPanelDetailsController
-import com.android.systemui.qs.panels.ui.compose.StyledPanelDetails
-import com.android.systemui.qs.panels.ui.compose.LocalStyledPanelDetails
 import com.android.systemui.bluetooth.connecteddevices.ConnectedBluetoothDevicesInteractor
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
@@ -52,8 +49,13 @@ import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
 import com.android.systemui.qs.panels.ui.compose.AxQsControlPreview
 import com.android.systemui.qs.panels.ui.compose.AxQsMixedGrid
+import com.android.systemui.qs.panels.ui.compose.ColorOSTileStatus
+import com.android.systemui.qs.panels.ui.compose.LocalColorOSTileStatus
 import com.android.systemui.qs.panels.ui.compose.LocalConnectedBluetoothDevices
+import com.android.systemui.qs.panels.ui.compose.LocalStyledPanelDetails
 import com.android.systemui.qs.panels.ui.compose.ModularQsTheme
+import com.android.systemui.qs.panels.ui.compose.StyledPanelDetails
+import com.android.systemui.qs.panels.ui.compose.StyledPanelDetailsController
 import com.android.systemui.qs.panels.ui.edit.AxQsEditUi
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.AxQsViewModel
@@ -267,7 +269,9 @@ private fun ModularQsLocals(
             nothingPalette = nothingPalette,
             colorOsArtFill = panel.axQsViewModel.colorOsArtFill,
         ) {
+            val tileStatus = remember { ColorOSTileStatus() }
             CompositionLocalProvider(
+                LocalColorOSTileStatus provides tileStatus,
                 LocalRingerSliderViewModel provides panel.ringerSliderViewModel,
                 LocalStyledPanelDetails provides panel.sliderDetails,
                 LocalConnectedBluetoothDevices provides panel.bluetoothDevicesInteractor.devices,
