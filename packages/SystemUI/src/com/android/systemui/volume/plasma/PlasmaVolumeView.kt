@@ -138,7 +138,7 @@ internal class PlasmaVolumeView(
             val pad = dp(6)
             setPadding(pad, pad, pad, pad)
             isSoundEffectsEnabled = false
-            contentDescription = context.getString(R.string.accessibility_volume_settings)
+            contentDescription = context.getString(R.string.app_volume_panel_title)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(withAlpha(Color.WHITE, 0.16f))

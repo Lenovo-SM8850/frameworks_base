@@ -34,7 +34,7 @@
         android:layout_height="@dimen/volume_dialog_button_size"
         android:layout_gravity="center"
         android:background="@drawable/ripple_drawable_20dp"
-        android:contentDescription="@string/accessibility_volume_settings"
+        android:contentDescription="@string/app_volume_panel_title"
         android:scaleType="centerInside"
         android:soundEffectsEnabled="false"
         android:tint="@androidprv:color/materialColorPrimary"

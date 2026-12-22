@@ -85,7 +85,7 @@
             android:layout_width="@dimen/volume_panel_oneui_header_height"
             android:layout_height="@dimen/volume_panel_oneui_header_height"
             android:background="@drawable/ripple_drawable_20dp"
-            android:contentDescription="@string/accessibility_volume_settings"
+            android:contentDescription="@string/app_volume_panel_title"
             android:padding="8dp"
             android:scaleType="centerInside"
             android:soundEffectsEnabled="false"
