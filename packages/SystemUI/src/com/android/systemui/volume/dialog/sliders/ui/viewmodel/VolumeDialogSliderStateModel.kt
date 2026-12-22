@@ -24,4 +24,8 @@ data class VolumeDialogSliderStateModel(
     val valueRange: ClosedFloatingPointRange<Float>,
     val icon: Icon.Loaded,
     val label: String,
+    /** Whether the user may mute the stream. */
+    val isMutable: Boolean = false,
+    /** Why the slider is disabled. */
+    val disabledMessage: String? = null,
 )

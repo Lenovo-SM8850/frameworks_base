@@ -9,6 +9,8 @@ import android.os.SystemClock
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxScope
@@ -35,11 +37,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -239,6 +243,10 @@ fun VolumePanelSlider(
         }
     }
 
+    // The icon in the pill is a button of its own.
+    val canMute = (isOneUi || isCos) && sliderStateModel.isMutable && !sliderStateModel.isDisabled
+    val disabledMessage = sliderStateModel.disabledMessage.takeIf { isOneUi || isCos }
+
     val slider: @Composable (Modifier) -> Unit = { sliderModifier ->
         Slider(
             value = sliderStateModel.value,
@@ -347,9 +355,39 @@ fun VolumePanelSlider(
                         )
                     }
                 },
-            accessibilityParams = AccessibilityParams(contentDescription = sliderStateModel.label),
+            accessibilityParams =
+                AccessibilityParams(
+                    contentDescription =
+                        listOfNotNull(sliderStateModel.label, disabledMessage).joinToString(),
+                    onClickLabel =
+                        if (canMute) {
+                            stringResource(
+                                if (sliderStateModel.value <= sliderStateModel.valueRange.start) {
+                                    R.string.volume_panel_hint_unmute
+                                } else {
+                                    R.string.volume_panel_hint_mute
+                                },
+                                sliderStateModel.label,
+                            )
+                        } else {
+                            null
+                        },
+                    onClick = if (canMute) viewModel::toggleMute else null,
+                ),
             modifier =
-                sliderModifier.pointerInput(Unit) {
+                sliderModifier
+                    .thenIf((isOneUi || isCos) && !sliderStateModel.isDisabled) {
+                        // A stream that cannot be muted must not drop to its lowest level either.
+                        Modifier.onTapFromEnd(trackSize, canMute) {
+                            if (canMute) viewModel.toggleMute()
+                        }
+                    }
+                    .thenIf(disabledMessage != null) {
+                        Modifier.onTapFromEnd(Dp.Infinity, disabledMessage) {
+                            disabledMessage?.let(viewModel::showDisabledMessage)
+                        }
+                    }
+                    .pointerInput(Unit) {
                     coroutineScope {
                         val currentContext = currentCoroutineContext()
                         awaitPointerEventScope {
@@ -534,6 +572,35 @@ fun VolumePanelSlider(
         slider(modifier)
     }
 }
+
+/**
+ * Calls [onTap] for a tap in the last [zone] of the height, which the slider then does not get. A
+ * drag from there still moves the slider. [key] is what [onTap] depends on.
+ */
+private fun Modifier.onTapFromEnd(zone: Dp, key: Any?, onTap: () -> Unit): Modifier =
+    pointerInput(zone, key) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (down.position.y < size.height - zone.toPx()) return@awaitEachGesture
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                val moved = (change.position - down.position).getDistance()
+                if (
+                    moved > viewConfiguration.touchSlop ||
+                        change.uptimeMillis - down.uptimeMillis >
+                            viewConfiguration.longPressTimeoutMillis
+                ) {
+                    break
+                }
+                if (change.changedToUp()) {
+                    change.consume()
+                    onTap()
+                    break
+                }
+            }
+        }
+    }
 
 private const val COS_VOLUME_SLIM_WIDTH = 0.16f
 private const val COS_VOLUME_NUDGE_MS = 300L

@@ -17,10 +17,13 @@
 package com.android.systemui.volume.dialog.sliders.ui.viewmodel
 
 import android.content.Context
+import android.media.AudioManager
+import android.widget.Toast
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
 import com.android.internal.logging.UiEventLogger
+import com.android.systemui.res.R
 import com.android.systemui.util.time.SystemClock
 import com.android.systemui.volume.Events
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialog
@@ -46,9 +49,10 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /*
  This prevents volume slider updates while user interacts with it. This is needed due to the
@@ -78,12 +82,14 @@ constructor(
     private val uiEventLogger: UiEventLogger,
 ) {
 
+    /** The last level above the lowest one. */
+    private var audibleLevel: Int? = null
     private val userVolumeUpdates = MutableStateFlow<VolumeUpdate?>(null)
     private val model: Flow<VolumeDialogStreamModel> = interactor.slider
 
     val state: Flow<VolumeDialogSliderStateModel> =
         combine(
-                interactor.isDisabledByZenMode,
+                interactor.blockingZenMode,
                 model,
                 model.flatMapLatest { streamModel ->
                     with(streamModel) {
@@ -108,7 +114,8 @@ constructor(
                     }
                 },
                 userVolumeUpdates,
-            ) { isDisabledByZenMode, model, icon, currentVolumeUpdate ->
+            ) { blockingZenMode, model, icon, currentVolumeUpdate ->
+                if (!model.muted && model.level > model.levelMin) audibleLevel = model.level
                 val isInGracePeriod =
                     currentVolumeUpdate != null &&
                         getTimestampMillis() - currentVolumeUpdate.timestampMillis <
@@ -129,10 +136,16 @@ constructor(
                                 model.level.toFloat()
                             }
                         },
-                    isDisabled = isDisabledByZenMode,
+                    isDisabled = blockingZenMode != null,
                     valueRange = model.levelMin.toFloat()..model.levelMax.toFloat(),
                     icon = icon,
                     label = model.streamLabel(context),
+                    isMutable =
+                        model.muteSupported && sliderType is VolumeDialogSliderType.Stream,
+                    disabledMessage =
+                        blockingZenMode?.let {
+                            context.getString(R.string.stream_unavailable_by_modes, it.name)
+                        },
                 )
             }
             .stateIn(coroutineScope, SharingStarted.Eagerly, null)
@@ -140,8 +153,9 @@ constructor(
 
     init {
         userVolumeUpdates
-            .mapNotNull { it?.level }
+            .map { it?.level }
             .distinctUntilChanged()
+            .filterNotNull()
             .onEach { volume ->
                 interactor.setStreamVolume(volume)
                 Events.writeEvent(Events.EVENT_TOUCH_LEVEL_CHANGED, model.first().stream, volume)
@@ -155,6 +169,30 @@ constructor(
             userVolumeUpdates.value =
                 VolumeUpdate(volume = volume, timestampMillis = getTimestampMillis())
         }
+    }
+
+    /** Mutes the stream, or brings back the level it had before. */
+    fun toggleMute() {
+        coroutineScope.launch {
+            val current = model.first()
+            val muted = current.muted || current.level <= current.levelMin
+            visibilityInteractor.resetDismissTimeout()
+            // Without this the slider stays at the dragged value for the grace period.
+            userVolumeUpdates.value = null
+            interactor.setMuted(
+                context.getSystemService(AudioManager::class.java)!!,
+                !muted,
+                // A muted stream still has the level from before.
+                if (current.level > current.levelMin) null
+                else audibleLevel ?: (current.levelMin + 1),
+            )
+        }
+    }
+
+    /** Tells why the slider does not move. */
+    fun showDisabledMessage(message: String) {
+        visibilityInteractor.resetDismissTimeout()
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
     fun onSliderDragStarted() {

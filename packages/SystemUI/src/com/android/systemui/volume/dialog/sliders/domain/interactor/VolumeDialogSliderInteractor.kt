@@ -16,10 +16,12 @@
 
 package com.android.systemui.volume.dialog.sliders.domain.interactor
 
+import android.media.AudioManager
 import com.android.settingslib.volume.shared.model.AudioStream
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.plugins.VolumeDialogController
 import com.android.systemui.statusbar.policy.domain.interactor.ZenModeInteractor
+import com.android.systemui.statusbar.policy.domain.model.ZenModeInfo
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialog
 import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogStateInteractor
 import com.android.systemui.volume.dialog.shared.model.VolumeDialogStreamModel
@@ -50,14 +52,16 @@ constructor(
     zenModeInteractor: ZenModeInteractor,
 ) {
 
-    val isDisabledByZenMode: Flow<Boolean> =
+    /** The mode that blocks the stream, or null when none does. */
+    val blockingZenMode: Flow<ZenModeInfo?> =
         if (zenModeInteractor.canBeBlockedByZenMode(sliderType)) {
             zenModeInteractor.activeModesBlockingStream(AudioStream(sliderType.audioStream)).map {
-                it.main != null
+                it.main
             }
         } else {
-            flowOf(false)
+            flowOf(null)
         }
+    val isDisabledByZenMode: Flow<Boolean> = blockingZenMode.map { it != null }
     val slider: Flow<VolumeDialogStreamModel> =
         volumeDialogStateInteractor.volumeDialogState
             .mapNotNull {
@@ -71,6 +75,42 @@ constructor(
             }
             .stateIn(coroutineScope, SharingStarted.Eagerly, null)
             .filterNotNull()
+
+    /**
+     * Mutes the stream, or unmutes it at the level it had, or at [level] when that was the lowest.
+     * The ring slider goes between the ringer modes instead, and so does the notification slider
+     * while the ringer mode is what mutes it.
+     */
+    suspend fun setMuted(audioManager: AudioManager, muted: Boolean, level: Int?) {
+        val stream = sliderType.audioStream
+        withContext(backgroundContext) {
+            val byRingerMode =
+                stream == AudioManager.STREAM_RING ||
+                    (stream == AudioManager.STREAM_NOTIFICATION &&
+                        !muted &&
+                        audioManager.ringerModeInternal != AudioManager.RINGER_MODE_NORMAL)
+            if (byRingerMode) {
+                volumeDialogController.setRingerMode(
+                    when {
+                        !muted -> AudioManager.RINGER_MODE_NORMAL
+                        volumeDialogController.hasVibrator() -> AudioManager.RINGER_MODE_VIBRATE
+                        else -> AudioManager.RINGER_MODE_SILENT
+                    },
+                    false,
+                )
+            } else {
+                audioManager.adjustStreamVolume(
+                    stream,
+                    if (muted) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE,
+                    0,
+                )
+            }
+            if (!muted && level != null) {
+                volumeDialogController.setStreamVolume(stream, level, true)
+            }
+            volumeDialogController.setActiveStream(stream, true)
+        }
+    }
 
     suspend fun setStreamVolume(userLevel: Int) {
         withContext(backgroundContext) {
