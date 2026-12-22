@@ -246,6 +246,10 @@ public class PipTransitionState {
         if (mState != state) {
             final int prevState = mState;
             mState = state;
+            if (state == EXITED_PIP) {
+                mInFixedRotation = false;
+                setOnIdlePipTransitionStateRunnable(null);
+            }
             dispatchPipTransitionStateChanged(prevState, mState, extra);
             recordStateChange(prevState, mState, extra);
         }

@@ -435,4 +435,15 @@ public class PipTransitionStateTest extends ShellTestCase {
         Assert.assertTrue(dumpOutput.contains("mHistory:"));
         Assert.assertTrue(dumpOutput.contains("undefined->scheduled_enter_pip, null"));
     }
+
+    @Test
+    public void exitDuringFixedRotation_clearsRotationAndPendingWork() {
+        mPipTransitionState.setState(PipTransitionState.ENTERED_PIP);
+        mPipTransitionState.setInFixedRotation(true);
+        mPipTransitionState.setOnIdlePipTransitionStateRunnable(() -> {});
+        mPipTransitionState.setState(PipTransitionState.EXITED_PIP);
+
+        Assert.assertFalse(mPipTransitionState.isInFixedRotation());
+        Assert.assertNull(mPipTransitionState.getOnIdlePipTransitionStateRunnable());
+    }
 }
