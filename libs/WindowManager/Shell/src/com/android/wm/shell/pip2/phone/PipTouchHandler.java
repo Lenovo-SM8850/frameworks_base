@@ -317,6 +317,7 @@ public class PipTouchHandler implements PipTransitionState.PipTransitionStateCha
 
     @Override
     public void onDisplayIdChanged(@NonNull Context context) {
+        mPipBoundsState.clearRestoreBounds();
         mContext = context;
         reloadResources();
     }
@@ -358,6 +359,7 @@ public class PipTouchHandler implements PipTransitionState.PipTransitionStateCha
     }
 
     void onActivityUnpinned() {
+        mPipBoundsState.clearRestoreBounds();
         // Clean up state after the last PiP activity is removed
         mPipDismissTargetHandler.cleanUpDismissTarget();
         mFloatingContentCoordinator.onContentRemoved(mMotionHelper);
@@ -385,25 +387,30 @@ public class PipTouchHandler implements PipTransitionState.PipTransitionStateCha
         // Cache new movement bounds using the new potential IME height.
         updateMovementBounds();
         mPipTransitionState.setOnIdlePipTransitionStateRunnable(() -> {
-            if (imeVisible && mPipBoundsState.getMotionBoundsState().isInMotion()) {
-                // Skip updating bounds now as it will be done after the animation settles
+            if (imeVisible != mIsImeShowing || !mPipTransitionState.isPipStateIdle()) {
+                return;
+            }
+            final Rect bounds = mPipBoundsState.getBounds();
+            final Rect movement = mPipBoundsState.getMovementBounds();
+            if (imeVisible) {
+                if (!mPipBoundsState.getMotionBoundsState().isInMotion()
+                        && bounds.top > movement.bottom) {
+                    mMotionHelper.animateToOffset(bounds, movement.bottom - bounds.top);
+                }
                 return;
             }
 
-            int delta = mPipBoundsState.getMovementBounds().bottom
-                    - mPipBoundsState.getBounds().top;
-            boolean hasUserInteracted = (mPipBoundsState.hasUserMovedPip()
-                    || mPipBoundsState.hasUserResizedPip());
-
-            if (!imeVisible && !hasUserInteracted) {
-                delta = mPipBoundsAlgorithm.getEntryDestinationBounds().top
-                        - mPipBoundsState.getBounds().top;
+            Rect restore = mPipBoundsState.getRestoreBounds();
+            if (restore.isEmpty() && !mPipBoundsState.hasUserMovedPip()
+                    && !mPipBoundsState.hasUserResizedPip()) {
+                restore = mPipBoundsAlgorithm.getEntryDestinationBounds();
             }
-
-            if ((imeVisible && delta < 0) || (!imeVisible && !hasUserInteracted)) {
-                // The policy is to ignore an IME disappearing if user has interacted with PiP.
-                // Otherwise, only offset due to an appearing IME if PiP occludes it.
-                mMotionHelper.animateToOffset(mPipBoundsState.getBounds(), delta);
+            if (!restore.isEmpty()) {
+                final int left = mPipBoundsState.isStashed() ? bounds.left
+                        : Math.max(movement.left, Math.min(restore.left, movement.right));
+                final int top = Math.max(movement.top, Math.min(restore.top, movement.bottom));
+                mPipBoundsState.clearRestoreBounds();
+                mMotionHelper.animateToOffset(bounds, left - bounds.left, top - bounds.top);
             }
         });
     }
@@ -1161,7 +1168,8 @@ public class PipTouchHandler implements PipTransitionState.PipTransitionStateCha
         mPipDisplayLayoutState.setEnableNavigationBarsInsets(
                 mPipDesktopState.isPipInDesktopMode());
         Rect insetBounds = new Rect();
-        mPipBoundsState.setImeVisibility(mIsImeShowing, mIsImeShowing ? mImeHeight : 0);
+        mPipBoundsState.setImeVisibility(mIsImeShowing, mIsImeShowing ? mImeHeight : 0,
+                mPipTransitionState.isInPip());
         mPipBoundsAlgorithm.getInsetBounds(insetBounds);
         mPipBoundsAlgorithm.getMovementBounds(mPipBoundsState.getBounds(),
                 insetBounds, mPipBoundsState.getMovementBounds(), mIsImeShowing ? mImeHeight : 0);

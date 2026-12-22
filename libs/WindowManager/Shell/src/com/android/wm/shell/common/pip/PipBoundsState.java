@@ -295,6 +295,7 @@ public class PipBoundsState implements PipDisplayLayoutState.DisplayIdListener {
             return;
         }
 
+        clearRestoreBounds();
         mStashedState = stashedState;
         try {
             ActivityTaskManager.getService().onPictureInPictureUiStateChanged(
@@ -430,12 +431,16 @@ public class PipBoundsState implements PipDisplayLayoutState.DisplayIdListener {
 
     /** Set whether the IME is currently showing and its height. */
     public void setImeVisibility(boolean imeShowing, int imeHeight) {
-        mIsImeShowing = imeShowing;
-        mImeHeight = imeHeight;
-        // If IME is showing, save the current PiP bounds in case we need to restore it later.
-        if (mIsImeShowing) {
+        setImeVisibility(imeShowing, imeHeight, true /* captureBounds */);
+    }
+
+    /** Only save a position when there is a PiP to restore. */
+    public void setImeVisibility(boolean imeShowing, int imeHeight, boolean captureBounds) {
+        if (captureBounds && imeShowing && !mIsImeShowing) {
             mRestoreBounds.set(getBounds());
         }
+        mIsImeShowing = imeShowing;
+        mImeHeight = imeHeight;
     }
 
     /** Returns whether the IME is currently showing. */
@@ -540,6 +545,7 @@ public class PipBoundsState implements PipDisplayLayoutState.DisplayIdListener {
      */
     public void setBoundsStateForEntry(ComponentName componentName, ActivityInfo activityInfo,
             PictureInPictureParams params, PipBoundsAlgorithm pipBoundsAlgorithm) {
+        clearRestoreBounds();
         setLastPipComponentName(componentName);
         setStashed(STASH_TYPE_NONE);
         setAspectRatio(pipBoundsAlgorithm.getAspectRatioOrDefault(params));
