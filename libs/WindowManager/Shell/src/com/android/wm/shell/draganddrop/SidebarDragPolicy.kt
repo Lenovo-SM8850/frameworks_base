@@ -195,6 +195,18 @@ class SidebarDragPolicy(
         return Destination(bounds, entry = entry.copy(bounds = bounds))
     }
 
+    /** Whether only an app's missing split screen support keeps a drop here from splitting. */
+    fun isSplitUnsupported(x: Int, y: Int): Boolean {
+        if (disallowHitRegion.contains(x.toFloat(), y.toFloat()) || minimizedSource) return false
+        val app = app ?: return false
+        val state = snapshot ?: return false
+        if (state.pendingSlot?.hitBounds?.contains(x, y) == true) return false
+        val slot = resolveUnsupportedSlot(state.front, app.supportsSplit, state.systemAllowsSplit,
+            state.activeSplit, state.occupied, state.capacity, state.slots, x, y,
+            replaceOccupied = !sidebarSource && state.activeSplit && state.occupied > 2)
+        return slot != null && slot in state.allowedSlots
+    }
+
     /** Reuses the taskbar drop-zone renderer with the sidebar's exact destination geometry. */
     fun previewZones(destination: Destination): List<Pair<Rect, RunningTaskInfo?>> {
         val state = snapshot ?: return emptyList()
@@ -427,18 +439,31 @@ class SidebarDragPolicy(
         fun resolveSplitSlot(front: RunningTaskInfo?, incomingSupportsSplit: Boolean,
             systemAllowsSplit: Boolean, active: Boolean, occupied: Int, capacity: Int,
             slots: List<AppDragSlot>, x: Int, y: Int,
-            replaceOccupied: Boolean = false): AppDragSlot? {
-            if (!systemAllowsSplit || !incomingSupportsSplit || capacity <= 0 || slots.isEmpty())
-                return null
+            replaceOccupied: Boolean = false, requireSupport: Boolean = true): AppDragSlot? {
+            if (!systemAllowsSplit || (requireSupport && !incomingSupportsSplit) ||
+                capacity <= 0 || slots.isEmpty()) return null
             if (!active && (front?.activityType != ACTIVITY_TYPE_STANDARD ||
-                    front.windowingMode != WINDOWING_MODE_FULLSCREEN || !front.supportsMultiWindow))
-                return null
+                    front.windowingMode != WINDOWING_MODE_FULLSCREEN ||
+                    (requireSupport && !front.supportsMultiWindow))) return null
             val valid = slots.filter { !it.bounds.isEmpty }
             if (!active) return valid.firstOrNull { it.hitBounds.contains(x, y) }
             if (replaceOccupied) return valid.firstOrNull { it.occupied && it.hitBounds.contains(x, y) }
             // The coordinator supplies only feasible insertion candidates for this exact layout.
             // Occupied leaves are replacement targets, never evidence of spare capacity.
             return valid.firstOrNull { !it.occupied && it.hitBounds.contains(x, y) }
+        }
+
+        /** The slot [resolveSplitSlot] refuses only because an app cannot split the screen. */
+        @com.android.internal.annotations.VisibleForTesting
+        fun resolveUnsupportedSlot(front: RunningTaskInfo?, incomingSupportsSplit: Boolean,
+            systemAllowsSplit: Boolean, active: Boolean, occupied: Int, capacity: Int,
+            slots: List<AppDragSlot>, x: Int, y: Int,
+            replaceOccupied: Boolean = false): AppDragSlot? {
+            // Apps already in the split support it; only the dragged one can be at fault then.
+            val frontSupportsSplit = active || front?.supportsMultiWindow != false
+            if (incomingSupportsSplit && frontSupportsSplit) return null
+            return resolveSplitSlot(front, incomingSupportsSplit, systemAllowsSplit, active,
+                occupied, capacity, slots, x, y, replaceOccupied, requireSupport = false)
         }
     }
 }

@@ -103,6 +103,24 @@ class SidebarDragPolicyTest : ShellTestCase() {
             false, 0, 2, slots, 100, 500)).isNull()
     }
 
+    @Test fun missingSplitSupportIsReportedOnlyWhenItIsTheSoleObstacle() {
+        val locked = task().apply { supportsMultiWindow = false }
+        // The app in front, then the dragged app.
+        assertThat(SidebarDragPolicy.resolveUnsupportedSlot(locked, true, true,
+            false, 0, 2, slots, 800, 500)).isSameInstanceAs(second)
+        assertThat(SidebarDragPolicy.resolveUnsupportedSlot(task(), false, true,
+            false, 0, 2, slots, 800, 500)).isSameInstanceAs(second)
+        assertThat(SidebarDragPolicy.resolveUnsupportedSlot(task(), true, true,
+            false, 0, 2, slots, 800, 500)).isNull()
+        // Keyguard, capacity and a home screen in front are other reasons.
+        assertThat(SidebarDragPolicy.resolveUnsupportedSlot(locked, true, false,
+            false, 0, 2, slots, 800, 500)).isNull()
+        assertThat(SidebarDragPolicy.resolveUnsupportedSlot(task(), false, true,
+            true, 2, 2, slots, 800, 500)).isNull()
+        assertThat(SidebarDragPolicy.resolveUnsupportedSlot(task(ACTIVITY_TYPE_HOME), false, true,
+            false, 0, 2, slots, 800, 500)).isNull()
+    }
+
     @Test fun noLegalGeometryHasNoSplitTarget() {
         assertThat(SidebarDragPolicy.resolveSplitSlot(task(), true, true,
             true, 2, 2, emptyList(), 100, 500)).isNull()

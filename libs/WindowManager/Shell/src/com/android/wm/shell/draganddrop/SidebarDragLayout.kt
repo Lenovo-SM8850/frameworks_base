@@ -8,6 +8,10 @@ import android.app.ActivityManager.RunningTaskInfo
 import android.app.StatusBarManager
 import android.view.WindowInsets
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
+import android.view.Gravity
+import android.widget.TextView
 import android.graphics.Rect
 import android.widget.FrameLayout
 import com.android.launcher3.icons.IconProvider
@@ -68,6 +72,21 @@ class SidebarDragLayout(
     }
     private var cancellable = false
     private var overCancel = false
+    private val splitTip = TextView(context).apply {
+        setText(R.string.dock_non_resizeble_failed_to_dock_text)
+        setTextColor(context.getColor(android.R.color.system_neutral1_50))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        val density = context.resources.displayMetrics.density
+        val horizontal = (16 * density).toInt()
+        val vertical = (8 * density).toInt()
+        setPadding(horizontal, vertical, horizontal, vertical)
+        background = GradientDrawable().apply {
+            setColor(context.getColor(android.R.color.system_neutral1_800))
+            cornerRadius = 20 * density
+        }
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        visibility = View.GONE
+    }
     private val statusBar = context.getSystemService(StatusBarManager::class.java)
     private val zones = mutableListOf<Pair<Rect, DropZoneView>>()
     private var zoneTasks = emptyList<Int?>()
@@ -140,6 +159,8 @@ class SidebarDragLayout(
         preview.addView(floatingView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         preview.addView(cancelTarget)
+        preview.addView(splitTip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT))
     }
 
     private fun clearZones() {
@@ -201,6 +222,8 @@ class SidebarDragLayout(
                 zones.forEach { it.second.setShowingMargin(false) }
                 highlighted = null
                 destination = null
+                setOverCancel(false)
+                showSplitTip(null)
                 return
             }
         }
@@ -231,6 +254,25 @@ class SidebarDragLayout(
             HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE)
     }
 
+    /** Shows the split screen explanation above [anchor], kept on screen. */
+    private fun showSplitTip(anchor: Rect?) {
+        if (anchor == null) {
+            splitTip.visibility = View.GONE
+            return
+        }
+        splitTip.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val margin = (8 * context.resources.displayMetrics.density).toInt()
+        val topInset = preview.rootWindowInsets?.getInsets(
+            WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout())?.top ?: 0
+        splitTip.translationX = (anchor.centerX() - splitTip.measuredWidth / 2)
+            .coerceAtMost(preview.width - splitTip.measuredWidth - margin)
+            .coerceAtLeast(margin).toFloat()
+        splitTip.translationY = (anchor.top - splitTip.measuredHeight - margin)
+            .coerceAtLeast(topInset + margin).toFloat()
+        splitTip.visibility = View.VISIBLE
+        splitTip.bringToFront()
+    }
+
     private fun resolvePreview(): SidebarDragPolicy.Destination? {
         if (cancelled) return null
         val overTaskbar = isOverTaskbar()
@@ -242,6 +284,8 @@ class SidebarDragLayout(
         }
         setOverCancel(isOverCancel())
         val next = if (overTaskbar || overCancel) null else policy?.resolve(x, y)
+        showSplitTip(if (!overTaskbar && !overCancel && policy?.isSplitUnsupported(x, y) == true)
+            next?.bounds ?: Rect(x, y, x, y) else null)
         if (next == null) {
             zones.forEach { it.second.setShowingMargin(false) }
             highlighted = null
@@ -316,6 +360,7 @@ class SidebarDragLayout(
         destination = null
         setOverCancel(false)
         cancelTarget.hide()
+        showSplitTip(null)
     }
 
     override fun hide(event: DragEvent?, hideCompleteCallback: Runnable?) {
