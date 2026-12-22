@@ -18,7 +18,7 @@ object FloatingReleaseInertia {
     /** Fling friction; travel is about velocity / (3 * 4.2), so 2000 px/s drifts about 160 px. */
     const val FRICTION = 3.0f
 
-    /** Slower releases commit immediately. */
+    /** Slower releases never fling. */
     const val MIN_RELEASE_VELOCITY_DP = 250f
 
     /** Spring used after the fling reaches a movement limit. */
@@ -69,6 +69,14 @@ object FloatingReleaseInertia {
         velocityX.isFinite() && velocityY.isFinite() &&
             max(abs(velocityX), abs(velocityY)) >= minVelocity
 
+    /** Where a window released outside [limits] belongs, or null when it is inside them. */
+    @JvmStatic
+    fun glideTarget(position: Position, limits: Limits): Position? {
+        val left = position.left.coerceIn(limits.minLeft, limits.maxLeft)
+        val top = position.top.coerceIn(limits.minTop, limits.maxTop)
+        return if (left == position.left && top == position.top) null else Position(left, top)
+    }
+
     /** Where a fling from [start] with [velocity] stops on one axis, within [min]..[max]. */
     @JvmStatic
     fun estimateEnd(start: Float, velocity: Float, min: Float, max: Float): Float =
@@ -76,8 +84,9 @@ object FloatingReleaseInertia {
             PhysicsAnimator.FlingConfig(FRICTION, min, max))
 
     /**
-     * Flings [position] with the release velocity, then springs it to a limit it reached. Returns
-     * null, without animating, when the release is slower than [minVelocity].
+     * Flings [position] with the release velocity, then springs it to a limit it reached. A release
+     * slower than [minVelocity] glides back inside the limits, or returns null without animating
+     * when already inside them.
      *
      * [onFrame] runs after every update with [position] already moved; [onEnd] runs once when
      * both axes have settled, and not after [Run.cancel].
@@ -92,14 +101,20 @@ object FloatingReleaseInertia {
         onFrame: (Position) -> Unit,
         onEnd: (Position) -> Unit,
     ): Run? {
-        if (!isFast(velocityX, velocityY, minVelocity)) return null
+        val fast = isFast(velocityX, velocityY, minVelocity)
+        val glide = if (fast) null else glideTarget(position, limits) ?: return null
         val spring = PhysicsAnimator.SpringConfig(SPRING_STIFFNESS, SPRING_DAMPING_RATIO)
         val animator = PhysicsAnimator.getInstance(position)
+        if (glide == null) {
+            animator
+                .flingThenSpring(LEFT, velocityX,
+                    PhysicsAnimator.FlingConfig(FRICTION, limits.minLeft, limits.maxLeft), spring)
+                .flingThenSpring(TOP, velocityY,
+                    PhysicsAnimator.FlingConfig(FRICTION, limits.minTop, limits.maxTop), spring)
+        } else {
+            animator.spring(LEFT, glide.left, 0f, spring).spring(TOP, glide.top, 0f, spring)
+        }
         animator
-            .flingThenSpring(LEFT, velocityX,
-                PhysicsAnimator.FlingConfig(FRICTION, limits.minLeft, limits.maxLeft), spring)
-            .flingThenSpring(TOP, velocityY,
-                PhysicsAnimator.FlingConfig(FRICTION, limits.minTop, limits.maxTop), spring)
             .addUpdateListener(PhysicsAnimator.UpdateListener<Position> { target, _ -> onFrame(target) })
             .withEndActions(Runnable { onEnd(position) })
             .start()

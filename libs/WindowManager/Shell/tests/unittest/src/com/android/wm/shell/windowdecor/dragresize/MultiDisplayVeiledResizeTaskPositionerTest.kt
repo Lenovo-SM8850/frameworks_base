@@ -1783,10 +1783,34 @@ class MultiDisplayVeiledResizeTaskPositionerTest : ShellTestCase() {
         org.mockito.Mockito.clearInvocations(mockShellTaskOrganizer)
 
         taskPositioner.setReleaseVelocity(40f, -40f)
-        taskPositioner.onDragPositioningEnd(DISPLAY_ID_0, 1000f, 30f)
+        taskPositioner.onDragPositioningEnd(DISPLAY_ID_0, 1000f, 200f)
 
         Assert.assertFalse(taskPositioner.isReleaseDeferred())
         verify(mockShellTaskOrganizer, times(1)).applyTransaction(any())
+    }
+
+    @Test
+    fun floatingRelease_slowOutsideStableAreaGlidesBeforeCommit() = runOnUiThread {
+        whenever(mockSurfaceControl.isValid).thenReturn(true)
+        stubFloatingCornerRadius()
+        beginFloatingMove()
+        val capture = captureInertia()
+        taskPositioner.animatorsEnabled = { true }
+        org.mockito.Mockito.clearInvocations(mockShellTaskOrganizer)
+
+        taskPositioner.setReleaseVelocity(0f, 0f)
+        taskPositioner.onDragPositioningEnd(DISPLAY_ID_0, 1000f, 30f)
+
+        Assert.assertEquals(1, capture.starts)
+        Assert.assertTrue(taskPositioner.isReleaseDeferred())
+        verify(mockShellTaskOrganizer, never()).applyTransaction(any())
+
+        // A new move ends the glide and starts from there.
+        val restarted = taskPositioner.onDragPositioningStart(CTRL_TYPE_UNDEFINED, DISPLAY_ID_0,
+            500f, 300f, INPUT_METHOD_TYPE_UNKNOWN)
+        Assert.assertFalse(taskPositioner.isReleaseDeferred())
+        Assert.assertEquals(700, restarted.left)
+        Assert.assertEquals(STABLE_BOUNDS_LANDSCAPE.top, restarted.top)
     }
 
     @Test

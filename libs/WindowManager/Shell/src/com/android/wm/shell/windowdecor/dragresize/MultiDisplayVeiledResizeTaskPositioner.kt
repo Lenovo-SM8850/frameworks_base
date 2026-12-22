@@ -15,6 +15,7 @@
  */
 package com.android.wm.shell.windowdecor.dragresize
 
+import android.animation.ValueAnimator
 import android.app.ActivityManager.RunningTaskInfo
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -155,6 +156,10 @@ class MultiDisplayVeiledResizeTaskPositioner(
     private var floatingReleaseVelocity: PointF? = null
     private var floatingInertiaActive = false
     private var floatingInertia: FloatingReleaseInertia.Run? = null
+    // Visual bounds a running glide back into the stable area will reach.
+    private var floatingGlide: Rect? = null
+    @VisibleForTesting
+    var animatorsEnabled: () -> Boolean = ValueAnimator::areAnimatorsEnabled
     @VisibleForTesting
     var floatingInertiaStarter: (
         FloatingReleaseInertia.Position, Float, Float, Float, FloatingReleaseInertia.Limits,
@@ -225,8 +230,10 @@ class MultiDisplayVeiledResizeTaskPositioner(
         y: Float,
         inputMethodType: Int,
     ): Rect {
-        // A new touch ends the release inertia where the window is now; the drag starts there.
-        val inertiaBounds = if (floatingInertiaActive) Rect(repositionTaskBounds) else null
+        // A new touch ends the release inertia where the window is now, or a glide at its end; the
+        // drag starts there.
+        val inertiaBounds =
+            if (floatingInertiaActive) Rect(floatingGlide ?: repositionTaskBounds) else null
         finishFloatingInertia()
         floatingReleaseVelocity = null
         if (floatingPinchTilted && floatingDragActive) cancelFloatingDragForTransition()
@@ -945,14 +952,22 @@ class MultiDisplayVeiledResizeTaskPositioner(
         val limits = FloatingReleaseInertia.Limits(minLeft, minTop,
             max(minLeft, (stableBounds.right - repositionTaskBounds.width() + offsetX).toFloat()),
             max(minTop, (stableBounds.bottom - repositionTaskBounds.height() + offsetY).toFloat()))
+        val position = FloatingReleaseInertia.Position(repositionTaskBounds.left.toFloat(),
+            repositionTaskBounds.top.toFloat())
+        val minVelocity = FloatingReleaseInertia.minVelocityPx(density)
+        val glide = if (FloatingReleaseInertia.isFast(velocity.x, velocity.y, minVelocity)) null
+            else FloatingReleaseInertia.glideTarget(position, limits)
+        // Without a move or animations, commit clamps at once.
+        if (glide != null && (!floatingDragMoved || !animatorsEnabled())) return false
+        floatingGlide = glide?.let {
+            Rect(repositionTaskBounds).apply { offsetTo(it.left.roundToInt(), it.top.roundToInt()) }
+        }
         floatingInertiaActive = true
-        val run = floatingInertiaStarter(
-            FloatingReleaseInertia.Position(repositionTaskBounds.left.toFloat(),
-                repositionTaskBounds.top.toFloat()),
-            velocity.x, velocity.y, FloatingReleaseInertia.minVelocityPx(density), limits,
+        val run = floatingInertiaStarter(position, velocity.x, velocity.y, minVelocity, limits,
             ::onFloatingInertiaFrame, ::onFloatingInertiaEnd)
         if (run == null) {
             floatingInertiaActive = false
+            floatingGlide = null
             return false
         }
         if (floatingInertiaActive) floatingInertia = run else run.cancel()
@@ -988,6 +1003,7 @@ class MultiDisplayVeiledResizeTaskPositioner(
         floatingInertiaActive = false
         floatingInertia?.cancel()
         floatingInertia = null
+        floatingGlide = null
         commitFloatingMove(startDisplayId, true)
     }
 
@@ -996,6 +1012,7 @@ class MultiDisplayVeiledResizeTaskPositioner(
         floatingInertiaActive = false
         floatingInertia?.cancel()
         floatingInertia = null
+        floatingGlide = null
         floatingEdgeMove = false
         taskBoundsAtDragStart.setEmpty()
         ctrlType = DragPositioningCallback.CTRL_TYPE_UNDEFINED

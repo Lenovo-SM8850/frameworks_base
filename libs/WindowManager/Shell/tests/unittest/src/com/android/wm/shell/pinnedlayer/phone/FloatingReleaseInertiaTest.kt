@@ -39,6 +39,16 @@ class FloatingReleaseInertiaTest {
     }
 
     @Test
+    fun glideTarget_onlyOutsideLimits() {
+        assertNull(FloatingReleaseInertia.glideTarget(
+            FloatingReleaseInertia.Position(10f, 150f), limits))
+        val target = requireNotNull(FloatingReleaseInertia.glideTarget(
+            FloatingReleaseInertia.Position(-40f, 200f), limits))
+        assertEquals(0f, target.left, 0f)
+        assertEquals(150f, target.top, 0f)
+    }
+
+    @Test
     fun minVelocityPx_scalesWithDensity() {
         assertEquals(500f, FloatingReleaseInertia.minVelocityPx(2f), 0f)
     }
