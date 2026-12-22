@@ -5122,6 +5122,24 @@ class DesktopTasksControllerTest : ShellTestCase() {
     }
 
     @Test
+    @DisableFlags(Flags.FLAG_DISABLE_DESKTOP_WINDOWING_FULL_IMMERSIVE)
+    fun onPipTaskMinimize_exitsImmersiveOnPipTransition() {
+        val task = setUpPipTask(autoEnterEnabled = true)
+        val transition = Binder()
+        val runOnTransit = RunOnStartTransitionCallback()
+        whenever(freeformTaskTransitionStarter.startPipTransition(any())).thenReturn(transition)
+        whenever(mMockDesktopImmersiveController.exitImmersiveIfApplicable(any(), eq(task), any()))
+            .thenReturn(
+                ExitResult.Exit(exitingTask = task.taskId, runOnTransitionStart = runOnTransit)
+            )
+
+        minimizePipTask(task)
+
+        assertThat(runOnTransit.invocations).isEqualTo(1)
+        assertThat(runOnTransit.lastInvoked).isEqualTo(transition)
+    }
+
+    @Test
     fun onPipTaskMinimize_autoEnterEnabled_sendsScrimUpdate() {
         val task = setUpPipTask(autoEnterEnabled = true)
 

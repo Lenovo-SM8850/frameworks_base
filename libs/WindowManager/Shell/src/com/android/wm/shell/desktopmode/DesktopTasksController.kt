@@ -3107,7 +3107,23 @@ class DesktopTasksController(
                 taskInfo,
                 DesktopUiEventEnum.DESKTOP_WINDOWING_MINIMIZE_TO_PIP,
             )
+            val exitResult =
+                if (
+                    !Flags.disableDesktopWindowingFullImmersive() &&
+                        desktopImmersiveController.isPresent
+                ) {
+                    desktopImmersiveController
+                        .get()
+                        .exitImmersiveIfApplicable(
+                            wct = wct,
+                            taskInfo = taskInfo,
+                            reason = DesktopImmersiveController.ExitReason.MINIMIZED,
+                        )
+                } else {
+                    null
+                }
             val transition = freeformTaskTransitionStarter.startPipTransition(wct)
+            exitResult?.asExit()?.runOnTransitionStart?.invoke(transition)
             minimizeMultiActivityRunnable?.invoke(transition)
         } else {
             // Notify immersive handler as it might need to exit immersive state.
