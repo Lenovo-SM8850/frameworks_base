@@ -288,11 +288,15 @@ class PipMediaController(private val mContext: Context, private val mMainHandler
     /** Tries to find and set the active media controller for the top PiP activity. */
     private fun resolveActiveMediaController(controllers: List<MediaController>?) {
         if (controllers != null) {
-            val topActivity = PipUtils.getTopPipActivity(mContext).first
+            val activity = PipUtils.getTopPipActivity(mContext)
+            val topActivity = activity.first
             if (topActivity != null) {
                 for (i in controllers.indices) {
                     val controller = controllers[i]
-                    if (controller.packageName == topActivity.packageName) {
+                    if (
+                        controller.packageName == topActivity.packageName &&
+                            UserHandle.getUserId(controller.sessionToken.uid) == activity.second
+                    ) {
                         setActiveMediaController(controller)
                         return
                     }
