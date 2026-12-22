@@ -305,7 +305,8 @@ public class PipTransitionState {
         maybeRunOnIdlePipTransitionStateCallback();
     }
 
-    private void maybeRunOnIdlePipTransitionStateCallback() {
+    /** Posts pending work if PiP is idle after a display change. */
+    public void maybeRunOnIdlePipTransitionStateCallback() {
         if (mOnIdlePipTransitionStateRunnable != null && isPipStateIdle()) {
             final Message msg = mMainHandler.obtainMessage(PipTransitionState.class.hashCode());
             msg.setCallback(mOnIdlePipTransitionStateRunnable);
