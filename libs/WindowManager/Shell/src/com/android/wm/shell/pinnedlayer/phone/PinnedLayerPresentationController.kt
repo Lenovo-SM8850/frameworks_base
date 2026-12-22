@@ -42,6 +42,7 @@ class PinnedLayerPresentationController(
     private val desktopState: DesktopState,
     private val geometryStore: FloatingWindowGeometryStore =
         FloatingWindowGeometryStore({ null }, java.util.concurrent.Executor { it.run() }),
+    private val runningTasks: (Int) -> List<TaskInfo> = { emptyList() },
 ) {
 
     val miniState = FloatingMiniState()
@@ -236,7 +237,35 @@ class PinnedLayerPresentationController(
                 (minWidth(task, details) * scale).toInt(),
                 (minHeight(task, details) * scale).toInt()) ?: bounds
         } else bounds
-        return entryDestination(task, fitted, details, scale, landscape)
+        val entry = entryDestination(task, fitted, details, scale, landscape)
+        if (previous != null) return entry
+        return entry.copy(bounds = cascade(task, entry.bounds, displayId, details))
+    }
+
+    /** Steps a default entry diagonally off expanded floating windows it would all but cover. */
+    private fun cascade(task: TaskInfo, bounds: Rect, displayId: Int,
+        details: DisplayDetails): Rect {
+        val occupied = runningTasks(displayId).filter {
+            it.taskId != task.taskId && it.isFloatingWindow && it.isVisible &&
+                miniState.get(it.userId, it.taskId) == null
+        }.map { it.presentationBounds }
+        val step = (CASCADE_STEP_DP * details.context.resources.displayMetrics.density).toInt()
+        val stable = details.stableBounds()
+        val result = Rect(bounds)
+        // An off-grid window can block two neighbouring steps.
+        repeat(occupied.size * 2 + 1) {
+            if (occupied.none {
+                    abs(it.left - result.left) < step && abs(it.top - result.top) < step &&
+                        abs(it.right - result.right) < step &&
+                        abs(it.bottom - result.bottom) < step
+                }) return result
+            var left = result.left + step
+            var top = result.top + step
+            if (left + result.width() > stable.right) left = stable.left
+            if (top + result.height() > stable.bottom) top = stable.top
+            result.offsetTo(left, top)
+        }
+        return bounds
     }
 
     /** Restores position and size using the app's current aspect, never a saved rotation. */
@@ -297,7 +326,11 @@ class PinnedLayerPresentationController(
         bounds.bottom = bounds.top + (logical.height() * entry.scale).roundToInt()
         bounds.offsetTo((x - bounds.width() / 2).coerceIn(stable.left, stable.right - bounds.width()),
             (y - bounds.height() / 2).coerceIn(stable.top, stable.bottom - bounds.height()))
-        return entry.copy(bounds = bounds)
+        // Callers without a chosen position ask for the stable centre.
+        val unplaced = existing?.isFloatingWindow != true &&
+            x == stable.centerX() && y == stable.centerY()
+        return entry.copy(bounds = if (unplaced) cascade(task, bounds, displayId, details)
+            else bounds)
     }
 
     fun logicalEntryBounds(entry: EntryDestination, displayId: Int): Rect? {
@@ -625,6 +658,8 @@ class PinnedLayerPresentationController(
         // min = 220dp, max = 70% of the display width and height
         private const val MIN_SIZE_DP = 220f
         private const val MAX_SIZE_RATIO = 0.7f
+        // Leaves the covered window's top and side edge reachable.
+        private const val CASCADE_STEP_DP = 48
     }
 
     /** Stores the initial bounds of a task, allowing overrides for subsequent resize operations. */

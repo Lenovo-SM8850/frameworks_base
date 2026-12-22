@@ -215,7 +215,8 @@ object PinnedLayerModule {
                     presentationController =
                         PinnedLayerPresentationController(context, displayController, shellDesktopState,
                             com.android.wm.shell.pinnedlayer.phone.FloatingWindowGeometryStore(
-                                context.filesDir, backgroundExecutor, mainExecutor)),
+                                context.filesDir, backgroundExecutor, mainExecutor),
+                            runningTasks = { shellTaskOrganizer.getRunningTasks(it) }),
                     windowDragTransitionHandler = windowDragTransitionHandler,
                     windowRepositionAnimationHandler = windowRepositionAnimationHandler,
                     windowRepositionAnimator = windowRepositionAnimator,

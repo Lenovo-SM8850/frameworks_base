@@ -712,6 +712,69 @@ class PinnedLayerPresentationControllerTests : ShellTestCase() {
         assertThat(controller.isTaskSupportedForPinning(task)).isFalse()
     }
 
+    @Test
+    fun newEntry_stepsAwayFromVisibleWindowAtDefaultPlace() {
+        val running = mutableListOf<TaskInfo>()
+        val cascading = cascadingController(running)
+        val task = createTaskInfo(Rect(0, 0, 500, 600))
+        val first = requireNotNull(cascading.getPinEntryDestinationBounds(task))
+        running += visibleFloatingTask(first, 45)
+
+        val second = requireNotNull(cascading.getPinEntryDestinationBounds(task))
+
+        assertThat(second).isEqualTo(Rect(first).apply { offset(96, 96) })
+        val info = android.content.pm.ActivityInfo()
+        val component = android.content.ComponentName("test.cascade", "Main")
+        running.clear()
+        val centred = requireNotNull(cascading.calculateAppEntry(component, 0,
+            Display.DEFAULT_DISPLAY, info, null, 540, 985))
+        running += visibleFloatingTask(centred.bounds, 45)
+        val next = requireNotNull(cascading.calculateAppEntry(component, 0,
+            Display.DEFAULT_DISPLAY, info, null, 540, 985))
+        assertThat(next.bounds).isEqualTo(Rect(centred.bounds).apply { offset(96, 96) })
+    }
+
+    @Test
+    fun newEntry_ignoresHiddenAndDistantWindows() {
+        val running = mutableListOf<TaskInfo>()
+        val cascading = cascadingController(running)
+        val task = createTaskInfo(Rect(0, 0, 500, 600))
+        val first = requireNotNull(cascading.getPinEntryDestinationBounds(task))
+        running += visibleFloatingTask(first, 45).apply { isVisible = false }
+        running += visibleFloatingTask(Rect(first).apply { offset(-200, -200) }, 46)
+
+        assertThat(cascading.getPinEntryDestinationBounds(task)).isEqualTo(first)
+    }
+
+    @Test
+    fun newEntry_wrapsInsideStableBounds() {
+        val running = mutableListOf<TaskInfo>()
+        val cascading = cascadingController(running)
+        val task = createTaskInfo(Rect(0, 0, 500, 600))
+        val first = requireNotNull(cascading.getPinEntryDestinationBounds(task))
+        for (step in 0..2) {
+            running += visibleFloatingTask(
+                Rect(first).apply { offset(step * 96, step * 96) }, 45 + step)
+        }
+
+        val next = requireNotNull(cascading.getPinEntryDestinationBounds(task))
+
+        assertThat(next.left).isEqualTo(0)
+        assertThat(next.top).isEqualTo(first.top + 288)
+        assertThat(Rect(0, 100, 1080, 1870).contains(next)).isTrue()
+    }
+
+    private fun cascadingController(running: List<TaskInfo>) = PinnedLayerPresentationController(
+        context, displayController, desktopState, runningTasks = { running })
+
+    private fun visibleFloatingTask(bounds: Rect, taskId: Int) =
+        createTaskInfo(bounds, taskId).apply {
+            isFloatingWindow = true
+            isVisible = true
+            positionInParent = android.graphics.Point(bounds.left, bounds.top)
+            floatingWindowPosition.set(bounds.left, bounds.top)
+        }
+
     private fun createTaskInfo(bounds: Rect, taskId: Int = 44): TaskInfo {
         return TestRunningTaskInfoBuilder()
             .setTaskId(taskId)
