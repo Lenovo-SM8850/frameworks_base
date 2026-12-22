@@ -30,9 +30,9 @@ import lineageos.health.HealthInterface;
 
 class GameStateDispatcher {
     private static final String TAG = "GameStateDispatcher";
-    private static final String GAME_SPACE_PACKAGE = "com.crdroid.gamespace";
+    private static final String GAME_SPACE_PACKAGE = "io.chaldeaprjkt.gamespace";
     private static final String GAME_SPACE_SESSION_SERVICE =
-            "com.crdroid.gamespace.gamebar.SessionService";
+            "io.chaldeaprjkt.gamespace.gamebar.SessionService";
     private static final ComponentName GAME_SPACE_SESSION_COMPONENT =
             new ComponentName(GAME_SPACE_PACKAGE, GAME_SPACE_SESSION_SERVICE);
     private static final String ACTION_GAME_START = "game_start";
