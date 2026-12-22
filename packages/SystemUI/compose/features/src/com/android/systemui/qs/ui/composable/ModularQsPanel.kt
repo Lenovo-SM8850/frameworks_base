@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
+import com.android.settingslib.volume.data.repository.AudioRepository
 import com.android.settingslib.volume.shared.model.AudioStream
 import com.android.systemui.bluetooth.connecteddevices.ConnectedBluetoothDevicesInteractor
 import com.android.systemui.dagger.SysUISingleton
@@ -72,12 +73,27 @@ internal constructor(
     val axQsViewModel: AxQsViewModel,
     val axMediaViewModel: AxMediaViewModel,
     val toolbarViewModel: ToolbarViewModel,
-    val volumeSliderViewModel: AudioStreamSliderViewModel,
+    private val mediaVolumeSliderViewModel: AudioStreamSliderViewModel,
+    private val callVolumeSliderViewModel: AudioStreamSliderViewModel,
+    val audioMode: StateFlow<Int>,
     val ringerSliderViewModel: RingerSliderViewModel,
     val editTilesResetInteractor: EditTilesResetInteractor,
     val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
     val bluetoothDevicesInteractor: ConnectedBluetoothDevicesInteractor,
-)
+) {
+    /** The stream the volume keys change: the call one during a call, the media one otherwise. */
+    var volumeSliderViewModel by mutableStateOf(mediaVolumeSliderViewModel)
+        private set
+
+    fun onAudioMode(mode: Int) {
+        volumeSliderViewModel =
+            when (mode) {
+                AudioManager.MODE_IN_CALL,
+                AudioManager.MODE_IN_COMMUNICATION -> callVolumeSliderViewModel
+                else -> mediaVolumeSliderViewModel
+            }
+    }
+}
 
 /** Creates the modular panel. Nothing of it is created while the AOSP panel is used. */
 @SysUISingleton
@@ -89,6 +105,7 @@ constructor(
     private val axMediaViewModel: Provider<AxMediaViewModel>,
     private val toolbarViewModelFactory: ToolbarViewModel.Factory,
     private val volumeSliderViewModelFactory: AudioStreamSliderViewModel.Factory,
+    private val audioRepository: AudioRepository,
     private val ringerSliderViewModel: Provider<RingerSliderViewModel>,
     private val editTilesResetInteractor: Provider<EditTilesResetInteractor>,
     private val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
@@ -106,19 +123,23 @@ constructor(
             axQsViewModel = axQsViewModelFactory.create(style),
             axMediaViewModel = mediaViewModel,
             toolbarViewModel = toolbarViewModelFactory.create(),
-            volumeSliderViewModel =
-                volumeSliderViewModelFactory.create(
-                    AudioStreamSliderViewModel.FactoryAudioStreamWrapper(
-                        AudioStream(AudioManager.STREAM_MUSIC)
-                    ),
-                    coroutineScope,
-                ),
+            mediaVolumeSliderViewModel =
+                createVolumeSliderViewModel(AudioManager.STREAM_MUSIC, coroutineScope),
+            callVolumeSliderViewModel =
+                createVolumeSliderViewModel(AudioManager.STREAM_VOICE_CALL, coroutineScope),
+            audioMode = audioRepository.mode,
             ringerSliderViewModel = ringerSliderViewModel.get(),
             editTilesResetInteractor = editTilesResetInteractor.get(),
             tileHapticsViewModelFactory = tileHapticsViewModelFactory,
             bluetoothDevicesInteractor = bluetoothDevicesInteractor.get(),
         )
     }
+
+    private fun createVolumeSliderViewModel(stream: Int, coroutineScope: CoroutineScope) =
+        volumeSliderViewModelFactory.create(
+            AudioStreamSliderViewModel.FactoryAudioStreamWrapper(AudioStream(stream)),
+            coroutineScope,
+        )
 }
 
 /** The modular panel to show in place of the AOSP one, null while that one is used. */
@@ -135,6 +156,7 @@ fun rememberModularQsPanel(factory: ModularQsPanelFactory): ModularQsPanel? {
                 coroutineScope {
                     launch { panel.axQsViewModel.activate() }
                     launch { panel.toolbarViewModel.activate() }
+                    launch { panel.audioMode.collect(panel::onAudioMode) }
                 }
             }
             panel

@@ -845,8 +845,11 @@ private fun AxVolumeSliderContent(
         icon = { iconModifier ->
             val look = LocalModularQsLook.current
             val muted = state.value <= state.valueRange.start
+            // The call stream keeps its own glyph, the ones of the panel style are for media.
+            val call = state.icon?.resId == R.drawable.ic_call
             val lookIcon =
-                when (output) {
+                when (if (call) null else output) {
+                    null -> null
                     ColorOSMediaOutput.Wired ->
                         if (muted) {
                             R.drawable.ic_coloros_volume_headphones_mute
