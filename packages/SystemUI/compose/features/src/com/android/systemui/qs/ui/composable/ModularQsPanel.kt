@@ -38,6 +38,9 @@ import com.android.compose.animation.scene.ContentScope
 import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
 import com.android.settingslib.volume.data.repository.AudioRepository
 import com.android.settingslib.volume.shared.model.AudioStream
+import com.android.systemui.qs.panels.ui.compose.StyledPanelDetailsController
+import com.android.systemui.qs.panels.ui.compose.StyledPanelDetails
+import com.android.systemui.qs.panels.ui.compose.LocalStyledPanelDetails
 import com.android.systemui.bluetooth.connecteddevices.ConnectedBluetoothDevicesInteractor
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
@@ -77,6 +80,7 @@ internal constructor(
     private val callVolumeSliderViewModel: AudioStreamSliderViewModel,
     val audioMode: StateFlow<Int>,
     val ringerSliderViewModel: RingerSliderViewModel,
+    val sliderDetails: StyledPanelDetails,
     val editTilesResetInteractor: EditTilesResetInteractor,
     val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
     val bluetoothDevicesInteractor: ConnectedBluetoothDevicesInteractor,
@@ -106,6 +110,7 @@ constructor(
     private val toolbarViewModelFactory: ToolbarViewModel.Factory,
     private val volumeSliderViewModelFactory: AudioStreamSliderViewModel.Factory,
     private val audioRepository: AudioRepository,
+    private val detailsController: Provider<StyledPanelDetailsController>,
     private val ringerSliderViewModel: Provider<RingerSliderViewModel>,
     private val editTilesResetInteractor: Provider<EditTilesResetInteractor>,
     private val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
@@ -129,6 +134,10 @@ constructor(
                 createVolumeSliderViewModel(AudioManager.STREAM_VOICE_CALL, coroutineScope),
             audioMode = audioRepository.mode,
             ringerSliderViewModel = ringerSliderViewModel.get(),
+            sliderDetails =
+                detailsController.get().let {
+                    StyledPanelDetails(it::showBrightness, it::showVolume)
+                },
             editTilesResetInteractor = editTilesResetInteractor.get(),
             tileHapticsViewModelFactory = tileHapticsViewModelFactory,
             bluetoothDevicesInteractor = bluetoothDevicesInteractor.get(),
@@ -256,6 +265,7 @@ private fun ModularQsLocals(
         ) {
             CompositionLocalProvider(
                 LocalRingerSliderViewModel provides panel.ringerSliderViewModel,
+                LocalStyledPanelDetails provides panel.sliderDetails,
                 LocalConnectedBluetoothDevices provides panel.bluetoothDevicesInteractor.devices,
                 content = content,
             )

@@ -88,6 +88,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -658,6 +659,7 @@ private fun AxBrightnessSlider(
     val contentDescription = stringResource(R.string.accessibility_brightness)
     val mirrorBackgroundColor = AxTileDefaults.backgroundColor()
     var dragging by remember { mutableStateOf(false) }
+    val details = LocalStyledPanelDetails.current
     val currentDragging by rememberUpdatedState(dragging)
     val currentOnDraggingChanged by rememberUpdatedState(onDraggingChanged)
     val inputModifier =
@@ -665,7 +667,14 @@ private fun AxBrightnessSlider(
             Modifier
                 .semantics(mergeDescendants = true) {
                     text = AnnotatedString(contentDescription)
+                    details?.let { panel ->
+                        onLongClick {
+                            panel.onBrightness()
+                            true
+                        }
+                    }
                 }
+                .then(details?.let { Modifier.sliderLongPress(it.onBrightness) } ?: Modifier)
                 .sliderPercentage {
                     (value - valueRange.start) / (valueRange.endInclusive - valueRange.start)
                 }
@@ -818,6 +827,7 @@ private fun AxVolumeSliderContent(
             factory = if (interactive) viewModel.getSliderHapticsViewModelFactory() else null,
         )
 
+    val details = LocalStyledPanelDetails.current
     val output =
         if (LocalModularQsLook.current.volumeOutputIcon) {
             rememberColorOSMediaOutput()
@@ -879,7 +889,22 @@ private fun AxVolumeSliderContent(
             }
         },
         modifier =
-            modifier.sysuiResTag("ax_volume_slider").clearAndSetSemantics {
+            modifier
+                .sysuiResTag("ax_volume_slider")
+                .then(
+                    details
+                        ?.takeIf { interactive }
+                        ?.let { Modifier.sliderLongPress(it.onVolume) } ?: Modifier
+                )
+                .clearAndSetSemantics {
+                if (interactive) {
+                    details?.let { panel ->
+                        onLongClick {
+                            panel.onVolume()
+                            true
+                        }
+                    }
+                }
                 if (state.isEnabled) {
                     contentDescription = state.a11yContentDescription
                     state.a11yStateDescription?.let { stateDescription = it }
