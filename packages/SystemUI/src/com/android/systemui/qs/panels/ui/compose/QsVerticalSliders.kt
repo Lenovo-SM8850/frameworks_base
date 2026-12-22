@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.settingslib.volume.domain.interactor.AudioVolumeInteractor
 import com.android.settingslib.volume.shared.model.AudioStream
 import com.android.systemui.brightness.domain.model.GammaBrightness
+import com.android.systemui.brightness.ui.compose.rememberQsVolumeStream
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.brightness.ui.viewmodel.Drag
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.panelVeil
@@ -61,9 +63,8 @@ import kotlinx.coroutines.launch
 private val SliderWidth = 58.dp
 private val SliderIconSize = 20.dp
 private val SliderIconBottomPadding = 19.dp
-private val MusicStream = AudioStream(AudioManager.STREAM_MUSIC)
 
-/** Circles style: the media card next to tall brightness and media volume sliders. */
+/** Circles style: the media card next to tall brightness and volume sliders. */
 @Composable
 fun QsCirclesMediaRow(
     media: @Composable () -> Unit,
@@ -80,7 +81,8 @@ fun QsCirclesMediaRow(
             VerticalBrightnessSlider(brightness)
         }
         if (volume != null) {
-            VerticalVolumeSlider(volume)
+            val streamType = rememberQsVolumeStream()
+            key(streamType) { VerticalVolumeSlider(volume, AudioStream(streamType)) }
         }
     }
 }
@@ -125,11 +127,12 @@ private fun VerticalBrightnessSlider(viewModel: BrightnessSliderViewModel) {
 }
 
 @Composable
-private fun VerticalVolumeSlider(interactor: AudioVolumeInteractor) {
+private fun VerticalVolumeSlider(interactor: AudioVolumeInteractor, audioStream: AudioStream) {
     val model by
-        remember(interactor) { interactor.getAudioStream(MusicStream) }
+        remember(interactor) { interactor.getAudioStream(audioStream) }
             .collectAsStateWithLifecycle(initialValue = null)
-    val icon = painterResource(R.drawable.ic_speaker_on)
+    val isCall = audioStream.value == AudioManager.STREAM_VOICE_CALL
+    val icon = painterResource(if (isCall) R.drawable.ic_call else R.drawable.ic_speaker_on)
     val scope = rememberCoroutineScope()
     var dragging by remember { mutableStateOf<Float?>(null) }
     var sentLevel by remember { mutableStateOf(-1) }
@@ -144,13 +147,13 @@ private fun VerticalVolumeSlider(interactor: AudioVolumeInteractor) {
     VerticalSlider(
         fraction = fraction,
         icon = icon,
-        label = stringResource(R.string.stream_music),
+        label = stringResource(if (isCall) R.string.stream_voice_call else R.string.stream_music),
         onChange = { f ->
             dragging = f
             val level = stream.minVolume + (f * range).roundToInt()
             if (level != sentLevel) {
                 sentLevel = level
-                scope.launch { interactor.setVolume(MusicStream, level) }
+                scope.launch { interactor.setVolume(audioStream, level) }
             }
         },
         onStop = {

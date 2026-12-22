@@ -1380,12 +1380,15 @@ private fun AxLiveControl(
                 )
             AxQsControl.VOLUME,
             AxQsControl.VOLUME_HORIZONTAL ->
-                AxQsVolumeControl(
-                    vertical = control.isVerticalSlider,
-                    verticalStyle = verticalSliderStyle,
-                    viewModel = volumeSliderViewModel,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                // Each stream has its own range, and a drag ends with the stream it is for.
+                key(volumeSliderViewModel) {
+                    AxQsVolumeControl(
+                        vertical = control.isVerticalSlider,
+                        verticalStyle = verticalSliderStyle,
+                        viewModel = volumeSliderViewModel,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             AxQsControl.AUTO_BRIGHTNESS ->
                 AxQsBrightnessButton(
                     viewModel = brightnessSliderViewModel,

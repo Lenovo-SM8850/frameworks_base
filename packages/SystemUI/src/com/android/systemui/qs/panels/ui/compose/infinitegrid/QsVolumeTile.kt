@@ -99,6 +99,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.systemui.brightness.domain.model.GammaBrightness
 import com.android.systemui.brightness.ui.compose.BrightnessSliderDimensions
+import com.android.systemui.brightness.ui.compose.rememberQsVolumeStream
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.brightness.ui.viewmodel.Drag
 import com.android.systemui.qs.panels.shared.model.LocalQsGlass
@@ -439,15 +440,19 @@ internal fun rememberVolumeTile(tweaks: QsTweaks): VolumeTileState {
     val sounds =
         if (tweaks.volumeLook == QsVolumeLook.STACK) StackSounds
         else listOf(tweaks.volumeSound ?: QsVolumeSound.MEDIA)
+    // The media one is for the call during a call, like the other sliders.
+    val isCall = rememberQsVolumeStream() == AudioManager.STREAM_VOICE_CALL
+    val currentSounds =
+        sounds.map { if (isCall && it == QsVolumeSound.MEDIA) QsVolumeSound.CALL else it }
     val ticks = tweaks.volumeTicks != false
     val tap = tweaks.volumeTap ?: QsVolumeTap.MUTE
     val look = levelLookFor(tweaks.volumeLook, qsSliderStyle(), LocalQsGlass.current == QsGlass.LIQUID)
     val show = tweaks.volumeShow ?: QsVolumeShow.ALL
     val percent = tweaks.sliderPercentIn(qsSliderStyle())
     val channels =
-        remember(context, view, sounds, ticks) {
+        remember(context, view, currentSounds, ticks) {
             val audio = context.getSystemService(AudioManager::class.java)
-            sounds.map { VolumeChannel(audio, view, ticks, it) }
+            currentSounds.map { VolumeChannel(audio, view, ticks, it) }
         }
     val picked = tweaks.volumeLook != null
     val state =
