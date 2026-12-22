@@ -141,6 +141,7 @@ constructor(
                     StyledPanelDetails(
                         it::showBrightness,
                         it::showVolume,
+                        it::showSoundSettings,
                         it.mediaVolumeRequests,
                     )
                 },

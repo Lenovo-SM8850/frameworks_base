@@ -43,7 +43,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.android.compose.PlatformButton
 import com.android.compose.dialog.AlertDialogContent
+import com.android.systemui.animation.Expandable
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.res.R
 import com.android.systemui.shade.domain.interactor.ShadeDialogContextInteractor
 import com.android.systemui.statusbar.phone.SystemUIDialog
@@ -66,6 +68,8 @@ import javax.inject.Inject
 class StyledPanelDetails(
     val onBrightness: () -> Unit,
     val onVolume: () -> Unit,
+    val onSoundMode: () -> Unit,
+    /** Emits when the media volume is asked for with the keys, at a limit too. */
     val mediaVolumeRequests: Flow<Unit>,
 )
 
@@ -82,6 +86,7 @@ constructor(
     private val volumePanelNavigationInteractor: VolumePanelNavigationInteractor,
     private val volumeCallbacksInteractor: VolumeDialogCallbacksInteractor,
     private val volumeDialogController: VolumeDialogController,
+    private val activityStarter: ActivityStarter,
 ) {
     private var current: SystemUIDialog? = null
 
@@ -127,6 +132,13 @@ constructor(
 
     fun showVolume() {
         volumeNavigator.openVolumePanel(volumePanelNavigationInteractor.getVolumePanelRoute())
+    }
+
+    fun showSoundSettings() {
+        activityStarter.postStartActivityDismissingKeyguard(
+            Intent(Settings.ACTION_SOUND_SETTINGS),
+            /* delay= */ 0,
+        )
     }
 
     fun show(content: @Composable (SystemUIDialog) -> Unit) {

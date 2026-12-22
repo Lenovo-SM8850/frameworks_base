@@ -21,6 +21,7 @@ import android.media.AudioManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -122,8 +123,10 @@ private fun AxQsButtonControl(
     interactive: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     icon: @Composable (Color) -> Unit,
 ) {
+    val longClickLabel = onLongClick?.let { stringResource(R.string.accessibility_long_click_tile) }
     val background by
         animateColorAsState(
             targetValue =
@@ -145,7 +148,13 @@ private fun AxQsButtonControl(
                 .modularSurface(LocalModularQsLook.current.pillShape)
                 .clip(LocalModularQsLook.current.pillShape)
                 .background(background)
-                .clickable(enabled = interactive, role = Role.Switch, onClick = onClick)
+                .combinedClickable(
+                    enabled = interactive,
+                    role = Role.Switch,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = longClickLabel,
+                )
                 .semantics { contentDescription = description },
     ) {
         icon(foreground)
@@ -190,6 +199,7 @@ internal fun AxQsSoundModeButton(interactive: Boolean = true, modifier: Modifier
             viewModel.setRingerMode(modes[(index + 1) % modes.size].mode)
         },
         modifier = modifier,
+        onLongClick = LocalStyledPanelDetails.current?.onSoundMode,
     ) { tint ->
         MaterialIcon(
             imageVector = viewModel.availableModes[index].icon,
