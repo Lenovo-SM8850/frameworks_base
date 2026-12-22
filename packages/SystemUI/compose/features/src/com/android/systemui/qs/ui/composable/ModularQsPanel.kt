@@ -60,10 +60,13 @@ import com.android.systemui.qs.panels.ui.compose.AxQsControlPreview
 import com.android.systemui.qs.panels.ui.compose.AxQsMixedGrid
 import com.android.systemui.qs.panels.ui.compose.LocalConnectedBluetoothDevices
 import com.android.systemui.qs.panels.ui.compose.LocalQsSidePanel
+import com.android.systemui.qs.panels.ui.compose.LocalStyledPanelDetails
 import com.android.systemui.qs.panels.ui.compose.ModularQsClock
 import com.android.systemui.qs.panels.ui.compose.ModularQsSideToolbar
 import com.android.systemui.qs.panels.ui.compose.ModularQsTheme
 import com.android.systemui.qs.panels.ui.compose.QsWithSideToolbar
+import com.android.systemui.qs.panels.ui.compose.StyledPanelDetails
+import com.android.systemui.qs.panels.ui.compose.StyledPanelDetailsController
 import com.android.systemui.qs.panels.ui.compose.glassAlpha
 import com.android.systemui.qs.panels.ui.compose.isPhoneInPortrait
 import com.android.systemui.qs.panels.ui.edit.AxQsEditUi
@@ -93,6 +96,7 @@ internal constructor(
     val toolbarViewModel: ToolbarViewModel,
     val volumeSliderViewModel: AudioStreamSliderViewModel,
     val ringerSliderViewModel: RingerSliderViewModel,
+    val sliderDetails: StyledPanelDetails,
     val editTilesResetInteractor: EditTilesResetInteractor,
     val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
     val bluetoothDevicesInteractor: ConnectedBluetoothDevicesInteractor,
@@ -125,6 +129,7 @@ constructor(
     private val axMediaViewModel: Provider<AxMediaViewModel>,
     private val toolbarViewModelFactory: ToolbarViewModel.Factory,
     private val volumeSliderViewModelFactory: AudioStreamSliderViewModel.Factory,
+    private val detailsController: Provider<StyledPanelDetailsController>,
     private val ringerSliderViewModel: Provider<RingerSliderViewModel>,
     private val editTilesResetInteractor: Provider<EditTilesResetInteractor>,
     private val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
@@ -152,6 +157,10 @@ constructor(
                     coroutineScope,
                 ),
             ringerSliderViewModel = ringerSliderViewModel.get(),
+            sliderDetails =
+                detailsController.get().let {
+                    StyledPanelDetails(it::showBrightness, it::showVolume)
+                },
             editTilesResetInteractor = editTilesResetInteractor.get(),
             tileHapticsViewModelFactory = tileHapticsViewModelFactory,
             bluetoothDevicesInteractor = bluetoothDevicesInteractor.get(),
@@ -347,6 +356,7 @@ private fun ModularQsLocals(
         ) {
             CompositionLocalProvider(
                 LocalRingerSliderViewModel provides panel.ringerSliderViewModel,
+                LocalStyledPanelDetails provides panel.sliderDetails,
                 LocalConnectedBluetoothDevices provides panel.bluetoothDevicesInteractor.devices,
                 content = content,
             )
