@@ -152,8 +152,17 @@ private fun ModularQsToolbar(
             ModularQsToolbarLook.CLOCK -> clock?.invoke(Modifier.weight(1f))
             ModularQsToolbarLook.END -> Unit
         }
-        // The title and the time take the free width themselves.
-        if (
+        // ColorOS shows the new state of a toggled round tile between the buttons.
+        val tileStatus = LocalColorOSTileStatus.current.takeIf { isRound }
+        if (tileStatus != null) {
+            ColorOSTileStatusLine(
+                tileStatus,
+                color = ModularQsColors.onPanel(),
+                modifier =
+                    Modifier.weight(1f).padding(horizontal = LocalModularQsLook.current.spacing),
+            )
+        } else if (
+            // The title and the time take the free width themselves.
             look != ModularQsToolbarLook.TITLE &&
                 (look != ModularQsToolbarLook.CLOCK || clock == null)
         ) {

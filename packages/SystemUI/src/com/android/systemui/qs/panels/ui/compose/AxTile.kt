@@ -196,6 +196,7 @@ fun ContentScope.AxTile(
                 tileUiState
             }
         val isClickable = uiState.visualState != STATE_UNAVAILABLE
+        val toggleStatus = LocalColorOSTileStatus.current
 
         val isDualTarget = uiState.handlesToggleClick
         val is2x2 = span.columns == 2 && span.rows == 2
@@ -325,6 +326,7 @@ fun ContentScope.AxTile(
                     }
                     if (uiState.isToggleable && compact) {
                         requestToggleTextFeedback(tile.spec)
+                        toggleStatus?.onToggled(tile, tileUiState)
                     }
                 },
                 onLongClick = longClick,
