@@ -93,10 +93,12 @@ constructor(
     }
 
     fun fillTouchableBounds(internalInsetsInfo: InternalInsetsInfo) {
+        if (touchableBoundsViews.isEmpty()) return
+        internalInsetsInfo.setTouchableInsets(InternalInsetsInfo.TOUCHABLE_INSETS_REGION)
         for (child in touchableBoundsViews) {
+            // A hidden button keeps its last bounds, touches there belong to the app behind.
+            if (!child.isShown || child.alpha == 0f) continue
             val boundsRect = Rect()
-            internalInsetsInfo.setTouchableInsets(InternalInsetsInfo.TOUCHABLE_INSETS_REGION)
-
             child.getBoundsInWindow(boundsRect, false)
             internalInsetsInfo.touchableRegion.op(boundsRect, Region.Op.UNION)
         }
