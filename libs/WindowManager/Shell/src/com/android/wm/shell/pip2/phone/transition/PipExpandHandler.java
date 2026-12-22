@@ -263,6 +263,19 @@ public class PipExpandHandler implements Transitions.TransitionHandler,
         }
     }
 
+    /** Stops an expansion whose transition has already been consumed. */
+    public void onExpandAborted() {
+        if (mFinishCallback == null) return;
+
+        mFinishCallback = null;
+        if (mTransitionAnimator != null) {
+            mTransitionAnimator.removeAllListeners();
+            mTransitionAnimator.cancel();
+            mTransitionAnimator = null;
+        }
+        mPipInteractionHandler.end();
+    }
+
     private boolean startExpandAnimation(@NonNull TransitionInfo info,
             @NonNull SurfaceControl.Transaction startTransaction,
             @NonNull SurfaceControl.Transaction finishTransaction,
