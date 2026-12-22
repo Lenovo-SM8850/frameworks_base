@@ -22,8 +22,12 @@ import android.graphics.Point
 import android.graphics.Rect
 import android.os.Binder
 import android.os.Handler
+import android.os.RemoteException
+import android.os.ServiceManager
 import android.os.Trace
+import android.util.Slog
 import android.view.Display
+import android.view.InsetsSource
 import android.view.MotionEvent
 import android.view.SurfaceControl
 import android.view.View
@@ -33,6 +37,7 @@ import android.window.TaskSnapshot
 import android.window.WindowContainerTransaction
 import com.android.app.tracing.traceSection
 import com.android.internal.protolog.ProtoLog
+import com.android.internal.statusbar.IStatusBarService
 import com.android.window.flags.Flags
 import com.android.wm.shell.R
 import com.android.wm.shell.RootTaskDisplayAreaOrganizer
@@ -138,6 +143,7 @@ class AppHeaderController(
     private val surfaceControlTransactionSupplier: () -> SurfaceControl.Transaction = {
         SurfaceControl.Transaction()
     },
+    private val imeHider: (displayId: Int) -> Unit = ::hideInputMethod,
     private val decorThemeUtilFactory: DecorThemeUtil.Factory,
     private val bubbleFeatureConfig: BubbleFeatureConfig,
 ) :
@@ -363,6 +369,7 @@ class AppHeaderController(
             taskInfo,
             DesktopUiEventEnum.DESKTOP_WINDOW_MAXIMIZE_BUTTON_REVEAL_MENU,
         )
+        var opening = true
         layoutMenu =
             layoutMenuFactory
                 .create(
@@ -373,7 +380,20 @@ class AppHeaderController(
                     taskInfo = taskInfo,
                     decorWindowContext = decorWindowContext,
                     positionSupplier = { width, height ->
-                        calculateLayoutMenuPosition(width, height)
+                        calculateLayoutMenuPosition(width, height).also { position ->
+                            // Only opening the menu dismisses the keyboard, not repositioning it.
+                            if (opening) {
+                                opening = false
+                                hideImeIfCovering { frame ->
+                                    frame.intersects(
+                                        position.x,
+                                        position.y,
+                                        position.x + width,
+                                        position.y + height,
+                                    )
+                                }
+                            }
+                        }
                     },
                     transactionSupplier = surfaceControlTransactionSupplier,
                     desktopModeUiEventLogger = desktopModeUiEventLogger,
@@ -595,8 +615,21 @@ class AppHeaderController(
                         onHandleMenuClicked = { closeHandleMenu() },
                         forceShowSystemBars = inFullImmersive,
                     )
+                    hideImeIfCovering(::overlaps)
                 }
         notifyCaptionStateChanged()
+    }
+
+    /** Hides the keyboard of this display if it covers a menu of this desktop window. */
+    private fun hideImeIfCovering(overlapsMenu: (Rect) -> Boolean) {
+        if (taskInfo.isFloatingWindow) return
+        val ime =
+            displayController
+                .getInsetsState(taskInfo.displayId)
+                ?.peekSource(InsetsSource.ID_IME) ?: return
+        if (ime.isVisible && overlapsMenu(ime.frame)) {
+            imeHider(taskInfo.displayId)
+        }
     }
 
     /** Close the handle menu window. */
@@ -814,5 +847,15 @@ class AppHeaderController(
     private companion object {
         private const val TAG = "AppHeaderController"
         private const val CLOSE_LAYOUT_MENU_DELAY_MS = 150L
+    }
+}
+
+/** Hides the input method of [displayId], whichever window it is serving. */
+private fun hideInputMethod(displayId: Int) {
+    try {
+        IStatusBarService.Stub.asInterface(ServiceManager.getService(Context.STATUS_BAR_SERVICE))
+            .hideCurrentInputMethodForBubbles(displayId)
+    } catch (e: RemoteException) {
+        Slog.e("AppHeaderController", "Failed to hide the input method", e)
     }
 }

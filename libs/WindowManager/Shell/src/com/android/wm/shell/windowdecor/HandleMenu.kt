@@ -465,6 +465,22 @@ private constructor(
         handleMenuPosition.set(menuX.toFloat(), menuY.toFloat())
     }
 
+    /** Whether [frame], in display coordinates, overlaps the shown menu. */
+    fun overlaps(frame: Rect): Boolean {
+        val placed = Point(handleMenuPosition.x.toInt(), handleMenuPosition.y.toInt())
+        // A system window is placed on the display, other containers relative to the task.
+        if (handleMenuViewContainer !is AdditionalSystemViewContainer) {
+            val taskBounds = taskInfo.presentationBounds
+            placed.offset(taskBounds.left, taskBounds.top)
+        }
+        return frame.intersects(
+            placed.x,
+            placed.y,
+            placed.x + menuWidth + 2 * marginMenuPadding,
+            placed.y + menuHeight + marginMenuPadding,
+        )
+    }
+
     /** Update pill layout, in case task changes have caused positioning to change. */
     fun relayout(
         t: SurfaceControl.Transaction,
