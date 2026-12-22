@@ -25,6 +25,7 @@ import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
 import static android.app.WindowConfiguration.WINDOWING_MODE_MULTI_WINDOW;
 import static android.app.WindowConfiguration.WINDOWING_MODE_PINNED;
 import static android.view.Display.DEFAULT_DISPLAY;
+import static android.view.WindowManager.LayoutParams.TYPE_APPLICATION;
 import static android.view.WindowManager.LayoutParams.TYPE_BASE_APPLICATION;
 import static android.window.DisplayAreaOrganizer.FEATURE_VENDOR_FIRST;
 
@@ -122,6 +123,27 @@ import java.util.function.Consumer;
 @Presubmit
 @RunWith(WindowTestRunner.class)
 public class RootWindowContainerTests extends WindowTestsBase {
+
+    @Test
+    public void testPinnedWindowLeavesScreenBrightnessToFreeformWindow() {
+        final WindowState app = createAppWindow(createTask(mDisplayContent,
+                WINDOWING_MODE_FREEFORM, ACTIVITY_TYPE_STANDARD), TYPE_APPLICATION, "App");
+        final WindowState pip = createAppWindow(createTask(mDisplayContent,
+                WINDOWING_MODE_PINNED, ACTIVITY_TYPE_STANDARD), TYPE_APPLICATION, "PiP");
+        makeWindowVisibleAndDrawn(app, pip);
+        spyOn(app);
+        spyOn(pip);
+        doReturn(true).when(app).isOnScreen();
+        doReturn(true).when(pip).isOnScreen();
+        app.mAttrs.screenBrightness = 0.3f;
+        pip.mAttrs.screenBrightness = 0.8f;
+
+        final RootWindowContainer root = mWm.mRoot;
+        assertTrue(root.handleNotObscuredLocked(pip, false, false));
+        assertNull(root.mDisplayBrightnessOverrides.get(pip.getDisplayId()));
+        assertTrue(root.handleNotObscuredLocked(app, false, false));
+        assertEquals(0.3f, root.mDisplayBrightnessOverrides.get(app.getDisplayId()).brightness(), 0f);
+    }
 
     @Before
     public void setUp() throws Exception {

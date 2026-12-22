@@ -187,7 +187,8 @@ class RootWindowContainer extends WindowContainer<DisplayContent>
 
     private float mButtonBrightnessOverride = PowerManager.BRIGHTNESS_INVALID_FLOAT;
     // Per-display WindowManager overrides that are passed on.
-    private final SparseArray<DisplayBrightnessOverrideRequest> mDisplayBrightnessOverrides =
+    @VisibleForTesting
+    final SparseArray<DisplayBrightnessOverrideRequest> mDisplayBrightnessOverrides =
             new SparseArray<>();
     private long mUserActivityTimeout = -1;
 
@@ -992,6 +993,7 @@ class RootWindowContainer extends WindowContainer<DisplayContent>
                     && DisplayManagerInternal.isValidBrightnessValue(
                             w.mAttrs.screenBrightness,
                             w.mAttrs.screenBrightnessUnit)
+                    && (w.mActivityRecord == null || !w.mActivityRecord.inPinnedWindowingMode())
                     && !mDisplayBrightnessOverrides.contains(w.getDisplayId())) {
                 var brightnessOverride = new DisplayBrightnessOverrideRequest(
                         w.mAttrs.screenBrightness, w.getWindowTag(), w.mAttrs.screenBrightnessUnit,
