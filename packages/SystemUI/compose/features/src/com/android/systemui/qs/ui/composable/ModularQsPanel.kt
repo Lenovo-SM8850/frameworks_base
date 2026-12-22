@@ -59,6 +59,8 @@ import com.android.systemui.qs.panels.shared.model.NothingQsPalette
 import com.android.systemui.qs.panels.ui.compose.AxQsCollapsedPanel
 import com.android.systemui.qs.panels.ui.compose.AxQsControlPreview
 import com.android.systemui.qs.panels.ui.compose.AxQsMixedGrid
+import com.android.systemui.qs.panels.ui.compose.ColorOSTileStatus
+import com.android.systemui.qs.panels.ui.compose.LocalColorOSTileStatus
 import com.android.systemui.qs.panels.ui.compose.LocalConnectedBluetoothDevices
 import com.android.systemui.qs.panels.ui.compose.LocalQsSidePanel
 import com.android.systemui.qs.panels.ui.compose.LocalStyledPanelDetails
@@ -380,7 +382,9 @@ private fun ModularQsLocals(
             colorOsArtFill = panel.axQsViewModel.colorOsArtFill,
             isDualShade = panel.isDualShade,
         ) {
+            val tileStatus = remember { ColorOSTileStatus() }
             CompositionLocalProvider(
+                LocalColorOSTileStatus provides tileStatus,
                 LocalRingerSliderViewModel provides panel.ringerSliderViewModel,
                 LocalStyledPanelDetails provides panel.sliderDetails,
                 LocalConnectedBluetoothDevices provides panel.bluetoothDevicesInteractor.devices,
