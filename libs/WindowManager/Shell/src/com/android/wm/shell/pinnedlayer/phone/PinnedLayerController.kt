@@ -306,7 +306,8 @@ class PinnedLayerController(
             }
         }, android.content.IntentFilter(android.content.Intent.ACTION_USER_REMOVED), null, null)
         minimizeHandles = FloatingMinimizeHandles(context, displayController, minimizeState,
-            mainExecutor, backgroundExecutor, { shellTaskOrganizer.getRunningTaskInfo(it) }, ::restoreMinimizedTask,
+            mainExecutor, backgroundExecutor, { shellTaskOrganizer.getRunningTaskInfo(it) },
+            ::restoreMinimizedTask, ::closeMinimizedTask,
             { canDragMinimizedTask(it.taskId) })
         transitions.setFloatingHandleBoundsProvider(::getTransitionHandleBounds)
         displayController.addDisplayChangingController { displayId, from, to, _, wct ->
@@ -371,6 +372,23 @@ class PinnedLayerController(
         !minimizing -> restoredHandleBounds[taskId]
         minimizeState.entries[taskId]?.shown == false -> minimizeHandles?.getBounds(taskId)
         else -> null
+    }
+
+    /** Sends a minimized task to the back; its window is already hidden, so nothing animates. */
+    private fun closeMinimizedTask(taskId: Int) {
+        transitions.runOnIdle {
+            val task = shellTaskOrganizer.getRunningTaskInfo(taskId) ?: run {
+                removeMinimizeHandle(taskId)
+                return@runOnIdle
+            }
+            if (keyguardShowing || recentsRunning || overviewShowing ||
+                taskId !in minimizeState.entries) {
+                minimizeHandles?.update()
+                return@runOnIdle
+            }
+            unpin(task)
+            shellTaskOrganizer.applyTransaction(getExitToBackWct(task))
+        }
     }
 
     private fun restoreMinimizedTask(taskId: Int) {

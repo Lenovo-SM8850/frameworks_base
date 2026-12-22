@@ -93,7 +93,8 @@ class FloatingDismissTarget(context: Context) : AutoCloseable {
         }
     }
 
-    fun begin(event: MotionEvent, initialBounds: Rect, taskLeash: SurfaceControl,
+    /** Starts a drag of [taskLeash], the surface that stays above the target when it is known. */
+    fun begin(event: MotionEvent, initialBounds: Rect, taskLeash: SurfaceControl?,
         onMove: (Rect) -> Unit, onDismiss: () -> Unit) {
         cancel()
         bounds.set(initialBounds)

@@ -24,6 +24,7 @@ import android.widget.ImageView
 import com.android.wm.shell.R
 import com.android.wm.shell.common.DisplayController
 import com.android.wm.shell.draganddrop.SidebarDragPolicy
+import com.android.wm.shell.windowdecor.FloatingDismissTarget
 import java.util.concurrent.Executor
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -37,15 +38,20 @@ class FloatingMinimizeHandles(
     private val backgroundExecutor: Executor,
     private val taskForId: (Int) -> TaskInfo?,
     private val onRestore: (Int) -> Unit,
+    private val onClose: (Int) -> Unit,
     private val canDragToSplit: (TaskInfo) -> Boolean = { false },
 ) {
     private data class Handle(val view: ImageView, val params: WindowManager.LayoutParams) {
         // A view only reports attachment after its next traversal, so track it ourselves.
         var added = false
         var dragBounds: Rect? = null
+        /** Overrides [dragBounds] while the dismiss target holds the handle. */
+        var magnetBounds: Rect? = null
         var dragFramePending = false
         var docked = false
         var label: CharSequence = ""
+        /** The current touch no longer drives anything; reset by the next one. */
+        var ignoreGesture = false
     }
     private val windowContext = context.createWindowContext(
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
@@ -56,6 +62,8 @@ class FloatingMinimizeHandles(
     private val stableBounds = Rect()
     private var displayWidth = 0
     private var layoutGeneration = 0
+    private var dismissTarget: FloatingDismissTarget? = null
+    private var draggedHandle: Handle? = null
     private val configuration = Configuration(windowContext.resources.configuration)
 
     init {
@@ -94,6 +102,7 @@ class FloatingMinimizeHandles(
             stableBounds.set(stable)
             displayWidth = layout.width()
             layoutGeneration++
+            draggedHandle?.let(::endDrag)
             handles.values.forEach { it.dragBounds = null }
         }
         val wanted = wanted()
@@ -102,6 +111,7 @@ class FloatingMinimizeHandles(
             handles.remove(id)?.let {
                 if (!it.added) return@let
                 it.added = false
+                if (draggedHandle === it) endDrag(it)
                 wm.removeViewImmediate(it.view)
             }
         }
@@ -109,7 +119,8 @@ class FloatingMinimizeHandles(
         shown.forEach { entry ->
             val task = taskForId(entry.taskId) ?: return@forEach
             val handle = handles.getOrPut(entry.taskId) { create(task) }
-            val bounds = handle.dragBounds?.let { state.visibleDragBounds(it, handle.docked, stable) }
+            val bounds = handle.magnetBounds
+                ?: handle.dragBounds?.let { state.visibleDragBounds(it, handle.docked, stable) }
                 ?: positions.getValue(entry.taskId)
             if (handle.added) {
                 place(handle, bounds)
@@ -158,10 +169,57 @@ class FloatingMinimizeHandles(
         handle.dragFramePending = true
         handle.view.postOnAnimation {
             handle.dragFramePending = false
-            handle.dragBounds?.let {
-                place(handle, state.visibleDragBounds(it, handle.docked, stableBounds))
+            val bounds = handle.magnetBounds ?: handle.dragBounds?.let {
+                state.visibleDragBounds(it, handle.docked, stableBounds)
             }
+            bounds?.let { place(handle, it) }
         }
+    }
+
+    /** Offers the dismiss target for a drag that starts at [bounds] under the pointer of [event]. */
+    private fun beginDismissDrag(taskId: Int, handle: Handle, event: MotionEvent, bounds: Rect) {
+        val target = dismissTarget
+            ?: FloatingDismissTarget(windowContext).also { dismissTarget = it }
+        // Another touch may have started dragging since this one went down.
+        supersedeDrag()
+        draggedHandle = handle
+        val down = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_DOWN }
+        target.begin(down, bounds, handle.view.viewRootImpl?.surfaceControl, { moved ->
+            handle.magnetBounds = moved
+            scheduleDragFrame(handle)
+        }) {
+            endDrag(handle)
+            onClose(taskId)
+        }
+        down.recycle()
+    }
+
+    /** Whether the dismiss target took [event]; otherwise the handle follows the pointer. */
+    private fun offerToDismissTarget(handle: Handle, event: MotionEvent): Boolean {
+        val current = handle.dragBounds ?: return false
+        val taken = dismissTarget?.onMotionEvent(event,
+            state.visibleDragBounds(current, handle.docked, stableBounds)) == true
+        if (!taken) handle.magnetBounds = null
+        return taken
+    }
+
+    /** Sends the handle that owns the dismiss target home and ignores the rest of its touch. */
+    private fun supersedeDrag() {
+        draggedHandle?.let {
+            it.ignoreGesture = true
+            endDrag(it)
+            update()
+        }
+    }
+
+    private fun endDrag(handle: Handle) {
+        // The dismiss target may already belong to another handle's drag.
+        if (draggedHandle === handle) {
+            draggedHandle = null
+            dismissTarget?.cancel()
+        }
+        handle.dragBounds = null
+        handle.magnetBounds = null
     }
 
     private fun create(task: TaskInfo): Handle {
@@ -225,12 +283,18 @@ class FloatingMinimizeHandles(
         }
         view.setOnTouchListener { _, event ->
             if (task.taskId !in state.entries) return@setOnTouchListener false
+            if (event.actionMasked != MotionEvent.ACTION_DOWN && handle.ignoreGesture) {
+                return@setOnTouchListener true
+            }
             if (event.actionMasked != MotionEvent.ACTION_DOWN && startGeneration != layoutGeneration) {
                 handle.dragBounds = null
                 return@setOnTouchListener true
             }
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    // A new touch wins over a handle still flying into the dismiss target.
+                    supersedeDrag()
+                    handle.ignoreGesture = false
                     startX = event.rawX; startY = event.rawY
                     startLeft = params.x; startTop = params.y
                     startGeneration = layoutGeneration; dragging = false
@@ -250,18 +314,35 @@ class FloatingMinimizeHandles(
                             view.startDragAndDrop(data, View.DragShadowBuilder(view), null,
                                 View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_OPAQUE)
                         } catch (e: RuntimeException) { false }
-                        if (started) view.alpha = 0f else splitDragging = false
+                        if (started) {
+                            view.alpha = 0f
+                        } else {
+                            splitDragging = false
+                            // A failed split drag must not turn into a move or a dismissal.
+                            handle.ignoreGesture = true
+                        }
                     }
-                    if (dragging && !splitDragging) {
+                    if (dragging && !splitDragging && !handle.ignoreGesture) {
                         handle.dragBounds = requestedBounds(event)
+                        if (!wasDragging) {
+                            beginDismissDrag(task.taskId, handle, event,
+                                Rect(startLeft, startTop, startLeft + handleSize,
+                                    startTop + handleSize).apply {
+                                    offset((event.rawX - startX).roundToInt(),
+                                        (event.rawY - startY).roundToInt())
+                                })
+                        }
+                        offerToDismissTarget(handle, event)
                         scheduleDragFrame(handle)
                     }
                 }
                 MotionEvent.ACTION_UP -> if (!splitDragging) {
                     if (dragging) {
                         val requested = requestedBounds(event)
+                        handle.dragBounds = requested
+                        if (offerToDismissTarget(handle, event)) return@setOnTouchListener true
+                        endDrag(handle)
                         val resources = windowContext.resources
-                        handle.dragBounds = null
                         state.drop(task.taskId, requested, wanted(), stableBounds, displayWidth,
                             handleSize,
                             resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_peek),
@@ -271,7 +352,7 @@ class FloatingMinimizeHandles(
                     } else view.performClick()
                 }
                 MotionEvent.ACTION_CANCEL -> if (!splitDragging) {
-                    handle.dragBounds = null
+                    endDrag(handle)
                     update()
                 }
             }
