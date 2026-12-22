@@ -20,6 +20,8 @@ import android.view.View
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.widget.FrameLayout
 import android.widget.ImageView
 import com.android.wm.shell.R
 import com.android.wm.shell.common.DisplayController
@@ -42,7 +44,9 @@ class FloatingMinimizeHandles(
     private val onEdgeDrop: (FloatingMinimizeState.Entry) -> Unit,
     private val canDragToSplit: (TaskInfo) -> Boolean = { false },
 ) {
-    private data class Handle(val view: ImageView, val params: WindowManager.LayoutParams) {
+    /** [view] is the touch area; it can reach further inward than the [icon] it contains. */
+    private data class Handle(val view: FrameLayout, val icon: ImageView,
+        val params: WindowManager.LayoutParams) {
         // A view only reports attachment after its next traversal, so track it ourselves.
         var added = false
         var dragBounds: Rect? = null
@@ -51,6 +55,10 @@ class FloatingMinimizeHandles(
         var dragFramePending = false
         var docked = false
         var label: CharSequence = ""
+        var reachLeft = 0
+        var reachRight = 0
+        var touched = false
+        var fade: Runnable? = null
         /** The current touch no longer drives anything; reset by the next one. */
         var ignoreGesture = false
     }
@@ -118,22 +126,32 @@ class FloatingMinimizeHandles(
                 if (!it.added) return@let
                 it.added = false
                 if (draggedHandle === it) endDrag(it)
+                it.view.removeCallbacks(it.fade)
                 wm.removeViewImmediate(it.view)
             }
         }
         val positions = positions(wanted)
+        val reach = windowContext.resources.getDimensionPixelSize(
+            R.dimen.floating_minimize_handle_touch_reach)
         shown.forEach { entry ->
             val task = taskForId(entry.taskId) ?: return@forEach
             val handle = handles.getOrPut(entry.taskId) { create(task) }
             val bounds = handle.magnetBounds
                 ?: handle.dragBounds?.let { state.visibleDragBounds(it, handle.docked, stable) }
                 ?: positions.getValue(entry.taskId)
+            if (handle.dragBounds == null) {
+                val resting = positions.getValue(entry.taskId)
+                val touch = state.touchBounds(entry, positions, reach)
+                handle.reachLeft = resting.left - touch.left
+                handle.reachRight = touch.right - resting.right
+            }
             if (handle.added) {
                 place(handle, bounds)
             } else {
-                setBounds(handle.params, bounds)
+                setBounds(handle, bounds)
                 wm.addView(handle.view, handle.params)
                 handle.added = true
+                wake(handle)
             }
         }
     }
@@ -152,21 +170,33 @@ class FloatingMinimizeHandles(
         return positions(wanted)[taskId]
     }
 
-    /** Returns whether [params] changed. */
-    private fun setBounds(params: WindowManager.LayoutParams, bounds: Rect): Boolean {
-        if (params.x == bounds.left && params.y == bounds.top &&
-            params.width == bounds.width() && params.height == bounds.height()) return false
-        params.x = bounds.left
+    /** Puts the icon at [bounds]; returns whether the window around it changed. */
+    private fun setBounds(handle: Handle, bounds: Rect): Boolean {
+        val params = handle.params
+        val left = bounds.left - handle.reachLeft
+        val width = handle.reachLeft + bounds.width() + handle.reachRight
+        handle.icon.translationX = handle.reachLeft.toFloat()
+        if (params.x == left && params.y == bounds.top &&
+            params.width == width && params.height == bounds.height()) return false
+        params.x = left
         params.y = bounds.top
-        params.width = bounds.width()
+        params.width = width
         params.height = bounds.height()
         return true
     }
 
     private fun place(handle: Handle, bounds: Rect) {
-        if (handle.added && setBounds(handle.params, bounds)) {
+        if (handle.added && setBounds(handle, bounds)) {
             wm.updateViewLayout(handle.view, handle.params)
         }
+    }
+
+    /** Shows the handle fully; an edge handle fades again once it was left alone for a while. */
+    private fun wake(handle: Handle) {
+        handle.view.removeCallbacks(handle.fade)
+        handle.icon.animate().cancel()
+        handle.icon.alpha = 1f
+        handle.view.postDelayed(handle.fade, FADE_DELAY_MS)
     }
 
     /** Moves only the dragged handle, at most once per frame; the others repack on release. */
@@ -229,7 +259,11 @@ class FloatingMinimizeHandles(
     }
 
     private fun create(task: TaskInfo): Handle {
-        val view = ImageView(windowContext)
+        val view = FrameLayout(windowContext)
+        val icon = ImageView(windowContext)
+        icon.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        view.addView(icon, FrameLayout.LayoutParams(handleSize, handleSize,
+            Gravity.TOP or Gravity.LEFT))
         val params = WindowManager.LayoutParams(handleSize, handleSize,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -250,8 +284,30 @@ class FloatingMinimizeHandles(
         view.setOnClickListener { onRestore(task.taskId) }
         var startX = 0f
         var startY = 0f
-        val handle = Handle(view, params)
-        view.setImageDrawable(windowContext.getDrawable(android.R.drawable.sym_def_app_icon))
+        val handle = Handle(view, icon, params)
+        handle.fade = Runnable {
+            if (!handle.touched && !view.isHovered && !view.isAccessibilityFocused &&
+                state.entries[task.taskId]?.fractionX == null) {
+                icon.animate().alpha(RESTING_ALPHA).setDuration(FADE_DURATION_MS)
+            }
+        }
+        view.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            v.systemGestureExclusionRects = listOf(Rect(0, 0, v.width, v.height))
+        }
+        view.setOnHoverListener { _, event ->
+            if (event.actionMasked != MotionEvent.ACTION_HOVER_MOVE) wake(handle)
+            false
+        }
+        view.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun sendAccessibilityEvent(host: View, eventType: Int) {
+                super.sendAccessibilityEvent(host, eventType)
+                if (eventType == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED ||
+                    eventType == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED) {
+                    wake(handle)
+                }
+            }
+        }
+        icon.setImageDrawable(windowContext.getDrawable(android.R.drawable.sym_def_app_icon))
         setLabel(handle, task.baseActivity?.packageName.orEmpty())
         bind(task, handle)
         var startLeft = 0
@@ -266,6 +322,7 @@ class FloatingMinimizeHandles(
                     if (splitDragging) {
                         splitDragging = false
                         view.alpha = 1f
+                        wake(handle)
                         handle.dragBounds = null
                         update()
                     }
@@ -288,6 +345,16 @@ class FloatingMinimizeHandles(
                 dx, (event.rawY - startY).roundToInt(), handle.docked)
         }
         view.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    handle.touched = true
+                    wake(handle)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    handle.touched = false
+                    wake(handle)
+                }
+            }
             if (task.taskId !in state.entries) return@setOnTouchListener false
             if (event.actionMasked != MotionEvent.ACTION_DOWN && handle.ignoreGesture) {
                 return@setOnTouchListener true
@@ -302,7 +369,7 @@ class FloatingMinimizeHandles(
                     supersedeDrag()
                     handle.ignoreGesture = false
                     startX = event.rawX; startY = event.rawY
-                    startLeft = params.x; startTop = params.y
+                    startLeft = params.x + handle.reachLeft; startTop = params.y
                     startGeneration = layoutGeneration; dragging = false
                     handle.docked = state.entries.getValue(task.taskId).fractionX == null
                 }
@@ -317,7 +384,7 @@ class FloatingMinimizeHandles(
                             ClipData.Item(intent))
                         splitDragging = true
                         val started = try {
-                            view.startDragAndDrop(data, View.DragShadowBuilder(view), null,
+                            view.startDragAndDrop(data, View.DragShadowBuilder(icon), null,
                                 View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_OPAQUE)
                         } catch (e: RuntimeException) { false }
                         if (started) {
@@ -373,11 +440,14 @@ class FloatingMinimizeHandles(
         val resources = windowContext.resources
         val size = handleSize
         val padding = resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_padding)
-        handle.view.apply {
+        handle.icon.apply {
+            layoutParams = layoutParams.also {
+                it.width = size
+                it.height = size
+            }
             background = windowContext.getDrawable(R.drawable.floating_minimize_handle_background)
             elevation = resources.getDimension(R.dimen.floating_minimize_handle_elevation)
             setPadding(padding, padding, padding, padding)
-            systemGestureExclusionRects = listOf(Rect(0, 0, size, size))
         }
         setLabel(handle, handle.label)
         val taskId = task.taskId
@@ -395,7 +465,7 @@ class FloatingMinimizeHandles(
             val label = title ?: info?.loadLabel(packageManager)
             mainExecutor.execute {
                 if (handles[taskId] !== handle) return@execute
-                icon?.let(handle.view::setImageDrawable)
+                icon?.let(handle.icon::setImageDrawable)
                 label?.let { setLabel(handle, it) }
             }
         }
@@ -408,6 +478,10 @@ class FloatingMinimizeHandles(
     }
 
     private companion object {
+        const val FADE_DELAY_MS = 3000L
+        const val FADE_DURATION_MS = 300L
+        const val RESTING_ALPHA = .6f
+
         const val APPEARANCE_CHANGES = ActivityInfo.CONFIG_LOCALE or
             ActivityInfo.CONFIG_LAYOUT_DIRECTION or ActivityInfo.CONFIG_UI_MODE or
             ActivityInfo.CONFIG_DENSITY or ActivityInfo.CONFIG_ASSETS_PATHS

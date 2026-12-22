@@ -157,6 +157,28 @@ class FloatingMinimizeStateTest {
             .isEqualTo(Rect(1176, 300, 1224, 348))
     }
 
+    @Test fun touchBounds_reachInwardWithoutCoveringNeighbours() {
+        val state = FloatingMinimizeState()
+        val stable = Rect(0, 100, 1200, 1900)
+        state.minimize(1, 0, Rect(), true, .5f)
+        state.minimize(2, 0, Rect(), true, .5f)
+        state.minimize(3, 0, Rect(), false, .5f)
+        state.minimize(4, 0, Rect(), true, .5f)
+        state.entries.getValue(4).fractionX = .5f
+        val positions = state.positions(state.entries.values.toList(), stable, 1200, 48, 24, 8)
+        fun touch(id: Int, at: Map<Int, Rect> = positions) =
+            state.touchBounds(state.entries.getValue(id), at, 16)
+        val right = positions.getValue(1)
+        assertThat(touch(1)).isEqualTo(Rect(right.left - 16, right.top, right.right, right.bottom))
+        assertThat(Rect.intersects(touch(1), touch(2))).isFalse()
+        assertThat(touch(3).right).isEqualTo(positions.getValue(3).right + 16)
+        assertThat(touch(3).left).isEqualTo(positions.getValue(3).left)
+        // Free handles keep their size, and stop an edge handle from reaching over them.
+        assertThat(touch(4)).isEqualTo(positions.getValue(4))
+        val near = Rect(right.left - 56, right.top + 10, right.left - 8, right.bottom + 10)
+        assertThat(touch(1, positions + (4 to near)).left).isEqualTo(near.right)
+    }
+
     @Test fun drag_edgeHandleSlidesAlongItsEdgeUntilPulledInward() {
         val state = FloatingMinimizeState()
         val stable = Rect(0, 100, 1200, 1900)

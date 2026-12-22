@@ -107,6 +107,22 @@ class FloatingMinimizeState {
         return result
     }
 
+    /** Extends an edge handle inward by up to [reach] without covering what lies next to it. */
+    fun touchBounds(entry: Entry, positions: Map<Int, Rect>, reach: Int): Rect {
+        val bounds = Rect(positions.getValue(entry.taskId))
+        if (entry.fractionX != null) return bounds
+        val beside = (positions.filterKeys { it != entry.taskId }.values + listOfNotNull(occupied))
+            .filter { it.top < bounds.bottom && it.bottom > bounds.top }
+        if (entry.right) {
+            bounds.left = beside.filter { it.left < bounds.left }
+                .fold(bounds.left - reach) { limit, it -> maxOf(limit, minOf(it.right, bounds.left)) }
+        } else {
+            bounds.right = beside.filter { it.right > bounds.right }
+                .fold(bounds.right + reach) { limit, it -> minOf(limit, maxOf(it.left, bounds.right)) }
+        }
+        return bounds
+    }
+
     /** Whether a drag of [dx] pulled an edge handle far enough inward to detach it. */
     fun leavesEdge(entry: Entry, dx: Int, escapeDistance: Int): Boolean =
         entry.fractionX == null && (if (entry.right) -dx else dx) > escapeDistance
