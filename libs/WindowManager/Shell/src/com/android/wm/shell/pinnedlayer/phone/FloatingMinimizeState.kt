@@ -12,6 +12,8 @@ class FloatingMinimizeState {
         var shown = false
     }
     val entries = linkedMapOf<Int, Entry>()
+    /** Display area of another edge bar that handles must stay clear of. */
+    var occupied: Rect? = null
     fun minimize(taskId: Int, userId: Int, bounds: Rect, right: Boolean, fractionY: Float) {
         val previous = entries[taskId]
         entries[taskId] = Entry(taskId, userId, Rect(bounds), right,
@@ -34,11 +36,18 @@ class FloatingMinimizeState {
     /** Packs adjacent handles while retaining their requested relative positions. */
     fun stackPositions(ordered: List<Entry>, top: Int, bottom: Int, size: Int,
         preferredGap: Int): List<Int> {
-        if (ordered.isEmpty()) return emptyList()
         val available = (bottom - top - size).coerceAtLeast(0)
-        val gap = if (ordered.size == 1) 0 else
-            preferredGap.coerceAtMost(available / (ordered.size - 1))
-        val positions = ordered.map { top + (available * it.fractionY).roundToInt() }.toMutableList()
+        return pack(ordered.map { top + (available * it.fractionY).roundToInt() }, top, bottom,
+            size, preferredGap)
+    }
+
+    private fun pack(preferred: List<Int>, top: Int, bottom: Int, size: Int,
+        preferredGap: Int): List<Int> {
+        if (preferred.isEmpty()) return emptyList()
+        val available = (bottom - top - size).coerceAtLeast(0)
+        val gap = if (preferred.size == 1) 0 else
+            preferredGap.coerceAtMost(available / (preferred.size - 1))
+        val positions = preferred.toMutableList()
         for (index in positions.indices) {
             val minimum = if (index == 0) top else positions[index - 1] + gap
             positions[index] = maxOf(positions[index], minimum)
@@ -48,6 +57,24 @@ class FloatingMinimizeState {
             positions[index] = minOf(positions[index], positions[index + 1] - gap)
         }
         return positions
+    }
+
+    /** Packs one edge above and below [occupied], or over it when there is no room beside it. */
+    private fun edgePositions(edge: List<Entry>, x: Int, stable: Rect, size: Int, gap: Int): List<Int> {
+        val whole = stackPositions(edge, stable.top, stable.bottom, size, size + gap)
+        val bar = occupied?.takeIf { it.left < x + size && it.right > x } ?: return whole
+        fun fits(top: Int, bottom: Int) = ((bottom - top + gap) / (size + gap)).coerceAtLeast(0)
+        val aboveEnd = minOf(bar.top - gap, stable.bottom)
+        val belowStart = maxOf(bar.bottom + gap, stable.top)
+        val roomAbove = fits(stable.top, aboveEnd)
+        val roomBelow = fits(belowStart, stable.bottom)
+        if (roomAbove + roomBelow < edge.size) return whole
+        val available = (stable.height() - size).coerceAtLeast(0)
+        val preferred = edge.map { stable.top + (available * it.fractionY).roundToInt() }
+        val above = preferred.count { it + size / 2 < bar.centerY() }
+            .coerceIn((edge.size - roomBelow).coerceAtLeast(0), minOf(roomAbove, edge.size))
+        return pack(preferred.take(above), stable.top, aboveEnd, size, size + gap) +
+            pack(preferred.drop(above), belowStart, stable.bottom, size, size + gap)
     }
 
     fun handleBounds(entry: Entry, stable: Rect, displayWidth: Int, size: Int, peek: Int): Rect {
@@ -64,7 +91,8 @@ class FloatingMinimizeState {
         for (right in listOf(false, true)) {
             val edge = ordered.filter { it.fractionX == null && it.right == right }
                 .sortedBy { it.fractionY }
-            val ys = stackPositions(edge, stable.top, stable.bottom, size, size + gap)
+            val ys = edgePositions(edge, if (right) displayWidth - peek else peek - size, stable,
+                size, gap)
             edge.forEachIndexed { index, entry ->
                 result[entry.taskId] = handleBounds(entry, stable, displayWidth, size, peek).apply {
                     offsetTo(left, ys[index])
@@ -73,7 +101,8 @@ class FloatingMinimizeState {
         }
         ordered.filter { it.fractionX != null }.forEach { entry ->
             val preferred = handleBounds(entry, stable, displayWidth, size, peek)
-            result[entry.taskId] = freeBounds(preferred, stable, result.values, gap)
+            result[entry.taskId] = freeBounds(preferred, stable,
+                result.values + listOfNotNull(occupied), gap)
         }
         return result
     }
@@ -105,7 +134,7 @@ class FloatingMinimizeState {
             return true
         }
         val occupied = positions(ordered.filter { it.taskId != taskId }, stable,
-            displayWidth, size, peek, gap).values
+            displayWidth, size, peek, gap).values + listOfNotNull(occupied)
         val bounds = freeBounds(requested, stable, occupied, gap)
         entry.fractionX = ((bounds.left - stable.left).toFloat() /
             (stable.width() - size).coerceAtLeast(1)).coerceIn(0f, 1f)

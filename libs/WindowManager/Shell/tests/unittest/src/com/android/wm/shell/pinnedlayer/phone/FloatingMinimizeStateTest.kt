@@ -79,6 +79,45 @@ class FloatingMinimizeStateTest {
         assertThat(state.entries.values.all { it.fractionY == .9f }).isTrue()
     }
 
+    @Test fun positions_keepClearOfOccupiedEdgeAndReturnWhenItFrees() {
+        val state = FloatingMinimizeState()
+        val stable = Rect(0, 100, 1200, 1900)
+        for (id in 1..4) state.minimize(id, 0, Rect(), true, .5f)
+        state.minimize(5, 0, Rect(), false, .5f)
+        val free = state.positions(state.entries.values.toList(), stable, 1200, 48, 24, 8)
+        val bar = Rect(1100, 900, 1200, 1100)
+        state.occupied = bar
+        val moved = state.positions(state.entries.values.toList(), stable, 1200, 48, 24, 8)
+        (1..4).forEach { id ->
+            val bounds = moved.getValue(id)
+            assertThat(bounds.bottom <= bar.top - 8 || bounds.top >= bar.bottom + 8).isTrue()
+            assertThat(bounds.left).isEqualTo(1176)
+            (1..4).filter { it != id }.forEach {
+                assertThat(Rect.intersects(bounds, moved.getValue(it))).isFalse()
+            }
+        }
+        // The other edge is unaffected.
+        assertThat(moved.getValue(5)).isEqualTo(free.getValue(5))
+        state.occupied = null
+        assertThat(state.positions(state.entries.values.toList(), stable, 1200, 48, 24, 8))
+            .isEqualTo(free)
+    }
+
+    @Test fun positions_overlapOccupiedEdgeOnlyWithoutRoomBesideIt() {
+        val state = FloatingMinimizeState()
+        val stable = Rect(0, 0, 1200, 300)
+        for (id in 1..3) state.minimize(id, 0, Rect(), true, .5f)
+        state.occupied = Rect(1100, 60, 1200, 180)
+        val packed = state.positions(state.entries.values.toList(), stable, 1200, 48, 24, 8)
+        // One fits above and two below, though all prefer the middle.
+        assertThat((1..3).map { packed.getValue(it).top }).containsExactly(4, 188, 244).inOrder()
+        state.occupied = Rect(1100, 20, 1200, 280)
+        val whole = state.positions(state.entries.values.toList(), stable, 1200, 48, 24, 8)
+        state.occupied = null
+        assertThat(whole)
+            .isEqualTo(state.positions(state.entries.values.toList(), stable, 1200, 48, 24, 8))
+    }
+
     @Test fun drop_interiorPersistsBothAxesAndKeepsRestoreBounds() {
         val state = FloatingMinimizeState()
         val restore = Rect(100, 100, 500, 900)

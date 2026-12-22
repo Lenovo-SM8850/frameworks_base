@@ -94,6 +94,11 @@ class FloatingMinimizeHandles(
 
     fun setUsers(userIds: Set<Int>) { users = userIds; update() }
     fun setVisible(value: Boolean) { visible = value; update() }
+    fun setOccupied(bounds: Rect?) {
+        if (state.occupied == bounds) return
+        state.occupied = bounds
+        update()
+    }
 
     fun update() {
         val layout = displayController.getDisplayLayout(DEFAULT_DISPLAY) ?: return

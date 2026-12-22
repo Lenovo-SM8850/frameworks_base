@@ -311,6 +311,7 @@ class PinnedLayerController(
             { presentationController.rememberHandle(it.userId, it.right, it.fractionY) },
             { canDragMinimizedTask(it.taskId) })
         transitions.setFloatingHandleBoundsProvider(::getTransitionHandleBounds)
+        SidebarEdgeObserver(context, mainExecutor) { minimizeHandles?.setOccupied(it) }.start()
         displayController.addDisplayChangingController { displayId, from, to, _, wct ->
             if (displayId == DEFAULT_DISPLAY && from != to) {
                 getPinnedTasks().forEach { task ->
