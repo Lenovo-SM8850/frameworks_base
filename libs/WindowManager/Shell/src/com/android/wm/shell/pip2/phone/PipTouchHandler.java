@@ -360,6 +360,7 @@ public class PipTouchHandler implements PipTransitionState.PipTransitionStateCha
     }
 
     void onActivityUnpinned() {
+        mMainExecutor.removeCallbacks(mMoveOnShelVisibilityChanged);
         mPipBoundsState.clearRestoreBounds();
         // Clean up state after the last PiP activity is removed
         mPipDismissTargetHandler.cleanUpDismissTarget();
@@ -425,7 +426,9 @@ public class PipTouchHandler implements PipTransitionState.PipTransitionStateCha
         mMainExecutor.removeCallbacks(mMoveOnShelVisibilityChanged);
 
         // Postpone moving in response to hide of Launcher in case there's another change
-        mMainExecutor.executeDelayed(mMoveOnShelVisibilityChanged, PIP_KEEP_CLEAR_AREAS_DELAY);
+        mPipTransitionState.setOnIdlePipTransitionStateRunnable(() ->
+                mMainExecutor.executeDelayed(mMoveOnShelVisibilityChanged,
+                        PIP_KEEP_CLEAR_AREAS_DELAY));
     }
 
     void adjustBoundsForRotation(Rect outBounds, Rect curBounds, Rect insetBounds) {

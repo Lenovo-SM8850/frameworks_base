@@ -136,6 +136,14 @@ public class PipControllerTest extends ShellTestCase {
     }
 
     @Test
+    public void launcherShelfHidden_clearsAreaBeforeIdle() {
+        mPipController.setLauncherKeepClearAreaHeight(false, 0);
+        verify(mSpyPipBoundsState).setNamedUnrestrictedKeepClearArea(
+                PipBoundsState.NAMED_KCA_LAUNCHER_SHELF, null);
+        verify(mMockPipTouchHandler).onShelfVisibilityChanged(false, 0);
+    }
+
+    @Test
     public void instantiatePipController_addGlobalInsetsChangedListener() {
         verify(mMockDisplayInsetsController, times(1)).addGlobalInsetsChangedListener(any());
     }
