@@ -46,6 +46,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -125,7 +126,30 @@ private fun rememberSystemSetting(name: String, default: Int): State<Int> {
 private fun readSetting(resolver: ContentResolver, name: String, default: Int): Int =
     Settings.System.getIntForUser(resolver, name, default, UserHandle.USER_CURRENT)
 
-/** Media volume slider drawn like the brightness slider, with an optional ringer mode button. */
+/**
+ * The stream that the volume sliders of Quick Settings change, which is the one of the volume keys:
+ * that of the call during a call and that of the media otherwise.
+ */
+@Composable
+internal fun rememberQsVolumeStream(): Int {
+    val context = LocalContext.current
+    val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
+    fun currentMode(): Int = audioManager?.mode ?: AudioManager.MODE_NORMAL
+    var mode by remember(audioManager) { mutableIntStateOf(currentMode()) }
+    DisposableEffect(context, audioManager) {
+        val listener = AudioManager.OnModeChangedListener { mode = it }
+        audioManager?.addOnModeChangedListener(context.mainExecutor, listener)
+        mode = currentMode()
+        onDispose { audioManager?.removeOnModeChangedListener(listener) }
+    }
+    return when (mode) {
+        AudioManager.MODE_IN_CALL,
+        AudioManager.MODE_IN_COMMUNICATION -> AudioManager.STREAM_VOICE_CALL
+        else -> AudioManager.STREAM_MUSIC
+    }
+}
+
+/** Volume slider drawn like the brightness slider, with an optional ringer mode button. */
 @Composable
 internal fun QsVolumeSlider(
     hapticsViewModelFactory: SliderHapticsViewModel.Factory,
@@ -133,9 +157,23 @@ internal fun QsVolumeSlider(
     modifier: Modifier = Modifier,
     dimensions: BrightnessSliderDimensions = BrightnessSliderDimensions.Default,
 ) {
+    val streamType = rememberQsVolumeStream()
+    // Each stream has its own range and level.
+    key(streamType) {
+        QsStreamSlider(streamType, hapticsViewModelFactory, trackCornerSize, modifier, dimensions)
+    }
+}
+
+@Composable
+private fun QsStreamSlider(
+    streamType: Int,
+    hapticsViewModelFactory: SliderHapticsViewModel.Factory,
+    trackCornerSize: Dp,
+    modifier: Modifier,
+    dimensions: BrightnessSliderDimensions,
+) {
     val context = LocalContext.current
     val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
-    val streamType = AudioManager.STREAM_MUSIC
     val minVolume = remember(audioManager) { audioManager?.getStreamMinVolume(streamType) ?: 0 }
     // Guard against a degenerate range on odd device configurations.
     val maxVolume =
@@ -195,11 +233,17 @@ internal fun QsVolumeSlider(
             null
         }
 
+    val isCall = streamType == AudioManager.STREAM_VOICE_CALL
     val painter =
         painterResource(
-            if (value <= minVolume) R.drawable.ic_volume_media_mute else R.drawable.ic_volume_media
+            when {
+                isCall -> R.drawable.ic_call
+                value <= minVolume -> R.drawable.ic_volume_media_mute
+                else -> R.drawable.ic_volume_media
+            }
         )
-    val contentDescription = stringResource(R.string.stream_music)
+    val contentDescription =
+        stringResource(if (isCall) R.string.stream_voice_call else R.string.stream_music)
 
     val gradient = rememberGradient(Settings.System.QS_BRIGHTNESS_SLIDER_GRADIENT)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {

@@ -60,6 +60,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -679,14 +680,17 @@ internal fun AxQsSliderPreview(
                 AxQsControl.VOLUME,
                 AxQsControl.VOLUME_HORIZONTAL ->
                     if (volumeViewModel != null) {
-                        AxVolumeSlider(
-                            viewModel = volumeViewModel,
-                            interactive = false,
-                            sliderHeight = sliderHeight,
-                            vertical = vertical,
-                            verticalStyle = verticalStyle,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        // Each stream has its own range, and a drag ends with the stream it is for.
+                        key(volumeViewModel) {
+                            AxVolumeSlider(
+                                viewModel = volumeViewModel,
+                                interactive = false,
+                                sliderHeight = sliderHeight,
+                                vertical = vertical,
+                                verticalStyle = verticalStyle,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                 else -> Unit
             }
@@ -1016,12 +1020,11 @@ private fun AxVolumeSliderContent(
     val details = LocalStyledPanelDetails.current
     val output =
         if (sliderIcons.showsOutput) rememberColorOSMediaOutput() else ColorOSMediaOutput.Other
+    val isDesktop = booleanResource(R.bool.config_enableDesktopAudioUiCustomizations)
+    // The call stream keeps its own icon, the glyphs of the panel style are for media.
     val glyph =
-        sliderIcons.volumeGlyph(
-            iconRes,
-            output,
-            isDesktop = booleanResource(R.bool.config_enableDesktopAudioUiCustomizations),
-        )
+        if (viewModel.streamType == AudioManager.STREAM_VOICE_CALL) null
+        else sliderIcons.volumeGlyph(iconRes, output, isDesktop)
     val isReady = state !is SliderState.Empty
     val glyphState =
         rememberAxVolumeGlyphState(

@@ -75,6 +75,11 @@ constructor(
 
     private val volumeChanges = MutableStateFlow<Int?>(null)
     private val audioStream = audioStreamWrapper.audioStream
+
+    /** The stream that the slider is for, as in [AudioManager]. */
+    val streamType: Int
+        get() = audioStream.value
+
     private val labelsByStream =
         mapOf(
             AudioStream(AudioManager.STREAM_MUSIC) to R.string.stream_music,
