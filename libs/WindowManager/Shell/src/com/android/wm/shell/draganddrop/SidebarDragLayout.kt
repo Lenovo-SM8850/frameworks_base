@@ -16,16 +16,19 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.res.Configuration
 import android.view.DragEvent
+import android.view.HapticFeedbackConstants
 import android.view.SurfaceControl
 import android.view.View
 import android.view.ViewGroup
 import android.window.WindowContainerToken
 import com.android.internal.logging.InstanceId
 import com.android.wm.shell.ShellTaskOrganizer
+import com.android.wm.shell.common.utils.setup
 import com.android.wm.shell.common.TaskStackListenerCallback
 import com.android.wm.shell.common.TaskStackListenerImpl
 import com.android.wm.shell.desktopmode.WindowPreviewOutline
 import com.android.wm.shell.pinnedlayer.phone.PinnedLayerController
+import com.android.wm.shell.shared.bubbles.DismissView
 import com.android.wm.shell.splitscreen.SplitScreenController
 import java.io.PrintWriter
 import java.util.function.Supplier
@@ -57,6 +60,14 @@ class SidebarDragLayout(
     private val floatingOutline = WindowPreviewOutline(floatingView)
     private val floatingRadius = context.resources.getDimension(
         com.android.wm.shell.shared.R.dimen.desktop_windowing_freeform_rounded_corner_radius)
+    // Dropping on the circle launches nothing; it shares the look of the floating window's target.
+    private val cancelTarget = DismissView(context).apply {
+        setup()
+        circle.contentDescription = context.getString(android.R.string.cancel)
+        circle.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+    private var cancellable = false
+    private var overCancel = false
     private val statusBar = context.getSystemService(StatusBarManager::class.java)
     private val zones = mutableListOf<Pair<Rect, DropZoneView>>()
     private var zoneTasks = emptyList<Int?>()
@@ -128,6 +139,7 @@ class SidebarDragLayout(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         preview.addView(floatingView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        preview.addView(cancelTarget)
     }
 
     private fun clearZones() {
@@ -151,6 +163,7 @@ class SidebarDragLayout(
         preview.alpha = 1f
         overTaskbar = false
         ordinaryView?.visibility = if (sidebar) View.INVISIBLE else View.VISIBLE
+        cancellable = policy?.handlesAppDrag == true && !session.isMinimizedTaskDrag
         if (!sidebar) {
             ordinary.prepare(session, loggerSessionId)
             return
@@ -169,6 +182,10 @@ class SidebarDragLayout(
     override fun show() {
         if (!sidebar) { ordinary.show(); return }
         showing = true
+        if (cancellable) {
+            cancelTarget.updateResources()
+            cancelTarget.show()
+        }
         if (!sidebarSource) ordinary.show()
     }
 
@@ -196,6 +213,24 @@ class SidebarDragLayout(
         return bottom > 0 && y >= preview.height - bottom
     }
 
+    private fun isOverCancel(): Boolean {
+        if (!cancelTarget.isShowing) return false
+        // Layout bounds, so the entrance animation does not move the hit region.
+        val circle = cancelTarget.circle
+        return x - cancelTarget.left in circle.left until circle.right &&
+            y - cancelTarget.top in circle.top until circle.bottom
+    }
+
+    private fun setOverCancel(over: Boolean) {
+        if (over == overCancel) return
+        overCancel = over
+        val scale = if (over) CANCEL_HOVER_SCALE else 1f
+        cancelTarget.circle.animate().scaleX(scale).scaleY(scale).setDuration(
+            context.resources.getInteger(android.R.integer.config_shortAnimTime).toLong()).start()
+        if (over) cancelTarget.circle.performHapticFeedback(
+            HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE)
+    }
+
     private fun resolvePreview(): SidebarDragPolicy.Destination? {
         if (cancelled) return null
         val overTaskbar = isOverTaskbar()
@@ -205,7 +240,8 @@ class SidebarDragLayout(
             preview.animate().alpha(if (overTaskbar) 0f else 1f).setDuration(
                 context.resources.getInteger(android.R.integer.config_shortAnimTime).toLong()).start()
         }
-        val next = if (overTaskbar) null else policy?.resolve(x, y)
+        setOverCancel(isOverCancel())
+        val next = if (overTaskbar || overCancel) null else policy?.resolve(x, y)
         if (next == null) {
             zones.forEach { it.second.setShowingMargin(false) }
             highlighted = null
@@ -247,6 +283,7 @@ class SidebarDragLayout(
                     zones += Rect(bounds) to zone
                     zone.setShowingMargin(true)
                 }
+                cancelTarget.bringToFront()
             }
             zones.forEach { it.second.setShowingMargin(true) }
             // Zones are tiled over divider gaps, so match the destination by its centre
@@ -277,6 +314,8 @@ class SidebarDragLayout(
         floatingOutline.update(null, floatingRadius)
         highlighted = null
         destination = null
+        setOverCancel(false)
+        cancelTarget.hide()
     }
 
     override fun hide(event: DragEvent?, hideCompleteCallback: Runnable?) {
@@ -330,5 +369,9 @@ class SidebarDragLayout(
     override fun dump(pw: PrintWriter, prefix: String?) {
         ordinary.dump(pw, prefix)
         pw.println("${prefix}sidebar=$sidebar cancelled=$cancelled destination=$destination")
+    }
+
+    private companion object {
+        const val CANCEL_HOVER_SCALE = 1.15f
     }
 }

@@ -73,6 +73,11 @@ class AppDragHandler(
     override fun onDragEnded(event: DragEvent) {
         if (pd.dragLayout.hasDropped()) {
             logger.logDrop()
+            if (!event.result && pd.dragSession.hideDragSourceTaskId != -1) {
+                shellTaskOrganizer.setTaskSurfaceVisibility(
+                    pd.dragSession.hideDragSourceTaskId, true /* visible */
+                )
+            }
         } else {
             if (pd.dragSession.hideDragSourceTaskId != -1) {
                 ProtoLog.v(
