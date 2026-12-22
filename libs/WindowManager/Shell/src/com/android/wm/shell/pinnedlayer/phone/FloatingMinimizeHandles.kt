@@ -2,10 +2,13 @@
 package com.android.wm.shell.pinnedlayer.phone
 
 import android.app.TaskInfo
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Binder
@@ -21,6 +24,7 @@ import android.widget.ImageView
 import com.android.wm.shell.R
 import com.android.wm.shell.common.DisplayController
 import com.android.wm.shell.draganddrop.SidebarDragPolicy
+import java.util.concurrent.Executor
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -29,6 +33,8 @@ class FloatingMinimizeHandles(
     private val context: Context,
     private val displayController: DisplayController,
     private val state: FloatingMinimizeState,
+    private val mainExecutor: Executor,
+    private val backgroundExecutor: Executor,
     private val taskForId: (Int) -> TaskInfo?,
     private val onRestore: (Int) -> Unit,
     private val canDragToSplit: (TaskInfo) -> Boolean = { false },
@@ -39,6 +45,7 @@ class FloatingMinimizeHandles(
         var dragBounds: Rect? = null
         var dragFramePending = false
         var docked = false
+        var label: CharSequence = ""
     }
     private val windowContext = context.createWindowContext(
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
@@ -49,6 +56,25 @@ class FloatingMinimizeHandles(
     private val stableBounds = Rect()
     private var displayWidth = 0
     private var layoutGeneration = 0
+    private val configuration = Configuration(windowContext.resources.configuration)
+
+    init {
+        windowContext.registerComponentCallbacks(object : ComponentCallbacks {
+            override fun onConfigurationChanged(newConfig: Configuration) {
+                val changed = Configuration(newConfig)
+                mainExecutor.execute { refreshAppearance(changed) }
+            }
+
+            @Deprecated("Deprecated in ComponentCallbacks")
+            override fun onLowMemory() {}
+        })
+    }
+
+    private fun refreshAppearance(newConfig: Configuration) {
+        if (configuration.updateFrom(newConfig) and APPEARANCE_CHANGES == 0) return
+        handles.forEach { (id, handle) -> taskForId(id)?.let { bind(it, handle) } }
+        update()
+    }
 
     private val handleSize: Int
         get() = windowContext.resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_size)
@@ -145,23 +171,14 @@ class FloatingMinimizeHandles(
             setFitInsetsTypes(0)
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
-        val userContext = context.createContextAsUser(UserHandle.of(task.userId), 0)
-        val info = task.topActivityInfo?.applicationInfo
-        val icon = try { info?.loadIcon(userContext.packageManager) } catch (e: Exception) { null }
-        view.setImageDrawable(icon ?: context.getDrawable(android.R.drawable.sym_def_app_icon))
-        val label = info?.loadLabel(userContext.packageManager) ?: task.baseActivity?.packageName.orEmpty()
-        view.contentDescription = context.getString(R.string.floating_window_restore, label)
-        view.setBackgroundResource(R.drawable.floating_minimize_handle_background)
-        view.elevation = windowContext.resources.getDimension(R.dimen.floating_minimize_handle_elevation)
-        val padding = windowContext.resources.getDimensionPixelSize(
-            R.dimen.floating_minimize_handle_padding)
-        view.setPadding(padding, padding, padding, padding)
-        view.systemGestureExclusionRects = listOf(Rect(0, 0, handleSize, handleSize))
         view.isClickable = true
         view.setOnClickListener { onRestore(task.taskId) }
         var startX = 0f
         var startY = 0f
         val handle = Handle(view, params)
+        view.setImageDrawable(windowContext.getDrawable(android.R.drawable.sym_def_app_icon))
+        setLabel(handle, task.baseActivity?.packageName.orEmpty())
+        bind(task, handle)
         var startLeft = 0
         var startTop = 0
         var startGeneration = 0
@@ -215,7 +232,7 @@ class FloatingMinimizeHandles(
                         val intent = Intent().putExtra(Intent.EXTRA_TASK_ID, task.taskId)
                             .putExtra(Intent.EXTRA_USER, UserHandle.of(task.userId))
                             .putExtra(SidebarDragPolicy.EXTRA_MINIMIZED_TASK_DRAG, true)
-                        val data = ClipData(label, arrayOf(ClipDescription.MIMETYPE_APPLICATION_TASK),
+                        val data = ClipData(handle.label, arrayOf(ClipDescription.MIMETYPE_APPLICATION_TASK),
                             ClipData.Item(intent))
                         splitDragging = true
                         val started = try {
@@ -250,5 +267,50 @@ class FloatingMinimizeHandles(
             true
         }
         return handle
+    }
+
+    /** Applies themed resources now and replaces the icon and label once they are loaded. */
+    private fun bind(task: TaskInfo, handle: Handle) {
+        val resources = windowContext.resources
+        val size = handleSize
+        val padding = resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_padding)
+        handle.view.apply {
+            background = windowContext.getDrawable(R.drawable.floating_minimize_handle_background)
+            elevation = resources.getDimension(R.dimen.floating_minimize_handle_elevation)
+            setPadding(padding, padding, padding, padding)
+            systemGestureExclusionRects = listOf(Rect(0, 0, size, size))
+        }
+        setLabel(handle, handle.label)
+        val taskId = task.taskId
+        val user = UserHandle.of(task.userId)
+        val info = task.topActivityInfo?.applicationInfo
+        val title = task.taskDescription?.label?.takeIf { it.isNotBlank() }
+        backgroundExecutor.execute {
+            val packageManager = try {
+                context.createContextAsUser(user, 0).packageManager
+            } catch (e: IllegalStateException) {
+                // The user is gone, and its handles go with it.
+                return@execute
+            }
+            val icon = try { info?.loadIcon(packageManager) } catch (e: Exception) { null }
+            val label = title ?: info?.loadLabel(packageManager)
+            mainExecutor.execute {
+                if (handles[taskId] !== handle) return@execute
+                icon?.let(handle.view::setImageDrawable)
+                label?.let { setLabel(handle, it) }
+            }
+        }
+    }
+
+    private fun setLabel(handle: Handle, label: CharSequence) {
+        handle.label = label
+        handle.view.contentDescription =
+            windowContext.getString(R.string.floating_window_restore, label)
+    }
+
+    private companion object {
+        const val APPEARANCE_CHANGES = ActivityInfo.CONFIG_LOCALE or
+            ActivityInfo.CONFIG_LAYOUT_DIRECTION or ActivityInfo.CONFIG_UI_MODE or
+            ActivityInfo.CONFIG_DENSITY or ActivityInfo.CONFIG_ASSETS_PATHS
     }
 }

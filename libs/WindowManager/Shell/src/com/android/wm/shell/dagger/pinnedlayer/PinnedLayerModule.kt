@@ -225,7 +225,7 @@ object PinnedLayerModule {
                         multiDisplayDragMoveIndicatorController,
                 ).also {
                     it.configureInteractions(context, displayController, mainExecutor,
-                        taskStackTransitionObserver)
+                        backgroundExecutor, taskStackTransitionObserver)
                 }
             )
         }

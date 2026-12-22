@@ -255,6 +255,7 @@ class PinnedLayerController(
     @JvmOverloads
     fun configureInteractions(context: Context, displayController: DisplayController,
         mainExecutor: com.android.wm.shell.common.ShellExecutor,
+        backgroundExecutor: java.util.concurrent.Executor,
         taskStackObserver: TaskStackTransitionObserver? = null) {
         sidebarExecutor = mainExecutor
         taskStackObserver?.addTaskStackTransitionObserverListener(
@@ -301,7 +302,7 @@ class PinnedLayerController(
             }
         }, android.content.IntentFilter(android.content.Intent.ACTION_USER_REMOVED), null, null)
         minimizeHandles = FloatingMinimizeHandles(context, displayController, minimizeState,
-            { shellTaskOrganizer.getRunningTaskInfo(it) }, ::restoreMinimizedTask,
+            mainExecutor, backgroundExecutor, { shellTaskOrganizer.getRunningTaskInfo(it) }, ::restoreMinimizedTask,
             { canDragMinimizedTask(it.taskId) })
         displayController.addDisplayChangingController { displayId, from, to, _, wct ->
             if (displayId == DEFAULT_DISPLAY && from != to) {
