@@ -498,6 +498,7 @@ class PinnedLayerController(
         shellTaskOrganizer.initialTasks.forEach {
             taskLeashes[it.first.taskId] = it.second
             updateHdrHeadroom(it.first.taskId, it.first.isFloatingWindow)
+            recoverMinimized(it.first)
         }
         shellTaskOrganizer.addTaskVanishedListener(object : ShellTaskOrganizer.TaskVanishedListener {
             override fun onTaskVanished(taskInfo: RunningTaskInfo) {
@@ -539,6 +540,16 @@ class PinnedLayerController(
                 }
             }
         })
+    }
+
+    /** At startup only a minimized window is floating, hidden and not always on top. */
+    private fun recoverMinimized(task: RunningTaskInfo) {
+        if (!task.isFloatingWindow || task.displayId != DEFAULT_DISPLAY || task.isVisible ||
+            task.configuration.windowConfiguration.isAlwaysOnTop) return
+        minimizedTasks += task.taskId
+        visiblePinnedTasks -= task.taskId
+        if (task.taskId !in pinnedTasks) pin(task)
+        addMinimizeHandle(task)
     }
 
     /**

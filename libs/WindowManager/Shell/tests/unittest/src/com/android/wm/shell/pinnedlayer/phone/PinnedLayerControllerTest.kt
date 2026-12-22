@@ -401,6 +401,20 @@ class PinnedLayerControllerTest : ShellTestCase() {
     }
 
     @Test
+    fun initialHiddenFloatingTask_isRecoveredMinimized() {
+        val task = setupTask().apply {
+            isFloatingWindow = true
+            isVisible = false
+        }
+        whenever(shellTaskOrganizer.initialTasks).thenReturn(listOf(android.util.Pair(task, leash)))
+        whenever(shellTaskOrganizer.getRunningTaskInfo(task.taskId)).thenReturn(task)
+
+        initController()
+
+        assertEquals(task, pinnedLayerController.getMinimizedTask(task.taskId))
+    }
+
+    @Test
     fun appearedFloatingTask_capsLeashAndVanishedTaskClearsIt() {
         val task = setupTask().apply { isFloatingWindow = true }
         whenever(leash.isValid).thenReturn(true)
