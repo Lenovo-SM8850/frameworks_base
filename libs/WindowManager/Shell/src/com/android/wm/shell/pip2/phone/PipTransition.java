@@ -405,9 +405,10 @@ public class PipTransition extends PipTransitionController implements
             mRemoveHandler.onTransitionConsumed(transition, aborted, finishT);
         } else if (transition == mExitViaExpandTransition || transition == mBoundsChangeTransition) {
             onTransitionFinished(transition, true /* aborted */);
-        } else if (transition == mEnterTransition
-                && mPipTransitionState.getState() == PipTransitionState.SCHEDULED_ENTER_PIP) {
+        } else if (transition == mEnterTransition) {
             mEnterTransition = null;
+            mPipScheduler.clearPendingRestart();
+            if (mPipTransitionState.getState() != PipTransitionState.SCHEDULED_ENTER_PIP) return;
             onTransitionAborted();
         }
     }
@@ -434,7 +435,7 @@ public class PipTransition extends PipTransitionController implements
         }
 
         if (transition == mEnterTransition || info.getType() == TRANSIT_PIP) {
-            mEnterTransition = null;
+            mEnterTransition = transition;
             // If we are in swipe PiP to Home transition we are ENTERING_PIP as a jumpcut transition
             // is being carried out.
             TransitionInfo.Change pipChange = getPipChange(info);
@@ -1231,6 +1232,8 @@ public class PipTransition extends PipTransitionController implements
                         ? PipTransitionState.CHANGED_PIP_BOUNDS : PipTransitionState.EXITED_PIP;
                 break;
             case PipTransitionState.SCHEDULED_ENTER_PIP:
+                mEnterTransition = null;
+                mPipScheduler.clearPendingRestart();
                 if (mPipTransitionState.getPipTaskToken() != null) {
                     nextState = PipTransitionState.ENTERED_PIP;
                 } else {
@@ -1286,10 +1289,12 @@ public class PipTransition extends PipTransitionController implements
                         PipInteractionHandler.INTERACTION_ENTER_PIP);
                 break;
             case PipTransitionState.ENTERED_PIP:
+                mEnterTransition = null;
                 mPipInteractionHandler.end();
                 break;
 
             case PipTransitionState.EXITED_PIP:
+                mEnterTransition = null;
                 mBoundsChangeTransition = null;
                 mExitViaExpandTransition = null;
                 if (!mPipDisplayTransferHandler.isWaitingForDisplayTransfer()) {

@@ -113,6 +113,7 @@ public class PipSchedulerTest {
     @Mock private RootTaskDisplayAreaOrganizer mMockRootTaskDisplayAreaOrganizer;
     @Mock private Runnable mMockUpdateMovementBoundsRunnable;
     @Mock private WindowContainerToken mMockPipTaskToken;
+    @Mock private WindowContainerToken mOtherTaskToken;
     @Mock private PipSurfaceTransactionHelper.SurfaceControlTransactionFactory mMockFactory;
     @Mock private SurfaceControl.Transaction mMockTransaction;
     @Mock private PipAlphaAnimator mMockAlphaAnimator;
@@ -484,6 +485,58 @@ public class PipSchedulerTest {
         verify(mMockAlphaAnimator, times(1)).end();
         assertNull("mOverlayFadeoutAnimator should be reset to null",
                 mPipScheduler.getOverlayFadeoutAnimator());
+    }
+
+    @Test
+    public void restartDuringScheduledEntry_survivesPreviousTaskExit() {
+        when(mMockPipTransitionState.getState()).thenReturn(PipTransitionState.SCHEDULED_ENTER_PIP);
+        when(mMockPipTransitionState.isEnterPipScheduled()).thenReturn(true);
+        ActivityManager.RunningTaskInfo candidate = getTaskInfoWithLastParentBeforePip(1);
+        candidate.token = mOtherTaskToken;
+        when(mMockPipTransitionState.getPipCandidateTaskInfo()).thenReturn(candidate);
+        when(mMockPipTransitionState.getPipTaskToken()).thenReturn(mOtherTaskToken);
+        mPipScheduler.onActivityRestartAttempt(mMockPipTaskToken, true, DEFAULT_DISPLAY_ID);
+        mPipScheduler.onPipTransitionStateChanged(PipTransitionState.EXITING_PIP,
+                PipTransitionState.EXITED_PIP, null);
+
+        setMockPipTaskToken();
+        mPipScheduler.onPipTransitionStateChanged(PipTransitionState.ENTERING_PIP,
+                PipTransitionState.ENTERED_PIP, null);
+        verify(mMockMainExecutor).executeDelayed(mRunnableArgumentCaptor.capture(), eq(0L));
+        mRunnableArgumentCaptor.getValue().run();
+        verify(mMockMainExecutor).execute(any());
+    }
+
+    @Test
+    public void restartDuringScheduledEntry_dropsDifferentPinnedTask() {
+        when(mMockPipTransitionState.getState()).thenReturn(PipTransitionState.SCHEDULED_ENTER_PIP);
+        when(mMockPipTransitionState.isEnterPipScheduled()).thenReturn(true);
+        mPipScheduler.onActivityRestartAttempt(mMockPipTaskToken, true, DEFAULT_DISPLAY_ID);
+        when(mMockPipTransitionState.getPipTaskToken()).thenReturn(mOtherTaskToken);
+        mPipScheduler.onPipTransitionStateChanged(PipTransitionState.ENTERING_PIP,
+                PipTransitionState.ENTERED_PIP, null);
+        verify(mMockMainExecutor, never()).executeDelayed(any(), eq(0L));
+    }
+
+    @Test
+    public void restartDuringEntry_expandsMatchingTaskOnceAfterEntry() {
+        setMockPipTaskToken();
+        ActivityManager.RunningTaskInfo task = getTaskInfoWithLastParentBeforePip(1);
+        task.token = mMockPipTaskToken;
+        when(mMockPipTransitionState.getPipTaskInfo()).thenReturn(task);
+        when(mMockPipTransitionState.isEnterPipScheduled()).thenReturn(true);
+        mPipScheduler.onActivityRestartAttempt(task.token, false, DEFAULT_DISPLAY_ID);
+        mPipScheduler.onActivityRestartAttempt(task.token, true, DEFAULT_DISPLAY_ID);
+        verify(mMockMainExecutor, never()).execute(any());
+
+        mPipScheduler.onPipTransitionStateChanged(PipTransitionState.ENTERING_PIP,
+                PipTransitionState.ENTERED_PIP, null);
+        verify(mMockMainExecutor, times(1)).executeDelayed(mRunnableArgumentCaptor.capture(), eq(0L));
+        mRunnableArgumentCaptor.getValue().run();
+        verify(mMockMainExecutor, times(1)).execute(mRunnableArgumentCaptor.capture());
+        mRunnableArgumentCaptor.getValue().run();
+        verify(mMockPipTransitionController, times(1))
+                .startExpandTransition(any(), anyBoolean(), eq(true));
     }
 
     private void setNullPipTaskToken() {

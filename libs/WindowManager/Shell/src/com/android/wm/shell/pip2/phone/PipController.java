@@ -346,8 +346,7 @@ public class PipController implements ConfigurationChangeListener, UserChangeLis
                         || task.displayId != mPipDisplayLayoutState.getDisplayId()) {
                     return;
                 }
-                mPipScheduler.scheduleExitPipViaExpand(wasVisible,
-                        mPipDisplayLayoutState.getDisplayId());
+                mPipScheduler.onActivityRestartAttempt(task.token, wasVisible, task.displayId);
             }
         });
 
@@ -461,6 +460,7 @@ public class PipController implements ConfigurationChangeListener, UserChangeLis
     @Override
     public void onUserChanged(int newUserId, @NonNull Context userContext) {
         mPipBoundsState.clearRestoreBounds();
+        mPipScheduler.clearPendingRestart();
         mMediaController.registerSessionListenerForCurrentUser();
         mMediaController.onActivityPinned();
     }
