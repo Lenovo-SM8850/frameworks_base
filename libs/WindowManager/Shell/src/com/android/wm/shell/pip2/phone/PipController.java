@@ -82,6 +82,7 @@ import com.android.wm.shell.shared.pip.PipFlags;
 import com.android.wm.shell.sysui.ConfigurationChangeListener;
 import com.android.wm.shell.sysui.ShellCommandHandler;
 import com.android.wm.shell.sysui.ShellController;
+import com.android.wm.shell.sysui.UserChangeListener;
 import com.android.wm.shell.sysui.ShellInit;
 
 import java.io.PrintWriter;
@@ -94,7 +95,7 @@ import java.util.function.Consumer;
 /**
  * Manages the picture-in-picture (PIP) UI and states for Phones.
  */
-public class PipController implements ConfigurationChangeListener,
+public class PipController implements ConfigurationChangeListener, UserChangeListener,
         PipTransitionState.PipTransitionStateChangedListener,
         DisplayController.OnDisplaysChangedListener,
         DisplayChangeController.OnDisplayChangingListener, RemoteCallable<PipController>,
@@ -330,6 +331,7 @@ public class PipController implements ConfigurationChangeListener,
         mShellController.addExternalInterface(IPip.DESCRIPTOR,
                 this::createExternalInterface, this);
         mShellController.addConfigurationChangeListener(this);
+        mShellController.addUserChangeListener(this);
 
         mTaskStackListener.addListener(new TaskStackListenerCallback() {
             @Override
@@ -455,6 +457,12 @@ public class PipController implements ConfigurationChangeListener,
     // DisplayController.OnDisplaysChangedListener and
     // DisplayChangeController.OnDisplayChangingListener implementations
     //
+
+    @Override
+    public void onUserChanged(int newUserId, @NonNull Context userContext) {
+        mMediaController.registerSessionListenerForCurrentUser();
+        mMediaController.onActivityPinned();
+    }
 
     @Override
     public void onDisplayAdded(int displayId) {
