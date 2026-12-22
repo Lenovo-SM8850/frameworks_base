@@ -130,6 +130,34 @@
                 android:contentDescription="@string/desktop_mode_layout_menu_snap_right_button_text"
                 android:stateListAnimator="@null"/>
         </LinearLayout>
+        <LinearLayout
+            android:id="@+id/layout_menu_vertical_snap_menu_layout"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layoutDirection="ltr"
+            android:orientation="horizontal"
+            android:layout_marginBottom="4dp"
+            android:visibility="gone"
+            android:alpha="0">
+            <Button
+                android:id="@+id/layout_menu_snap_top_button"
+                style="?android:attr/buttonBarButtonStyle"
+                android:layout_width="52dp"
+                android:layout_height="@dimen/desktop_mode_layout_menu_button_height"
+                android:layout_marginEnd="4dp"
+                android:importantForAccessibility="yes"
+                android:contentDescription="@string/desktop_mode_layout_menu_snap_top_button_text"
+                android:stateListAnimator="@null"/>
+
+            <Button
+                android:id="@+id/layout_menu_snap_bottom_button"
+                style="?android:attr/buttonBarButtonStyle"
+                android:layout_width="52dp"
+                android:layout_height="@dimen/desktop_mode_layout_menu_button_height"
+                android:importantForAccessibility="yes"
+                android:contentDescription="@string/desktop_mode_layout_menu_snap_bottom_button_text"
+                android:stateListAnimator="@null"/>
+        </LinearLayout>
         <TextView
             android:id="@+id/layout_menu_snap_window_text"
             android:layout_width="wrap_content"

@@ -30,6 +30,7 @@ import android.os.UserHandle
 import android.platform.test.annotations.DisableFlags
 import android.platform.test.annotations.EnableFlags
 import android.testing.AndroidTestingRunner
+import android.util.Size
 import androidx.test.filters.SmallTest
 import com.android.dx.mockito.inline.extended.ExtendedMockito
 import com.android.modules.utils.testing.ExtendedMockitoRule
@@ -370,5 +371,26 @@ class DesktopModeUtilsTest : ShellTestCase() {
         val result = task.resolvePackageNameForRememberedBounds(mContext, activityTaskManager)
 
         assertThat(result).isEqualTo(originalPackageName)
+    }
+
+    @Test
+    fun calculateVerticalHalfBounds_splitsStableBounds() {
+        val stableBounds = Rect(0, 100, 800, 1301)
+
+        assertThat(calculateVerticalHalfBounds(stableBounds, top = true))
+            .isEqualTo(Rect(0, 100, 800, 700))
+        assertThat(calculateVerticalHalfBounds(stableBounds, top = false))
+            .isEqualTo(Rect(0, 701, 800, 1301))
+    }
+
+    @Test
+    fun canSnapToVerticalHalf_requiresDefaultAndTaskMinimumSize() {
+        val stableBounds = Rect(0, 0, 800, 1200)
+        val defaultMin = Size(400, 500)
+
+        assertThat(canSnapToVerticalHalf(stableBounds, Size(-1, -1), defaultMin)).isTrue()
+        assertThat(canSnapToVerticalHalf(stableBounds, Size(-1, 601), defaultMin)).isFalse()
+        assertThat(canSnapToVerticalHalf(stableBounds, Size(801, -1), defaultMin)).isFalse()
+        assertThat(canSnapToVerticalHalf(stableBounds, Size(-1, -1), Size(400, 601))).isFalse()
     }
 }

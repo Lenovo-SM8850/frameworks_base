@@ -71,6 +71,9 @@ interface WindowDecorationActions {
     /** Snaps task to right half of the screen. */
     fun onRightSnap(taskId: Int, inputMethod: InputMethod)
 
+    /** Snaps task to the top or bottom half of the screen. */
+    fun onVerticalSnap(taskId: Int, top: Boolean, inputMethod: InputMethod)
+
     /** Moves task to fullscreen. */
     fun onToFullscreen(taskId: Int)
 

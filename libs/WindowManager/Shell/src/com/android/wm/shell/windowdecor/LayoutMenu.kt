@@ -79,6 +79,7 @@ import com.android.wm.shell.desktopmode.DesktopModeUiEventLogger
 import com.android.wm.shell.desktopmode.DesktopModeUiEventLogger.DesktopUiEventEnum.A11Y_MAXIMIZE_MENU_MAXIMIZE
 import com.android.wm.shell.desktopmode.DesktopModeUiEventLogger.DesktopUiEventEnum.A11Y_MAXIMIZE_MENU_RESIZE_LEFT
 import com.android.wm.shell.desktopmode.DesktopModeUiEventLogger.DesktopUiEventEnum.A11Y_MAXIMIZE_MENU_RESIZE_RIGHT
+import com.android.wm.shell.desktopmode.canSnapToVerticalHalf
 import com.android.wm.shell.desktopmode.common.ToggleTaskSizeInteraction.AmbiguousSource
 import com.android.wm.shell.desktopmode.isTaskMaximized
 import com.android.wm.shell.shared.animation.Interpolators.EMPHASIZED_DECELERATE
@@ -114,6 +115,7 @@ class LayoutMenu(
 ) {
     private var layoutMenu: AdditionalViewHostViewContainer? = null
     private var layoutMenuView: LayoutMenuView? = null
+    private var offersVerticalSnap = false
     private lateinit var viewHost: SurfaceControlViewHost
     private lateinit var leash: SurfaceControl
     private val cornerRadius =
@@ -190,6 +192,7 @@ class LayoutMenu(
         onOutsideTouchListener: () -> Unit,
         onLayoutMenuClickedListener: () -> Unit,
     ) {
+        offersVerticalSnap = showSnapOptions && !isTaskInImmersiveMode && canSnapVertically()
         val t = transactionSupplier.get()
         val builder = SurfaceControl.Builder()
         rootTdaOrganizer.attachToDisplayArea(taskInfo.displayId, builder)
@@ -226,6 +229,7 @@ class LayoutMenu(
                         },
                     showSnapOptions = showSnapOptions,
                     showSizeToggleOption = showSizeToggleOption,
+                    showVerticalSnapOptions = offersVerticalSnap,
                     splitScreenController = splitScreenController,
                     decorThemeUtilFactory = decorThemeUtilFactory,
                     bubbleFeatureConfig = bubbleFeatureConfig,
@@ -292,6 +296,16 @@ class LayoutMenu(
         else LayoutMenuView.SizeToggleDirection.MAXIMIZE
     }
 
+    /** Whether the menu offers halves that the display no longer has room for. */
+    fun isVerticalSnapStale(): Boolean = offersVerticalSnap && !canSnapVertically()
+
+    /** Top and bottom halves are offered to desktop windows on portrait displays only. */
+    private fun canSnapVertically(): Boolean {
+        if (!taskInfo.isFreeform || taskInfo.isFloatingWindow) return false
+        val displayLayout = displayController.getDisplayLayout(taskInfo.displayId) ?: return false
+        return canSnapToVerticalHalf(displayLayout, taskInfo, decorWindowContext.resources)
+    }
+
     private fun getImmersiveToggleDirection(
         isTaskImmersive: Boolean
     ): LayoutMenuView.ImmersiveToggleDirection =
@@ -321,6 +335,7 @@ class LayoutMenu(
         immersiveConfig: ImmersiveConfig,
         showSnapOptions: Boolean,
         showSizeToggleOption: Boolean,
+        showVerticalSnapOptions: Boolean,
         private val splitScreenController: SplitScreenController,
         decorThemeUtilFactory: DecorThemeUtil.Factory,
         bubbleFeatureConfig: BubbleFeatureConfig,
@@ -353,6 +368,11 @@ class LayoutMenu(
         private val snapContainer = requireViewById(R.id.layout_menu_snap_container) as View
         private val snapWindowText = requireViewById(R.id.layout_menu_snap_window_text) as TextView
         private val snapButtonsLayout = requireViewById(R.id.layout_menu_snap_menu_layout)
+        private val verticalSnapButtonsLayout =
+            requireViewById(R.id.layout_menu_vertical_snap_menu_layout)
+        private val snapTopButton = requireViewById(R.id.layout_menu_snap_top_button) as Button
+        private val snapBottomButton =
+            requireViewById(R.id.layout_menu_snap_bottom_button) as Button
         private val windowingPillView =
             if (Flags.enableConsolidatedWindowOptions())
                 requireViewById(R.id.windowing_pill) as WindowingPillView
@@ -376,7 +396,14 @@ class LayoutMenu(
             }
 
         private val menuButtons =
-            listOf(snapLeftButton, snapRightButton, immersiveToggleButton, sizeToggleButton)
+            listOf(
+                snapLeftButton,
+                snapRightButton,
+                snapTopButton,
+                snapBottomButton,
+                immersiveToggleButton,
+                sizeToggleButton,
+            )
 
         private val decorThemeUtil = decorThemeUtilFactory.create(context)
 
@@ -393,6 +420,8 @@ class LayoutMenu(
                 R.dimen.desktop_mode_layout_menu_buttons_fill_radius
             )
 
+        private val verticalSnapButtonHeight =
+            context.resources.getDimensionPixelSize(R.dimen.desktop_mode_layout_menu_button_height)
         private val immersiveFillPadding =
             context.resources.getDimensionPixelSize(
                 R.dimen.desktop_mode_layout_menu_immersive_button_fill_padding
@@ -458,6 +487,7 @@ class LayoutMenu(
                     immersiveToggleButton,
                     immersiveToggleButtonText,
                     snapButtonsLayout,
+                    verticalSnapButtonsLayout,
                     snapWindowText,
                 )
                 .apply {
@@ -513,6 +543,7 @@ class LayoutMenu(
 
             val hideAllOptions = hideImmersive && hideSizeToggle && hideSnap
             container.isGone = hideAllOptions
+            verticalSnapButtonsLayout.isVisible = showVerticalSnapOptions
 
             menuButtons.forEach {
                 it.setOnClickListener(this)
@@ -631,6 +662,17 @@ class LayoutMenu(
                     }
                 }
 
+            setVerticalSnapAccessibility(
+                snapTopButton,
+                top = true,
+                R.string.layout_menu_talkback_action_snap_top_text,
+            )
+            setVerticalSnapAccessibility(
+                snapBottomButton,
+                top = false,
+                R.string.layout_menu_talkback_action_snap_bottom_text,
+            )
+
             // Maximize/restore button.
             val sizeToggleBtnTextId =
                 if (sizeToggleDirection == SizeToggleDirection.RESTORE)
@@ -707,6 +749,43 @@ class LayoutMenu(
             }
         }
 
+        private fun setVerticalSnapAccessibility(button: Button, top: Boolean, actionTextId: Int) {
+            button.accessibilityDelegate =
+                object : View.AccessibilityDelegate() {
+                    override fun onInitializeAccessibilityNodeInfo(
+                        host: View,
+                        info: AccessibilityNodeInfo,
+                    ) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.addAction(
+                            AccessibilityAction(
+                                AccessibilityAction.ACTION_CLICK.id,
+                                host.context.getString(actionTextId),
+                            )
+                        )
+                        host.isClickable = true
+                    }
+
+                    override fun performAccessibilityAction(
+                        host: View,
+                        action: Int,
+                        args: Bundle?,
+                    ): Boolean {
+                        if (action == AccessibilityAction.ACTION_CLICK.id) {
+                            windowDecorationActions.onVerticalSnap(
+                                taskInfo.taskId,
+                                top,
+                                InputMethod.ACCESSIBILITY,
+                            )
+                            onLayoutMenuClickedListener?.invoke()
+                            // The default click handling would snap a second time.
+                            return true
+                        }
+                        return super.performAccessibilityAction(host, action, args)
+                    }
+                }
+        }
+
         override fun onClick(v: View) {
             when (v.id) {
                 R.id.layout_menu_immersive_toggle_button -> {
@@ -724,6 +803,20 @@ class LayoutMenu(
                 }
                 R.id.layout_menu_snap_left_button -> {
                     windowDecorationActions.onLeftSnap(taskInfo.taskId, lastInputMethod)
+                }
+                R.id.layout_menu_snap_top_button -> {
+                    windowDecorationActions.onVerticalSnap(
+                        taskInfo.taskId,
+                        /* top= */ true,
+                        lastInputMethod,
+                    )
+                }
+                R.id.layout_menu_snap_bottom_button -> {
+                    windowDecorationActions.onVerticalSnap(
+                        taskInfo.taskId,
+                        /* top= */ false,
+                        lastInputMethod,
+                    )
                 }
             }
             onLayoutMenuClickedListener?.invoke()
@@ -755,6 +848,8 @@ class LayoutMenu(
 
             // Snap options.
             snapWindowText.setTextColor(style.textColor)
+            snapTopButton.background = style.snapTopDrawable
+            snapBottomButton.background = style.snapBottomDrawable
             updateSplitSnapSelection(SnapToHalfSelection.NONE)
 
             if (Flags.enableConsolidatedWindowOptions()) {
@@ -782,6 +877,7 @@ class LayoutMenu(
                     immersiveToggleButton,
                     immersiveToggleButtonText,
                     snapButtonsLayout,
+                    verticalSnapButtonsLayout,
                     snapWindowText,
                 )
             if (Flags.enableConsolidatedWindowOptions()) {
@@ -897,6 +993,7 @@ class LayoutMenu(
                     immersiveToggleButton,
                     immersiveToggleButtonText,
                     snapButtonsLayout,
+                    verticalSnapButtonsLayout,
                     snapWindowText,
                 )
             if (Flags.enableConsolidatedWindowOptions()) {
@@ -1092,6 +1189,10 @@ class LayoutMenu(
                                 fillPadding = immersiveFillPaddingRect,
                             )
                     ),
+                snapTopDrawable =
+                    createVerticalSnapDrawable(menuBackgroundColor, colorScheme, top = true),
+                snapBottomDrawable =
+                    createVerticalSnapDrawable(menuBackgroundColor, colorScheme, top = false),
                 snapOptions =
                     MenuStyle.SnapOptions(
                         inactiveSnapSideColor = colorScheme.outlineVariant.toArgb(),
@@ -1219,6 +1320,26 @@ class LayoutMenu(
                 addState(intArrayOf(android.R.attr.state_focused), focusedDrawable)
                 addState(android.util.StateSet.WILD_CARD, unfocusedDrawable)
             }
+        }
+
+        /** An outlined button whose fill shows which half of the screen it snaps to. */
+        private fun createVerticalSnapDrawable(
+            @ColorInt menuBackgroundColor: Int,
+            colorScheme: ColorScheme,
+            top: Boolean,
+        ): StateListDrawable {
+            val half = verticalSnapButtonHeight / 2
+            return createMaximizeOrImmersiveDrawable(
+                menuBackgroundColor,
+                colorScheme,
+                fillPadding =
+                    Rect(
+                        maximizeFillPaddingDefault,
+                        if (top) maximizeFillPaddingDefault else half,
+                        maximizeFillPaddingDefault,
+                        if (top) half else maximizeFillPaddingDefault,
+                    ),
+            )
         }
 
         private fun createMaximizeOrImmersiveDrawable(
@@ -1386,6 +1507,8 @@ class LayoutMenu(
             @ColorInt val textColor: Int,
             val maximizeOption: MaximizeOption,
             val immersiveOption: ImmersiveOption,
+            val snapTopDrawable: StateListDrawable,
+            val snapBottomDrawable: StateListDrawable,
             val snapOptions: SnapOptions,
         ) {
             data class MaximizeOption(val drawable: StateListDrawable)

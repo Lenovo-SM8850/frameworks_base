@@ -66,6 +66,7 @@ class LayoutMenuTests : ShellTestCase() {
                 sizeToggleDirection = LayoutMenuView.SizeToggleDirection.MAXIMIZE,
                 immersiveConfig = LayoutMenuView.ImmersiveConfig.Hidden,
                 showSnapOptions = false,
+                showVerticalSnapOptions = false,
                 showSizeToggleOption = false,
                 splitScreenController = mockSplitScreenController,
                 decorThemeUtilFactory = decorThemeUtilFactory,
@@ -90,6 +91,7 @@ class LayoutMenuTests : ShellTestCase() {
                         LayoutMenuView.ImmersiveToggleDirection.ENTER
                     ),
                 showSnapOptions = true,
+                showVerticalSnapOptions = false,
                 showSizeToggleOption = true,
                 splitScreenController = mockSplitScreenController,
                 decorThemeUtilFactory = decorThemeUtilFactory,
@@ -114,6 +116,7 @@ class LayoutMenuTests : ShellTestCase() {
                         LayoutMenuView.ImmersiveToggleDirection.ENTER
                     ),
                 showSnapOptions = false,
+                showVerticalSnapOptions = false,
                 showSizeToggleOption = false,
                 splitScreenController = mockSplitScreenController,
                 decorThemeUtilFactory = decorThemeUtilFactory,
@@ -154,6 +157,7 @@ class LayoutMenuTests : ShellTestCase() {
                 sizeToggleDirection = LayoutMenuView.SizeToggleDirection.MAXIMIZE,
                 immersiveConfig = LayoutMenuView.ImmersiveConfig.Hidden,
                 showSnapOptions = false,
+                showVerticalSnapOptions = false,
                 showSizeToggleOption = false,
                 splitScreenController = mockSplitScreenController,
                 decorThemeUtilFactory = decorThemeUtilFactory,
@@ -208,6 +212,7 @@ class LayoutMenuTests : ShellTestCase() {
                         LayoutMenuView.ImmersiveToggleDirection.ENTER
                     ),
                 showSnapOptions = true,
+                showVerticalSnapOptions = false,
                 showSizeToggleOption = true,
                 splitScreenController = mockSplitScreenController,
                 decorThemeUtilFactory = decorThemeUtilFactory,
@@ -240,6 +245,7 @@ class LayoutMenuTests : ShellTestCase() {
                 sizeToggleDirection = LayoutMenuView.SizeToggleDirection.MAXIMIZE,
                 immersiveConfig = LayoutMenuView.ImmersiveConfig.Hidden,
                 showSnapOptions = true,
+                showVerticalSnapOptions = false,
                 showSizeToggleOption = true,
                 splitScreenController = mockSplitScreenController,
                 decorThemeUtilFactory = decorThemeUtilFactory,

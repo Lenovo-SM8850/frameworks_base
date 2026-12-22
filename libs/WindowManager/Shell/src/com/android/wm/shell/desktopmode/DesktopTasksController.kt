@@ -4798,6 +4798,56 @@ class DesktopTasksController(
     }
 
     /**
+     * Snap-resizes a task to the top or bottom half of the stable bounds. Unlike the left and right
+     * halves, these are independent and never part of a tiled pair.
+     */
+    fun snapToVerticalHalf(taskInfo: RunningTaskInfo, top: Boolean, inputMethod: InputMethod) {
+        val displayLayout = displayController.getDisplayLayout(taskInfo.displayId) ?: return
+        // The display may have turned since the menu offered the halves.
+        val resources =
+            displayController.getDisplayContext(taskInfo.displayId)?.resources ?: return
+        if (!canSnapToVerticalHalf(displayLayout, taskInfo, resources)) return
+        val stableBounds = Rect().also { displayLayout.getStableBounds(it) }
+        val destinationBounds = calculateVerticalHalfBounds(stableBounds, top)
+        val currentBounds = taskInfo.configuration.windowConfiguration.bounds
+        if (destinationBounds == currentBounds) return
+
+        val repository = userRepositories.getProfile(taskInfo.userId)
+        val deskId = repository.getDeskIdForTask(taskInfo.taskId)
+        desktopModeEventLogger.logTaskResizingStarted(
+            ResizeTrigger.MAXIMIZE_BUTTON,
+            inputMethod,
+            taskInfo,
+            currentBounds.width(),
+            currentBounds.height(),
+            displayController,
+            deskId,
+        )
+        desktopModeEventLogger.logTaskResizingEnded(
+            ResizeTrigger.MAXIMIZE_BUTTON,
+            inputMethod,
+            taskInfo,
+            destinationBounds.width(),
+            destinationBounds.height(),
+            displayController,
+            deskId,
+        )
+        snapController.removeTaskIfTiled(taskInfo.displayId, taskInfo.taskId)
+        repository.saveBoundsBeforeSnapOrMaximize(taskInfo.taskId, currentBounds)
+        desktopScrimController.handleToggleTaskSize(
+            willMaximize = false,
+            taskInfo = taskInfo,
+            shouldRestoreToSnap = false,
+            destinationBounds = destinationBounds,
+        )
+        toggleResizeDesktopTaskTransitionHandler.startTransition(
+            WindowContainerTransaction().setBounds(taskInfo.token, destinationBounds),
+            taskId = taskInfo.taskId,
+            isUserResize = true,
+        )
+    }
+
+    /**
      * Handles snap resizing a [taskInfo] to [position] instantaneously, for example when the
      * [resizeTrigger] is the snap resize menu using any [motionEvent] or a keyboard shortcut.
      */

@@ -1247,6 +1247,14 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
                 inputMethod);
     }
 
+    private void onVerticalSnapResize(int taskId, boolean top, InputMethod inputMethod) {
+        final WindowDecorationWrapper decoration = mWindowDecorByTaskId.get(taskId);
+        if (decoration == null) {
+            return;
+        }
+        mDesktopTasksController.snapToVerticalHalf(decoration.getTaskInfo(), top, inputMethod);
+    }
+
     private void openInBrowser(int taskId, @NonNull Intent intent) {
         final WindowDecorationWrapper decoration = mWindowDecorByTaskId.get(taskId);
         if (decoration == null) {
@@ -2859,6 +2867,14 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
                     "Using DefaultWindowDecorationActions to snap right task=%d",
                     taskId);
             mViewModel.onSnapResize(taskId, /* isLeft= */ false, inputMethod, /* fromMenu= */ true);
+        }
+
+        @Override
+        public void onVerticalSnap(int taskId, boolean top,
+                @NonNull DesktopModeEventLogger.Companion.InputMethod inputMethod) {
+            ProtoLog.d(WM_SHELL_WINDOW_DECORATION, "Using DefaultWindowDecorationActions to snap vertically task=%d",
+                    taskId);
+            mViewModel.onVerticalSnapResize(taskId, top, inputMethod);
         }
 
         @Override

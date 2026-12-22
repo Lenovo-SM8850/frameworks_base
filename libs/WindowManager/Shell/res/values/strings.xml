@@ -364,6 +364,10 @@
     <string name="desktop_mode_layout_menu_snap_left_button_text">Snap left</string>
     <!-- Accessibility text for the Layout Menu's snap right button [CHAR LIMIT=NONE] -->
     <string name="desktop_mode_layout_menu_snap_right_button_text">Snap right</string>
+    <!-- Accessibility text for the Layout Menu's snap top button [CHAR LIMIT=NONE] -->
+    <string name="desktop_mode_layout_menu_snap_top_button_text">Snap top</string>
+    <!-- Accessibility text for the Layout Menu's snap bottom button [CHAR LIMIT=NONE] -->
+    <string name="desktop_mode_layout_menu_snap_bottom_button_text">Snap bottom</string>
 
     <!-- Accessibility text for the Layout Menu's snap left button [CHAR LIMIT=NONE] -->
     <string name="desktop_mode_a11y_action_snap_left">Resize app window left</string>
@@ -386,6 +390,10 @@
     <string name="layout_menu_talkback_action_snap_left_text">Resize window to left</string>
     <!-- Accessibility action replacement for layout menu enter snap right button [CHAR LIMIT=NONE] -->
     <string name="layout_menu_talkback_action_snap_right_text">Resize window to right</string>
+    <!-- Accessibility action replacement for layout menu enter snap top button [CHAR LIMIT=NONE] -->
+    <string name="layout_menu_talkback_action_snap_top_text">Resize window to top</string>
+    <!-- Accessibility action replacement for layout menu enter snap bottom button [CHAR LIMIT=NONE] -->
+    <string name="layout_menu_talkback_action_snap_bottom_text">Resize window to bottom</string>
     <!-- Accessibility action replacement for layout menu maximize button [CHAR LIMIT=NONE] -->
     <string name="layout_menu_talkback_action_maximize_restore_text">Maximize app window size</string>
     <!-- Accessibility action replacement for layout menu restore button [CHAR LIMIT=NONE] -->

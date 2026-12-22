@@ -1000,7 +1000,8 @@ public class DesktopModeWindowDecoration extends WindowDecoration<WindowDecorLin
         if (!isDragResizable(mTaskInfo, inFullImmersive) || !isLayoutMenuActive()) {
             return;
         }
-        if (!mTaskInfo.isVisible()) {
+        // A focused menu survives rotation, so it may still offer halves that no longer fit.
+        if (!mTaskInfo.isVisible() || mLayoutMenu.isVerticalSnapStale()) {
             closeLayoutMenu();
         } else {
             mLayoutMenu.positionMenu(startT);

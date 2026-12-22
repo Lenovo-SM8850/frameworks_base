@@ -315,7 +315,8 @@ class AppHeaderController(
 
     private fun updateLayoutMenu(startT: SurfaceControl.Transaction) {
         if (!taskInfo.isDragResizable(inFullImmersive) || !isLayoutMenuActive) return
-        if (!taskInfo.isVisible()) {
+        // A focused menu survives rotation, so it may still offer halves that no longer fit.
+        if (!taskInfo.isVisible() || layoutMenu?.isVerticalSnapStale() == true) {
             closeLayoutMenu()
         } else {
             layoutMenu?.positionMenu(startT)

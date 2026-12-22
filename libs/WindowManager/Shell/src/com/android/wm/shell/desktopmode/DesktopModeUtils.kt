@@ -36,6 +36,7 @@ import android.content.pm.ActivityInfo.LAUNCH_SINGLE_TASK
 import android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 import android.content.pm.ActivityInfo.isFixedOrientationLandscape
 import android.content.pm.ActivityInfo.isFixedOrientationPortrait
+import android.content.res.Resources
 import android.content.res.Configuration.ORIENTATION_LANDSCAPE
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import android.graphics.Rect
@@ -49,6 +50,7 @@ import com.android.internal.policy.DesktopModeLaunchBoundsUtils.DESKTOP_MODE_INI
 import com.android.internal.policy.DesktopModeLaunchBoundsUtils.DESKTOP_MODE_LANDSCAPE_APP_PADDING
 import com.android.internal.protolog.ProtoLog
 import com.android.window.flags.Flags
+import com.android.wm.shell.R
 import com.android.wm.shell.ShellTaskOrganizer
 import com.android.wm.shell.apptoweb.isBrowserApp
 import com.android.wm.shell.common.ComponentUtils
@@ -218,6 +220,43 @@ fun calculateMaximizeBounds(displayLayout: DisplayLayout, taskInfo: RunningTaskI
             centerInArea(newSize, stableBounds, stableBounds.left, stableBounds.top)
         }
     }
+}
+
+/** Returns the top or bottom half of [stableBounds]. */
+fun calculateVerticalHalfBounds(stableBounds: Rect, top: Boolean): Rect {
+    val height = stableBounds.height() / 2
+    return if (top) {
+        Rect(stableBounds.left, stableBounds.top, stableBounds.right, stableBounds.top + height)
+    } else {
+        Rect(stableBounds.left, stableBounds.bottom - height, stableBounds.right, stableBounds.bottom)
+    }
+}
+
+/**
+ * Whether a vertical half of [stableBounds] is large enough for both the system minimum window size
+ * and the task's own minimum size.
+ */
+fun canSnapToVerticalHalf(stableBounds: Rect, taskMinSize: Size, defaultMinSize: Size): Boolean =
+    stableBounds.width() >= maxOf(taskMinSize.width, defaultMinSize.width) &&
+        stableBounds.height() / 2 >= maxOf(taskMinSize.height, defaultMinSize.height)
+
+/** Whether [taskInfo] can take the top or bottom half of the display of [displayLayout]. */
+fun canSnapToVerticalHalf(
+    displayLayout: DisplayLayout,
+    taskInfo: TaskInfo,
+    resources: Resources,
+): Boolean {
+    if (displayLayout.isLandscape) return false
+    val stableBounds = Rect().also { displayLayout.getStableBounds(it) }
+    return canSnapToVerticalHalf(
+        stableBounds = stableBounds,
+        taskMinSize = Size(taskInfo.minWidth, taskInfo.minHeight),
+        defaultMinSize =
+            Size(
+                resources.getDimensionPixelSize(R.dimen.desktop_mode_minimum_window_width),
+                resources.getDimensionPixelSize(R.dimen.desktop_mode_minimum_window_height),
+            ),
+    )
 }
 
 /**
