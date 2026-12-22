@@ -143,6 +143,7 @@ public class PipTouchHandler implements PipTransitionState.PipTransitionStateCha
      * PiP dragging.
      */
     private boolean mTouchConsumedByMenu;
+    private boolean mSnapAfterBoundsChange;
     private final FloatingContentCoordinator mFloatingContentCoordinator;
     private PipMotionHelper mMotionHelper;
     private PipTouchGesture mGesture;
@@ -543,12 +544,31 @@ public class PipTouchHandler implements PipTransitionState.PipTransitionStateCha
             return true;
         }
 
-        // do not process input event if not allowed
+        MotionEvent ev = (MotionEvent) inputEvent;
+        final int action = ev.getActionMasked();
         if (!mTouchState.getAllowInputEvents()) {
+            if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) {
+                if (mTouchState.isUserInteracting()) {
+                    Trace.endAsyncSection("PipTouchHandler#onDown", mUniqueCookie);
+                    if (mTouchState.isDragging()) {
+                        mPipInteractionHandler.end();
+                        mSnapAfterBoundsChange = true;
+                    }
+                }
+                mGesture.cleanUpHighPerfSessionMaybe();
+                if (mPipDesktopState.isDraggingPipAcrossDisplaysEnabled()) {
+                    mPipDisplayTransferHandler.removeMirrors();
+                }
+                mPipDismissTargetHandler.hideDismissTargetMaybe();
+                mPipDismissTargetHandler.cleanUpDismissTarget();
+                mTouchState.reset();
+            }
             return true;
         }
+        if (action == MotionEvent.ACTION_CANCEL) {
+            mGesture.cleanUpHighPerfSessionMaybe();
+        }
 
-        MotionEvent ev = (MotionEvent) inputEvent;
         if (ev.getAction() == MotionEvent.ACTION_DOWN) {
             mTouchConsumedByMenu = false;
         }
@@ -1233,6 +1253,7 @@ public class PipTouchHandler implements PipTransitionState.PipTransitionStateCha
                 mPipInputConsumer.registerInputConsumer();
                 break;
             case PipTransitionState.ENTERED_PIP:
+                mSnapAfterBoundsChange = false;
                 onActivityPinned();
                 updateMovementBounds();
                 mTouchState.setAllowInputEvents(true);
@@ -1240,6 +1261,7 @@ public class PipTouchHandler implements PipTransitionState.PipTransitionStateCha
                 break;
             case PipTransitionState.EXITED_PIP:
                 mTouchState.setAllowInputEvents(false);
+                mSnapAfterBoundsChange = false;
                 onActivityUnpinned();
                 break;
             case PipTransitionState.SCHEDULED_BOUNDS_CHANGE:
@@ -1247,7 +1269,22 @@ public class PipTouchHandler implements PipTransitionState.PipTransitionStateCha
                 break;
             case PipTransitionState.CHANGED_PIP_BOUNDS:
                 mTouchState.setAllowInputEvents(true);
-                mTouchState.reset();
+                if (mSnapAfterBoundsChange) {
+                    mSnapAfterBoundsChange = false;
+                    // Let the motion helper finish clearing the previous animation first.
+                    mMainExecutor.executeDelayed(() -> {
+                        if (mPipTransitionState.isPipStateIdle()
+                                && !mTouchState.isUserInteracting()) {
+                            updateMovementBounds();
+                            mPipBoundsState.getMotionBoundsState().setBoundsInMotion(
+                                    mPipBoundsState.getBounds());
+                            mMotionHelper.flingToSnapTarget(0, 0, null);
+                        }
+                    }, 0);
+                }
+                if (!mTouchState.isUserInteracting() || !mTouchState.isDragging()) {
+                    mTouchState.reset();
+                }
                 break;
         }
     }

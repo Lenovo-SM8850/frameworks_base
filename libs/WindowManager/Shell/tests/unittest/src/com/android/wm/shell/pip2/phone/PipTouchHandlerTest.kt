@@ -340,6 +340,29 @@ class PipTouchHandlerTest : ShellTestCase() {
     }
 
     @Test
+    fun upDuringBoundsChange_endsDragAndSnapsAfterChange() {
+        whenever(mockPipDesktopState.isDraggingPipAcrossDisplaysEnabled()).thenReturn(true)
+        whenever(pipTouchState.allowInputEvents).thenReturn(false)
+        whenever(pipTouchState.isDragging).thenReturn(true)
+        whenever(mockMotionEvent.actionMasked).thenReturn(MotionEvent.ACTION_UP)
+        pipTouchHandler.handleTouchEvent(mockMotionEvent)
+        verify(pipTouchState).reset()
+        verify(mockPipDisplayTransferHandler).removeMirrors()
+        verify(mockPipDismissTargetHandler).cleanUpDismissTarget()
+
+        whenever(pipTouchState.isUserInteracting).thenReturn(false)
+        whenever(mockPipTransitionState.isPipStateIdle).thenReturn(true)
+        whenever(mockPipResizeGestureHandler.userResizeBounds).thenReturn(PIP_BOUNDS)
+        whenever(mockPipBoundsState.bounds).thenReturn(PIP_BOUNDS)
+        doAnswer { it.getArgument<Runnable>(0).run() }
+            .`when`(shellExecutor).executeDelayed(any(), eq(0L))
+        pipTouchHandler.onPipTransitionStateChanged(
+            PipTransitionState.CHANGING_PIP_BOUNDS, PipTransitionState.CHANGED_PIP_BOUNDS, null
+        )
+        verify(mockPipMotionHelper).flingToSnapTarget(0f, 0f, null)
+    }
+
+    @Test
     fun handleTouchEvent_crossDisplayDragFlagEnabled_actionCancel_removesMirrors() {
         whenever(mockPipDesktopState.isDraggingPipAcrossDisplaysEnabled()).thenReturn(true)
         whenever(pipTouchState.startedDragging()).thenReturn(true)
