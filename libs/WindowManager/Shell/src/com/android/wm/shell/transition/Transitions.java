@@ -748,6 +748,20 @@ public class Transitions implements RemoteCallable<Transitions>,
         mDefaultTransitionHandler.setFloatingRotationVeilProvider(provider);
     }
 
+    /** Supplies the handle a floating window minimizes into or is restored from. */
+    public interface FloatingHandleBoundsProvider {
+        /**
+         * Returns the display bounds of the handle, or null when the task is not being minimized
+         * or restored; call on the Shell main thread.
+         */
+        @Nullable
+        Rect getHandleBounds(int taskId, boolean minimizing);
+    }
+
+    public void setFloatingHandleBoundsProvider(FloatingHandleBoundsProvider provider) {
+        mDefaultTransitionHandler.setFloatingHandleBoundsProvider(provider);
+    }
+
     /** Captures surfaces on Shell main before an animation starts. */
     public FloatingDecoration captureFloatingDecoration(int taskId) {
         return new FloatingDecoration(mFloatingRotationVeilProvider, taskId);

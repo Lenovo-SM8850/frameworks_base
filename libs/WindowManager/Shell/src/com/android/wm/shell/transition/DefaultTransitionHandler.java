@@ -149,6 +149,12 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
         mFloatingRotationVeilProvider = provider;
     }
 
+    @Nullable private Transitions.FloatingHandleBoundsProvider mFloatingHandleBoundsProvider;
+
+    void setFloatingHandleBoundsProvider(Transitions.FloatingHandleBoundsProvider provider) {
+        mFloatingHandleBoundsProvider = provider;
+    }
+
     private final RootTaskDisplayAreaOrganizer mRootTDAOrganizer;
     private final int mCurrentUserId;
 
@@ -440,13 +446,16 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
                 continue;
             }
             final boolean isTask = change.getTaskInfo() != null;
-            if (isFloatingEntry(change)) {
-                animations.add(startFloatingEntryAnimation(info, change, startTransaction,
+            final Rect handle = getFloatingHandleBounds(change);
+            final boolean restoring = handle != null
+                    && TransitionUtil.isOpeningType(change.getMode());
+            if (restoring || isFloatingEntry(change)) {
+                animations.add(startFloatingEntryAnimation(info, change, handle, startTransaction,
                         finishTransaction, onAnimFinish));
                 continue;
             }
-            if (isFloatingExit(change) || isFloatingMinimize(info, change)) {
-                animations.add(startFloatingExitAnimation(info, change, startTransaction,
+            if (handle != null || isFloatingExit(change) || isFloatingMinimize(info, change)) {
+                animations.add(startFloatingExitAnimation(info, change, handle, startTransaction,
                         finishTransaction, onAnimFinish));
                 continue;
             }
@@ -1046,6 +1055,28 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
                 && change.getStartAbsBounds().height() == layout.height();
     }
 
+    /** Returns the handle this change minimizes into or is restored from, if any. */
+    @Nullable
+    private Rect getFloatingHandleBounds(TransitionInfo.Change change) {
+        final ActivityManager.RunningTaskInfo task = change.getTaskInfo();
+        if (mFloatingHandleBoundsProvider == null || task == null) return null;
+        final boolean minimizing = task.isFloatingWindow
+                && change.getMode() == android.view.WindowManager.TRANSIT_TO_BACK;
+        if (!minimizing && !TransitionUtil.isOpeningType(change.getMode())) return null;
+        return mFloatingHandleBoundsProvider.getHandleBounds(task.taskId, minimizing);
+    }
+
+    /** Shrinks {@code bounds} to the size of {@code handle} around its centre, keeping its shape. */
+    static Rect shrinkToHandle(Rect bounds, Rect handle) {
+        final float scale = Math.min(1f, Math.max(handle.width(), handle.height())
+                / (float) Math.max(1, Math.max(bounds.width(), bounds.height())));
+        final int width = Math.max(1, Math.round(bounds.width() * scale));
+        final int height = Math.max(1, Math.round(bounds.height() * scale));
+        final int left = handle.centerX() - width / 2;
+        final int top = handle.centerY() - height / 2;
+        return new Rect(left, top, left + width, top + height);
+    }
+
     private static boolean isFloatingMinimize(TransitionInfo info, TransitionInfo.Change change) {
         // Home/overview policy visibility changes must not animate a minimize.
         return info.getType() == android.view.WindowManager.TRANSIT_TO_BACK
@@ -1130,16 +1161,20 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
     }
 
     private WindowAnimation startFloatingEntryAnimation(TransitionInfo info,
-            TransitionInfo.Change change, SurfaceControl.Transaction startT,
+            TransitionInfo.Change change, @Nullable Rect handle, SurfaceControl.Transaction startT,
             SurfaceControl.Transaction finishT, Consumer<WindowAnimation> onFinish) {
         final boolean opening = TransitionUtil.isOpeningType(change.getMode());
+        // A minimized window can also be restored to fullscreen.
+        final boolean floating = change.getTaskInfo().isFloatingWindow;
         final Transitions.FloatingRotationVeilProvider provider = mFloatingRotationVeilProvider;
         final int taskId = change.getTaskInfo().taskId;
         final Transitions.FloatingDecoration decoration =
                 new Transitions.FloatingDecoration(provider, taskId);
         final Rect end = new Rect(change.getTaskInfo().getPresentationBounds());
         final Rect start = opening ? new Rect(end) : new Rect(change.getStartAbsBounds());
-        if (opening || start.isEmpty()) {
+        if (handle != null) {
+            start.set(shrinkToHandle(end, handle));
+        } else if (opening || start.isEmpty()) {
             start.set(end);
             start.inset(Math.round(end.width() * .04f), Math.round(end.height() * .04f));
         }
@@ -1188,7 +1223,7 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
             decoration.applyScale(t, width,
                     matrix[android.graphics.Matrix.MSCALE_X],
                     matrix[android.graphics.Matrix.MSCALE_Y]);
-            final float visibleRadius = radius * progress;
+            final float visibleRadius = radius * (floating ? progress : 1f - progress);
             t.setMatrix(leash, transformation.getMatrix(), matrix)
                     .setPosition(leash, matrix[android.graphics.Matrix.MTRANS_X],
                             matrix[android.graphics.Matrix.MTRANS_Y])
@@ -1200,12 +1235,16 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
         };
         applyFrame.accept(startT, 0L);
         startT.show(leash);
-        Transitions.applyFloatingWindowTransform(change, finishT);
-        finishT.setAlpha(leash, 1f).setCornerRadius(leash,
-                radius / change.getTaskInfo().floatingWindowScale);
-        decoration.applyScale(finishT, width,
-                change.getTaskInfo().floatingWindowScale,
-                change.getTaskInfo().floatingWindowScale);
+        final float endScale = floating ? change.getTaskInfo().floatingWindowScale : 1f;
+        if (floating) {
+            Transitions.applyFloatingWindowTransform(change, finishT);
+        } else {
+            finishT.setMatrix(leash, 1f, 0f, 0f, 1f)
+                    .setPosition(leash, change.getEndRelOffset().x, change.getEndRelOffset().y)
+                    .setWindowCrop(leash, width, height);
+        }
+        finishT.setAlpha(leash, 1f).setCornerRadius(leash, floating ? radius / endScale : 0f);
+        decoration.applyScale(finishT, width, endScale, endScale);
         animator.addUpdateListener(value -> {
             final SurfaceControl.Transaction t = mTransactionPool.acquire();
             applyFrame.accept(t, value.getCurrentPlayTime());
@@ -1312,12 +1351,17 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
     }
 
     private WindowAnimation startFloatingExitAnimation(TransitionInfo info,
-            TransitionInfo.Change change, SurfaceControl.Transaction startT,
+            TransitionInfo.Change change, @Nullable Rect handle, SurfaceControl.Transaction startT,
             SurfaceControl.Transaction finishT, Consumer<WindowAnimation> onFinish) {
         final boolean closing = TransitionUtil.isClosingType(change.getMode());
-        final Rect start = new Rect(change.getStartFloatingWindowBounds());
+        // A fullscreen task minimizes into its handle without a floating start.
+        final boolean startRounded = !change.getStartFloatingWindowBounds().isEmpty();
+        final Rect start = new Rect(startRounded
+                ? change.getStartFloatingWindowBounds() : change.getStartAbsBounds());
         final Rect end = closing ? new Rect(start) : new Rect(change.getEndAbsBounds());
-        if (closing) {
+        if (handle != null) {
+            end.set(shrinkToHandle(start, handle));
+        } else if (closing) {
             end.inset(Math.round(start.width() * .04f), Math.round(start.height() * .04f));
         }
         final Rect content = closing ? change.getStartAbsBounds() : change.getEndAbsBounds();
@@ -1345,7 +1389,8 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
                 transformation.setAlpha(closing ? 1f - progress : 1f);
             }
         };
-        final long duration = (long) ((closing ? 200 : 300) * mTransitionAnimationScaleSetting);
+        final long duration = (long) ((closing && handle == null ? 200 : 300)
+                * mTransitionAnimationScaleSetting);
         animation.setDuration(duration);
         animation.setInterpolator(Interpolators.FAST_OUT_SLOW_IN);
         animation.setStartTime(0);
@@ -1363,7 +1408,8 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
             transformation.getMatrix().getValues(matrix);
             final float progress = duration == 0 ? 1f : animation.getInterpolator()
                     .getInterpolation(Math.min(1f, (float) time / duration));
-            final float visibleRadius = closing || endRounded ? radius : radius * (1f - progress);
+            final float visibleRadius = !startRounded ? radius * progress
+                    : closing || endRounded ? radius : radius * (1f - progress);
             t.setMatrix(leash, transformation.getMatrix(), matrix)
                     .setPosition(leash, matrix[android.graphics.Matrix.MTRANS_X],
                             matrix[android.graphics.Matrix.MTRANS_Y])
@@ -1377,6 +1423,11 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
         startT.show(leash);
         if (closing) {
             finishT.hide(leash);
+            if (handle != null) {
+                // The hidden task keeps its place, so it must not come back transparent.
+                finishT.setAlpha(leash, 1f).setCornerRadius(leash,
+                        radius / change.getTaskInfo().floatingWindowScale);
+            }
             if (!change.getTaskInfo().isFloatingWindow) {
                 finishT.setMatrix(leash, 1f, 0f, 0f, 1f)
                         .setCornerRadius(leash, 0f).setShadowRadius(leash, 0f);

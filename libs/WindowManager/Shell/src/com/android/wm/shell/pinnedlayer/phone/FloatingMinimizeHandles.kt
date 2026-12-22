@@ -96,20 +96,17 @@ class FloatingMinimizeHandles(
             layoutGeneration++
             handles.values.forEach { it.dragBounds = null }
         }
-        val resources = windowContext.resources
-        val size = handleSize
-        val peek = resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_peek)
         val wanted = wanted()
-        handles.keys.toList().filter { id -> wanted.none { it.taskId == id } }.forEach { id ->
+        val shown = wanted.filter { it.shown }
+        handles.keys.toList().filter { id -> shown.none { it.taskId == id } }.forEach { id ->
             handles.remove(id)?.let {
                 if (!it.added) return@let
                 it.added = false
                 wm.removeViewImmediate(it.view)
             }
         }
-        val positions = state.positions(wanted, stable, layout.width(), size, peek,
-            resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_gap))
-        wanted.forEach { entry ->
+        val positions = positions(wanted)
+        shown.forEach { entry ->
             val task = taskForId(entry.taskId) ?: return@forEach
             val handle = handles.getOrPut(entry.taskId) { create(task) }
             val bounds = handle.dragBounds?.let { state.visibleDragBounds(it, handle.docked, stable) }
@@ -122,6 +119,20 @@ class FloatingMinimizeHandles(
                 handle.added = true
             }
         }
+    }
+
+    private fun positions(entries: List<FloatingMinimizeState.Entry>): Map<Int, Rect> {
+        val resources = windowContext.resources
+        return state.positions(entries, stableBounds, displayWidth, handleSize,
+            resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_peek),
+            resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_gap))
+    }
+
+    /** Where the handle of [taskId] rests, or will rest once shown; null while handles are hidden. */
+    fun getBounds(taskId: Int): Rect? {
+        val wanted = wanted()
+        if (stableBounds.isEmpty || wanted.none { it.taskId == taskId }) return null
+        return positions(wanted)[taskId]
     }
 
     /** Returns whether [params] changed. */

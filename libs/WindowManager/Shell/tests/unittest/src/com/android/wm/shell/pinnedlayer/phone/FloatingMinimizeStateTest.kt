@@ -22,6 +22,24 @@ class FloatingMinimizeStateTest {
         assertThat(state.entries[2]!!.userId).isEqualTo(10)
     }
 
+    @Test fun show_revealsWaitingHandlesOnceAndSurvivesRepeatedMinimize() {
+        val state = FloatingMinimizeState()
+        state.minimize(1, 0, Rect(), true, .5f)
+        state.minimize(2, 0, Rect(), true, .5f)
+        assertThat(state.entries.getValue(1).shown).isFalse()
+        assertThat(state.show(listOf(1, 9))).isTrue()
+        assertThat(state.show(listOf(1))).isFalse()
+        assertThat(state.entries.getValue(2).shown).isFalse()
+        state.minimize(1, 0, Rect(), false, .5f)
+        assertThat(state.entries.getValue(1).shown).isTrue()
+        state.remove(1)
+        state.minimize(1, 0, Rect(), true, .5f)
+        assertThat(state.entries.getValue(1).shown).isFalse()
+        // A waiting handle already keeps its place in the stack.
+        assertThat(state.positions(state.entries.values.toList(), Rect(0, 0, 1200, 1900),
+            1200, 48, 24, 8).keys).containsExactly(1, 2)
+    }
+
     @Test fun move_updatesEdgeAndRelativePositionAndClamps() {
         val state = FloatingMinimizeState()
         state.minimize(1, 0, Rect(0, 0, 400, 800), true, .3f)

@@ -99,6 +99,10 @@ class PinnedLayerController(
     private val minimizedTasks = mutableSetOf<Int>()
     private val minimizeState = FloatingMinimizeState()
     private var minimizeHandles: FloatingMinimizeHandles? = null
+    // Transitions that hide a just minimized task; its handle appears when they finish.
+    private val handleTransitions = mutableMapOf<Int, IBinder>()
+    // Handles just removed, for the transition that brings their windows back.
+    private val restoredHandleBounds = mutableMapOf<Int, Rect>()
     private var hasPendingSplit: (Int) -> Boolean = { false }
     private var visibleTaskOrder = emptyList<Int>()
 
@@ -304,6 +308,7 @@ class PinnedLayerController(
         minimizeHandles = FloatingMinimizeHandles(context, displayController, minimizeState,
             mainExecutor, backgroundExecutor, { shellTaskOrganizer.getRunningTaskInfo(it) }, ::restoreMinimizedTask,
             { canDragMinimizedTask(it.taskId) })
+        transitions.setFloatingHandleBoundsProvider(::getTransitionHandleBounds)
         displayController.addDisplayChangingController { displayId, from, to, _, wct ->
             if (displayId == DEFAULT_DISPLAY && from != to) {
                 getPinnedTasks().forEach { task ->
@@ -331,11 +336,41 @@ class PinnedLayerController(
         bounds: Rect = task.floatingWindowRestoreBounds) {
         minimizeState.minimize(task.taskId, task.userId, bounds, right, .5f)
         minimizeHandles?.update()
+        if (minimizeState.entries[task.taskId]?.shown == true) return
+        // The caller starts its transition right after this. Whatever becomes of that transition,
+        // the handle must appear by the time Shell is idle.
+        sidebarExecutor?.executeDelayed({
+            transitions.runOnIdle { showMinimizeHandles(listOf(task.taskId)) }
+        }, 0)
+    }
+
+    private fun showMinimizeHandles(taskIds: Collection<Int>) {
+        // A restore or pin may have superseded a reservation before this callback ran.
+        taskIds.filter { it !in minimizedTasks || it in visiblePinnedTasks }
+            .forEach(::removeMinimizeHandle)
+        taskIds.forEach { handleTransitions.remove(it) }
+        if (minimizeState.show(taskIds)) minimizeHandles?.update()
     }
 
     private fun removeMinimizeHandle(taskId: Int) {
+        handleTransitions.remove(taskId)
+        if (minimizeState.entries[taskId]?.shown == true) {
+            minimizeHandles?.getBounds(taskId)?.let { bounds ->
+                restoredHandleBounds[taskId] = bounds
+                sidebarExecutor?.executeDelayed({
+                    transitions.runOnIdle { restoredHandleBounds.remove(taskId) }
+                }, 0)
+            }
+        }
         minimizeState.remove(taskId)
         minimizeHandles?.update()
+    }
+
+    private fun getTransitionHandleBounds(taskId: Int, minimizing: Boolean): Rect? = when {
+        keyguardShowing || recentsRunning || overviewShowing -> null
+        !minimizing -> restoredHandleBounds[taskId]
+        minimizeState.entries[taskId]?.shown == false -> minimizeHandles?.getBounds(taskId)
+        else -> null
     }
 
     private fun restoreMinimizedTask(taskId: Int) {
@@ -849,8 +884,7 @@ class PinnedLayerController(
     fun minimizeTask(task: TaskInfo, right: Boolean = true): Boolean {
         val wct = if (isPinned(task.taskId)) {
             presentationController.rememberBounds(task)
-            unpin(task, rememberAsPinned = true)
-            addMinimizeHandle(task, right)
+            unpin(task, rememberAsPinned = true, right = right)
             getLayerUnpinnedWct(task.token, isMinimizing = true).setHidden(task.token, true)
         } else {
             if (task.windowingMode != WINDOWING_MODE_FULLSCREEN || task.hasParentTask()) return false
@@ -1506,6 +1540,16 @@ class PinnedLayerController(
         }
         if (keyguardShowing || recentsRunning || overviewShowing) updateVisibility()
         enforceMultitaskingLimit(info)
+        info.changes.forEach { change ->
+            val taskId = change.taskInfo?.taskId ?: return@forEach
+            if (minimizeState.entries[taskId]?.shown == false) handleTransitions[taskId] = transition
+        }
+    }
+
+    override fun onTransitionMerged(merged: IBinder, playing: IBinder) {
+        handleTransitions.replaceAll { _, transition ->
+            if (transition == merged) playing else transition
+        }
     }
 
     override fun onTransitionFinished(transition: IBinder, aborted: Boolean) {
@@ -1544,6 +1588,7 @@ class PinnedLayerController(
                 if (task?.isFloatingWindow != true) unpin(it.taskInfo)
             }
         }
+        showMinimizeHandles(handleTransitions.filterValues { it == transition }.keys)
     }
 
     /** Owns the HDR cap for the lifetime of a floating task, including minis and hidden tasks. */
@@ -1578,13 +1623,14 @@ class PinnedLayerController(
         pinnedTasksListeners.forEach { it.onPinnedTasksAdded(taskInfo) }
     }
 
-    private fun unpin(taskInfo: TaskInfo, rememberAsPinned: Boolean = false) {
+    private fun unpin(taskInfo: TaskInfo, rememberAsPinned: Boolean = false,
+        right: Boolean = true) {
         if (!rememberAsPinned) miniInteractions?.remove(taskInfo)
         frameRates?.update()
         visiblePinnedTasks -= taskInfo.taskId
         if (rememberAsPinned) {
             minimizedTasks += taskInfo.taskId
-            addMinimizeHandle(taskInfo)
+            addMinimizeHandle(taskInfo, right)
         }
         if (!rememberAsPinned) {
             minimizedTasks -= taskInfo.taskId

@@ -7,12 +7,22 @@ import kotlin.math.roundToInt
 /** Minimized task geometry and normalized handle positions, independent of overlay views. */
 class FloatingMinimizeState {
     data class Entry(val taskId: Int, val userId: Int, val bounds: Rect,
-        var right: Boolean, var fractionY: Float, var fractionX: Float? = null)
+        var right: Boolean, var fractionY: Float, var fractionX: Float? = null) {
+        /** Set once the window has gone; until then the handle only reserves its place. */
+        var shown = false
+    }
     val entries = linkedMapOf<Int, Entry>()
     fun minimize(taskId: Int, userId: Int, bounds: Rect, right: Boolean, fractionY: Float) {
         val previous = entries[taskId]
         entries[taskId] = Entry(taskId, userId, Rect(bounds), right,
             (previous?.fractionY ?: fractionY).coerceIn(0f, 1f), previous?.fractionX)
+            .apply { shown = previous?.shown == true }
+    }
+    /** Shows the handles of [taskIds]; returns whether any was still waiting. */
+    fun show(taskIds: Collection<Int>): Boolean {
+        val waiting = taskIds.mapNotNull { entries[it] }.filter { !it.shown }
+        waiting.forEach { it.shown = true }
+        return waiting.isNotEmpty()
     }
     fun move(taskId: Int, right: Boolean, fractionY: Float) {
         entries[taskId]?.apply {

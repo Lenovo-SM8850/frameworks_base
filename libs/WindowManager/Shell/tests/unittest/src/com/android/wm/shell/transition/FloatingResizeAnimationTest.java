@@ -104,6 +104,18 @@ public class FloatingResizeAnimationTest extends ShellTestCase {
     }
 
     @Test
+    public void minimizeShrinksTowardHandleCenterAndKeepsWindowShape() {
+        // Half of an edge handle lies outside the display.
+        final Rect handle = new Rect(1176, 500, 1224, 548);
+        assertEquals(new Rect(1184, 500, 1216, 548), DefaultTransitionHandler.shrinkToHandle(
+                new Rect(100, 200, 900, 1400), handle));
+        assertEquals(new Rect(1176, 508, 1224, 540), DefaultTransitionHandler.shrinkToHandle(
+                new Rect(0, 0, 1200, 800), handle));
+        assertEquals(new Rect(1190, 514, 1210, 534), DefaultTransitionHandler.shrinkToHandle(
+                new Rect(0, 0, 20, 20), handle));
+    }
+
+    @Test
     public void missingCapturedPresentation_doesNotSelectRotation() {
         final TransitionInfo.Change change = change(null);
         change.setStartFloatingWindowBounds(new Rect());
