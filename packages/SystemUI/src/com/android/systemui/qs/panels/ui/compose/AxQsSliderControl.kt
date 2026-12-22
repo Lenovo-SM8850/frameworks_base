@@ -18,6 +18,7 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import android.media.AudioManager
 import android.view.MotionEvent
 import android.view.View
 import androidx.compose.animation.core.Animatable
@@ -142,9 +143,11 @@ import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.Au
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.SliderState
 import com.android.systemui.volume.ui.compose.slider.SliderIcon
 import kotlin.math.round
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 
 internal fun Modifier.axQsEntrance(progress: () -> Float): Modifier {
@@ -166,6 +169,7 @@ private fun AxQsSliderControl(
     mirrorInOverlay: Boolean = false,
     fillHeight: Boolean = false,
     entranceProgress: () -> Float = { 1f },
+    limits: Flow<Boolean>? = null,
     content: @Composable (sliderHeight: Dp, vertical: Boolean) -> Unit,
 ) {
     val sliderAlpha = remember { mutableFloatStateOf(1f) }
@@ -180,6 +184,7 @@ private fun AxQsSliderControl(
                 mirrorInOverlay,
                 fillHeight,
                 entranceProgress,
+                limits,
                 content,
             )
         }
@@ -194,6 +199,7 @@ private fun AxQsSliderSurface(
     mirrorInOverlay: Boolean,
     fillHeight: Boolean,
     entranceProgress: () -> Float,
+    limits: Flow<Boolean>?,
     content: @Composable (sliderHeight: Dp, vertical: Boolean) -> Unit,
 ) {
     val mirrorModifier =
@@ -206,7 +212,8 @@ private fun AxQsSliderSurface(
     val surfaceModifier =
         if (fillHeight) Modifier.modularSurface(LocalModularQsLook.current.pillShape) else Modifier
     val touchModifier =
-        if (vertical && LocalModularQsLook.current.cosTouch) Modifier.cosStretch() else Modifier
+        if (vertical && LocalModularQsLook.current.cosTouch) Modifier.cosStretch(limits)
+        else Modifier
     Box(
         modifier = modifier.then(touchModifier).then(surfaceModifier).then(mirrorModifier),
         contentAlignment = Alignment.Center,
@@ -957,10 +964,26 @@ internal fun AxQsVolumeControl(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.slider.collectAsStateWithLifecycle()
+    val details = LocalStyledPanelDetails.current
+    val context = LocalContext.current
+    val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
+    val stream = viewModel.streamType
+    val limits =
+        remember(details, audioManager, stream) {
+            details?.volumeRequests?.mapNotNull {
+                if (it != stream) return@mapNotNull null
+                when (audioManager?.getStreamVolume(stream)) {
+                    audioManager?.getStreamMaxVolume(stream) -> true
+                    audioManager?.getStreamMinVolume(stream) -> false
+                    else -> null
+                }
+            }
+        }
     AxQsSliderControl(
         vertical = vertical,
         modifier = modifier,
         fillHeight = verticalStyle == AxQsVerticalSliderStyle.FLAT,
+        limits = limits,
     ) { sliderHeight, rotated ->
         AxVolumeSliderContent(
             state = state,
