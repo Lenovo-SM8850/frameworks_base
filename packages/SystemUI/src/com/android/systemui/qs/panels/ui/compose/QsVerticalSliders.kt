@@ -32,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
@@ -50,6 +49,7 @@ import com.android.settingslib.volume.shared.model.AudioStream
 import com.android.systemui.brightness.domain.model.GammaBrightness
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.brightness.ui.viewmodel.Drag
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.panelVeil
 import com.android.systemui.res.R
 import com.android.systemui.util.policy.PolicyRestriction
 import kotlin.math.roundToInt
@@ -162,7 +162,7 @@ private fun EmptySlider(icon: Painter) {
         Modifier.width(SliderWidth)
             .fillMaxHeight()
             .clip(RoundedCornerShape(SliderWidth / 2))
-            .background(Color.White.copy(alpha = .1f))
+            .background(panelVeil(.1f))
     ) {
         Icon(
             painter = icon,
@@ -194,7 +194,7 @@ private fun VerticalSlider(
             Modifier.width(SliderWidth)
                 .fillMaxHeight()
                 .clip(shape)
-                .background(Color.White.copy(alpha = .1f))
+                .background(panelVeil(.1f))
                 .semantics {
                     contentDescription = label
                     progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)

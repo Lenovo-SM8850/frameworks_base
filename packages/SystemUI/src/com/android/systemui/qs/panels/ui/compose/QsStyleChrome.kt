@@ -40,6 +40,8 @@ import com.android.systemui.qs.panels.shared.model.QsStyle
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.OriginOn
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.glassAlphas
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.inkOn
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.panelVeil
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsStyleScheme
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.liquidRim
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.originInk
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.originVeil
@@ -63,10 +65,9 @@ fun qsSliderStyle(): QsStyle = LocalQsTweaks.current.sliderFrom ?: LocalQsStyle.
 @Composable
 fun qsStyleSliderColors(style: QsStyle): SliderColors? {
     val tone = LocalQsTweaks.current.accent?.let { Color(it) }
-    val theme = MaterialTheme.colorScheme
-    val scheme = if (tone == null) theme else theme.copy(primary = tone, onPrimary = tone.inkOn())
-    val vivid = tone ?: colorResource(android.R.color.system_primary_dark)
-    val vividInk = tone?.inkOn() ?: colorResource(android.R.color.system_on_primary_dark)
+    val scheme = qsStyleScheme(style, tone)
+    val vivid = scheme.primary
+    val vividInk = scheme.onPrimary
     return when (style) {
         QsStyle.REMIX ->
             SliderDefaults.colors()
@@ -82,8 +83,8 @@ fun qsStyleSliderColors(style: QsStyle): SliderColors? {
                 .copy(
                     thumbColor = scheme.primary,
                     activeTrackColor = scheme.primary.copy(alpha = .55f),
-                    inactiveTrackColor = Color.White.copy(alpha = .05f),
-                    activeTickColor = Color.White,
+                    inactiveTrackColor = panelVeil(.05f),
+                    activeTickColor = scheme.onSurface,
                     inactiveTickColor = scheme.onSurface,
                 )
         QsStyle.CLASSIC ->
@@ -91,7 +92,7 @@ fun qsStyleSliderColors(style: QsStyle): SliderColors? {
                 .copy(
                     thumbColor = scheme.primary,
                     activeTrackColor = scheme.primary,
-                    inactiveTrackColor = Color.White.copy(alpha = .18f),
+                    inactiveTrackColor = panelVeil(.18f),
                 )
         QsStyle.NEON,
         QsStyle.BLUEPRINT ->
@@ -100,7 +101,7 @@ fun qsStyleSliderColors(style: QsStyle): SliderColors? {
                     thumbColor = vivid,
                     activeTrackColor = vivid,
                     inactiveTrackColor =
-                        Color.White.copy(alpha = if (style == QsStyle.NEON) .1f else .25f),
+                        panelVeil(if (style == QsStyle.NEON) .1f else .25f),
                 )
         QsStyle.BENTO,
         QsStyle.SHAPES ->
@@ -108,7 +109,7 @@ fun qsStyleSliderColors(style: QsStyle): SliderColors? {
                 .copy(
                     thumbColor = vivid,
                     activeTrackColor = vivid,
-                    inactiveTrackColor = Color.White.copy(alpha = .1f),
+                    inactiveTrackColor = panelVeil(.1f),
                     activeTickColor = vividInk,
                     inactiveTickColor = scheme.onSurface,
                 )
@@ -117,7 +118,7 @@ fun qsStyleSliderColors(style: QsStyle): SliderColors? {
                 .copy(
                     thumbColor = vivid,
                     activeTrackColor = vivid.copy(alpha = .3f),
-                    inactiveTrackColor = Color.White.copy(alpha = .07f),
+                    inactiveTrackColor = panelVeil(.07f),
                     activeTickColor = scheme.onSurface,
                     inactiveTickColor = scheme.onSurface,
                 )
@@ -126,7 +127,7 @@ fun qsStyleSliderColors(style: QsStyle): SliderColors? {
                 .copy(
                     thumbColor = vivid,
                     activeTrackColor = vivid,
-                    inactiveTrackColor = Color(0xFF110D0C),
+                    inactiveTrackColor = panelVeil(.14f),
                 )
         QsStyle.ORIGIN ->
             SliderDefaults.colors()

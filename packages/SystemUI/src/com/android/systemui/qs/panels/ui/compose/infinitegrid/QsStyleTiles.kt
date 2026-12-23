@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -60,6 +61,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -80,11 +82,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.core.graphics.withSave
 import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.qs.panels.shared.model.LocalQsGlass
 import com.android.systemui.qs.panels.shared.model.LocalQsStyle
 import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
+import com.android.systemui.qs.shared.style.LiquidGlass
 import com.android.systemui.qs.shared.style.liquidGlassRim
 import com.android.systemui.qs.panels.shared.model.QsGlass
 import com.android.systemui.qs.panels.shared.model.QsGlassTune
@@ -263,6 +267,50 @@ fun Color.inkOn(): Color =
     if (luminance() > .3f) lerpColor(this, Color.Black, .68f) else Color.White
 
 /**
+ * The colors that [style] draws with. Soft has a dark surface of its own in every theme, the other
+ * looks follow the panel. [tone] replaces the accent.
+ */
+@Composable
+@ReadOnlyComposable
+fun qsStyleScheme(style: QsStyle, tone: Color? = null): ColorScheme {
+    val theme = MaterialTheme.colorScheme
+    val scheme = if (style == QsStyle.SOFT) theme.onDark() else theme
+    return if (tone == null) scheme else scheme.copy(primary = tone, onPrimary = tone.inkOn())
+}
+
+/** These colors for what is drawn on a surface that is dark in the light theme too. */
+@Composable
+@ReadOnlyComposable
+internal fun ColorScheme.onDark(): ColorScheme =
+    if (surface.luminance() < .5f) {
+        this
+    } else {
+        copy(
+            primary = colorResource(android.R.color.system_primary_dark),
+            onPrimary = colorResource(android.R.color.system_on_primary_dark),
+            onSurface = colorResource(android.R.color.system_on_surface_dark),
+            onSurfaceVariant = colorResource(android.R.color.system_on_surface_variant_dark),
+        )
+    }
+
+/** A thin veil over the panel, which lightens a dark one and darkens a light one. */
+@Composable
+@ReadOnlyComposable
+fun panelVeil(alpha: Float): Color =
+    (if (MaterialTheme.colorScheme.surface.luminance() < .5f) Color.White else Color.Black)
+        .copy(alpha = alpha)
+
+/**
+ * The surface of a tile or button that is off. The one of the dark theme disappears on Liquid
+ * Glass, so there it is a veil.
+ */
+@Composable
+@ReadOnlyComposable
+fun offTileSurface(): Color =
+    if (LiquidGlass.whiteShadeContent(LocalContext.current)) panelVeil(.14f)
+    else LocalAndroidColorScheme.current.surfaceEffect1
+
+/**
  * Tile colors for [style], or null to use the stock ones. [tone] replaces the accent, for a tile
  * or a panel with its own color.
  */
@@ -275,12 +323,11 @@ internal fun styledTileColors(
     tone: Color? = null,
 ): TileColors? {
     if (style == QsStyle.STOCK && tone == null) return null
-    val theme = MaterialTheme.colorScheme
-    val scheme = if (tone == null) theme else theme.copy(primary = tone, onPrimary = tone.inkOn())
+    val scheme = qsStyleScheme(style, tone)
     val surface = LocalAndroidColorScheme.current.surfaceEffect1
     val active = visualState == STATE_ACTIVE
-    val vivid = tone ?: colorResource(android.R.color.system_primary_dark)
-    val vividInk = tone?.inkOn() ?: colorResource(android.R.color.system_on_primary_dark)
+    val vivid = scheme.primary
+    val vividInk = scheme.onPrimary
     val colors =
         when (style) {
             QsStyle.REMIX ->
@@ -306,7 +353,7 @@ internal fun styledTileColors(
                     )
                 } else {
                     TileColors(
-                        background = Color.White.copy(alpha = .035f),
+                        background = panelVeil(.035f),
                         iconBackground = Color.Transparent,
                         label = scheme.onSurface,
                         secondaryLabel = scheme.onSurfaceVariant,
@@ -325,7 +372,7 @@ internal fun styledTileColors(
                 if (iconOnly) {
                     TileColors(
                         background = Color.Transparent,
-                        iconBackground = if (active) scheme.primary else surface,
+                        iconBackground = if (active) scheme.primary else offTileSurface(),
                         label = scheme.onSurface,
                         secondaryLabel = scheme.onSurfaceVariant,
                         icon = if (active) scheme.onPrimary else scheme.onSurface,
@@ -344,7 +391,7 @@ internal fun styledTileColors(
                     )
                 } else {
                     TileColors(
-                        background = Color.White.copy(alpha = .03f),
+                        background = panelVeil(.03f),
                         iconBackground = Color.Transparent,
                         label = scheme.onSurface,
                         secondaryLabel = scheme.onSurfaceVariant,
@@ -356,13 +403,13 @@ internal fun styledTileColors(
                     TileColors(vivid, vividInk.copy(alpha = .14f), vividInk, vividInk.copy(alpha = .8f),
                         vividInk)
                 } else {
-                    TileColors(surface, Color.White.copy(alpha = .08f), scheme.onSurface,
+                    TileColors(surface, panelVeil(.08f), scheme.onSurface,
                         scheme.onSurfaceVariant, scheme.onSurface)
                 }
             QsStyle.SHAPES ->
                 TileColors(
                     background = Color.Transparent,
-                    iconBackground = if (active) vivid else surface,
+                    iconBackground = if (active) vivid else offTileSurface(),
                     label = scheme.onSurface,
                     secondaryLabel = scheme.onSurfaceVariant,
                     icon = if (active) vividInk else scheme.onSurface,
@@ -376,7 +423,7 @@ internal fun styledTileColors(
                     icon = if (active) vivid else scheme.onSurface.copy(alpha = .7f),
                 )
             QsStyle.DUO -> {
-                val segment = if (active) vivid else Color.White.copy(alpha = .1f)
+                val segment = if (active) vivid else panelVeil(.1f)
                 TileColors(
                     // A large tile is two segments over nothing; a small one is one segment.
                     background = if (iconOnly) segment else Color.Transparent,
@@ -456,7 +503,7 @@ private fun filled(active: Boolean, surface: Color, tone: Color?): TileColors {
     } else {
         TileColors(
             background = surface,
-            iconBackground = Color.White.copy(alpha = .1f),
+            iconBackground = panelVeil(.1f),
             label = scheme.onSurface,
             secondaryLabel = scheme.onSurfaceVariant,
             icon = scheme.onSurface,
@@ -479,8 +526,8 @@ internal fun TileColors.withFills(
 ): TileColors {
     val scheme = MaterialTheme.colorScheme
     val surface = LocalAndroidColorScheme.current.surfaceEffect1
-    val vivid = tone ?: colorResource(android.R.color.system_primary_dark)
-    val ink = tone?.inkOn() ?: colorResource(android.R.color.system_on_primary_dark)
+    val vivid = tone ?: scheme.primary
+    val ink = tone?.inkOn() ?: scheme.onPrimary
     return when (visualState) {
         STATE_ACTIVE -> {
             fun fill(color: Color, on: Color, chip: Color) =
@@ -519,20 +566,34 @@ internal fun TileColors.withFills(
             }
         }
         STATE_INACTIVE -> {
-            fun off(fill: Color) =
-                if (chipFills) copy(background = Color.Transparent, iconBackground = fill)
-                else copy(background = fill)
+            // Under a chip only the icon is on the fill, the label stays on the panel.
+            fun off(fill: Color, on: ColorScheme) =
+                if (chipFills) {
+                    copy(background = Color.Transparent, iconBackground = fill)
+                        .inked(scheme)
+                        .copy(icon = on.onSurface)
+                } else {
+                    copy(background = fill).inked(on)
+                }
             when (tweaks.offFill) {
-                QsOffFill.SURFACE -> off(surface)
+                QsOffFill.SURFACE -> off(surface, scheme)
                 QsOffFill.CLEAR,
-                QsOffFill.OUTLINE -> copy(background = Color.Transparent)
-                QsOffFill.DARK -> off(TweakOffDark)
+                QsOffFill.OUTLINE -> copy(background = Color.Transparent).inked(scheme)
+                QsOffFill.DARK -> off(TweakOffDark, scheme.onDark())
                 null -> this
             }
         }
         else -> this
     }
 }
+
+/** These colors with content of [scheme], for a fill the old content cannot be read on. */
+private fun TileColors.inked(scheme: ColorScheme): TileColors =
+    copy(
+        label = scheme.onSurface,
+        secondaryLabel = scheme.onSurfaceVariant,
+        icon = scheme.onSurface,
+    )
 
 private val TweakOffDark = Color(0xFF141012)
 
@@ -548,9 +609,9 @@ internal fun TileColors.withBacking(backing: QsIconBacking?, active: Boolean, to
             copy(
                 iconBackground =
                     if (active) {
-                        (tone ?: colorResource(android.R.color.system_primary_dark)).copy(alpha = .24f)
+                        (tone ?: MaterialTheme.colorScheme.primary).copy(alpha = .24f)
                     } else {
-                        Color.White.copy(alpha = .08f)
+                        panelVeil(.08f)
                     }
             )
     }
@@ -626,12 +687,15 @@ internal fun tileLayout(
 @Composable
 internal fun Modifier.tweakGlow(active: Boolean, radius: Dp, strength: Int, tone: Color?): Modifier {
     val glow = animateFloatAsState(if (active) 1f else 0f, label = "QSTileTweakGlow")
-    val glowColor = tone ?: colorResource(android.R.color.system_primary_dark)
+    val glowColor = tone ?: MaterialTheme.colorScheme.primary
     if (strength <= 0) return this
     return glowBehind(glow, glowColor, .7f * strength / 100f, (strength * .34f).coerceAtLeast(1f).dp, radius)
 }
 
-/** A blurred round rect behind the tile, [alpha] at full [glow]; the paint is built once. */
+/**
+ * The blur of a round rect around the tile, [alpha] at full [glow]; the paint is built once. It
+ * stays out of the tile, which can be see-through and would be too bright for its icon with it.
+ */
 private fun Modifier.glowBehind(
     glow: State<Float>,
     color: Color,
@@ -644,12 +708,29 @@ private fun Modifier.glowBehind(
             maskFilter = BlurMaskFilter(blur.toPx(), BlurMaskFilter.Blur.NORMAL)
         }
     val r = radius.toPx()
+    // A little smaller than the tile, so that no gap shows at its edge.
+    val inset = 1.dp.toPx()
+    val inside =
+        android.graphics.Path().apply {
+            addRoundRect(
+                inset,
+                inset,
+                size.width - inset,
+                size.height - inset,
+                (r - inset).coerceAtLeast(0f),
+                (r - inset).coerceAtLeast(0f),
+                android.graphics.Path.Direction.CW,
+            )
+        }
     onDrawBehind {
         val strength = glow.value
         if (strength > 0f) {
             paint.color = color.copy(alpha = alpha * strength).toArgb()
             drawIntoCanvas { canvas ->
-                canvas.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, r, r, paint)
+                canvas.nativeCanvas.withSave {
+                    clipOutPath(inside)
+                    drawRoundRect(0f, 0f, size.width, size.height, r, r, paint)
+                }
             }
         }
     }
@@ -718,7 +799,7 @@ internal fun Modifier.glassBorder(active: Boolean, shape: Shape, tone: Color? = 
     val color by
         animateColorAsState(
             if (active) (tone ?: MaterialTheme.colorScheme.primary).copy(alpha = .95f)
-            else Color.White.copy(alpha = .13f),
+            else panelVeil(.13f),
             label = "QSTileGlassBorder",
         )
     return border(1.5.dp, color, shape)
@@ -991,7 +1072,7 @@ internal fun CardTileContent(
 @Composable
 internal fun Modifier.neonGlow(active: Boolean, radius: Dp, tone: Color? = null): Modifier {
     val glow = animateFloatAsState(if (active) 1f else 0f, label = "QSTileNeonGlow")
-    val glowColor = tone ?: colorResource(android.R.color.system_primary_dark)
+    val glowColor = tone ?: MaterialTheme.colorScheme.primary
     return glowBehind(glow, glowColor, .55f, 10.dp, radius)
 }
 
@@ -1006,7 +1087,7 @@ internal fun Modifier.styleOutline(
 ): Modifier {
     val color by
         animateColorAsState(
-            if (active) tone ?: colorResource(android.R.color.system_primary_dark) else off,
+            if (active) tone ?: MaterialTheme.colorScheme.primary else off,
             label = "QSTileStyleOutline",
         )
     return border(width, color, shape)
