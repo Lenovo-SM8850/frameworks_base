@@ -89,6 +89,7 @@ import com.android.systemui.qs.panels.shared.model.LocalQsGlass
 import com.android.systemui.qs.panels.shared.model.LocalQsStyle
 import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
 import com.android.systemui.qs.shared.style.LiquidGlass
+import com.android.systemui.qs.shared.style.glassRim
 import com.android.systemui.qs.shared.style.liquidGlassRim
 import com.android.systemui.qs.panels.shared.model.QsGlass
 import com.android.systemui.qs.panels.shared.model.QsGlassTune
@@ -299,6 +300,19 @@ internal fun ColorScheme.onDark(): ColorScheme =
 fun panelVeil(alpha: Float): Color =
     (if (MaterialTheme.colorScheme.surface.luminance() < .5f) Color.White else Color.Black)
         .copy(alpha = alpha)
+
+/** How much of its color a button keeps on Liquid Glass while it is on. */
+const val GlassButtonOnAlpha = 0.8f
+
+/** Whether the buttons around the tiles are glass, as the tiles of the panel are. */
+@Composable
+@ReadOnlyComposable
+fun hasGlassButtons(): Boolean = LocalQsGlass.current == QsGlass.LIQUID
+
+/** The blur and the lit rim of a button with [shape] where [hasGlassButtons]. */
+@Composable
+fun Modifier.glassButton(shape: Shape): Modifier =
+    if (hasGlassButtons()) clip(shape).glassRim(shape) else this
 
 /**
  * The surface of a tile or button that is off. The one of the dark theme disappears on Liquid

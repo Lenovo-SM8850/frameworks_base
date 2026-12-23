@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -116,12 +117,17 @@ import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
 import com.android.systemui.qs.panels.shared.model.QsStyle
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.OriginOn
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.OriginVeil
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.GlassButtonOnAlpha
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.glassButton
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.hasGlassButtons
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.inkOn
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.originInk
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.offTileSurface
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.panelVeil
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsStyleScheme
 import com.android.systemui.qs.panels.ui.viewmodel.TextFeedbackViewModel
+import com.android.systemui.qs.shared.style.LiquidGlassControl
+import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.ui.QuickSettings
 import com.android.systemui.qs.ui.composable.QuickSettingsTheme
 import com.android.systemui.qs.ui.compose.borderOnFocus
@@ -350,41 +356,48 @@ private fun AnimatedFooterTextButton(
             .graphicsLayer { this.alpha = alpha }
     ) {
         val colors = textButtonColors()
-        CircleExpandable(
-            color = colors.background,
-            contentColor = colors.content,
-            borderStroke = colors.border,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            onClick = onClick,
-            useModifierBasedImplementation = useModifierBasedExpandable,
-        ) {
-            transition.AnimatedContent(
-                transitionSpec = {
-                    // Using delayMillis to animate the fade in after the fade out completes at the
-                    // halfway point
-                    fadeIn(
-                        tween(
-                            durationMillis = FOOTER_TEXT_FADE_DURATION_MILLIS,
-                            delayMillis = FOOTER_TEXT_FADE_DURATION_MILLIS,
-                        )
-                    ) togetherWith
-                        fadeOut(tween(durationMillis = FOOTER_TEXT_FADE_DURATION_MILLIS)) using
-                        null // Using a SizeTransform causes a weird horizontal translation
-                }
+        GlassFade({ alpha }) {
+            CircleExpandable(
+                color = colors.background,
+                contentColor = colors.content,
+                borderStroke = colors.border,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                onClick = onClick,
+                useModifierBasedImplementation = useModifierBasedExpandable,
             ) {
-                when (it) {
-                    is FooterTextButtonModel.FooterBasicButtonModel -> {
-                        TextButtonContent(it.icon, it.text, showChevron = onClick != null)
+                Box(
+                    Modifier.fillMaxWidth().height(FooterButtonHeight).glassButton(CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    transition.AnimatedContent(
+                        transitionSpec = {
+                            // Using delayMillis to animate the fade in after the fade out completes at
+                            // the halfway point
+                            fadeIn(
+                                tween(
+                                    durationMillis = FOOTER_TEXT_FADE_DURATION_MILLIS,
+                                    delayMillis = FOOTER_TEXT_FADE_DURATION_MILLIS,
+                                )
+                            ) togetherWith
+                                fadeOut(tween(durationMillis = FOOTER_TEXT_FADE_DURATION_MILLIS)) using
+                                null // Using a SizeTransform causes a weird horizontal translation
+                        }
+                    ) {
+                        when (it) {
+                            is FooterTextButtonModel.FooterBasicButtonModel -> {
+                                TextButtonContent(it.icon, it.text, showChevron = onClick != null)
+                            }
+                            is FooterTextButtonModel.FooterForegroundServicesButtonModel -> {
+                                TextButtonContent(
+                                    it.icon,
+                                    it.text,
+                                    showChevron = onClick != null,
+                                    showNewDot = it.hasNewChanges,
+                                )
+                            }
+                            null -> {}
+                        }
                     }
-                    is FooterTextButtonModel.FooterForegroundServicesButtonModel -> {
-                        TextButtonContent(
-                            it.icon,
-                            it.text,
-                            showChevron = onClick != null,
-                            showNewDot = it.hasNewChanges,
-                        )
-                    }
-                    null -> {}
                 }
             }
         }
@@ -410,14 +423,16 @@ private fun ForegroundServicesNumberButton(
                 { expandable -> onClick(context, expandable) }
             }
 
-        NumberButton(
-            it.model.foregroundServicesCount,
-            contentDescription = it.model.text,
-            showNewDot = it.model.hasNewChanges,
-            onClick = onClick,
-            useModifierBasedExpandable,
-            modifier = Modifier.graphicsLayer { this.alpha = alpha },
-        )
+        GlassFade({ alpha }) {
+            NumberButton(
+                it.model.foregroundServicesCount,
+                contentDescription = it.model.text,
+                showNewDot = it.model.hasNewChanges,
+                onClick = onClick,
+                useModifierBasedExpandable,
+                modifier = Modifier.graphicsLayer { this.alpha = alpha },
+            )
+        }
     }
 }
 
@@ -447,7 +462,15 @@ private fun IconButton(
         modifier = modifier,
         useModifierBasedImplementation = useModifierBasedExpandable,
     ) {
-        FooterIcon(model.icon, Modifier.size(20.dp), colors.icon)
+        // Inside, as the expandable is larger than the button for its touch target.
+        Box(
+            Modifier.size(FooterButtonHeight).then(
+                if (colors.background.alpha == 0f) Modifier else Modifier.glassButton(CircleShape)
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            FooterIcon(model.icon, Modifier.size(20.dp), colors.icon)
+        }
     }
 }
 
@@ -492,6 +515,7 @@ private fun NumberButton(
             Box(
                 Modifier.fillMaxSize()
                     .clip(CircleShape)
+                    .glassButton(CircleShape)
                     .indication(interactionSource, LocalIndication.current)
             ) {
                 Text(
@@ -576,7 +600,9 @@ private fun TextButton(
         useModifierBasedImplementation = useModifierBasedExpandable,
     ) {
         Row(
-            Modifier.padding(horizontal = dimensionResource(R.dimen.qs_footer_padding)),
+            Modifier.heightIn(min = FooterButtonHeight)
+                .glassButton(CircleShape)
+                .padding(horizontal = dimensionResource(R.dimen.qs_footer_padding)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(icon, Modifier.padding(end = 12.dp).size(20.dp), colors.content)
@@ -681,6 +707,7 @@ private fun Modifier.animatedScaledHeight(scale: () -> Float): Modifier {
 @Composable
 @ReadOnlyComposable
 private fun textButtonColors(): TextButtonColors {
+    if (hasGlassButtons()) return FooterActionsDefaults.glassTextButtonColors()
     return if (notificationShadeBlur()) {
         FooterActionsDefaults.blurTextButtonColors()
     } else {
@@ -691,6 +718,7 @@ private fun textButtonColors(): TextButtonColors {
 @Composable
 @ReadOnlyComposable
 private fun numberButtonColors(): TextButtonColors {
+    if (hasGlassButtons()) return FooterActionsDefaults.glassTextButtonColors()
     return if (notificationShadeBlur()) {
         FooterActionsDefaults.blurTextButtonColors()
     } else {
@@ -701,6 +729,21 @@ private fun numberButtonColors(): TextButtonColors {
 @Composable
 @ReadOnlyComposable
 private fun buttonColorsForModel(footerAction: FooterActionsButtonViewModel): ButtonColors {
+    val colors = solidButtonColors(footerAction)
+    val background = colors.background
+    // A style without a surface under its buttons has none on the glass either.
+    if (!hasGlassButtons() || background.alpha == 0f) return colors
+    val power = footerAction is FooterActionsButtonViewModel.PowerActionViewModel
+    return colors.copy(
+        background =
+            if (power) background.copy(alpha = background.alpha * GlassButtonOnAlpha)
+            else LiquidGlassControl
+    )
+}
+
+@Composable
+@ReadOnlyComposable
+private fun solidButtonColors(footerAction: FooterActionsButtonViewModel): ButtonColors {
     styledButtonColors(footerAction)?.let {
         return it
     }
@@ -840,6 +883,15 @@ private object FooterActionsDefaults {
         TextButtonColors(
             content = MaterialTheme.colorScheme.onSurface,
             background = offTileSurface(),
+            border = null,
+        )
+
+    @Composable
+    @ReadOnlyComposable
+    fun glassTextButtonColors(): TextButtonColors =
+        TextButtonColors(
+            content = MaterialTheme.colorScheme.onSurface,
+            background = LiquidGlassControl,
             border = null,
         )
 
