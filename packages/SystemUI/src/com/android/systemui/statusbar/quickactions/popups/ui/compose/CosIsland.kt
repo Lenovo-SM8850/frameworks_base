@@ -79,14 +79,13 @@ internal object CosIsland {
     val ExtraWidth = 16.dp
 
     val SwitchWidth = 80.dp
+    val SwitchSlide = 28.dp
 
     val StrokeWidth = 1.3.dp
     val StrokeColor = Color(0x40959595)
     val ContentBlur = 9.dp
 
     val Move = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
-    val SwitchGrow = CubicBezierEasing(0.17f, 0.23f, 0.83f, 0.95f)
-    val SwitchSettle = CubicBezierEasing(0.17f, 0.56f, 0.1f, 1f)
     private val PressDown = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
     private val PressUp = CubicBezierEasing(0f, 0f, 0.2f, 1f)
 
@@ -153,6 +152,10 @@ internal fun CosIslandShell(
     modifier: Modifier = Modifier,
     rim: IslandRim? = null,
     popupOwnsShell: Boolean,
+    /** The way the content moves in a switch: -1 for left, 1 for right, 0 for in place. */
+    slide: Int = 0,
+    /** How far a finger has moved the content. */
+    pull: () -> Float = { 0f },
     content: @Composable (Boolean) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -163,12 +166,15 @@ internal fun CosIslandShell(
     val extraPx = with(density) { CosIsland.ExtraWidth.toPx() }
     val switchPx = with(density) { CosIsland.SwitchWidth.toPx() }
     val blurPx = with(density) { CosIsland.ContentBlur.toPx() }
+    val slidePx = with(density) { CosIsland.SwitchSlide.toPx() }
+    val currentSlide by rememberUpdatedState(slide)
 
     val width = remember { Animatable(0f) }
     val height = remember { Animatable(0f) }
     val scale = remember { Animatable(0f) }
     val alpha = remember { Animatable(0f) }
     val blur = remember { Animatable(blurPx) }
+    val shift = remember { Animatable(0f) }
     val press = remember { Animatable(1f) }
     val surfaceAlpha = remember { Animatable(1f) }
     val motionMutex = remember { MutatorMutex() }
@@ -217,22 +223,30 @@ internal fun CosIslandShell(
     }
 
     suspend fun switchTo(newKey: Any) = coroutineScope {
-        val old = natural.width.toFloat().coerceAtLeast(1f)
-        val close = tween<Float>(200, easing = LinearEasing)
-        launch { width.animateTo(switchPx, close) }
-        launch { height.animateTo(heightPx, close) }
-        launch { blur.animateTo(blurPx, close) }
-        launch { scale.animateTo((switchPx / old).coerceAtMost(1f), close) }
-        alpha.animateTo(0f, close)
-        shownKey = newKey
+        val from = currentSlide * slidePx
+        if (shownKey != newKey) {
+            val old = natural.width.toFloat().coerceAtLeast(1f)
+            // A switch that comes in during another one only has to close what is open.
+            val close = tween<Float>((200 * alpha.value).roundToInt(), easing = LinearEasing)
+            launch { width.animateTo(switchPx, close) }
+            launch { height.animateTo(currentHeightPx, close) }
+            launch { blur.animateTo(blurPx, close) }
+            launch { shift.animateTo(from, close) }
+            launch { scale.animateTo((switchPx / old).coerceAtMost(1f), close) }
+            alpha.animateTo(0f, close)
+            shownKey = newKey
+            shift.snapTo(-from)
+        }
         val target = nextNatural().width.toFloat()
-        scale.snapTo((switchPx / target).coerceAtMost(1f))
-        launch { alpha.animateTo(1f, tween(200, easing = CosIsland.SwitchGrow)) }
-        launch { blur.animateTo(0f, tween(200, easing = CosIsland.SwitchGrow)) }
-        launch { scale.animateTo(1.1f, tween(200, easing = CosIsland.SwitchGrow)) }
-        width.animateTo(target + extraPx, tween(200, easing = CosIsland.SwitchGrow))
-        launch { scale.animateTo(1f, tween(500, easing = CosIsland.SwitchSettle)) }
-        width.animateTo(target, tween(500, easing = CosIsland.SwitchSettle))
+        if (alpha.value == 0f) scale.snapTo((switchPx / target).coerceAtMost(1f))
+        launch { height.animateTo(currentHeightPx, tween(200, easing = CosIsland.Move)) }
+        launch { shift.animateTo(0f, tween(400, easing = CosIsland.Move)) }
+        launch { alpha.animateTo(1f, tween(200, easing = CosIsland.Move)) }
+        launch { blur.animateTo(0f, tween(200, easing = CosIsland.Move)) }
+        launch { scale.animateTo((target + extraPx) / target, tween(200, easing = CosIsland.Move)) }
+        width.animateTo(target + extraPx, tween(200, easing = CosIsland.Move))
+        launch { scale.animateTo(1f, tween(500, easing = CosIsland.Move)) }
+        width.animateTo(target, tween(500, easing = CosIsland.Move))
     }
 
     suspend fun fadeSurfaceTo(target: Float) {
@@ -256,9 +270,12 @@ internal fun CosIslandShell(
                                 disappear()
                                 currentOnGone()
                             }
-                            newKey != shownKey && alpha.value > 0.5f -> switchTo(newKey)
+                            width.value > holePx &&
+                                (newKey != shownKey || alpha.value < 1f || scale.value != 1f) ->
+                                switchTo(newKey)
                             else -> {
                                 shownKey = newKey
+                                shift.snapTo(0f)
                                 if (reducedMotion && width.value < 1f) surfaceAlpha.snapTo(0f)
                                 if (alpha.value < 1f || width.value < 1f) appear()
                             }
@@ -317,6 +334,7 @@ internal fun CosIslandShell(
                         .graphicsLayer {
                             scaleX = scale.value
                             scaleY = scale.value
+                            translationX = shift.value + pull()
                             this.alpha = alpha.value
                             val radius = blur.value
                             renderEffect =

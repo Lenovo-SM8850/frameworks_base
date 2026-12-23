@@ -52,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,8 +73,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -83,6 +82,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
@@ -160,6 +160,8 @@ private class IslandBoundsHold(var rotation: Int) {
  * With a [sideEdge] camera the island is docked to the left or right edge, so the popup opens
  * beside the pill instead: next to it on the inner side and centered on the camera, growing out
  * of the pill from that edge.
+ *
+ * Swiping a single card sideways puts its activity away, as in [IslandCardStack].
  */
 @Composable
 fun StatusBarPopup(
@@ -201,6 +203,19 @@ fun StatusBarPopup(
     val sideMarginPx = with(density) { 4.dp.roundToPx() }
     val edgePaddingPx = with(density) { PopupEdgePadding.roundToPx() }
     val cardLayout = rememberIslandCardLayout()
+    // Room in the window for a card to move aside in before it is cut off.
+    val swipeRoom =
+        if (stacked || sideEdge != null) {
+            0.dp
+        } else {
+            val screen = LocalConfiguration.current.screenWidthDp.dp
+            val center =
+                with(density) { (anchorCenterX ?: chipBoundsInScreen?.center?.x)?.toDp() }
+                    ?: (screen / 2)
+            // As much on both sides, so the card stays under the island.
+            (minOf(center, screen - center) - StackMaxWidth / 2 - cardLayout.sideMargin)
+                .coerceIn(0.dp, SwipeRoomMax)
+        }
     val topOffsetPx = with(density) { cardLayout.topOffset.roundToPx() }
     val cameraBottomPx =
         LocalView.current.rootWindowInsets?.displayCutout?.let { cutout ->
@@ -314,7 +329,12 @@ fun StatusBarPopup(
         val popupView = LocalView.current
         IslandPopupSystemDialogs { viewModel.hidePopup() }
         val extraBottom = if (fluid) with(density) { (FluidBottomSpace - PopupEdgePadding).roundToPx() } else 0
-        IslandPopupGestureInsets(appHandleBounds, headroom, extraBottom)
+        IslandPopupGestureInsets(
+            appHandleBounds,
+            headroom,
+            extraBottom,
+            with(density) { swipeRoom.roundToPx() },
+        )
         // Let the popup window reach into the camera cutout so it can open from the island.
         DisposableEffect(popupView) {
             val root = popupView.rootView
@@ -384,8 +404,17 @@ fun StatusBarPopup(
         val cardShiftX = remember { Animatable(0f) }
         val reveal = remember { Animatable(1f) }
         val veil = remember { Animatable(0f) }
+        // Another activity can take over the open popup, and must not get the swipe on this one.
+        val swipe =
+            key(viewModel.chipId) {
+                rememberIslandCardSwipe {
+                    viewModel.onDismissed?.invoke() ?: viewModel.hide()
+                    viewModel.hidePopup()
+                }
+            }
+        LaunchedEffect(isVisible, swipe) { if (isVisible) swipe.reset() }
         // The window blur ignores the veil and the layer alpha, so it fades with them.
-        val glassAlpha = remember { { alpha.value * (1f - veil.value) } }
+        val glassAlpha = remember(swipe) { { alpha.value * (1f - veil.value) * swipe.alpha } }
         val cosCornerPx = with(density) { CosCardCorner.toPx() }
         // Fluid motion: 0 is the island capsule, 1 the full card; the spring may pass 1.
         val widthProgress = remember { Animatable(1f) }
@@ -415,6 +444,11 @@ fun StatusBarPopup(
         // The card grows out of where the chip was, so it waits for its own bounds.
         val cosReady = cos && popupBoundsInScreen != null
         LaunchedEffect(isVisible, cosReady, fluid) {
+            if (!isVisible && swipe.gone) {
+                // Nothing is left to close, and the window would only be in the way of touches.
+                finishClose()
+                return@LaunchedEffect
+            }
             if (fluid) {
                 if (isVisible && popupBoundsInScreen != null) {
                     // The island itself grows into the card: black at first, its content
@@ -613,8 +647,8 @@ fun StatusBarPopup(
             Box(
                 modifier =
                     Modifier.padding(
-                            start = cardLayout.sideMargin,
-                            end = cardLayout.sideMargin,
+                            start = cardLayout.sideMargin + swipeRoom,
+                            end = cardLayout.sideMargin + swipeRoom,
                             top = PopupEdgePadding + with(density) { headroom.toDp() },
                             bottom = if (fluid) FluidBottomSpace else PopupEdgePadding,
                         )
@@ -622,6 +656,10 @@ fun StatusBarPopup(
                         .onGloballyPositioned { coordinates ->
                             popupBoundsInScreen = coordinates.boundsInScreen(popupView)
                         }
+                        .then(
+                            if (stacked) Modifier
+                            else Modifier.islandCardSwipe(swipe, enabled = isVisible)
+                        )
                         .graphicsLayer {
                             this.scaleX = scaleX.value
                             this.scaleY = scaleY.value
@@ -752,6 +790,7 @@ fun StatusBarPopup(
 }
 
 private val PopupEdgePadding = 8.dp
+private val SwipeRoomMax = 96.dp
 
 internal val CosCardEase = CubicBezierEasing(0.33f, 0f, 0.67f, 1f)
 private val CosCardMove = CubicBezierEasing(0.6f, 0f, 0.1f, 1f)
@@ -810,12 +849,6 @@ private class CosRevealShape(
         val r = minOf(cornerPx, w / 2f, h / 2f)
         return Outline.Rounded(RoundRect(left, top, left + w, top + h, CornerRadius(r)))
     }
-}
-
-private fun LayoutCoordinates.boundsInScreen(view: android.view.View): Rect {
-    val location = IntArray(2)
-    view.getLocationOnScreen(location)
-    return boundsInRoot().translate(Offset(location[0].toFloat(), location[1].toFloat()))
 }
 
 /** Renders the per-feature card for [viewModel]; the single popup and the card stack show these. */
@@ -936,16 +969,17 @@ internal fun IslandPopupGestureInsets(
     appHandleBounds: List<android.graphics.Rect>,
     topInset: Int = 0,
     bottomInset: Int = 0,
+    sideInset: Int = 0,
 ) {
     val view = LocalView.current
     val handles by rememberUpdatedState(appHandleBounds)
-    DisposableEffect(view, topInset, bottomInset) {
+    DisposableEffect(view, topInset, bottomInset, sideInset) {
         val listener =
             ViewTreeObserver.OnComputeInternalInsetsListener { info ->
                 // Home starts below the popup even when the window covers the whole screen.
                 info.setTouchableInsets(ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_REGION)
                 val bottom = minOf(view.height - bottomInset, islandPopupTouchableBottom(view))
-                info.touchableRegion.set(0, topInset, view.width, bottom)
+                info.touchableRegion.set(sideInset, topInset, view.width - sideInset, bottom)
                 excludeIslandAppHandles(info.touchableRegion, view, handles)
             }
         view.viewTreeObserver.addOnComputeInternalInsetsListener(listener)

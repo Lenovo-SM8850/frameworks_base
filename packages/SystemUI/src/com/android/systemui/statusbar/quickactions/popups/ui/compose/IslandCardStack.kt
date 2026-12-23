@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -44,6 +45,7 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
@@ -58,6 +60,7 @@ import com.android.systemui.statusbar.quickactions.popups.shared.model.QuickActi
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -184,18 +187,10 @@ private fun StackedCard(
     }
 
     var topInStack by remember { mutableFloatStateOf(0f) }
-    val swipe = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val swipe = rememberIslandCardSwipe(onDismiss)
     val currentOnUsed by rememberUpdatedState(onUsed)
     val interactive by rememberUpdatedState(stackVisible && present)
-    var cardWidth by remember { mutableFloatStateOf(0f) }
-    val cardAlpha = remember {
-        {
-            val swipeFade = if (cardWidth > 0f) 1f - abs(swipe.value) / cardWidth else 1f
-            (open.value * 1.6f).coerceAtMost(1f) * swipeFade.coerceIn(0f, 1f)
-        }
-    }
+    val cardAlpha = remember { { (open.value * 1.6f).coerceAtMost(1f) * swipe.alpha } }
     val parentGlassAlpha = LocalIslandGlassAlpha.current
 
     AnimatedVisibility(
@@ -215,7 +210,7 @@ private fun StackedCard(
             modifier =
                 Modifier.fillMaxWidth()
                     .padding(bottom = StackGap)
-                    .onSizeChanged { cardWidth = it.width.toFloat() }
+                    .islandCardSwipe(swipe)
                     .graphicsLayer {
                         val f = open.value
                         translationY = -topInStack * (1f - f)
@@ -223,37 +218,7 @@ private fun StackedCard(
                         scaleX = scale
                         scaleY = scale
                         transformOrigin = TransformOrigin(0.5f, 0f)
-                        translationX = swipe.value
-                        alpha = cardAlpha()
-                    }
-                    .pointerInput(chip.chipId) {
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                val width = size.width.toFloat()
-                                val offset = swipe.value
-                                scope.launch {
-                                    if (abs(offset) > width * StackDismissFraction) {
-                                        swipe.animateTo(
-                                            sign(offset) * width,
-                                            tween(180, easing = CosCardEase),
-                                        )
-                                        currentOnDismiss()
-                                    } else {
-                                        swipe.animateTo(
-                                            0f,
-                                            spring(dampingRatio = 0.75f, stiffness = 500f),
-                                        )
-                                    }
-                                }
-                            },
-                            onDragCancel = {
-                                scope.launch { swipe.animateTo(0f, spring(stiffness = 500f)) }
-                            },
-                            onHorizontalDrag = { change, amount ->
-                                change.consume()
-                                scope.launch { swipe.snapTo(swipe.value + amount) }
-                            },
-                        )
+                        alpha = (f * 1.6f).coerceAtMost(1f)
                     }
                     .then(
                         if (onTopCardHeight != null) {
@@ -286,13 +251,98 @@ private fun StackedCard(
 }
 
 private val StackSideMargin = 16.dp
-private val StackMaxWidth = 420.dp
+internal val StackMaxWidth = 420.dp
 private val StackGap = 8.dp
 private val StackVerticalClearance = 96.dp
 private val StackMinHeight = 160.dp
 private const val StackTuckedScale = 0.9f
-private const val StackDismissFraction = 0.3f
 private const val StackStaggerBaseMs = 90L
 private const val StackStaggerMs = 45L
 private const val StackCardInMs = 380
 private const val StackCardOutMs = 260
+
+/** Moves a card aside with the finger, and puts its activity away if it is let go far enough. */
+@Stable
+internal class IslandCardSwipe(private val scope: CoroutineScope, private val onDismiss: () -> Unit) {
+    private val offset = Animatable(0f)
+    var width by mutableFloatStateOf(0f)
+
+    val translation: Float
+        get() = offset.value
+
+    val alpha: Float
+        get() = if (width > 0f) (1f - abs(offset.value) / width).coerceIn(0f, 1f) else 1f
+
+    /** Whether the card was swiped away. */
+    var gone = false
+        private set
+
+    suspend fun reset() {
+        gone = false
+        offset.snapTo(0f)
+    }
+
+    fun dragBy(amount: Float) {
+        scope.launch { offset.snapTo(offset.value + amount) }
+    }
+
+    fun settle() {
+        scope.launch { offset.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = 500f)) }
+    }
+
+    fun release(velocity: Float, flingVelocity: Float, flingDistance: Float) {
+        scope.launch {
+            val at = offset.value
+            val flung =
+                abs(velocity) >= flingVelocity &&
+                    abs(at) >= flingDistance &&
+                    sign(velocity) == sign(at)
+            if (abs(at) > width * CardDismissFraction || flung) {
+                offset.animateTo(sign(at) * width, tween(180, easing = CosCardEase))
+                gone = true
+                onDismiss()
+            } else {
+                settle()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun rememberIslandCardSwipe(onDismiss: () -> Unit): IslandCardSwipe {
+    val scope = rememberCoroutineScope()
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    return remember(scope) { IslandCardSwipe(scope) { currentOnDismiss() } }
+}
+
+internal fun Modifier.islandCardSwipe(swipe: IslandCardSwipe, enabled: Boolean = true): Modifier =
+    onSizeChanged { swipe.width = it.width.toFloat() }
+        .pointerInput(swipe, enabled) {
+            if (!enabled) return@pointerInput
+            val flingVelocity = CardFlingVelocity.toPx()
+            val flingDistance = CardFlingDistance.toPx()
+            val tracker = VelocityTracker()
+            detectHorizontalDragGestures(
+                onDragStart = {
+                    // Another card can have come in at the same size.
+                    swipe.width = size.width.toFloat()
+                    tracker.resetTracking()
+                },
+                onDragEnd = {
+                    swipe.release(tracker.calculateVelocity().x, flingVelocity, flingDistance)
+                },
+                onDragCancel = { swipe.settle() },
+            ) { change, amount ->
+                change.consume()
+                tracker.addPosition(change.uptimeMillis, change.position)
+                swipe.dragBy(amount)
+            }
+        }
+        .graphicsLayer {
+            translationX = swipe.translation
+            alpha = swipe.alpha
+        }
+
+private const val CardDismissFraction = 0.3f
+private val CardFlingVelocity = 600.dp
+private val CardFlingDistance = 16.dp

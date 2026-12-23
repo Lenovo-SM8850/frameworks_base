@@ -1483,7 +1483,7 @@ private fun islandChipAccentFor(content: PopupContentModel): Color? =
         else -> null
     }
 
-private fun LayoutCoordinates.boundsInScreen(view: android.view.View): Rect {
+internal fun LayoutCoordinates.boundsInScreen(view: android.view.View): Rect {
     val location = IntArray(2)
     view.getLocationOnScreen(location)
     return boundsInRoot().translate(Offset(location[0].toFloat(), location[1].toFloat()))
