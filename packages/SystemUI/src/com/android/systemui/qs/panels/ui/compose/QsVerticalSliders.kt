@@ -9,7 +9,8 @@ import android.media.AudioManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -178,8 +180,8 @@ private fun EmptySlider(icon: Painter) {
 
 /**
  * A tall pill that fills linearly from bottom to top over the whole track. The icon tint follows
- * whether the fill covers it so it stays readable down to zero. A drag or tap anywhere sets the
- * level.
+ * whether the fill covers it so it stays readable down to zero. A drag anywhere moves the level
+ * from where it is.
  */
 @Composable
 private fun VerticalSlider(
@@ -196,6 +198,7 @@ private fun VerticalSlider(
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(SliderWidth / 2)
     val clamped = fraction.coerceIn(0f, 1f)
+    val currentFraction by rememberUpdatedState(clamped)
     val currentOnChange by rememberUpdatedState(onChange)
     val currentOnStop by rememberUpdatedState(onStop)
     BoxWithConstraints(
@@ -223,14 +226,18 @@ private fun VerticalSlider(
                             onBlocked()
                             return@awaitEachGesture
                         }
-                        fun at(y: Float) =
-                            if (size.height <= 0) 0f
-                            else ((size.height - y) / size.height).coerceIn(0f, 1f)
-                        var last = at(down.position.y)
-                        currentOnChange(last)
-                        drag(down.id) { change ->
-                            last = at(change.position.y)
+                        var last = currentFraction
+                        fun move(amount: Float) {
+                            last = (last - amount / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
                             currentOnChange(last)
+                        }
+                        val start =
+                            awaitVerticalTouchSlopOrCancellation(down.id) { change, over ->
+                                change.consume()
+                                move(over)
+                            } ?: return@awaitEachGesture
+                        verticalDrag(start.id) { change ->
+                            move(change.positionChange().y)
                             change.consume()
                         }
                         currentOnStop(last)
