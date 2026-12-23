@@ -133,8 +133,6 @@ private const val SHEEN_ALPHA = 0.2f
 private val BLOCK = 6.dp
 private val BLOCK_GAP = 3.dp
 private val ICON_ZONE = 56.dp
-private const val TAP_ICON = -1f
-private const val TAP_NONE = -2f
 
 private val QsVolumeSound.stream: Int
     get() =
@@ -396,7 +394,11 @@ internal class VolumeTileState(
     private val picked: Boolean,
 ) : QsModuleBody {
     val main = channels.first()
-    var tapSpot = TAP_ICON
+    /** Whether the last touch began on the icon. One on the track only moves the level by a drag. */
+    var touchedIcon = true
+
+    /** The level a tap sets, on a pill that cannot be dragged. */
+    var tapLevel: Float? = null
 
     /** The brightness tile while the shade fades around it. */
     val mirrored: Boolean
@@ -414,12 +416,7 @@ internal class VolumeTileState(
     }
 
     fun onTap() {
-        val spot = tapSpot
-        tapSpot = TAP_ICON
-        when {
-            spot == TAP_ICON -> onIcon()
-            spot >= 0f -> main.setFraction(spot)
-        }
+        if (touchedIcon) onIcon() else tapLevel?.let { main.setFraction(it) }
     }
 
     @Composable
@@ -622,7 +619,7 @@ private fun Modifier.verticalLevelDrag(channel: LevelChannel, view: View): Modif
             }
         }
 
-private fun Modifier.tapSpot(
+private fun Modifier.iconTouch(
     state: VolumeTileState,
     vertical: Boolean,
     slides: Boolean,
@@ -633,14 +630,22 @@ private fun Modifier.tapSpot(
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val x = if (rtl) size.width - down.position.x else down.position.x
-            state.tapSpot =
-                when {
-                    vertical && down.position.y > size.height * .7f -> TAP_ICON
-                    vertical && jumps -> (1f - down.position.y / size.height).coerceIn(0f, 1f)
-                    vertical -> TAP_NONE
-                    slides && x > ICON_ZONE.toPx() -> x / size.width
-                    else -> TAP_ICON
+            state.touchedIcon =
+                if (vertical) down.position.y > size.height * .7f
+                else !slides || x <= ICON_ZONE.toPx()
+            // RR: an upright pill in QQS can't be dragged (the drag pulls the shade), so a tap sets it
+            state.tapLevel =
+                if (jumps && !state.touchedIcon) {
+                    (1f - down.position.y / size.height).coerceIn(0f, 1f)
+                } else {
+                    null
                 }
+            // The tile is clicked before this pass. A key or an accessibility action has no touch.
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Final)
+            } while (event.changes.any { it.pressed })
+            state.touchedIcon = true
+            state.tapLevel = null
         }
     }
 
@@ -742,8 +747,7 @@ internal fun volumeLevelModifier(
             }
         }
         .then(drawn)
-        // RR: an upright pill in QQS can't be dragged (the drag pulls the shade), so a tap sets it
-        .tapSpot(state, vertical, filled && !iconOnly, rtl, jumps = vertical && collapsed)
+        .iconTouch(state, vertical, filled && !iconOnly, rtl, jumps = vertical && collapsed)
         .then(
             when {
                 !vertical -> Modifier.horizontalLevelDrag(channel, rtl)
@@ -950,20 +954,9 @@ private fun EndPercent(channel: LevelChannel, parts: VolumeParts) {
     )
 }
 
-private fun Modifier.trackTap(
-    channel: LevelChannel,
-    rtl: Boolean,
-    onLongClick: () -> Unit,
-): Modifier =
-    pointerInput(channel, rtl) {
-        detectTapGestures(
-            onLongPress = { onLongClick() },
-            onTap = { offset ->
-                val x = if (rtl) size.width - offset.x else offset.x
-                channel.setFraction(x / size.width)
-            },
-        )
-    }
+/** Keeps a tap on the track from the tile under it. */
+private fun Modifier.trackTap(channel: LevelChannel, onLongClick: () -> Unit): Modifier =
+    pointerInput(channel) { detectTapGestures(onLongPress = { onLongClick() }) }
 
 @Composable
 private fun VolumeTrack(
@@ -1031,7 +1024,6 @@ private fun VolumeBlocks(
 
 @Composable
 private fun RowContent(channel: LevelChannel, parts: VolumeParts, look: QsVolumeLook) {
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val sliderStyle = qsSliderStyle()
     val base = qsStyleSliderDimensions(sliderStyle, BrightnessSliderDimensions.Default)
     val dimensions =
@@ -1060,7 +1052,7 @@ private fun RowContent(channel: LevelChannel, parts: VolumeParts, look: QsVolume
                         20.dp,
                         Modifier.weight(1f)
                             .fillMaxHeight()
-                            .trackTap(channel, rtl, parts.onLongClick),
+                            .trackTap(channel, parts.onLongClick),
                     )
                 QsVolumeLook.FILL,
                 QsVolumeLook.LIQUID -> Box(Modifier.weight(1f))
@@ -1071,7 +1063,7 @@ private fun RowContent(channel: LevelChannel, parts: VolumeParts, look: QsVolume
                         dimensions,
                         Modifier.weight(1f)
                             .fillMaxHeight()
-                            .trackTap(channel, rtl, parts.onLongClick),
+                            .trackTap(channel, parts.onLongClick),
                     )
             }
             if (
@@ -1088,7 +1080,6 @@ private fun RowContent(channel: LevelChannel, parts: VolumeParts, look: QsVolume
 
 @Composable
 private fun SquareContent(channel: LevelChannel, parts: VolumeParts, look: QsVolumeLook) {
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val sliderStyle = qsSliderStyle()
     val dimensions = qsStyleSliderDimensions(sliderStyle, BrightnessSliderDimensions.Default)
     Column(
@@ -1117,7 +1108,7 @@ private fun SquareContent(channel: LevelChannel, parts: VolumeParts, look: QsVol
                     26.dp,
                     Modifier.fillMaxWidth()
                         .height(32.dp)
-                        .trackTap(channel, rtl, parts.onLongClick),
+                        .trackTap(channel, parts.onLongClick),
                 )
             QsVolumeLook.FILL,
             QsVolumeLook.LIQUID -> Box(Modifier)
@@ -1128,7 +1119,7 @@ private fun SquareContent(channel: LevelChannel, parts: VolumeParts, look: QsVol
                     dimensions,
                     Modifier.fillMaxWidth()
                         .height(maxOf(dimensions.thumbHeight, dimensions.trackHeight))
-                        .trackTap(channel, rtl, parts.onLongClick),
+                        .trackTap(channel, parts.onLongClick),
                 )
         }
     }
@@ -1298,7 +1289,7 @@ private fun ColumnScope.StackRow(
             Modifier.weight(1f)
                 .fillMaxHeight()
                 .horizontalLevelDrag(channel, rtl)
-                .trackTap(channel, rtl, parts.onLongClick),
+                .trackTap(channel, parts.onLongClick),
         )
         if (parts.show != QsVolumeShow.ICON) {
             Box(contentAlignment = Alignment.CenterEnd, modifier = Modifier.width(40.dp)) {

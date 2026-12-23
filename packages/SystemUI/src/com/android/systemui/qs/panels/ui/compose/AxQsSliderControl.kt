@@ -18,6 +18,7 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import com.android.systemui.brightness.ui.compose.DragOnly
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.Flow
 import android.media.AudioManager
@@ -295,17 +296,26 @@ private fun AxQsSlider(
     val sliderScale = if (vertical) sliderHeight / AxSliderTrackHeight else 1f
     val iconSize = if (vertical) AxSliderIconSize * sliderScale else HorizontalSliderIconSize
     if (verticalStyle == AxQsVerticalSliderStyle.FLAT) {
-        AxQsFlatSlider(
+        DragOnly(
             value = value,
-            onValueChange = onValueChange,
-            onValueChangeFinished = onValueChangeFinished,
             valueRange = valueRange,
             enabled = enabled,
             interactionSource = interactionSource,
-            iconOnFill = iconOnFill,
-            icon = { icon(Modifier.size(FlatSliderIconSize).rotate(if (vertical) 90f else 0f)) },
+            onValueChange = onValueChange,
+            onValueChangeFinished = { onValueChangeFinished?.invoke() },
             modifier = modifier,
-        )
+        ) {
+            AxQsFlatSlider(
+                value = value,
+                onValueChange = onValueChange,
+                onValueChangeFinished = onValueChangeFinished,
+                valueRange = valueRange,
+                enabled = enabled,
+                interactionSource = interactionSource,
+                iconOnFill = iconOnFill,
+                icon = { icon(Modifier.size(FlatSliderIconSize).rotate(if (vertical) 90f else 0f)) },
+            )
+        }
         return
     }
     if (vertical && verticalStyle == AxQsVerticalSliderStyle.PLATFORM) {
@@ -327,33 +337,42 @@ private fun AxQsSlider(
                     .padding(framePadding),
             contentAlignment = Alignment.Center,
         ) {
-            PlatformSlider(
+            DragOnly(
                 value = value,
-                onValueChange = onValueChange,
-                onValueChangeFinished = onValueChangeFinished,
                 valueRange = valueRange,
                 enabled = enabled,
                 interactionSource = interactionSource,
-                colors =
-                    PlatformSliderColors(
-                        trackColor = platformTrackColor,
-                        indicatorColor = MaterialTheme.colorScheme.primary,
-                        iconColor = MaterialTheme.colorScheme.onPrimary,
-                        labelColorOnIndicator = MaterialTheme.colorScheme.onPrimary,
-                        labelColorOnTrack = MaterialTheme.colorScheme.onSurface,
-                        disabledTrackColor = platformTrackColor.copy(alpha = 0.38f),
-                        disabledIndicatorColor =
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.38f),
-                        disabledIconColor =
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                        disabledLabelColor =
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                    ),
-                draggingCornersRadius =
-                    PlatformSliderDefaults.DefaultPlatformSliderDraggingCornerRadius * sliderScale,
-                icon = { icon(Modifier.size(iconSize).rotate(90f)) },
+                onValueChange = onValueChange,
+                onValueChangeFinished = { onValueChangeFinished?.invoke() },
                 modifier = Modifier.fillMaxWidth(),
-            )
+            ) {
+                PlatformSlider(
+                    value = value,
+                    onValueChange = onValueChange,
+                    onValueChangeFinished = onValueChangeFinished,
+                    valueRange = valueRange,
+                    enabled = enabled,
+                    interactionSource = interactionSource,
+                    colors =
+                        PlatformSliderColors(
+                            trackColor = platformTrackColor,
+                            indicatorColor = MaterialTheme.colorScheme.primary,
+                            iconColor = MaterialTheme.colorScheme.onPrimary,
+                            labelColorOnIndicator = MaterialTheme.colorScheme.onPrimary,
+                            labelColorOnTrack = MaterialTheme.colorScheme.onSurface,
+                            disabledTrackColor = platformTrackColor.copy(alpha = 0.38f),
+                            disabledIndicatorColor =
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.38f),
+                            disabledIconColor =
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                            disabledLabelColor =
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                        ),
+                    draggingCornersRadius =
+                        PlatformSliderDefaults.DefaultPlatformSliderDraggingCornerRadius * sliderScale,
+                    icon = { icon(Modifier.size(iconSize).rotate(90f)) },
+                )
+            }
         }
         return
     }
@@ -383,62 +402,71 @@ private fun AxQsSlider(
         if (vertical) sliderHeight / VERTICAL_SLIDER_CORNER_DIVISOR
         else HorizontalSliderCornerRadius
     val trackShape = if (vertical) VerticalSliderShape else HorizontalSliderShape
-    Slider(
+    DragOnly(
         value = value,
-        onValueChange = onValueChange,
-        onValueChangeFinished = onValueChangeFinished,
         valueRange = valueRange,
         enabled = enabled,
         interactionSource = interactionSource,
-        colors = colors,
+        onValueChange = onValueChange,
+        onValueChangeFinished = { onValueChangeFinished?.invoke() },
         modifier = modifier,
-        thumb = {
-            SliderDefaults.Thumb(
-                interactionSource = interactionSource,
-                enabled = enabled,
-                colors = colors,
-                thumbSize = thumbSize,
-            )
-        },
-        track = { sliderState ->
-            SliderTrack(
-                sliderState = sliderState,
-                isEnabled = enabled,
-                colors = colors,
-                trackCornerSize = trackCornerSize,
-                trackInsideCornerSize = AxSliderTrackInsideCornerRadius,
-                thumbTrackGapSize = AxSliderThumbTrackGap,
-                trackSize = sliderHeight,
-                modifier = Modifier.background(trackBackgroundColor, trackShape),
-                activeTrackEndIcon = { iconsState ->
-                    AxQsSliderIcon(
-                        visible =
-                            if (vertical) {
-                                iconsState.isActiveTrackEndIconVisible
-                            } else {
-                                !iconsState.isInactiveTrackEndIconVisible
-                            },
-                        vertical = vertical,
-                        size = iconSize,
-                        icon = icon,
-                    )
-                },
-                inactiveTrackEndIcon = { iconsState ->
-                    AxQsSliderIcon(
-                        visible =
-                            if (vertical) {
-                                !iconsState.isActiveTrackEndIconVisible
-                            } else {
-                                iconsState.isInactiveTrackEndIconVisible
-                            },
-                        vertical = vertical,
-                        size = iconSize,
-                        icon = icon,
-                    )
-                },
-            )
-        },
-    )
+    ) {
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
+            valueRange = valueRange,
+            enabled = enabled,
+            interactionSource = interactionSource,
+            colors = colors,
+            thumb = {
+                SliderDefaults.Thumb(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    colors = colors,
+                    thumbSize = thumbSize,
+                )
+            },
+            track = { sliderState ->
+                SliderTrack(
+                    sliderState = sliderState,
+                    isEnabled = enabled,
+                    colors = colors,
+                    trackCornerSize = trackCornerSize,
+                    trackInsideCornerSize = AxSliderTrackInsideCornerRadius,
+                    thumbTrackGapSize = AxSliderThumbTrackGap,
+                    trackSize = sliderHeight,
+                    modifier = Modifier.background(trackBackgroundColor, trackShape),
+                    activeTrackEndIcon = { iconsState ->
+                        AxQsSliderIcon(
+                            visible =
+                                if (vertical) {
+                                    iconsState.isActiveTrackEndIconVisible
+                                } else {
+                                    !iconsState.isInactiveTrackEndIconVisible
+                                },
+                            vertical = vertical,
+                            size = iconSize,
+                            icon = icon,
+                        )
+                    },
+                    inactiveTrackEndIcon = { iconsState ->
+                        AxQsSliderIcon(
+                            visible =
+                                if (vertical) {
+                                    !iconsState.isActiveTrackEndIconVisible
+                                } else {
+                                    iconsState.isInactiveTrackEndIconVisible
+                                },
+                            vertical = vertical,
+                            size = iconSize,
+                            icon = icon,
+                        )
+                    },
+                )
+            },
+        )
+    }
 }
 
 /** A capsule without a thumb: the fill ends in a flat edge where the finger is. */
