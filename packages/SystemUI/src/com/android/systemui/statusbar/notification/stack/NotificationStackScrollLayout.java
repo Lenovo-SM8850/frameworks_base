@@ -70,6 +70,8 @@ import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.os.Trace;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.util.AttributeSet;
 import android.util.IndentingPrintWriter;
 import android.util.Log;
@@ -107,6 +109,7 @@ import com.android.systemui.dump.util.DumpUtilsKt;
 import com.android.systemui.headline.shared.StatusBarHeadline;
 import com.android.systemui.notifications.intelligence.rules.shared.NmContextualDisplayLaunch;
 import com.android.systemui.notifications.ui.YSpace;
+import com.android.systemui.qs.panels.shared.model.ModularQsStyle;
 import com.android.systemui.qs.shared.style.LiquidGlass;
 import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.qs.shared.style.NotificationGlass;
@@ -1454,8 +1457,13 @@ public class NotificationStackScrollLayout
     @Override
     public void updateStackBounds(@NonNull YSpace stackBounds) {
         if (SceneContainerFlag.isUnexpectedlyInLegacyMode()) return;
-        if (!mAmbientState.getStackBounds().equals(stackBounds)) {
+        final YSpace oldBounds = mAmbientState.getStackBounds();
+        if (!oldBounds.equals(stackBounds)) {
+            final boolean onlyMoved = Math.abs((stackBounds.bottom - stackBounds.top)
+                    - (oldBounds.bottom - oldBounds.top)) < 1f;
             mAmbientState.setStackBounds(stackBounds);
+            // How far a footer at the bottom stays over the cutoff follows the bounds.
+            setFooterAtBottom(mAmbientState.isFooterAtBottom(), onlyMoved);
             updateStackEndHeightAndStackHeight(mAmbientState.getExpansionFraction());
             requestChildrenUpdate();
         }
@@ -1947,7 +1955,9 @@ public class NotificationStackScrollLayout
             height = mScrollViewFields.intrinsicStackHeight;
         } else {
             height = Math.max(0f,
-                    mAmbientState.getStackCutoff() - mAmbientState.getStackScrollTop());
+                    mAmbientState.getStackCutoff() - mAmbientState.getStackScrollTop()
+                            - (isFooterBelow() ? mFooterView.getIntrinsicHeight()
+                                    + mAmbientState.getFooterBottomSpace() : 0));
         }
         mAmbientState.setStackEndHeight(height);
         return height;
@@ -2476,6 +2486,9 @@ public class NotificationStackScrollLayout
             // update bottom inset e.g. after rotation
             updateImeInset(insets);
         }
+        if (SceneContainerFlag.isEnabled()) {
+            setFooterAtBottom(mAmbientState.isFooterAtBottom());
+        }
         return insets;
     }
 
@@ -2981,8 +2994,11 @@ public class NotificationStackScrollLayout
                 shelfIntrinsicHeight,
                 "updateIntrinsicStackHeight"
         );
-        if (mScrollViewFields.intrinsicStackHeight != notificationsHeight) {
-            mScrollViewFields.intrinsicStackHeight = notificationsHeight;
+        // Scrolled to the end, the last notification still ends above a footer at the bottom.
+        final int stackHeight = notificationsHeight + (isFooterBelow()
+                && mMaxDisplayedNotifications == -1 ? mFooterContentSpace : 0);
+        if (mScrollViewFields.intrinsicStackHeight != stackHeight) {
+            mScrollViewFields.intrinsicStackHeight = stackHeight;
             notifyStackHeightChangedListeners();
         }
     }
@@ -5818,6 +5834,102 @@ public class NotificationStackScrollLayout
         }
     }
 
+    /**
+     * What the content leaves free at its end for a footer at the bottom. Unlike the space the
+     * footer has over the stack cutoff, it does not follow an overscroll: the content would get
+     * shorter with each one, and the swipe would scroll it again instead of closing the shade.
+     */
+    private int mFooterContentSpace;
+
+    /** Whether the footer is up and at the bottom of the screen. */
+    private boolean isFooterBelow() {
+        return mAmbientState.isFooterAtBottom() && mFooterView != null
+                && mFooterView.getVisibility() != View.GONE;
+    }
+
+    private int getNavigationBarHeight() {
+        final WindowInsets insets = getRootWindowInsets();
+        return insets == null ? 0 : insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+    }
+
+    /** How much of the end of the shade is below this view, by its margin and that padding. */
+    private int getSpaceBelow() {
+        return (getLayoutParams() instanceof MarginLayoutParams params ? params.bottomMargin : 0)
+                + (getParent() instanceof View parent ? parent.getPaddingBottom() : 0);
+    }
+
+    /** Whether the stack is in a panel of its own, which has a padding at its end. */
+    private boolean isDualShade() {
+        return !mScrollViewFields.useAccordionExpansion;
+    }
+
+    /** Where a footer at the bottom ends, to be over the navigation bar. */
+    private int getFooterLowestEnd() {
+        final int gap = getResources().getDimensionPixelSize(
+                LiquidGlassShade.isColorOsShade(mContext)
+                        ? R.dimen.coloros_footer_margin_bottom : R.dimen.oneui_footer_margin_bottom);
+        // The space below this view already keeps it over the screen's end.
+        return getHeight() - Math.max(0, getNavigationBarHeight() + gap - getSpaceBelow());
+    }
+
+    /** How far over the stack cutoff a footer at the bottom ends. */
+    private int getFooterBottomSpace() {
+        if (getHeight() == 0) return 0;
+        // A stack below the screen, as in the open Quick Settings, takes the footer along: over
+        // the end of the screen it would leave no height, and the shelf would show over the stack.
+        final YSpace bounds = mAmbientState.getStackBounds();
+        final int highest = Math.round(bounds.top)
+                + (mFooterView == null ? 0 : mFooterView.getIntrinsicHeight())
+                + (mShelf == null ? 0 : mShelf.getIntrinsicHeight());
+        return Math.max(0, Math.round(bounds.bottom) - Math.max(getFooterLowestEnd(), highest));
+    }
+
+    /** One UI and ColorOS keep the footer at the bottom of the screen. */
+    void updateFooterStyle() {
+        if (!SceneContainerFlag.isEnabled()) return;
+        setFooterAtBottom(LiquidGlassShade.isColorOsShade(mContext)
+                || Settings.System.getIntForUser(mContext.getContentResolver(),
+                        Settings.System.QS_PANEL_STYLE, 0, UserHandle.USER_CURRENT)
+                        == ModularQsStyle.ONE_UI.getSettingValue());
+    }
+
+    /**
+     * Keeps the footer at the bottom of the screen instead of under the last notification. The
+     * notifications and the shelf end above it.
+     */
+    private void setFooterAtBottom(boolean footerAtBottom) {
+        setFooterAtBottom(footerAtBottom, false /* onlyMoved */);
+    }
+
+    /** {@code onlyMoved} is whether this is for stack bounds of the same height as before. */
+    private void setFooterAtBottom(boolean footerAtBottom, boolean onlyMoved) {
+        final int space = footerAtBottom ? getFooterBottomSpace() : 0;
+        // Where the stack ends at rest. With more than the space from there, the bounce of an
+        // overscroll would make the content longer, and the next swipe would scroll there instead
+        // of closing the shade.
+        final int stackEnd = getHeight() + getSpaceBelow() - getNavigationBarHeight()
+                - (isDualShade() ? getResources().getDimensionPixelSize(
+                        R.dimen.notification_side_paddings_dual) : 0);
+        int contentSpace = Math.min(space, Math.max(0, stackEnd - getFooterLowestEnd()));
+        if (onlyMoved) contentSpace = Math.max(contentSpace, mFooterContentSpace);
+        if (mAmbientState.isFooterAtBottom() == footerAtBottom
+                && mAmbientState.getFooterBottomSpace() == space
+                && mFooterContentSpace == contentSpace) {
+            return;
+        }
+        mFooterContentSpace = contentSpace;
+        mAmbientState.setFooterAtBottom(footerAtBottom, space);
+        if (mFooterView != null) {
+            mFooterView.setAtBottom(footerAtBottom);
+        }
+        // The view can be attached before the controller sets it up, which computes the height.
+        if (mNotificationStackSizeCalculator != null) {
+            updateContentHeight();
+            updateStackEndHeightAndStackHeight(mAmbientState.getExpansionFraction());
+        }
+        requestChildrenUpdate();
+    }
+
     /** Bind the {@link FooterView} to the NSSL. */
     public void setFooterView(@NonNull FooterView footerView) {
         int index = -1;
@@ -5826,6 +5938,7 @@ public class NotificationStackScrollLayout
             removeView(mFooterView);
         }
         mFooterView = footerView;
+        mFooterView.setAtBottom(mAmbientState.isFooterAtBottom());
         addView(mFooterView, index);
     }
 
@@ -5910,6 +6023,10 @@ public class NotificationStackScrollLayout
             if (child.getVisibility() != View.GONE) {
                 float childTop = child.getY();
                 if (childTop > touchY) {
+                    if (child == mFooterView && mAmbientState.isFooterAtBottom()) {
+                        // There can be empty space between it and the last notification
+                        continue;
+                    }
                     // we are above a notification entirely let's abort
                     return false;
                 }
@@ -7214,6 +7331,7 @@ public class NotificationStackScrollLayout
     public void setUseAccordionExpansion(boolean useAccordion) {
         if (SceneContainerFlag.isUnexpectedlyInLegacyMode()) return;
         mScrollViewFields.useAccordionExpansion = useAccordion;
+        setFooterAtBottom(mAmbientState.isFooterAtBottom());
     }
 
     private void updateDismissBehavior() {
@@ -7379,6 +7497,7 @@ public class NotificationStackScrollLayout
         super.onAttachedToWindow();
         NotificationGlass.addListener(mContext, mGlassLookListener);
         updateHeaderBlurEnabled();
+        updateFooterStyle();
     }
 
     @Override
@@ -7393,6 +7512,7 @@ public class NotificationStackScrollLayout
 
     private void onGlassLookChanged() {
         updateHeaderBlurEnabled();
+        updateFooterStyle();
         // Liquid Glass sets the cards further apart.
         reinitView();
         for (int i = 0; i < getChildCount(); i++) {

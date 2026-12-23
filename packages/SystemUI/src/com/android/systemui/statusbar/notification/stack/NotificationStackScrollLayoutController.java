@@ -405,6 +405,7 @@ public class NotificationStackScrollLayoutController implements Dumpable {
         public void onUserChanged(int userId) {
             updateSensitivenessWithAnimation(false);
             mHistoryEnabled = null;
+            mView.updateFooterStyle();
         }
     };
 

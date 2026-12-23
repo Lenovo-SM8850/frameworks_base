@@ -41,6 +41,7 @@ import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.Drawable;
+import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.util.IndentingPrintWriter;
 import android.view.View;
@@ -84,14 +85,20 @@ public class FooterView extends StackScrollerDecorView {
     private OnClickListener mClearAllButtonClickListener;
 
     /**
-     * Whether the ColorOS shade is up, where the footer is a round X under the notifications that
-     * clears them, as on ColorOS, with the settings and history buttons left out.
+     * Whether the ColorOS shade is up, where the footer is a round X in the middle that clears the
+     * notifications, with the settings and history buttons left out.
      */
     private boolean mColorOSClearAll;
+    /**
+     * Whether the footer stays at the bottom of the screen, where it is a button with the name of
+     * the settings at the start and the one to clear all at the end, without the history button.
+     */
+    private boolean mAtBottom;
     private boolean mSettingsButtonVisible = true;
     private boolean mHistoryButtonVisible = true;
-    /** The layout params of the stock Clear all button, back when the ColorOS shade goes. */
+    /** The layout params of the stock buttons, back when neither of the other footers is up. */
     private ConstraintLayout.LayoutParams mClearAllParams;
+    private ConstraintLayout.LayoutParams mSettingsParams;
 
     /** How much of the text color the ColorOS clear all button fills with. */
     private static final int COLOROS_CLEAR_ALL_FILL_ALPHA = 0x24;
@@ -144,30 +151,79 @@ public class FooterView extends StackScrollerDecorView {
         mSettingsButton.setVisibility(
                 mSettingsButtonVisible && !mColorOSClearAll ? View.VISIBLE : View.GONE);
         mHistoryButton.setVisibility(
-                mHistoryButtonVisible && !mColorOSClearAll ? View.VISIBLE : View.GONE);
+                mHistoryButtonVisible && !mColorOSClearAll && !mAtBottom
+                        ? View.VISIBLE : View.GONE);
+    }
+
+    /** See {@link #mAtBottom}. */
+    public void setAtBottom(boolean atBottom) {
+        if (mAtBottom == atBottom) return;
+        mAtBottom = atBottom;
+        if (isInLayout()) {
+            // The buttons would keep the place and size they have until something else changes.
+            post(this::updateAtBottom);
+        } else {
+            updateAtBottom();
+        }
+    }
+
+    private void updateAtBottom() {
+        updateButtonLayout();
+        updateSettingsButton();
+        updateButtonVisibility();
+    }
+
+    /** Puts the buttons where the ColorOS shade, the bottom of the screen or neither has them. */
+    private void updateButtonLayout() {
+        final ConstraintLayout.LayoutParams clearAll;
+        final ConstraintLayout.LayoutParams settings =
+                new ConstraintLayout.LayoutParams(mSettingsParams);
+        if (mColorOSClearAll) {
+            final Resources res = getResources();
+            clearAll = new ConstraintLayout.LayoutParams(
+                    res.getDimensionPixelSize(R.dimen.coloros_footer_clear_all_width),
+                    res.getDimensionPixelSize(R.dimen.coloros_footer_clear_all_height));
+            clearAll.startToStart = ConstraintLayout.LayoutParams.PARENT_ID;
+            clearAll.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID;
+            clearAll.topToTop = ConstraintLayout.LayoutParams.PARENT_ID;
+        } else if (mAtBottom) {
+            // Not a copy of the params of the settings button, as copies share their place.
+            clearAll = new ConstraintLayout.LayoutParams(
+                    mSettingsParams.width, mSettingsParams.height);
+            clearAll.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID;
+            settings.endToEnd = ConstraintLayout.LayoutParams.UNSET;
+            settings.startToStart = ConstraintLayout.LayoutParams.PARENT_ID;
+            // A long name ends before the other button.
+            settings.endToStart = mClearAllButton.getId();
+            settings.constrainedWidth = true;
+            settings.horizontalBias = 0f;
+        } else {
+            clearAll = new ConstraintLayout.LayoutParams(mClearAllParams);
+        }
+        mClearAllButton.setLayoutParams(clearAll);
+        mSettingsButton.setLayoutParams(settings);
+    }
+
+    /** The settings button has its name instead of its icon at the bottom of the screen. */
+    private void updateSettingsButton() {
+        mSettingsButton.setText(mAtBottom
+                ? getContext().getString(R.string.notification_settings_button_description) : "");
+        mSettingsButton.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                mAtBottom ? 0 : R.drawable.notif_footer_btn_settings, 0, 0, 0);
+        mSettingsButton.setSingleLine(mAtBottom);
+        mSettingsButton.setEllipsize(mAtBottom ? TextUtils.TruncateAt.END : null);
     }
 
     /**
-     * Lays the Clear all button out as the round X of the ColorOS shade, centered under the
-     * notifications, or back as the stock button between the history and settings buttons.
+     * Lays the Clear all button out as the round X of the ColorOS shade, in the middle, or back
+     * as the stock button between the history and settings buttons.
      */
     private void updateColorOSStyle() {
         final boolean colorOS = LiquidGlassShade.isColorOsShade(mContext);
         if (colorOS == mColorOSClearAll) return;
         mColorOSClearAll = colorOS;
         mClearAllButton.setPressAnimationEnabled(colorOS);
-        if (colorOS) {
-            final Resources res = getResources();
-            final ConstraintLayout.LayoutParams params = new ConstraintLayout.LayoutParams(
-                    res.getDimensionPixelSize(R.dimen.coloros_footer_clear_all_width),
-                    res.getDimensionPixelSize(R.dimen.coloros_footer_clear_all_height));
-            params.startToStart = ConstraintLayout.LayoutParams.PARENT_ID;
-            params.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID;
-            params.topToTop = ConstraintLayout.LayoutParams.PARENT_ID;
-            mClearAllButton.setLayoutParams(params);
-        } else {
-            mClearAllButton.setLayoutParams(new ConstraintLayout.LayoutParams(mClearAllParams));
-        }
+        updateButtonLayout();
         updateButtonVisibility();
         updateClearAllButtonText();
     }
@@ -329,6 +385,8 @@ public class FooterView extends StackScrollerDecorView {
         mClearAllParams = new ConstraintLayout.LayoutParams(
                 (ConstraintLayout.LayoutParams) mClearAllButton.getLayoutParams());
         mSettingsButton = findViewById(R.id.settings_button);
+        mSettingsParams = new ConstraintLayout.LayoutParams(
+                (ConstraintLayout.LayoutParams) mSettingsButton.getLayoutParams());
         mHistoryButton = findViewById(R.id.history_button);
         mSeenNotifsFooterTextView = findViewById(R.id.unlock_prompt_footer);
         updateContent();
@@ -376,6 +434,7 @@ public class FooterView extends StackScrollerDecorView {
     private void updateContent() {
         updateClearAllButtonText();
         updateClearAllButtonDescription();
+        updateSettingsButton();
         updateMessageString();
         updateMessageIcon();
     }
@@ -445,6 +504,7 @@ public class FooterView extends StackScrollerDecorView {
         mClearAllButton.setTextColor(onSurface);
 
         mSettingsButton.setBackground(settingsBg);
+        mSettingsButton.setTextColor(onSurface);
         mSettingsButton.setCompoundDrawableTintList(ColorStateList.valueOf(onSurface));
 
         mHistoryButton.setBackground(historyBg);

@@ -68,4 +68,7 @@
 
     <!-- Status bar window space below the status bar for the Dynamic Island to wrap the cutout -->
     <dimen name="status_bar_window_island_overflow">8dp</dimen>
+    <!-- How far over the navigation bar the buttons at the bottom of the shade end -->
+    <dimen name="coloros_footer_margin_bottom">32dp</dimen>
+    <dimen name="oneui_footer_margin_bottom">8dp</dimen>
 </resources>

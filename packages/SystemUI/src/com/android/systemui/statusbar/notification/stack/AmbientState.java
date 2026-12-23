@@ -84,6 +84,8 @@ public class AmbientState implements Dumpable {
     private boolean mClearAllInProgress;
     private int mLayoutMinHeight;
     private int mLayoutMaxHeight;
+    private boolean mFooterAtBottom;
+    private int mFooterBottomSpace;
     private NotificationShelf mShelf;
     private int mZDistanceBetweenElements;
     private int mBaseZHeight;
@@ -550,6 +552,21 @@ public class AmbientState implements Dumpable {
         mLayoutHeight = layoutHeight;
     }
 
+    /** Whether the footer stays at the bottom of the screen, with the notifications above it. */
+    public boolean isFooterAtBottom() {
+        return mFooterAtBottom;
+    }
+
+    /** {@code footerBottomSpace} is what such a footer leaves free over the stack cutoff. */
+    public void setFooterAtBottom(boolean footerAtBottom, int footerBottomSpace) {
+        mFooterAtBottom = footerAtBottom;
+        mFooterBottomSpace = footerBottomSpace;
+    }
+
+    public int getFooterBottomSpace() {
+        return mFooterBottomSpace;
+    }
+
     public void setLayoutMaxHeight(int maxLayoutHeight) {
         mLayoutMaxHeight = maxLayoutHeight;
     }
@@ -984,6 +1001,7 @@ public class AmbientState implements Dumpable {
             pw.println("mStackTranslation=" + mStackTranslation);
             pw.println("mLayoutMinHeight=" + mLayoutMinHeight);
             pw.println("mLayoutMaxHeight=" + mLayoutMaxHeight);
+            pw.println("mFooterAtBottom=" + mFooterAtBottom);
             pw.println("mContentHeight=" + mContentHeight);
             pw.println("mAppearFraction=" + mAppearFraction);
             pw.println("mExpandingVelocity=" + mExpandingVelocity);

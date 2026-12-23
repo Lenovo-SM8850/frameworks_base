@@ -69,6 +69,8 @@ import com.android.systemui.notifications.ui.viewmodel.NotificationsShadeOverlay
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenMovableParentKeys
 import com.android.systemui.qs.shared.style.GlassFade
+import com.android.systemui.qs.shared.style.rememberColorOsShade
+import com.android.systemui.qs.shared.style.rememberCosShadeGlass
 import com.android.systemui.res.R
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.shared.model.Overlays
@@ -168,6 +170,11 @@ constructor(
                 }
             }
         val shadeContainerState = remember { ContainerState() }
+        // ColorOS keeps the button that clears the notifications at the bottom of the screen, which
+        // the stack has to reach for that.
+        val isColorOsShade = rememberColorOsShade()
+        val hasNoPanelSurface = rememberCosShadeGlass() && viewModel.isTransparencyEnabled
+        val fillHeight = isColorOsShade && hasNoPanelSurface && !isFullWidth
 
         // The blur regions of the glass do not follow the blur the content gets under the
         // bouncer.
@@ -184,6 +191,7 @@ constructor(
                         .blur("shade-Overlay") { animatedBlurRadiusPx }
                         .container(shadeContainerState),
                 onScrimClicked = viewModel::onScrimClicked,
+                fillSideHeight = fillHeight,
                 onBackgroundPlaced = { bounds, _, _ -> viewModel.onShadeOverlayBoundsChanged(bounds) },
                 backdrop = { QsHeaderImagePanelLayer(qsHeaderImageInteractor) },
                 header = {
@@ -262,6 +270,7 @@ constructor(
                             (shadeDimensions?.contentPaddingBottom ?: notificationStackPadding)
                                 .roundToPx()
                         },
+                        shouldFillMaxHeight = fillHeight,
                         shouldDrawScrimBackground = false,
                         modifier = Modifier.fillMaxWidth(),
                         scrollableContent = {

@@ -269,7 +269,9 @@ public class StackScrollAlgorithm {
 
                 final float shelfTop = shelfState.getYTranslation();
                 final float viewTop = viewState.getYTranslation();
-                if (viewTop >= shelfTop) {
+                final boolean footerBelowShelf =
+                        view instanceof FooterView && ambientState.isFooterAtBottom();
+                if (viewTop >= shelfTop && !footerBelowShelf) {
                     viewState.setAlpha(0, "below shelf");
                 }
             }
@@ -747,10 +749,19 @@ public class StackScrollAlgorithm {
 
         if (view instanceof FooterView) {
             if (SceneContainerFlag.isEnabled()) {
+                final boolean atBottom = ambientState.isFooterAtBottom();
+                if (atBottom) {
+                    // Relative to the top of the stack, which is added below.
+                    viewState.setYTranslation(
+                            ambientState.getStackCutoff() - ambientState.getFooterBottomSpace()
+                                    - view.getIntrinsicHeight() - stackTop,
+                            "StackScrollAlgorithm.updateChild.footerAtBottom");
+                }
                 if (!ambientState.isExpansionChanging()) {
                     final float footerEnd =
                             stackTop + viewState.getYTranslation() + view.getIntrinsicHeight();
-                    final boolean noSpaceForFooter = footerEnd > ambientState.getStackCutoff();
+                    final boolean noSpaceForFooter =
+                            !atBottom && footerEnd > ambientState.getStackCutoff();
                     ((FooterView.FooterViewState) viewState).hideContent =
                             noSpaceForFooter || (ambientState.isClearAllInProgress()
                                     && !hasNonClearableNotifs(algorithmState));

@@ -90,6 +90,8 @@ fun ContentScope.OverlayPanel(
     },
     glassAlpha: () -> Float = { 1f },
     fillHeight: Boolean = false,
+    /** Whether a panel without a visible surface takes the height next to other content too. */
+    fillSideHeight: Boolean = false,
     /** Drawn on the background of the panel, below the header and the content. */
     backdrop: @Composable () -> Unit = {},
     header: @Composable () -> Unit,
@@ -132,7 +134,8 @@ fun ContentScope.OverlayPanel(
                     enableTransparency = enableTransparency,
                     addShadow = addShadow,
                     // Next to other content the panel stays as high as what is in it.
-                    fillHeight = fillHeight && isFullWidth,
+                    fillHeight = if (isFullWidth) fillHeight else fillSideHeight,
+                    onEmptySpaceClicked = onScrimClicked.takeIf { fillSideHeight && !isFullWidth },
                     onBackgroundPlaced = { bounds, topRadius, bottomRadius ->
                         panelBottom.floatValue = bounds.bottom
                         onBackgroundPlaced(bounds, topRadius, bottomRadius)
@@ -166,6 +169,7 @@ fun ContentScope.VerticalExpandContainer(
     onBackgroundPlaced: (bounds: Rect, topRadius: Float, bottomRadius: Float) -> Unit = { _, _, _ ->
     },
     fillHeight: Boolean = false,
+    onEmptySpaceClicked: (() -> Unit)? = null,
     backdrop: @Composable () -> Unit = {},
     header: @Composable (() -> Unit)? = null,
     content: @Composable () -> Unit,
@@ -175,6 +179,7 @@ fun ContentScope.VerticalExpandContainer(
     Panel(
         enableTransparency = enableTransparency,
         spec = panelSpec,
+        onEmptySpaceClicked = onEmptySpaceClicked,
         modifier =
             Modifier.overscroll(verticalOverscrollEffect)
                 .element(panelElement)
@@ -249,6 +254,7 @@ fun ContentScope.VerticalExpandContainer(
 private fun ContentScope.Panel(
     enableTransparency: Boolean,
     spec: VerticalExpandContainerSpec,
+    onEmptySpaceClicked: (() -> Unit)?,
     modifier: Modifier = Modifier,
     backdrop: @Composable () -> Unit,
     header: (@Composable () -> Unit)?,
@@ -264,7 +270,7 @@ private fun ContentScope.Panel(
                     else Colors.panelBackground(enableTransparency),
                     spec,
                 )
-                .consumePanelTaps()
+                .consumePanelTaps(onEmptySpaceClicked)
     ) {
         Box(Modifier.matchParentSize()) { backdrop() }
         Column {
@@ -274,7 +280,8 @@ private fun ContentScope.Panel(
     }
 }
 
-private fun Modifier.consumePanelTaps(): Modifier = this.pointerInput(Unit) { detectTapGestures() }
+private fun Modifier.consumePanelTaps(onTap: (() -> Unit)?): Modifier =
+    pointerInput(onTap) { detectTapGestures(onTap = onTap?.let { { _ -> it() } }) }
 
 @Composable
 @Deprecated(
