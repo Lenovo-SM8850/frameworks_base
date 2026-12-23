@@ -83,6 +83,9 @@ constructor(
     private lateinit var parent: NotificationStackScrollLayout
     private var initialized = false
 
+    /** The colors of the section headers, which new views do not have by themselves. */
+    private var foregroundColors: Pair<Int, Int>? = null
+
     private lateinit var sections: List<NotificationSection>
 
     @VisibleForTesting
@@ -136,6 +139,9 @@ constructor(
         mediaContainerController.reinflateView(parent)
         if (!SceneContainerFlag.isEnabled) {
             keyguardMediaController.attachSinglePaneContainer(mediaControlsView)
+        }
+        foregroundColors?.let { (onSurface, onSurfaceVariant) ->
+            setHeaderForegroundColors(onSurface, onSurfaceVariant)
         }
     }
 
@@ -375,6 +381,7 @@ constructor(
     }
 
     fun setHeaderForegroundColors(@ColorInt onSurface: Int, @ColorInt onSurfaceVariant: Int) {
+        foregroundColors = onSurface to onSurfaceVariant
         peopleHeaderView?.setForegroundColors(onSurface, onSurfaceVariant)
         silentHeaderView?.setForegroundColors(onSurface, onSurfaceVariant)
         alertingHeaderView?.setForegroundColors(onSurface, onSurfaceVariant)
