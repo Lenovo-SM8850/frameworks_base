@@ -226,7 +226,7 @@ fun ContentScope.RemixTile(
                 active && tweaks.onFill == QsOnFill.OUTLINE ->
                     Modifier.styleOutline(true, decorShape, Color.Transparent, 1.5.dp, tone)
                 !active && tweaks.offFill == QsOffFill.OUTLINE ->
-                    Modifier.styleOutline(false, decorShape, Color.White.copy(alpha = .18f), 1.dp)
+                    Modifier.styleOutline(false, decorShape, panelVeil(.18f), 1.dp)
                 repainted -> Modifier
                 paint == QsStyle.REMIX -> Modifier.remixFill(active, see, tone)
                 // Liquid Glass draws its own rim.
@@ -236,12 +236,12 @@ fun ContentScope.RemixTile(
                     Modifier.styleOutline(
                         active,
                         decorShape,
-                        Color.White.copy(alpha = .12f),
+                        panelVeil(.12f),
                         if (active) 1.5.dp else 1.dp,
                         tone,
                     )
                 paint == QsStyle.BLUEPRINT ->
-                    Modifier.styleOutline(active, decorShape, Color.White.copy(alpha = .18f), 1.dp, tone)
+                    Modifier.styleOutline(active, decorShape, panelVeil(.18f), 1.dp, tone)
                 paint == QsStyle.SOFT && tweaks.depth != QsTileDepth.FLAT ->
                     Modifier.softInset(active, decorShape)
                 else -> Modifier

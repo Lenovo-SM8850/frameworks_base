@@ -71,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -93,7 +94,6 @@ import com.android.compose.animation.Expandable
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
 import com.android.compose.modifiers.animatedBackground
-import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.compose.theme.colorAttr
 import com.android.systemui.Flags.notificationShadeBlur
 import com.android.systemui.animation.Expandable
@@ -118,6 +118,9 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.OriginOn
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.OriginVeil
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.inkOn
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.originInk
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.offTileSurface
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.panelVeil
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsStyleScheme
 import com.android.systemui.qs.panels.ui.viewmodel.TextFeedbackViewModel
 import com.android.systemui.qs.shared.ui.QuickSettings
 import com.android.systemui.qs.ui.composable.QuickSettingsTheme
@@ -726,9 +729,8 @@ private fun styledButtonColors(footerAction: FooterActionsButtonViewModel): Butt
     val user = footerAction is FooterActionsButtonViewModel.UserSwitcherViewModel
     val tone = LocalQsTweaks.current.accent?.let { Color(it) }
     val ink = tone?.inkOn()
-    val theme = MaterialTheme.colorScheme
-    val scheme = if (tone == null) theme else theme.copy(primary = tone)
     val style = LocalQsTweaks.current.footerFrom ?: LocalQsStyle.current
+    val scheme = qsStyleScheme(style, tone)
     return when (style) {
         QsStyle.REMIX ->
             if (power) {
@@ -742,7 +744,7 @@ private fun styledButtonColors(footerAction: FooterActionsButtonViewModel): Butt
             } else {
                 ButtonColors(
                     if (user) Color.Unspecified else scheme.onSurface,
-                    Color.White.copy(alpha = .06f),
+                    panelVeil(.06f),
                 )
             }
         QsStyle.CLASSIC ->
@@ -754,15 +756,19 @@ private fun styledButtonColors(footerAction: FooterActionsButtonViewModel): Butt
         QsStyle.NEON,
         QsStyle.BLUEPRINT,
         QsStyle.SOFT -> {
-            val vivid = tone ?: colorResource(android.R.color.system_primary_dark)
+            val vivid = scheme.primary
             val base =
                 when (style) {
-                    QsStyle.NEON -> Color.White.copy(alpha = .04f)
+                    QsStyle.NEON -> panelVeil(.04f)
                     QsStyle.SOFT -> Color(0xFF1C1716)
                     else -> Color.Transparent
                 }
             if (power) {
-                ButtonColors(vivid, if (base == Color.Transparent) base else vivid.copy(alpha = .12f))
+                ButtonColors(
+                    vivid,
+                    if (base == Color.Transparent) base
+                    else vivid.copy(alpha = .12f).compositeOver(base),
+                )
             } else {
                 ButtonColors(if (user) Color.Unspecified else scheme.onSurface, base)
             }
@@ -772,13 +778,13 @@ private fun styledButtonColors(footerAction: FooterActionsButtonViewModel): Butt
         QsStyle.DUO ->
             if (power) {
                 ButtonColors(
-                    ink ?: colorResource(android.R.color.system_on_primary_dark),
-                    tone ?: colorResource(android.R.color.system_primary_dark),
+                    scheme.onPrimary,
+                    scheme.primary,
                 )
             } else {
                 ButtonColors(
                     if (user) Color.Unspecified else scheme.onSurface,
-                    Color.White.copy(alpha = .09f),
+                    panelVeil(.09f),
                 )
             }
         QsStyle.ORIGIN ->
@@ -817,7 +823,7 @@ private object FooterActionsDefaults {
     fun inactiveButtonColors(): ButtonColors =
         ButtonColors(
             icon = MaterialTheme.colorScheme.onSurface,
-            background = LocalAndroidColorScheme.current.surfaceEffect1,
+            background = offTileSurface(),
         )
 
     @Composable
@@ -825,7 +831,7 @@ private object FooterActionsDefaults {
     fun userSwitcherButtonColors(): ButtonColors =
         ButtonColors(
             icon = Color.Unspecified,
-            background = LocalAndroidColorScheme.current.surfaceEffect1,
+            background = offTileSurface(),
         )
 
     @Composable
@@ -833,7 +839,7 @@ private object FooterActionsDefaults {
     fun blurTextButtonColors(): TextButtonColors =
         TextButtonColors(
             content = MaterialTheme.colorScheme.onSurface,
-            background = LocalAndroidColorScheme.current.surfaceEffect1,
+            background = offTileSurface(),
             border = null,
         )
 

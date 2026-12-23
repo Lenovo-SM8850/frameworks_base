@@ -113,6 +113,7 @@ class ModernShadeCarrierGroupMobileView(context: Context, attrs: AttributeSet?) 
                             ) {
                                 iconView.setStaticDrawableColor(fgColor, bgColor)
                                 shadeCarrierBinding.setTextAppearance(style)
+                                textView.setTextColor(fgColor)
                             }
 
                             override fun dispose() {
@@ -182,6 +183,7 @@ class ModernShadeCarrierGroupMobileView(context: Context, attrs: AttributeSet?) 
                             override fun setStyleAndTint(style: Int, fgColor: Int, bgColor: Int) {
                                 iconView.setStaticDrawableColor(fgColor, bgColor)
                                 shadeCarrierBinding.setTextAppearance(style)
+                                textView.setTextColor(fgColor)
                             }
 
                             override fun dispose() {

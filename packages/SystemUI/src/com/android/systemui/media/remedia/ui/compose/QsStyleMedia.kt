@@ -48,6 +48,8 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.OriginOn
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.SoftSurface
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.glassAlphas
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.inkOn
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.panelVeil
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsStyleScheme
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.liquidRim
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.originInk
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.originVeil
@@ -140,14 +142,15 @@ internal fun qsMediaCardGrowsToTall(): Boolean =
 internal fun mediaCardLook(): MediaCardLook? {
     val tweaks = LocalQsTweaks.current
     val tone = tweaks.accent?.let { Color(it) }
-    val theme = MaterialTheme.colorScheme
-    val scheme = if (tone == null) theme else theme.copy(primary = tone, onPrimary = tone.inkOn())
+    val style = LocalQsStyle.current
+    // The Neon card is dark in every theme, as the Soft one is.
+    val scheme = qsStyleScheme(if (style == QsStyle.NEON) QsStyle.SOFT else style, tone)
     val surface = LocalAndroidColorScheme.current.surfaceEffect1
     val art = RoundedCornerShape(14.dp)
     val lock = LocalMediaOnLockscreen.current
-    val vivid = tone ?: colorResource(android.R.color.system_primary_dark)
-    val vividInk = tone?.inkOn() ?: colorResource(android.R.color.system_on_primary_dark)
-    val look: MediaCardLook? = when (LocalQsStyle.current) {
+    val vivid = scheme.primary
+    val vividInk = scheme.onPrimary
+    val look: MediaCardLook? = when (style) {
         QsStyle.STOCK -> null
         QsStyle.REMIX ->
             MediaCardLook(
@@ -164,7 +167,7 @@ internal fun mediaCardLook(): MediaCardLook? {
             )
         QsStyle.COMPACT ->
             MediaCardLook(
-                background = Color.White.copy(alpha = .09f),
+                background = panelVeil(.09f),
                 border = null,
                 radius = if (lock) 32.dp else 30.dp,
                 text = scheme.onSurface,
@@ -178,8 +181,8 @@ internal fun mediaCardLook(): MediaCardLook? {
             )
         QsStyle.GLASS ->
             MediaCardLook(
-                background = Color.White.copy(alpha = .035f),
-                border = Color.White.copy(alpha = .13f),
+                background = panelVeil(.035f),
+                border = panelVeil(.13f),
                 radius = if (lock) 24.dp else 22.dp,
                 text = scheme.onSurface,
                 accent = scheme.primary,
@@ -192,7 +195,7 @@ internal fun mediaCardLook(): MediaCardLook? {
             )
         QsStyle.CLASSIC ->
             MediaCardLook(
-                background = Color.White.copy(alpha = .06f),
+                background = panelVeil(.06f),
                 border = null,
                 radius = 16.dp,
                 text = scheme.onSurface,
@@ -251,7 +254,7 @@ internal fun mediaCardLook(): MediaCardLook? {
         QsStyle.BLUEPRINT ->
             MediaCardLook(
                 background = Color.Transparent,
-                border = Color.White.copy(alpha = .18f),
+                border = panelVeil(.18f),
                 radius = 10.dp,
                 text = scheme.onSurface,
                 accent = vivid,
@@ -267,7 +270,7 @@ internal fun mediaCardLook(): MediaCardLook? {
             )
         QsStyle.DUO ->
             MediaCardLook(
-                background = Color.White.copy(alpha = .07f),
+                background = panelVeil(.07f),
                 border = null,
                 radius = 22.dp,
                 text = scheme.onSurface,
