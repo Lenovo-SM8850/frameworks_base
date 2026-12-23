@@ -369,6 +369,8 @@ public class Clock extends TextView implements
             case STATUS_BAR_AM_PM:
                 mAmPmStyle =
                         TunerService.parseInteger(newValue, AM_PM_STYLE_GONE);
+                // The markers around AM/PM are part of the cached format.
+                mClockFormatString = "";
                 break;
             case STATUS_BAR_CLOCK_DATE_DISPLAY:
                 mClockDateDisplay =
@@ -682,7 +684,15 @@ public class Clock extends TextView implements
             int magic2 = result.indexOf(MAGIC2);
             if (magic1 >= 0 && magic2 > magic1) {
                 if (mAmPmStyle == AM_PM_STYLE_GONE) {
-                    formatted.delete(magic1, magic2 + 1);
+                    int end = magic2 + 1;
+                    // Where AM/PM comes first, the whitespace after it goes with it.
+                    if (magic1 == 0 || UCharacter.isUWhiteSpace(result.charAt(magic1 - 1))) {
+                        while (end < result.length()
+                                && UCharacter.isUWhiteSpace(result.charAt(end))) {
+                            end++;
+                        }
+                    }
+                    formatted.delete(magic1, end);
                 } else {
                     if (mAmPmStyle == AM_PM_STYLE_SMALL) {
                         CharacterStyle style = new RelativeSizeSpan(0.7f);
