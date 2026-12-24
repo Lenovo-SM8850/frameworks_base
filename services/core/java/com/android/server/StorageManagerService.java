@@ -134,6 +134,7 @@ import android.util.ArraySet;
 import android.util.AtomicFile;
 import android.util.DataUnit;
 import android.util.EventLog;
+import android.util.IntArray;
 import android.util.Log;
 import android.util.Pair;
 import android.util.Slog;
@@ -201,6 +202,7 @@ import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.IntPredicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -515,6 +517,8 @@ class StorageManagerService extends IStorageManager.Stub
     @GuardedBy("mAppFuseLock")
     private AppFuseBridge mAppFuseBridge = null;
 
+    /** Maps the profiles that share media with their parent to that parent. */
+    @GuardedBy("mUserSharesMediaWith")
     private final SparseIntArray mUserSharesMediaWith = new SparseIntArray();
 
     /** Matches known application dir paths. The first group contains the generic part of the path,
@@ -951,6 +955,9 @@ class StorageManagerService extends IStorageManager.Stub
                     }
                     mVold.onUserRemoved(userId);
                 }
+                synchronized (mUserSharesMediaWith) {
+                    mUserSharesMediaWith.delete(userId);
+                }
             } catch (Exception e) {
                 Slog.wtf(TAG, e);
             }
@@ -1269,6 +1276,30 @@ class StorageManagerService extends IStorageManager.Stub
         }
     }
 
+    /** Returns the parent of a profile that shares media with it, or the profiles of a parent. */
+    private int[] getUserIdsSharingMediaWith(int userId) {
+        final IntArray userIds = new IntArray();
+        synchronized (mUserSharesMediaWith) {
+            for (int i = 0; i < mUserSharesMediaWith.size(); i++) {
+                final int profileId = mUserSharesMediaWith.keyAt(i);
+                final int parentId = mUserSharesMediaWith.valueAt(i);
+                if (profileId == userId) {
+                    userIds.add(parentId);
+                } else if (parentId == userId) {
+                    userIds.add(profileId);
+                }
+            }
+        }
+        return userIds.toArray();
+    }
+
+    private static boolean isAnyUser(int[] userIds, IntPredicate predicate) {
+        for (int userId : userIds) {
+            if (predicate.test(userId)) return true;
+        }
+        return false;
+    }
+
     private void onUserUnlocking(int userId) {
         Slog.d(TAG, "onUserUnlocking " + userId);
         Trace.instant(Trace.TRACE_TAG_SYSTEM_SERVER, "SMS.onUserUnlocking: " + userId);
@@ -1281,8 +1312,9 @@ class StorageManagerService extends IStorageManager.Stub
                 UserManager um = userContext.getSystemService(UserManager.class);
                 if (um != null && um.isMediaSharedWithParent()) {
                     int parentUserId = um.getProfileParent(userId).id;
-                    mUserSharesMediaWith.put(userId, parentUserId);
-                    mUserSharesMediaWith.put(parentUserId, userId);
+                    synchronized (mUserSharesMediaWith) {
+                        mUserSharesMediaWith.put(userId, parentUserId);
+                    }
                 }
             } catch (PackageManager.NameNotFoundException e) {
                 Log.e(TAG, "Failed to create user context for user " + userId);
@@ -4010,7 +4042,7 @@ class StorageManagerService extends IStorageManager.Stub
 
         final ArrayList<StorageVolume> res = new ArrayList<>();
         final ArraySet<String> resUuids = new ArraySet<>();
-        final int userIdSharingMedia = mUserSharesMediaWith.get(userId, -1);
+        final int[] userIdsSharingMedia = getUserIdsSharingMediaWith(userId);
         synchronized (mLock) {
             for (int i = 0; i < mVolumes.size(); i++) {
                 final String volId = mVolumes.keyAt(i);
@@ -4023,7 +4055,8 @@ class StorageManagerService extends IStorageManager.Stub
                         if (vol.getMountUserId() == userId) {
                             break;
                         }
-                        if (includeSharedProfile && vol.getMountUserId() == userIdSharingMedia) {
+                        if (includeSharedProfile
+                                && ArrayUtils.contains(userIdsSharingMedia, vol.getMountUserId())) {
                             // If the volume belongs to a user we share media with,
                             // return it too.
                             break;
@@ -4037,18 +4070,20 @@ class StorageManagerService extends IStorageManager.Stub
                 boolean match = false;
                 if (forWrite) {
                     match = vol.isVisibleForWrite(userId)
-                            || (includeSharedProfile && vol.isVisibleForWrite(userIdSharingMedia));
+                            || (includeSharedProfile && isAnyUser(userIdsSharingMedia,
+                                    vol::isVisibleForWrite));
                 } else {
                     // Return both read only and write only volumes. When includeSharedProfile is
-                    // true, all the volumes of userIdSharingMedia should be returned when queried
+                    // true, all the volumes of userIdsSharingMedia should be returned when queried
                     // from the user it shares media with
                     // Public Volumes will be also be returned if visible to the
-                    // userIdSharingMedia with.
+                    // userIdsSharingMedia with.
                     match = vol.isVisibleForUser(userId)
                             || (!vol.isVisible() && includeInvisible && vol.getPath() != null)
                             || (vol.getType() == VolumeInfo.TYPE_PUBLIC
-                                    && vol.isVisibleForUser(userIdSharingMedia))
-                            || (includeSharedProfile && vol.isVisibleForUser(userIdSharingMedia));
+                                    && isAnyUser(userIdsSharingMedia, vol::isVisibleForUser))
+                            || (includeSharedProfile
+                                    && isAnyUser(userIdsSharingMedia, vol::isVisibleForUser));
                 }
                 if (!match) continue;
 
