@@ -160,6 +160,7 @@ import com.android.wm.shell.common.DisplayController;
 import com.android.wm.shell.common.DisplayImeController;
 import com.android.wm.shell.common.DisplayInsetsController;
 import com.android.wm.shell.common.LaunchAdjacentController;
+import com.android.wm.shell.common.MultiInstanceHelper;
 import com.android.wm.shell.common.ShellExecutor;
 import com.android.wm.shell.common.SyncTransactionQueue;
 import com.android.wm.shell.common.TouchInterceptLayer;
@@ -181,6 +182,7 @@ import com.android.wm.shell.recents.RecentTasksController;
 import com.android.wm.shell.shared.TransactionPool;
 import com.android.wm.shell.shared.TransitionUtil;
 import com.android.wm.shell.shared.desktopmode.DesktopState;
+import com.android.wm.shell.shared.split.SplitGroupLaunch;
 import com.android.wm.shell.shared.split.SplitBounds;
 import com.android.wm.shell.shared.split.SplitScreenConstants.PersistentSnapPosition;
 import com.android.wm.shell.shared.split.SplitScreenConstants.SplitPosition;
@@ -619,6 +621,8 @@ public class StageCoordinator extends StageCoordinatorAbstract {
             }
             @Override
             public boolean canEnter() { return canMutateSplit(); }
+            @Override
+            public void showUnsupported() { handleUnsupportedSplitStart(); }
             @Override
             public SplitLayout newDivider(SplitLayout.SplitLayoutHandler handler,
                     SplitWindowManager.ParentContainerCallbacks parent) {
@@ -1539,6 +1543,114 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         }
     }
 
+    void startMultiSplitGroup(SplitGroupLaunch request, @Nullable RemoteTransition remote,
+            InstanceId instanceId, MultiInstanceHelper helper) {
+        if (!canStartMultiSplitGroup()) {
+            mMultiSplit.rejectRemote(remote);
+            return;
+        }
+        mMultiSplit.startGroupWhenIdle(remote,
+                deadline -> startMultiSplitGroup(request, remote, instanceId, helper, deadline));
+    }
+
+    private boolean canStartMultiSplitGroup() {
+        return !mKeyguardActive && mSplitRootTaskInfo != null && mSplitLayout != null
+                && !mIsExiting && mSplitTransitions.mPendingEnter == null;
+    }
+
+    private void startMultiSplitGroup(SplitGroupLaunch request, @Nullable RemoteTransition remote,
+            InstanceId instanceId, MultiInstanceHelper helper, long deadline) {
+        if (!canStartMultiSplitGroup()) {
+            mMultiSplit.rejectRemote(remote);
+            return;
+        }
+        SplitGroupLaunch launch = mMultiSplit.resolveGroup(request, helper);
+        if (launch == null) {
+            mMultiSplit.rejectRemote(remote);
+            return;
+        }
+        final List<SplitGroupLaunch.Member> members = launch.getMembers();
+        if (members.size() < request.getMembers().size()) {
+            Toast.makeText(mContext, R.string.dock_multi_instances_not_supported_text,
+                    Toast.LENGTH_SHORT).show();
+        }
+        final List<Integer> inPip = new ArrayList<>();
+        for (int i = 0; i < members.size(); i++) {
+            final SplitGroupLaunch.Member member = members.get(i);
+            if (mMixedHandler != null && (member.getTaskId() == INVALID_TASK_ID
+                    ? mMixedHandler.isIntentInPip(member.getPendingIntent())
+                    : mMixedHandler.isTaskInPip(member.getTaskId(), mTaskOrganizer))) {
+                inPip.add(i);
+            }
+        }
+        final int second = launch.getSecondIndex();
+        if (inPip.contains(0) && (members.size() == 1 || inPip.contains(second))) {
+            mMultiSplit.rejectRemote(remote);
+            return;
+        }
+        final boolean single = members.size() == 1 || inPip.contains(0) || inPip.contains(second);
+        if (!single && !inPip.isEmpty()) launch = mMultiSplit.withoutMembers(launch, inPip);
+        // Refuse before the current split, focus or any task changes.
+        if (!single && !mMultiSplit.fitsGroup(launch)) {
+            mMultiSplit.rejectRemote(remote);
+            handleUnsupportedSplitStart();
+            return;
+        }
+        final WindowContainerTransaction wct = new WindowContainerTransaction();
+        if (!exitMultiSplitForLaunch(wct, remote, INVALID_TASK_ID,
+                inPip.contains(0) ? INVALID_TASK_ID : members.get(0).getTaskId(),
+                members.size() == 1 || inPip.contains(second)
+                        ? INVALID_TASK_ID : members.get(second).getTaskId())) return;
+        mMultiSplit.cancelGroupLaunch();
+        if (single) {
+            final SplitGroupLaunch.Member only = members.get(inPip.contains(0) ? second : 0);
+            if (only.getTaskId() == INVALID_TASK_ID) {
+                startSingleIntent(only.getPendingIntent(), only.getFillInIntent(), null, wct,
+                        remote);
+            } else {
+                startSingleTask(only.getTaskId(), null, wct, remote);
+            }
+            return;
+        }
+        for (SplitGroupLaunch.Member member : launch.getMembers()) {
+            if (member.getTaskId() != INVALID_TASK_ID) mMultiSplit.forgetGroup(member.getTaskId());
+        }
+        if (!isSplitActive()) activateSplit(wct, false);
+        setSideStagePosition(SPLIT_POSITION_TOP_OR_LEFT, wct);
+        mSplitState.setAnimatingToState(SNAP_TO_2_50_50);
+        mSplitLayout.setDivideRatio(SNAP_TO_2_50_50);
+        updateWindowBounds(mSplitLayout, wct);
+        wct.reorder(mSplitRootTaskInfo.token, true);
+        wct.setReparentLeafTaskIfRelaunch(mSplitRootTaskInfo.token, false);
+        setRootForceTranslucent(false, wct);
+        startGroupMember(wct, launch.getMembers().get(0), SPLIT_POSITION_TOP_OR_LEFT);
+        startGroupMember(wct, launch.getMembers().get(launch.getSecondIndex()),
+                SPLIT_POSITION_BOTTOM_OR_RIGHT);
+        final IBinder enter = mSplitTransitions.startEnterTransition(TRANSIT_TO_FRONT, wct,
+                remote, this, TRANSIT_SPLIT_SCREEN_PAIR_OPEN, false, SNAP_TO_2_50_50);
+        setEnterInstanceId(instanceId);
+        if (enter != null && launch.isValid()) mMultiSplit.queueGroup(launch, enter, deadline);
+    }
+
+    void startGroupMember(WindowContainerTransaction wct, SplitGroupLaunch.Member member,
+            @SplitPosition int position) {
+        final StageTaskListener stage =
+                position == SPLIT_POSITION_TOP_OR_LEFT ? mSideStage : mMainStage;
+        final Intent fillIn = member.getFillInIntent();
+        final Bundle options = SplitScreenController.pendingIntentLaunchOptions(null,
+                fillIn == null ? 0 : fillIn.getFlags());
+        addActivityOptions(options, stage);
+        final int taskId = member.getTaskId();
+        if (taskId == INVALID_TASK_ID) {
+            wct.sendPendingIntent(member.getPendingIntent(), fillIn, options);
+        } else {
+            final Bundle[] prepared = {options};
+            prepareTasksForSplitScreen(new int[]{taskId}, wct, prepared);
+            wct.startTask(taskId, prepared[0]);
+            if (mPausingTasks.contains(taskId)) mPausingTasks.clear();
+        }
+    }
+
     void startIntents(PendingIntent pendingIntent1, Intent fillInIntent1,
             @Nullable ShortcutInfo shortcutInfo1, @Nullable Bundle options1,
             @Nullable PendingIntent pendingIntent2, Intent fillInIntent2,
@@ -2256,6 +2368,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
      */
     void prepareExitSplitScreen(@StageType int stageToTop,
             @NonNull WindowContainerTransaction wct, @ExitReason int exitReason) {
+        if (mMultiSplit != null) mMultiSplit.cancelGroupLaunch();
         if (!isSplitActive()) return;
         ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "prepareExitSplitScreen: stageToTop=%s reason=%s",
                 stageTypeToString(stageToTop), exitReasonToString(exitReason));
@@ -3061,7 +3174,10 @@ public class StageCoordinator extends StageCoordinatorAbstract {
             throw new IllegalArgumentException(this + "\n Unknown task info changed: "
                     + taskInfo);
         }
-        if (mSplitRootTaskInfo.displayId != taskInfo.displayId) clearSplitFrameRates();
+        if (mSplitRootTaskInfo.displayId != taskInfo.displayId) {
+            clearSplitFrameRates();
+            if (mMultiSplit != null) mMultiSplit.cancelGroupLaunch();
+        }
         final boolean configurationChanged = !mSplitRootTaskInfo.configuration.equals(
                 taskInfo.configuration) || mSplitRootTaskInfo.displayId != taskInfo.displayId;
         mSplitRootTaskInfo = taskInfo;
@@ -3078,6 +3194,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         if (mSplitLayout != null
                 && mSplitLayout.updateConfiguration(taskInfo.configuration, taskInfo.displayId)
                 && isSplitActive()) {
+            if (mMultiSplit != null) mMultiSplit.cancelGroupLaunch();
             ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "onTaskInfoChanged: task=%d updating",
                     taskInfo.taskId);
             // Clear the divider remote animating flag as the divider will be re-rendered to apply
@@ -3608,6 +3725,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
     public void onDisplayChange(int displayId, int fromRotation, int toRotation,
             @Nullable DisplayAreaInfo newDisplayAreaInfo, WindowContainerTransaction wct) {
         if (mSplitRootTaskInfo != null && mSplitRootTaskInfo.displayId == displayId) {
+            if (mMultiSplit != null) mMultiSplit.cancelGroupLaunch();
             clearSplitFrameRates();
         }
         if (mSplitRootTaskInfo == null) return;
@@ -5532,6 +5650,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
      * handled.
      */
     private void setSplitsVisible(boolean visible) {
+        if (!visible && mMultiSplit != null) mMultiSplit.cancelGroupQueue();
         ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "setSplitsVisible: visible=%b", visible);
         mMainStage.mVisible = mSideStage.mVisible = visible;
         mMainStage.mHasChildren = mSideStage.mHasChildren = visible;

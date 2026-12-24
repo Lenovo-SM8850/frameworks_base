@@ -72,10 +72,41 @@ public class SplitBounds implements Parcelable {
     @NonNull
     public final List<Integer> rightBottomTaskIds;
 
+    public static final int STRIP_NONE = 0;
+    public static final int STRIP_START = 1;
+    public static final int STRIP_END = 2;
+    private final int mStripTaskId;
+    /** Retained even when portrait geometry temporarily stacks the split branches. */
+    public final boolean threeColumnGroup;
+
+    /** Physical edge of the task window visible along the split axis. */
+    public int getVisibleStripEdge(int taskId) {
+        if (taskId == INVALID_TASK_ID || taskId != mStripTaskId) return STRIP_NONE;
+        return leftTopTaskIds.contains(taskId) ? STRIP_END : STRIP_START;
+    }
+
     public SplitBounds(Rect leftTopBounds, Rect rightBottomBounds,
             int leftTopTaskId, int rightBottomTaskId,
             @NonNull List<Integer> leftTopTaskIds, @NonNull List<Integer> rightBottomTaskIds,
             @PersistentSnapPosition int snapPosition) {
+        this(leftTopBounds, rightBottomBounds, leftTopTaskId, rightBottomTaskId,
+                leftTopTaskIds, rightBottomTaskIds, snapPosition, INVALID_TASK_ID);
+    }
+
+    public SplitBounds(Rect leftTopBounds, Rect rightBottomBounds,
+            int leftTopTaskId, int rightBottomTaskId,
+            @NonNull List<Integer> leftTopTaskIds, @NonNull List<Integer> rightBottomTaskIds,
+            @PersistentSnapPosition int snapPosition, int stripTaskId) {
+        this(leftTopBounds, rightBottomBounds, leftTopTaskId, rightBottomTaskId,
+                leftTopTaskIds, rightBottomTaskIds, snapPosition, stripTaskId, false);
+    }
+
+    public SplitBounds(Rect leftTopBounds, Rect rightBottomBounds,
+            int leftTopTaskId, int rightBottomTaskId,
+            @NonNull List<Integer> leftTopTaskIds, @NonNull List<Integer> rightBottomTaskIds,
+            @PersistentSnapPosition int snapPosition, int stripTaskId, boolean threeColumnGroup) {
+        this.threeColumnGroup = threeColumnGroup;
+        mStripTaskId = stripTaskId;
         if (leftTopTaskId == INVALID_TASK_ID || rightBottomTaskId == INVALID_TASK_ID
                 || leftTopTaskId == rightBottomTaskId
                 || leftTopTaskIds.isEmpty() || rightBottomTaskIds.isEmpty()) {
@@ -183,6 +214,9 @@ public class SplitBounds implements Parcelable {
         for (int i = 0; i < size; i++) {
             rightBottomTaskIds.add(parcel.readInt());
         }
+        boolean multiSplit = leftTopTaskIds.size() + rightBottomTaskIds.size() > 2;
+        mStripTaskId = multiSplit ? parcel.readInt() : INVALID_TASK_ID;
+        threeColumnGroup = multiSplit && parcel.readBoolean();
     }
 
     @Override
@@ -207,6 +241,10 @@ public class SplitBounds implements Parcelable {
         for (Integer id : rightBottomTaskIds) {
             parcel.writeInt(id); // Write each Integer in the List
         }
+        if (leftTopTaskIds.size() + rightBottomTaskIds.size() > 2) {
+            parcel.writeInt(mStripTaskId);
+            parcel.writeBoolean(threeColumnGroup);
+        }
     }
 
     @Override
@@ -225,13 +263,15 @@ public class SplitBounds implements Parcelable {
                 && Objects.equals(rightBottomBounds, other.rightBottomBounds)
                 && leftTopTaskIds.equals(other.leftTopTaskIds)
                 && rightBottomTaskIds.equals(other.rightBottomTaskIds)
+                && threeColumnGroup == other.threeColumnGroup
+                && mStripTaskId == other.mStripTaskId
                 && snapPosition == other.snapPosition;
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(leftTopBounds, rightBottomBounds,
-                leftTopTaskId, rightBottomTaskId, leftTopTaskIds, rightBottomTaskIds);
+                leftTopTaskIds, rightBottomTaskIds, snapPosition, mStripTaskId, threeColumnGroup);
     }
 
     @Override

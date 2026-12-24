@@ -16,6 +16,7 @@ import org.mockito.kotlin.eq
 import org.mockito.kotlin.times
 import org.mockito.kotlin.never
 import org.mockito.kotlin.atLeastOnce
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.Binder
@@ -32,7 +33,10 @@ import com.android.wm.shell.common.DisplayLayout
 import com.android.wm.shell.common.DisplayController
 import com.android.wm.shell.common.DisplayImeController
 import com.android.wm.shell.common.DisplayInsetsController
+import com.android.wm.shell.common.MultiInstanceHelper
 import com.android.wm.shell.common.ShellExecutor
+import com.android.wm.shell.shared.split.SplitGroupLaunch
+import com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_50_50
 import com.android.wm.shell.common.SyncTransactionQueue
 import com.android.wm.shell.common.split.SplitLayout
 import com.android.wm.shell.splitscreen.SplitScreenController.AppDragSlot
@@ -390,6 +394,10 @@ class MultiSplitCoordinatorTest : ShellTestCase() {
         whenever(split.topLeftBounds).thenReturn(Rect(0, 0, 1596, 2400))
         whenever(split.dividerSize).thenReturn(8)
         whenever(split.isLeftRightSplit).thenReturn(true)
+        whenever(split.getSnapDividerPosition(SNAP_TO_2_50_50)).thenAnswer {
+            val root = split.rootBounds
+            ((if (split.isLeftRightSplit) root.width() else root.height()) - split.dividerSize) / 2
+        }
         whenever(displays.getDisplayContext(0)).thenReturn(context)
         whenever(transitions.startTransition(any(), any(), any())).thenReturn(token)
         whenever(host.newDivider(any(), any())).thenAnswer {
@@ -404,6 +412,281 @@ class MultiSplitCoordinatorTest : ShellTestCase() {
         coordinator = MultiSplitCoordinator(host, organizer, sync, transitions,
             displays, ime, insets, executor)
     }
+
+    private fun homeOpening() = android.window.TransitionInfo(TRANSIT_TO_FRONT, 0).apply {
+        addChange(android.window.TransitionInfo.Change(null, mock()).apply {
+            setTaskInfo(RunningTaskInfo().apply {
+                configuration.windowConfiguration.activityType =
+                    android.app.WindowConfiguration.ACTIVITY_TYPE_HOME
+            })
+            setDisplayId(0, 0)
+            setMode(TRANSIT_TO_FRONT)
+        })
+    }
+
+    @Test fun laterHomeOpeningCancelsGroupWaitingForIdle() {
+        val transition = Binder()
+        coordinator.onTransitionReady(transition, android.window.TransitionInfo(0, 0), mock(), mock())
+        var started = false
+        coordinator.startGroupWhenIdle(null) { started = true }
+        val home = Binder()
+        coordinator.onTransitionReady(home, homeOpening(), mock(), mock())
+        coordinator.onTransitionFinished(transition, false)
+        coordinator.onTransitionFinished(home, false)
+        runLastIdle()
+        assertThat(started).isFalse()
+    }
+
+    @Test fun twoTapsDuringTransitionStartOnlyOneGroupOnIdle() {
+        val transition = Binder()
+        coordinator.onTransitionReady(transition, homeOpening(), mock(), mock())
+        val starts = mutableListOf<Int>()
+        coordinator.startGroupWhenIdle(null) { starts.add(1) }
+        coordinator.startGroupWhenIdle(null) { starts.add(2) }
+        assertThat(starts).isEmpty()
+        coordinator.cancelGroupQueue()
+        coordinator.onTransitionFinished(transition, false)
+        runLastIdle()
+        assertThat(starts).containsExactly(1)
+    }
+
+    @Test fun groupWaitingPastDeadlineDoesNotStartOnIdle() {
+        val transition = Binder()
+        coordinator.onTransitionReady(transition, android.window.TransitionInfo(0, 0), mock(), mock())
+        var started = false
+        coordinator.startGroupWhenIdle(null) { started = true }
+        delayedCallback(10_000L).run()
+        coordinator.onTransitionFinished(transition, false)
+        runLastIdle()
+        assertThat(started).isFalse()
+    }
+
+    private fun finishGroupStep(transition: Binder) {
+        coordinator.onTransitionFinished(transition, false)
+        val idle = argumentCaptor<Runnable>()
+        verify(transitions, atLeastOnce()).runOnIdle(idle.capture())
+        idle.lastValue.run()
+    }
+
+    private fun launch(shape: Int): SplitGroupLaunch {
+        val ids = when (shape) {
+            SplitGroupLaunch.FIRST_HALF_SPLIT -> listOf(10, 30, 20)
+            SplitGroupLaunch.FOUR -> listOf(10, 30, 20, 40)
+            else -> listOf(10, 20, 30)
+        }
+        return SplitGroupLaunch(shape, ids.map { SplitGroupLaunch.Member(pendingIntent, null, 0, it) })
+    }
+
+    private fun openGroup(shape: Int): MultiSplitLayout {
+        val request = launch(shape)
+        assertThat(request.members[request.secondIndex].taskId).isEqualTo(20)
+        val enter = Binder()
+        coordinator.queueGroup(request, enter)
+        assertThat(coordinator.isActive).isFalse()
+        finishGroupStep(enter)
+        if (shape == SplitGroupLaunch.FOUR) {
+            verify(transitions, times(1)).startTransition(any(), any(), any())
+            finishGroupStep(token)
+        }
+        coordinator.onTransitionFinished(token, false)
+        val model = groups.get(10)!!.layout
+        assertThat(model.getLeaves().map { it.taskId })
+            .containsExactlyElementsIn(request.members.map { it.taskId }).inOrder()
+        return model
+    }
+
+    @Test fun savedFirstHalf() {
+        assertThat(openGroup(SplitGroupLaunch.FIRST_HALF_SPLIT).root.first)
+            .isInstanceOf(MultiSplitLayout.Split::class.java)
+    }
+
+    @Test fun savedSecondHalf() {
+        val model = openGroup(SplitGroupLaunch.SECOND_HALF_SPLIT)
+        assertThat(model.isThreeColumns).isFalse()
+        assertThat(model.root.second).isInstanceOf(MultiSplitLayout.Split::class.java)
+    }
+
+    @Test fun savedColumns() {
+        mContext.resources.configuration.smallestScreenWidthDp = 600
+        assertThat(openGroup(SplitGroupLaunch.THREE_COLUMNS).isThreeColumns).isTrue()
+    }
+
+    @Test fun savedFourWaitsForThirdTransition() {
+        assertThat(openGroup(SplitGroupLaunch.FOUR).getLeaves()).hasSize(4)
+    }
+
+    @Test fun savedFourAfterBackgroundGroupSurvivesStageVisibilityCallback() {
+        add()
+        coordinator.setDividerVisible(false, null)
+        coordinator.exit(-1, WindowContainerTransaction())
+        val enter = Binder()
+        coordinator.queueGroup(launch(SplitGroupLaunch.FOUR), enter)
+        finishGroupStep(enter)
+        spare[0].mRootTaskInfo.isVisible = false
+        coordinator.onStageChanged()
+        assertThat(coordinator.isVisible).isTrue()
+        spare[0].mRootTaskInfo.isVisible = true
+        finishGroupStep(token)
+        coordinator.onTransitionFinished(token, false)
+        assertThat(groups.get(10)!!.layout.getLeaves()).hasSize(4)
+    }
+
+    @Test fun savedFourWaitsForMemberKeyboardToHide() {
+        val enter = Binder()
+        coordinator.queueGroup(launch(SplitGroupLaunch.FOUR), enter)
+        finishGroupStep(enter)
+        val processor = argumentCaptor<DisplayImeController.ImePositionProcessor>()
+        verify(ime).addPositionProcessor(processor.capture())
+        val target = organizer.getRunningTaskInfo(10)!!.token
+        whenever(organizer.getImeLayeringTarget(0)).thenReturn(target)
+        whenever(pair[0].containsToken(target)).thenReturn(true)
+        processor.firstValue.onImeStartPositioning(0, 2400, 1800, true, false, mock())
+        finishGroupStep(token)
+        verify(transitions, times(1)).startTransition(any(), any(), any())
+        processor.firstValue.onImeStartPositioning(0, 2400, 1800, false, false, mock())
+        delayedCallback(100L).run()
+        runLastIdle()
+        coordinator.onTransitionFinished(token, false)
+        assertThat(groups.get(10)!!.layout.getLeaves()).hasSize(4)
+    }
+
+    @Test fun savedFourRejectedInsertLeavesPair() {
+        organizer.getRunningTaskInfo(40)!!.minWidth = 3200
+        coordinator.queueGroup(launch(SplitGroupLaunch.FOUR), token)
+        finishGroupStep(token)
+        assertThat(coordinator.isActive).isFalse()
+        verify(transitions, never()).startTransition(any(), any(), any())
+        verify(host).showUnsupported()
+    }
+
+    @Test fun failedThirdTransitionReturnsToPairWithoutStartingFourth() {
+        whenever(host.returnToPair(any(), any(), any())).thenReturn(true)
+        whenever(transitions.startTransition(any(), any(), any())).thenThrow(IllegalStateException())
+        coordinator.queueGroup(launch(SplitGroupLaunch.FOUR), token)
+        finishGroupStep(token)
+        verify(host).returnToPair(eq(pair), any(), any())
+        verify(transitions, times(1)).startTransition(any(), any(), any())
+        assertThat(coordinator.isActive).isFalse()
+    }
+
+    @Test fun exitDuringThirdLaunchDropsFourth() {
+        val enter = Binder()
+        coordinator.queueGroup(launch(SplitGroupLaunch.FOUR), enter)
+        finishGroupStep(enter)
+        coordinator.exit(-1, WindowContainerTransaction())
+        coordinator.onTransitionFinished(token, false)
+        verify(transitions, times(1)).startTransition(any(), any(), any())
+        assertThat(coordinator.isActive).isFalse()
+    }
+
+    @Test fun savedShapeRejectsWrongCountAndUnknownShape() {
+        val helper = mock<MultiInstanceHelper>()
+        val three = launch(SplitGroupLaunch.SECOND_HALF_SPLIT)
+        assertThat(coordinator.resolveGroup(three.copy(shape = SplitGroupLaunch.FOUR), helper)).isNull()
+        assertThat(three.copy(shape = 99).isValid()).isFalse()
+        assertThat(launch(SplitGroupLaunch.FOUR).copy(shape = three.shape).isValid()).isFalse()
+    }
+
+    @Test fun savedMembersResolveByUserAndRequireMultiInstanceWithinUser() {
+        val helper = mock<MultiInstanceHelper>()
+        val app = Intent().setClassName("app", "app.Main")
+        whenever(pendingIntent.intent).thenReturn(app)
+        organizer.getRunningTaskInfo(10)!!.baseIntent = app
+        organizer.getRunningTaskInfo(20)!!.apply { baseIntent = app; userId = 11 }
+        val other = mock<PendingIntent>()
+        whenever(other.intent).thenReturn(Intent().setClassName("other", "other.Main"))
+        val request = SplitGroupLaunch(SplitGroupLaunch.SECOND_HALF_SPLIT, listOf(
+            SplitGroupLaunch.Member(pendingIntent, null, 11, 10),
+            SplitGroupLaunch.Member(pendingIntent, null, 0),
+            SplitGroupLaunch.Member(other, null, 0)))
+        assertThat(coordinator.resolveGroup(request, helper)!!.members.map { it.taskId })
+            .containsExactly(20, 10, -1).inOrder()
+        val duplicate = request.copy(members = request.members.take(2) + request.members[0])
+        val pairLaunch = coordinator.resolveGroup(duplicate, helper)!!
+        assertThat(pairLaunch.members.map { it.taskId }).containsExactly(20, 10).inOrder()
+        assertThat(pairLaunch.secondIndex).isEqualTo(1)
+        verify(helper).supportsMultiInstanceSplit(app.component, 11)
+    }
+
+    private fun assertUnsupported(shape: Int) {
+        assertThat(coordinator.fitsGroup(launch(shape))).isFalse()
+        assertThat(coordinator.isActive).isFalse()
+        verify(transitions, never()).startTransition(any(), any(), any())
+    }
+
+    @Test fun groupsOfThreeAndFourDoNotFitATwoAppDisplay() {
+        whenever(host.capacity()).thenReturn(2)
+        assertUnsupported(SplitGroupLaunch.FIRST_HALF_SPLIT)
+        assertUnsupported(SplitGroupLaunch.SECOND_HALF_SPLIT)
+        assertUnsupported(SplitGroupLaunch.FOUR)
+    }
+
+    @Test fun groupWithAMemberTooLargeForItsCellDoesNotFit() {
+        organizer.getRunningTaskInfo(30)!!.minHeight = 2000
+        assertUnsupported(SplitGroupLaunch.FIRST_HALF_SPLIT)
+        assertUnsupported(SplitGroupLaunch.FOUR)
+    }
+
+    @Test fun supportedGroupShapesFit() {
+        mContext.resources.configuration.smallestScreenWidthDp = 600
+        for (shape in listOf(SplitGroupLaunch.FIRST_HALF_SPLIT, SplitGroupLaunch.SECOND_HALF_SPLIT,
+                SplitGroupLaunch.THREE_COLUMNS, SplitGroupLaunch.FOUR)) {
+            assertThat(coordinator.fitsGroup(launch(shape))).isTrue()
+        }
+        whenever(split.rootBounds).thenReturn(Rect(0, 0, 2400, 3200))
+        whenever(split.isLeftRightSplit).thenReturn(false)
+        assertThat(coordinator.fitsGroup(launch(SplitGroupLaunch.THREE_COLUMNS))).isTrue()
+    }
+
+    @Test fun groupPreflightUsesTheSnapTargetInsteadOfHalfTheBounds() {
+        whenever(split.rootBounds).thenReturn(Rect(0, 0, 1000, 700))
+        whenever(split.dividerSize).thenReturn(10)
+        // A left inset of 40 moves the middle target right, leaving 475 for the second half.
+        whenever(split.getSnapDividerPosition(SNAP_TO_2_50_50)).thenReturn(515)
+        val member = organizer.getRunningTaskInfo(20)!!
+        member.minWidth = 475
+        assertThat(coordinator.fitsGroup(launch(SplitGroupLaunch.FIRST_HALF_SPLIT))).isTrue()
+        member.minWidth = 480
+        assertUnsupported(SplitGroupLaunch.FIRST_HALF_SPLIT)
+    }
+
+    @Test fun columnsDoNotFitWhereColumnsCannotBeInserted() {
+        assertUnsupported(SplitGroupLaunch.THREE_COLUMNS)
+    }
+
+    @Test fun groupsDoNotFitOffTheDefaultDisplay() {
+        mContext.resources.configuration.smallestScreenWidthDp = 600
+        assertThat(coordinator.fitsGroup(launch(SplitGroupLaunch.FOUR))).isTrue()
+        host.rootInfo()!!.displayId = 7
+        whenever(displays.getDisplayContext(7)).thenReturn(context)
+        assertUnsupported(SplitGroupLaunch.FOUR)
+    }
+
+    @Test fun pairAlwaysFits() {
+        whenever(host.capacity()).thenReturn(2)
+        val three = launch(SplitGroupLaunch.SECOND_HALF_SPLIT)
+        assertThat(coordinator.fitsGroup(three.copy(members = three.members.take(2)))).isTrue()
+    }
+
+    private fun assertFourOpensBesideFloating(floatingCount: Int) {
+        val floating = (1..floatingCount).map { 200 + it }
+        whenever(organizer.getRunningTasks(0)).thenReturn(java.util.ArrayList(floating.map {
+            RunningTaskInfo().apply {
+                taskId = it
+                isFloatingWindow = true
+                isVisible = true
+            }
+        }))
+        val leaves = openGroup(SplitGroupLaunch.FOUR).getLeaves().map { it.taskId }.toSet()
+        assertThat(leaves).hasSize(4)
+        // The floating controller minimizes these, oldest first.
+        assertThat(com.android.wm.shell.common.MultitaskingWindowLimit.overflow(leaves, floating))
+            .containsExactlyElementsIn(floating.take(floatingCount - 1)).inOrder()
+    }
+
+    @Test fun savedFourOpensWholeWithTwoFloatingWindows() = assertFourOpensBesideFloating(2)
+
+    @Test fun savedFourOpensWholeWithThreeFloatingWindows() = assertFourOpensBesideFloating(3)
 
     private fun add(): AppDragSlot {
         // Existing group fixtures exercise the row topology; column entry has its own tests.

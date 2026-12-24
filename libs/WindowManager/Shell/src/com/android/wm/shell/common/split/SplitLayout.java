@@ -970,13 +970,15 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
      * to middle position if the provided SnapTarget is not supported.
      */
     public void setDivideRatio(@PersistentSnapPosition int snapPosition) {
-        final SnapTarget snapTarget = mDividerSnapAlgorithm.findSnapTarget(
-                snapPosition);
+        setDividerPosition(getSnapDividerPosition(snapPosition), false /* applyLayoutChange */);
+    }
 
-        setDividerPosition(snapTarget != null
+    /** Returns the divider position {@link #setDivideRatio} uses, relative to the root bounds. */
+    public int getSnapDividerPosition(@PersistentSnapPosition int snapPosition) {
+        final SnapTarget snapTarget = mDividerSnapAlgorithm.findSnapTarget(snapPosition);
+        return snapTarget != null
                 ? snapTarget.position
-                : mDividerSnapAlgorithm.getMiddleTarget().position,
-                false /* applyLayoutChange */);
+                : mDividerSnapAlgorithm.getMiddleTarget().position;
     }
 
     /** Resets divider position. */

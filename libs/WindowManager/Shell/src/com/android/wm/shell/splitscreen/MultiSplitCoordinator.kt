@@ -16,6 +16,7 @@ import android.os.IBinder
 import android.os.RemoteException
 import android.os.SystemClock
 import android.util.Log
+import android.view.Display
 import android.view.View
 import java.io.PrintWriter
 import java.util.function.Function
@@ -41,7 +42,10 @@ import com.android.wm.shell.common.split.DividerViewInteractivityHelper
 import com.android.wm.shell.common.split.OffscreenTouchZone
 import com.android.wm.shell.common.split.SplitLayout
 import com.android.wm.shell.common.split.SplitWindowManager
+import com.android.wm.shell.common.MultiInstanceHelper
+import com.android.wm.shell.shared.split.SplitGroupLaunch
 import com.android.wm.shell.shared.split.SplitScreenConstants.FLAG_IS_DIVIDER_BAR
+import com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_50_50
 import com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_BOTTOM_OR_RIGHT
 import com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_TOP_OR_LEFT
 import com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_UNDEFINED
@@ -77,6 +81,7 @@ class MultiSplitCoordinator(
         fun pairLayout(): SplitLayout
         fun capacity(): Int
         fun canEnter(): Boolean
+        fun showUnsupported()
         fun newDivider(handler: SplitLayout.SplitLayoutHandler,
             parent: SplitWindowManager.ParentContainerCallbacks): SplitLayout
         fun started()
@@ -142,6 +147,14 @@ class MultiSplitCoordinator(
         lateinit var probe: Runnable
     }
     private var insertion: PendingInsertion? = null
+    private class GroupQueue(val launch: SplitGroupLaunch, var transition: IBinder,
+        val displayId: Int, var index: Int,
+        val deadline: Long)
+    private var groupTimeout: Runnable? = null
+    private var groupQueue: GroupQueue? = null
+    // A saved group opens whole; the window limit observer minimizes floating windows instead.
+    private var openingGroup = false
+
     private val retiredStages = mutableSetOf<StageTaskListener>()
     private var probingInsertion = false
     private val unreportedTasks = mutableMapOf<StageTaskListener, MutableSet<Int>>()
@@ -150,6 +163,7 @@ class MultiSplitCoordinator(
         // The grace period covers delayed organizer appearance, not animation timing.
         const val INSERTION_GRACE_MS = 5_000L
         const val INSERTION_TRANSITION_TIMEOUT_MS = 20_000L
+        const val GROUP_TIMEOUT_MS = 10_000L
         const val INSERTION_PROBE_MS = 100L
     }
 
@@ -178,8 +192,9 @@ class MultiSplitCoordinator(
 
     val isDividerMoving: Boolean get() = dividers.values.any { it.isDividerMoving }
     val isActive: Boolean get() = layout != null
-    val isBusy: Boolean get() = keyguard || insertion != null || pending != null ||
-        runningTransitions.isNotEmpty() || interacting ||
+    val isBusy: Boolean get() = runningTransitions.isNotEmpty() || hasGroupBlocker
+    private val hasGroupBlocker: Boolean get() = keyguard || insertion != null || pending != null ||
+        interacting ||
         dividers.values.any { it.isCurrentlyDividerFlinging } ||
         (isActive && stages.values.any { it.childCount == 0 })
     val isVisible: Boolean get() = isActive && visible &&
@@ -686,6 +701,215 @@ class MultiSplitCoordinator(
         }
     }
 
+    fun resolveGroup(request: SplitGroupLaunch?, helper: MultiInstanceHelper): SplitGroupLaunch? {
+        if (request == null || !request.isValid()) return null
+        val active = if (isActive) stages.values else host.pairStages()
+        val used = mutableSetOf<Int>()
+        val apps = mutableSetOf<Pair<String, Int>>()
+        val members = request.members.toMutableList()
+        val skipped = mutableSetOf<Int>()
+        val pair = listOf(0, request.secondIndex)
+        for (index in pair + (members.indices - pair)) {
+            val member = members[index]
+            val component = MultiInstanceHelper.getComponent(member.pendingIntent) ?: return null
+            val pkg = component.packageName
+            val duplicate = !apps.add(pkg to member.userId)
+            if (duplicate && !helper.supportsMultiInstanceSplit(component, member.userId)) {
+                skipped.add(index)
+                continue
+            }
+            fun matches(task: RunningTaskInfo): Boolean = task.userId == member.userId &&
+                (task.baseIntent?.component ?: task.baseActivity)?.packageName == pkg &&
+                task.taskId !in used
+            val running = member.taskId.takeIf { it >= 0 }?.let { organizer.getRunningTaskInfo(it) }
+                ?.takeIf(::matches) ?: active.mapNotNull { organizer.getRunningTaskInfo(it.topChildTaskId) }
+                    .firstOrNull(::matches)
+            if (running != null) used.add(running.taskId)
+            val fillIn = if (running == null && duplicate) {
+                (member.fillInIntent?.let { Intent(it) } ?: Intent())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+            } else member.fillInIntent
+            members[index] = member.copy(taskId = running?.taskId ?: -1, fillInIntent = fillIn)
+        }
+        return withoutMembers(request.copy(members = members), skipped)
+    }
+
+    // Keep the surviving halves in order. Only groups with three or more members need a queue.
+    fun withoutMembers(launch: SplitGroupLaunch, skipped: Collection<Int>): SplitGroupLaunch {
+        if (skipped.isEmpty()) return launch
+        val members = launch.members.filterIndexed { index, _ -> index !in skipped }
+        val shape = if (members.size == 3 && skipped.single() >= launch.secondIndex) {
+            SplitGroupLaunch.FIRST_HALF_SPLIT
+        } else {
+            SplitGroupLaunch.SECOND_HALF_SPLIT
+        }
+        return SplitGroupLaunch(shape, members)
+    }
+
+    /** Whether every member of a three- or four-app group gets a usable cell on this display. */
+    fun fitsGroup(launch: SplitGroupLaunch): Boolean {
+        val members = launch.members
+        if (members.size < 3) return true
+        val displayId = host.rootInfo()?.displayId ?: return false
+        val resources = displays.getDisplayContext(displayId)?.resources ?: return false
+        if (displayId != Display.DEFAULT_DISPLAY || host.capacity() < 4) return false
+        val leftRight = host.pairLayout().isLeftRightSplit
+        val along = if (leftRight) Orientation.LEFT_RIGHT else Orientation.TOP_BOTTOM
+        val columnGroup = launch.shape == SplitGroupLaunch.THREE_COLUMNS
+        val columns = columnGroup && leftRight
+        val across = if (leftRight && !columns) Orientation.TOP_BOTTOM else Orientation.LEFT_RIGHT
+        // Request order is spatial order, so leaf and placeholder task IDs are member indices.
+        val leaves = members.indices.map { Leaf(LeafId(it), it) }
+        fun half(from: Int, until: Int, divider: Int): Node = if (until - from == 1) leaves[from]
+            else Split(DividerId(divider), across, 0.5f, leaves[from], leaves[from + 1])
+        if (columns && !canInsertColumn(MultiSplitLayout(
+                Split(DividerId(0), along, 0.5f, leaves[0], leaves[1])))) return false
+        // The pair opens at its snap target, which insets can move off the middle of the bounds.
+        val pair = host.pairLayout()
+        val available = (if (leftRight) displayBounds().width() else displayBounds().height()) -
+            pair.dividerSize
+        val position = pair.getSnapDividerPosition(SNAP_TO_2_50_50)
+        if (position <= 0 || position >= available) return false
+        val model = MultiSplitLayout(Split(DividerId(0), along, position.toFloat() / available,
+            half(0, launch.secondIndex, 1), half(launch.secondIndex, members.size, 2)),
+            threeColumnGroup = columnGroup)
+        // The keyboard is hidden before any member launches, so it does not shrink the cells.
+        val calculated = model.calculateBounds(displayBounds(), Insets.NONE,
+            host.pairLayout().dividerSize) ?: return false
+        if (!LayoutPolicy().isFeasible(calculated, LayoutPolicy().getMinimumLeafSize(resources))) {
+            return false
+        }
+        return leaves.all { leaf ->
+            val rect = calculated.leaves.getValue(leaf.id)
+            val task = members[leaf.taskId].taskId.takeIf { it >= 0 }
+                ?.let { organizer.getRunningTaskInfo(it) }
+            (!columns || rect.width() < rect.height()) && (task == null ||
+                rect.width() >= task.minWidth && rect.height() >= task.minHeight)
+        }
+    }
+
+    fun startGroupWhenIdle(remote: RemoteTransition?, start: java.util.function.LongConsumer) {
+        if (groupTimeout != null || groupQueue != null || hasGroupBlocker) {
+            rejectRemote(remote)
+            return
+        }
+        val deadline = SystemClock.uptimeMillis() + GROUP_TIMEOUT_MS
+        if (runningTransitions.isEmpty()) {
+            start.accept(deadline)
+            return
+        }
+        val timeout = Runnable {
+            groupTimeout = null
+            rejectRemote(remote)
+        }
+        groupTimeout = timeout
+        executor.executeDelayed(timeout, GROUP_TIMEOUT_MS)
+        transitions.runOnIdle {
+            if (groupTimeout !== timeout) return@runOnIdle
+            executor.removeCallbacks(timeout)
+            groupTimeout = null
+            if (isBusy || SystemClock.uptimeMillis() >= deadline) rejectRemote(remote)
+            else start.accept(deadline)
+        }
+    }
+
+    @JvmOverloads
+    fun queueGroup(launch: SplitGroupLaunch, enter: IBinder,
+        deadline: Long = SystemClock.uptimeMillis() + GROUP_TIMEOUT_MS) {
+        cancelGroupLaunch()
+        if (host.capacity() < 4 || keyguard || !launch.isValid()) return
+        val displayId = host.rootInfo()?.displayId ?: return
+        ensureSpares()
+        groupQueue = GroupQueue(launch, enter, displayId, if (launch.secondIndex == 2) 1 else 2, deadline)
+    }
+
+    fun cancelGroupLaunch() {
+        groupTimeout?.let {
+            executor.removeCallbacks(it)
+            it.run()
+        }
+        cancelGroupQueue()
+    }
+
+    // Hiding the previous split during Home must not cancel a tap awaiting that transition.
+    fun cancelGroupQueue() {
+        groupQueue = null
+    }
+
+    private fun advanceGroup(queue: GroupQueue) {
+        if (groupQueue !== queue) return
+        if (keyguard || SystemClock.uptimeMillis() >= queue.deadline ||
+            host.rootInfo()?.displayId != queue.displayId || host.capacity() < 4 ||
+            (queue.index == 3 && !isActive)) return cancelGroupLaunch()
+        val model = layout ?: pairModel()
+        if (isBusy || imeTop != null || recentsAnimating || !host.canEnter() ||
+            model == null || !ensureSpares()) {
+            executor.executeDelayed({
+                if (groupQueue === queue) transitions.runOnIdle { advanceGroup(queue) }
+            }, INSERTION_PROBE_MS)
+            return
+        }
+        val launch = queue.launch
+        val member = launch.members[queue.index]
+        val target = LeafId(if (queue.index == 1) 0 else 1)
+        val columns = launch.shape == SplitGroupLaunch.THREE_COLUMNS &&
+            model.root.orientation == Orientation.LEFT_RIGHT
+        val leaves = model.getLeaves()
+        val opened = if (queue.index == 3) listOf(0, 1, 2) else listOf(0, launch.secondIndex)
+        if (leaves.size != opened.size || leaves.any { it.taskId == member.taskId }) {
+            return cancelGroupLaunch()
+        }
+        for ((leaf, index) in leaves.zip(opened)) {
+            val expected = launch.members[index]
+            if (expected.taskId >= 0 && leaf.taskId != expected.taskId) return cancelGroupLaunch()
+            val task = organizer.getRunningTaskInfo(leaf.taskId) ?: return cancelGroupLaunch()
+            if (task.userId != expected.userId) return cancelGroupLaunch()
+            if (expected.taskId < 0 && (task.baseIntent?.component ?: task.baseActivity)?.packageName !=
+                MultiInstanceHelper.getComponent(expected.pendingIntent)?.packageName) {
+                return cancelGroupLaunch()
+            }
+        }
+        // Launched cold members now have task IDs, and so known minimum sizes.
+        val sized = launch.members.mapIndexed { index, it ->
+            val at = opened.indexOf(index)
+            if (at < 0) it else it.copy(taskId = leaves[at].taskId)
+        }
+        if (!fitsGroup(launch.copy(members = sized))) {
+            host.showUnsupported()
+            return cancelGroupLaunch()
+        }
+        val more = launch.shape == SplitGroupLaunch.FOUR && queue.index == 1
+        openingGroup = true
+        val started = try {
+            openMember(queue.displayId, member, target, columns)
+        } finally {
+            openingGroup = false
+        }
+        if (started && launch.shape == SplitGroupLaunch.THREE_COLUMNS && !columns) {
+            layout = layout?.let { MultiSplitLayout(it.root, threeColumnGroup = true,
+                columnPairFirst = false) }
+        }
+        if (!started || !more) return cancelGroupLaunch()
+        queue.index = 3
+        queue.transition = pending ?: return cancelGroupLaunch()
+    }
+
+    private fun openMember(displayId: Int, member: SplitGroupLaunch.Member, target: LeafId,
+        columns: Boolean): Boolean {
+        val slot = getSlots(displayId, member.taskId).firstOrNull {
+            !it.occupied && !it.newTaskFirst && it.leafId == target.value && it.threeColumns == columns
+        } ?: return false
+        val task = organizer.getRunningTaskInfo(member.taskId)
+        return if (task != null) {
+            task.userId == member.userId && task.minWidth <= slot.bounds.width() &&
+                task.minHeight <= slot.bounds.height() && startTask(task.taskId, slot)
+        } else {
+            startIntent(member.pendingIntent, member.fillInIntent,
+                SplitScreenController.pendingIntentLaunchOptions(null, member.fillInIntent?.flags ?: 0),
+                slot)
+        }
+    }
+
     private fun ensureSpares(): Boolean {
         if (host.capacity() <= 2) return false
         if (spare.isEmpty()) spare.addAll(host.spareStages(spareCallbacks))
@@ -750,6 +974,7 @@ class MultiSplitCoordinator(
     }
 
     private fun hasInsertionBudget(model: MultiSplitLayout, incomingTaskId: Int = -1): Boolean {
+        if (openingGroup) return true
         val tasks = organizer.getRunningTasks(host.rootInfo()!!.displayId).orEmpty()
         val split = com.android.wm.shell.common.MultitaskingWindowLimit.splitLeaves(tasks)
         val floating = tasks.filter {
@@ -781,7 +1006,8 @@ class MultiSplitCoordinator(
         val axis = source.insertionAxis(leaf) ?: return null
         val minimum = LayoutPolicy().getMinimumLeafSize(displays.getDisplayContext(
             host.rootInfo()!!.displayId)!!.resources)
-        val inserted = source.insert(leaf, Leaf(LeafId(nextLeaf), -100 - nextLeaf), DividerId(nextDivider),
+        val inserted = source.insert(leaf, Leaf(LeafId(nextLeaf), -100 - nextLeaf),
+            DividerId(nextDivider),
             axis, 0.5f, displayBounds(), layoutInsets(), host.pairLayout().dividerSize,
             if (columns) 0 else minimum, first) ?: return null
         if (!columns) return inserted
@@ -1012,6 +1238,7 @@ class MultiSplitCoordinator(
             pool.addAll(spare)
             host.pairStages().forEachIndexed { i, stage -> stages[LeafId(i)] = stage }
             layout = model
+            visible = true
             host.pairStages().forEach { stage ->
                 stage.evictOtherChildren(wct, setOf(stage.topChildTaskId))
             }
@@ -1218,6 +1445,7 @@ class MultiSplitCoordinator(
 
     private fun rollbackInsertion(waiting: PendingInsertion, reason: String,
         wct: WindowContainerTransaction) {
+        cancelGroupLaunch()
         clearInsertion(waiting)
         waiting.taskId?.let { groups.remove(it) }
         val replacing = waiting.stage in waiting.beforeStages.values
@@ -1486,6 +1714,7 @@ class MultiSplitCoordinator(
     }
 
     private fun returnPair(wct: WindowContainerTransaction): Boolean {
+        cancelGroupLaunch()
         val model = layout ?: return false
         if (model.getLeaves().size != 2) return false
         val survivors = model.getLeaves().map { stages.getValue(it.id) }
@@ -1550,6 +1779,7 @@ class MultiSplitCoordinator(
     }
 
     fun exit(taskId: Int, wct: WindowContainerTransaction) {
+        cancelGroupLaunch()
         if (animationBranches.isNotEmpty()) {
             SurfaceControl.Transaction().use { restoreAnimationBranches(it); it.apply() }
         }
@@ -1650,6 +1880,7 @@ class MultiSplitCoordinator(
         if (active.all { it.mRootTaskInfo?.isVisible != true } &&
             (insertion == null || host.rootInfo()?.isVisible != true)) {
             visible = false
+            cancelGroupQueue()
             if (!keyguard) requestInsertionRollback("Group hidden")
         }
         setDividerVisible(visible, null)
@@ -1657,6 +1888,7 @@ class MultiSplitCoordinator(
     }
 
     fun setKeyguard(active: Boolean) {
+        if (active) cancelGroupLaunch()
         keyguard = active
         if (!isActive) return
         if (active) requestInsertionRollback("Keyguard")
@@ -2002,6 +2234,7 @@ class MultiSplitCoordinator(
 
     /** Rotation and eligibility changes share the caller's display-change transaction. */
     fun onConfigurationChanged(configuration: Configuration, wct: WindowContainerTransaction) {
+        cancelGroupLaunch()
         insertion?.let { rollbackInsertion(it, "Configuration changed", wct) }
         cancelDrag()
         val model = layout ?: return
@@ -2150,13 +2383,26 @@ class MultiSplitCoordinator(
 
     override fun onTransitionReady(transition: IBinder, info: TransitionInfo,
         start: SurfaceControl.Transaction, finish: SurfaceControl.Transaction) {
-        runningTransitions.add(transition)
+        val newTransition = runningTransitions.add(transition)
         readyInfos[transition] = info
+        // A Home transition already running at the tap is part of the wait.
+        if (newTransition && groupTimeout != null && info.changes.any {
+                it.endDisplayId == host.rootInfo()?.displayId &&
+                    it.taskInfo?.activityType == android.app.WindowConfiguration.ACTIVITY_TYPE_HOME &&
+                    TransitionUtil.isOpeningType(it.mode)
+            }) {
+            cancelGroupLaunch()
+        }
         probeInsertion(info)
+        if (!isActive && groupQueue == null) return
+        val rootChange = host.rootInfo()?.let { root ->
+            info.changes.firstOrNull { it.taskInfo?.taskId == root.taskId }
+        }
+        if (rootChange != null && TransitionUtil.isClosingType(rootChange.mode)) cancelGroupQueue()
         if (!isActive) return
         cancelDrag()
         setInteractive(false)
-        info.changes.firstOrNull { it.taskInfo?.taskId == host.rootInfo()?.taskId }?.let {
+        rootChange?.let {
             if (TransitionUtil.isOpeningType(it.mode) || TransitionUtil.isClosingType(it.mode)) {
                 visible = TransitionUtil.isOpeningType(it.mode)
                 host.rootInfo()?.let { root -> organizer.applyTransaction(WindowContainerTransaction()
@@ -2174,6 +2420,7 @@ class MultiSplitCoordinator(
     override fun onTransitionMerged(merged: IBinder, playing: IBinder) {
         runningTransitions.remove(merged)
         readyInfos.remove(merged)
+        groupQueue?.takeIf { it.transition == merged }?.transition = playing
         if (pending == merged) pending = playing
         insertion?.takeIf { it.transition == merged }?.transition = playing
         if (recentsTransitions.remove(merged)) recentsTransitions.add(playing)
@@ -2199,10 +2446,14 @@ class MultiSplitCoordinator(
             publishGroup()
             host.changed()
         }
+        groupQueue?.takeIf { it.transition == transition }?.let {
+            if (aborted) cancelGroupLaunch() else transitions.runOnIdle { advanceGroup(it) }
+        }
     }
 
     /** A missing organizer root cannot own a restorable layout or auxiliary surfaces. */
     fun onRootVanished() {
+        cancelGroupLaunch()
         syncQueue.runInSync { restoreAnimationBranches(it) }
         restoreHandlers.values.toList().forEach { it.finishAnimation() }
         insertion?.let { clearInsertion(it) }
@@ -2241,6 +2492,7 @@ class MultiSplitCoordinator(
     }
 
     fun dispose() {
+        cancelGroupLaunch()
         insertion?.let { clearInsertion(it) }
         retiredStages.clear()
         unreportedTasks.clear()

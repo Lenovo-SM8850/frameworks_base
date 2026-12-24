@@ -22,6 +22,7 @@ import android.content.pm.ShortcutInfo;
 import android.os.Bundle;
 import android.os.UserHandle;
 import com.android.internal.logging.InstanceId;
+import com.android.wm.shell.shared.split.SplitGroupLaunch;
 import android.view.RemoteAnimationAdapter;
 import android.view.RemoteAnimationTarget;
 import android.window.RemoteTransition;
@@ -123,5 +124,8 @@ interface ISplitScreen {
      */
     oneway void startSplitGroup(in SplitLaunchRequest request,
             in RemoteTransition remoteTransition, in InstanceId instanceId) = 23;
+
+    oneway void startMultiSplitGroup(in SplitGroupLaunch launch, in RemoteTransition remoteTransition,
+            in InstanceId instanceId) = 24;
 }
-// Last id = 23
+// Last id = 24

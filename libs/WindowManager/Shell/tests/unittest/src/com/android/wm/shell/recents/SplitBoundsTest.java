@@ -10,6 +10,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import android.graphics.Rect;
+import android.os.Parcel;
 
 import androidx.test.filters.SmallTest;
 import androidx.test.runner.AndroidJUnit4;
@@ -22,6 +23,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.util.Collections;
+import java.util.List;
 
 @RunWith(AndroidJUnit4.class)
 @SmallTest
@@ -47,6 +49,27 @@ public class SplitBoundsTest extends ShellTestCase {
         mLeftRect.set(0, 0, DEVICE_WIDTH / 2 - DIVIDER_SIZE / 2, DEVICE_LENGTH);
         mRightRect.set(DEVICE_WIDTH / 2 + DIVIDER_SIZE / 2, 0,
                 DEVICE_WIDTH, DEVICE_LENGTH);
+    }
+
+    @Test
+    public void stripEdgeSurvivesParcelAndAffectsEquality() {
+        SplitBounds bounds = new SplitBounds(mLeftRect, mRightRect, 4, 9, List.of(4),
+                List.of(9, 10), SNAP_TO_2_50_50, 4);
+        SplitBounds normal = new SplitBounds(mLeftRect, mRightRect, 4, 9, List.of(4),
+                List.of(9, 10), SNAP_TO_2_50_50);
+        assertFalse(bounds.equals(normal));
+        Parcel parcel = Parcel.obtain();
+        try {
+            bounds.writeToParcel(parcel, 0);
+            parcel.setDataPosition(0);
+            SplitBounds copy = SplitBounds.CREATOR.createFromParcel(parcel);
+            assertEquals(bounds, copy);
+            assertEquals(bounds.hashCode(), copy.hashCode());
+            assertEquals(SplitBounds.STRIP_END, copy.getVisibleStripEdge(4));
+            assertEquals(SplitBounds.STRIP_NONE, copy.getVisibleStripEdge(10));
+        } finally {
+            parcel.recycle();
+        }
     }
 
     @Test

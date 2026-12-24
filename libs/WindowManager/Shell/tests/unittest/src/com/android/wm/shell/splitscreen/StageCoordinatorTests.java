@@ -126,6 +126,7 @@ import com.android.wm.shell.common.split.SplitState;
 import com.android.wm.shell.desktopmode.DesktopUserRepositories;
 import com.android.wm.shell.desktopmode.data.DesktopRepository;
 import com.android.wm.shell.shared.TransactionPool;
+import com.android.wm.shell.shared.split.SplitGroupLaunch;
 import com.android.wm.shell.shared.desktopmode.FakeDesktopState;
 import com.android.wm.shell.splitscreen.SplitScreen.SplitScreenListener;
 import com.android.wm.shell.sysui.ShellController;
@@ -1276,6 +1277,66 @@ public class StageCoordinatorTests extends ShellTestCase {
         return wct.getHierarchyOps().stream()
                 .filter(o -> o.getType() == type)
                 .findFirst().orElse(null);
+    }
+
+    @Test
+    public void savedGroupRejectedWhileBusyOrLocked() throws Exception {
+        MultiSplitCoordinator multi = installMultiForLaunchTest();
+        SplitGroupLaunch request = mock(SplitGroupLaunch.class);
+        when(multi.isBusy()).thenReturn(true);
+        mStageCoordinator.startMultiSplitGroup(request, mRemoteTransition, null, null);
+        verify(multi).rejectRemote(mRemoteTransition);
+        when(multi.isBusy()).thenReturn(false);
+        mStageCoordinator.onKeyguardStateChanged(true, false);
+        mStageCoordinator.startMultiSplitGroup(request, mRemoteTransition, null, null);
+        verify(multi, times(2)).rejectRemote(mRemoteTransition);
+        verify(multi, never()).resolveGroup(any(), any());
+        verify(multi, never()).exit(anyInt(), any());
+    }
+
+    @Test
+    public void unsupportedSavedGroupLeavesTheCurrentSplitUntouched() throws Exception {
+        MultiSplitCoordinator multi = installMultiForLaunchTest();
+        doAnswer(invocation -> {
+            ((java.util.function.LongConsumer) invocation.getArgument(1)).accept(Long.MAX_VALUE);
+            return null;
+        }).when(multi).startGroupWhenIdle(any(), any());
+        doNothing().when(mStageCoordinator).handleUnsupportedSplitStart();
+        SplitGroupLaunch.Member member =
+                new SplitGroupLaunch.Member(mock(PendingIntent.class), null, 0);
+        for (SplitGroupLaunch request : new SplitGroupLaunch[] {
+                new SplitGroupLaunch(SplitGroupLaunch.SECOND_HALF_SPLIT,
+                        java.util.Collections.nCopies(3, member)),
+                new SplitGroupLaunch(SplitGroupLaunch.FOUR,
+                        java.util.Collections.nCopies(4, member))}) {
+            when(multi.resolveGroup(any(), any())).thenReturn(request);
+            when(multi.fitsGroup(request)).thenReturn(false);
+
+            mStageCoordinator.startMultiSplitGroup(request, mRemoteTransition, null,
+                    mock(com.android.wm.shell.common.MultiInstanceHelper.class));
+        }
+
+        verify(multi, times(2)).rejectRemote(mRemoteTransition);
+        verify(mStageCoordinator, times(2)).handleUnsupportedSplitStart();
+        verify(multi, never()).exit(anyInt(), any());
+        verify(multi, never()).cancelGroupLaunch();
+        verify(multi, never()).forgetGroup(anyInt());
+        verify(mSplitLayout, never()).setDivideRatio(anyInt());
+    }
+
+    @Test
+    public void savedGroupPairUsesPendingIntentAndRunningTask() {
+        PendingIntent pending = mock(PendingIntent.class);
+        Intent fillIn = new Intent("group");
+        WindowContainerTransaction wct = new WindowContainerTransaction();
+        mStageCoordinator.startGroupMember(wct, new SplitGroupLaunch.Member(pending, fillIn, 11),
+                SPLIT_POSITION_TOP_OR_LEFT);
+        mStageCoordinator.startGroupMember(wct, new SplitGroupLaunch.Member(pending, null, 0, mTaskId),
+                SPLIT_POSITION_BOTTOM_OR_RIGHT);
+        HierarchyOp cold = getHierarchyOpForType(wct, HIERARCHY_OP_TYPE_PENDING_INTENT);
+        assertEquals(pending, cold.getPendingIntent());
+        assertEquals("group", cold.getActivityIntent().getAction());
+        assertThat(getHierarchyOpForType(wct, HIERARCHY_OP_TYPE_LAUNCH_TASK)).isNotNull();
     }
 
     @Test

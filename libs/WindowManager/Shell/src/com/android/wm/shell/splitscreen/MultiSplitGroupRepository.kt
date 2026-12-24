@@ -108,7 +108,9 @@ class MultiSplitGroupRepository(private val onChanged: Runnable) {
         val group = Group(layout, stageIds.toMap(), tasks.map { Member(it.taskId, it.userId) },
             tasks.first().displayId, firstRep, secondRep,
             SplitBounds(branchBounds(layout.root.first), branchBounds(layout.root.second),
-                firstRep, secondRep, first, second, SNAP_TO_2_50_50),
+                firstRep, secondRep, first, second, SNAP_TO_2_50_50,
+                leaves.firstOrNull { it.id == layout.strip }?.taskId ?: -1,
+                layout.threeColumnGroup),
             leaves.associate { it.taskId to Rect(calculated.visibleLeaves.getValue(it.id)) })
         if (!validator.test(group)) return null
         if (previous != null && previous.layout.root == group.layout.root &&

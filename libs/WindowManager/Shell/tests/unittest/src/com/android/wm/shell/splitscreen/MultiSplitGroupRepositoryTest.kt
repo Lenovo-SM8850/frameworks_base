@@ -4,9 +4,11 @@ package com.android.wm.shell.splitscreen
 
 import android.app.ActivityManager.RunningTaskInfo
 import android.graphics.Rect
+import android.os.Parcel
 import android.testing.AndroidTestingRunner
 import androidx.test.filters.SmallTest
 import com.android.wm.shell.ShellTestCase
+import com.android.wm.shell.shared.split.SplitBounds
 import com.android.wm.shell.splitscreen.MultiSplitLayout.*
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
@@ -40,7 +42,17 @@ class MultiSplitGroupRepositoryTest : ShellTestCase() {
             val restored = groups.get(10)!!.layout
             assertThat(restored.columnPairFirst).isEqualTo(source.root.first is Split)
             assertThat(restored.rotateThreeAppShape()!!.root).isEqualTo(source.root)
-            save(restored.reorient(Orientation.TOP_BOTTOM))
+            val bounds = save(restored.reorient(Orientation.TOP_BOTTOM)).splitBounds
+            val parcel = Parcel.obtain()
+            try {
+                bounds.writeToParcel(parcel, 0)
+                parcel.setDataPosition(0)
+                val copy = SplitBounds.CREATOR.createFromParcel(parcel)
+                assertThat(copy.threeColumnGroup).isTrue()
+                assertThat(copy).isEqualTo(bounds)
+            } finally {
+                parcel.recycle()
+            }
             val portrait = groups.get(10)!!.layout
             assertThat(portrait.root.first is Split).isEqualTo(source.root.first is Split)
             assertThat(portrait.columnPairFirst).isEqualTo(restored.columnPairFirst)
@@ -60,6 +72,15 @@ class MultiSplitGroupRepositoryTest : ShellTestCase() {
         val unknown = save(MultiSplitLayout(columns.root, threeColumnGroup = true))
         assertThat(unknown.layout.columnPairFirst).isNull()
         assertThat(unknown.layout.rotateThreeAppShape()!!.root.first).isInstanceOf(Leaf::class.java)
+    }
+
+    @Test fun stripExposesPhysicalEndOnFirstHalfAndStartOnSecond() {
+        val first = model.remove(LeafId(1))!!.withRootRatio(.1f, LeafId(0))
+        val bounds = save(first).splitBounds
+        assertThat(bounds.getVisibleStripEdge(10)).isEqualTo(SplitBounds.STRIP_END)
+        assertThat(bounds.getVisibleStripEdge(12)).isEqualTo(SplitBounds.STRIP_NONE)
+        val second = first.mirror()!!.reorient(Orientation.TOP_BOTTOM)
+        assertThat(save(second).splitBounds.getVisibleStripEdge(10)).isEqualTo(SplitBounds.STRIP_START)
     }
 
     @Test fun everyMemberResolvesOneSnapshotAndOuterBranchMetadata() {

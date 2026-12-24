@@ -119,6 +119,7 @@ import com.android.wm.shell.shared.TransactionPool;
 import com.android.wm.shell.shared.annotations.ExternalThread;
 import com.android.wm.shell.shared.desktopmode.DesktopState;
 import com.android.wm.shell.shared.split.SplitLaunchRequest;
+import com.android.wm.shell.shared.split.SplitGroupLaunch;
 import com.android.wm.shell.shared.split.SplitScreenConstants.PersistentSnapPosition;
 import com.android.wm.shell.shared.split.SplitScreenConstants.SplitPosition;
 import com.android.wm.shell.splitscreen.SplitScreen.StageType;
@@ -1520,7 +1521,7 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
     }
 
     /** Immutable tokens receive launch flags through options, independently of their fill-in. */
-    private static Bundle pendingIntentLaunchOptions(@Nullable Bundle options, int flags) {
+    static Bundle pendingIntentLaunchOptions(@Nullable Bundle options, int flags) {
         ActivityOptions launch = ActivityOptions.fromBundle(options);
         if (launch == null) launch = ActivityOptions.makeBasic();
         final int launchFlags = flags & (FLAG_ACTIVITY_MULTIPLE_TASK | Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -2151,6 +2152,14 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
             executeRemoteCallWithTaskPermission(mController, "startTask",
                     (controller) -> controller.startTask(taskId, position, options,
                             null /* hideTaskToken */));
+        }
+
+        @Override
+        public void startMultiSplitGroup(SplitGroupLaunch launch, @Nullable RemoteTransition remoteTransition,
+                InstanceId instanceId) {
+            executeRemoteCallWithTaskPermission(mController, "startMultiSplitGroup",
+                    controller -> controller.mStageCoordinator.startMultiSplitGroup(launch,
+                            remoteTransition, instanceId, controller.mMultiInstanceHelpher));
         }
 
         @Override
