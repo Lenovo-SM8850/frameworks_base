@@ -226,7 +226,7 @@ class MultiSplitCoordinator(
         }
         layout = model
         val group = groups.save(model, stages.mapValues { it.value.mRootTaskInfo.taskId },
-            tasks, displayBounds(), host.pairLayout().dividerSize)
+            tasks, displayBounds(), host.pairLayout().dividerSize, layoutInsets())
         return group
     }
 
@@ -2049,6 +2049,7 @@ class MultiSplitCoordinator(
                 val wct = WindowContainerTransaction()
                 // Insets must not bring tasks forward and dismiss the overlay that changed them.
                 applyTasks(wct, updateHierarchy = false)
+                publishGroup()
                 syncQueue.queue(wct)
                 syncDividers()
                 syncQueue.runInSync { applySurfaceChanges(it) }
@@ -2068,6 +2069,7 @@ class MultiSplitCoordinator(
             val wct = WindowContainerTransaction()
             applyTasks(wct, updateHierarchy = false)
             organizer.applyTransaction(wct)
+            publishGroup()
             syncDividers(t)
             applySurfaceChanges(t)
             setInteractive(!isBusy)

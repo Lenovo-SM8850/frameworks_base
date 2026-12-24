@@ -14,7 +14,7 @@ import com.android.wm.shell.splitscreen.MultiSplitLayout.Node
 import com.android.wm.shell.splitscreen.MultiSplitLayout.Split
 import java.util.function.Predicate
 
-/** Shell-main-thread records; no extra task cardinality is added to the overview protocol. */
+/** Shell-main-thread snapshots of split groups. */
 class MultiSplitGroupRepository(private val onChanged: Runnable) {
     data class Member(val taskId: Int, val userId: Int)
     data class Group(
@@ -25,6 +25,7 @@ class MultiSplitGroupRepository(private val onChanged: Runnable) {
         val firstRepresentative: Int,
         val secondRepresentative: Int,
         val splitBounds: SplitBounds,
+        val visibleBounds: Map<Int, Rect>,
     ) {
         fun matches(tasks: Collection<TaskInfo>): Boolean = members.all { member ->
             tasks.any { it.taskId == member.taskId && it.userId == member.userId &&
@@ -79,8 +80,9 @@ class MultiSplitGroupRepository(private val onChanged: Runnable) {
     }
 
     /** Representatives remain stable while they remain in the same outer branch. */
+    @JvmOverloads
     fun save(layout: MultiSplitLayout, stageIds: Map<LeafId, Int>, tasks: List<RunningTaskInfo>,
-        displayBounds: Rect, dividerSize: Int): Group? {
+        displayBounds: Rect, dividerSize: Int, insets: Insets = Insets.NONE): Group? {
         if (!MultiSplitLayout.isAllowed(layout.root, layout.threeColumnGroup)) return null
         val leaves = layout.getLeaves()
         if (leaves.any { it.taskId < 0 } || stageIds.keys != leaves.map { it.id }.toSet() ||
@@ -89,7 +91,7 @@ class MultiSplitGroupRepository(private val onChanged: Runnable) {
                 leaves.map { it.taskId }.toSet() || tasks.map { it.displayId }.distinct().size != 1) {
             return null
         }
-        val calculated = layout.calculateBounds(displayBounds, Insets.NONE, dividerSize) ?: return null
+        val calculated = layout.calculateBounds(displayBounds, insets, dividerSize) ?: return null
         fun ids(node: Node): List<Int> = when (node) {
             is Leaf -> listOf(node.taskId)
             is Split -> ids(node.first) + ids(node.second)
@@ -106,12 +108,14 @@ class MultiSplitGroupRepository(private val onChanged: Runnable) {
         val group = Group(layout, stageIds.toMap(), tasks.map { Member(it.taskId, it.userId) },
             tasks.first().displayId, firstRep, secondRep,
             SplitBounds(branchBounds(layout.root.first), branchBounds(layout.root.second),
-                firstRep, secondRep, first, second, SNAP_TO_2_50_50))
+                firstRep, secondRep, first, second, SNAP_TO_2_50_50),
+            leaves.associate { it.taskId to Rect(calculated.visibleLeaves.getValue(it.id)) })
         if (!validator.test(group)) return null
         if (previous != null && previous.layout.root == group.layout.root &&
             previous.layout.threeColumnGroup == group.layout.threeColumnGroup &&
             previous.layout.columnPairFirst == group.layout.columnPairFirst &&
             previous.stageIds == group.stageIds && previous.members == group.members &&
+            previous.visibleBounds == group.visibleBounds &&
             previous.splitBounds == group.splitBounds) return previous
         leaves.mapNotNull { records[it.taskId] }.toSet().forEach {
             it.members.forEach { member -> records.remove(member.taskId) }

@@ -153,6 +153,33 @@ class ShellRecentTaskListProviderTest : SysuiTestCase() {
     }
 
     @Test
+    fun loadRecentTasks_threeWaySplit_returnsAllForegroundMembers() {
+        assertForegroundSplit(listOf(1, 2, 3))
+    }
+
+    @Test
+    fun loadRecentTasks_fourWaySplit_returnsAllForegroundMembers() {
+        assertForegroundSplit(listOf(1, 2, 3, 4))
+    }
+
+    private fun assertForegroundSplit(ids: List<Int>) {
+        givenRecentTasks(
+            GroupedTaskInfo.forSplitTasks(
+                ids.map { createTaskInfo(it, 0, isVisible = true) },
+                SplitBounds(Rect(), Rect(), 1, 2, SNAP_TO_2_50_50),
+            ),
+            createSingleTask(taskId = 5, isVisible = true),
+        )
+
+        val result = runBlocking { recentTaskListProvider.loadRecentTasks() }
+
+        assertThat(result.map { it.taskId }).containsExactlyElementsIn(ids + 5).inOrder()
+        assertThat(result.filter { it.isForegroundTask }.map { it.taskId })
+            .containsExactlyElementsIn(ids)
+            .inOrder()
+    }
+
+    @Test
     fun loadRecentTasks_groupedTask_returnsUngroupedTasks() {
         givenRecentTasks(createTaskPair(taskId1 = 1, taskId2 = 2))
 

@@ -44,6 +44,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Point;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.RemoteException;
 import android.util.Slog;
@@ -89,6 +90,7 @@ import com.android.wm.shell.windowdecor.TaskLayerPropertyHandoverTargetById;
 import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -1024,6 +1026,42 @@ public class RecentTasksController implements TaskStackListenerCallback,
             if (!mTmpMultiSplitGroups.contains(group)) return false;
             final int first = group.getFirstRepresentative();
             final int second = group.getSecondRepresentative();
+            if (group.getMembers().size() > 2) {
+                final List<TaskInfo> copies = new ArrayList<>();
+                for (MultiSplitGroupRepository.Member member : group.getMembers()) {
+                    final int id = member.getTaskId();
+                    final TaskInfo source = remainingTasks.get(id);
+                    final Rect bounds = group.getVisibleBounds().get(id);
+                    if (source == null || excludeTaskFromGeneratedList(source)
+                            || bounds == null || bounds.isEmpty()) {
+                        break;
+                    }
+                    final TaskInfo copy;
+                    if (source instanceof RecentTaskInfo recent) {
+                        copy = new RecentTaskInfo(recent);
+                    } else if (source instanceof RunningTaskInfo running) {
+                        copy = new RunningTaskInfo(running);
+                    } else {
+                        break;
+                    }
+                    copy.configuration.windowConfiguration.setBounds(bounds);
+                    copies.add(copy);
+                }
+                if (copies.size() == group.getMembers().size()) {
+                    copies.sort(Comparator.comparingInt(
+                            t -> t.taskId == first ? 0 : t.taskId == second ? 1 : 2));
+                    tasksOut.add(GroupedTaskInfo.forSplitTasks(copies, group.getSplitBounds(),
+                            createTaskIdToExtraInfo(mFocusTransitionObserver, new SparseArray<>(),
+                                    copies)));
+                    copies.forEach(t -> remainingTasks.remove(t.taskId));
+                    return true;
+                }
+                if (!remainingTasks.containsKey(first) || !remainingTasks.containsKey(second)
+                        || excludeTaskFromGeneratedList(remainingTasks.get(first))
+                        || excludeTaskFromGeneratedList(remainingTasks.get(second))) {
+                    return false;
+                }
+            }
             if (taskInfo.taskId != first && taskInfo.taskId != second) return false;
             if (!remainingTasks.containsKey(first) || !remainingTasks.containsKey(second)) {
                 return false;

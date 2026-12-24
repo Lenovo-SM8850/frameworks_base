@@ -1309,12 +1309,14 @@ public class RecentTasksControllerTest extends ShellTestCase {
         List<RecentTaskInfo> tasks = List.of(makeTaskInfo(4), makeTaskInfo(3),
                 makeTaskInfo(2), makeTaskInfo(1));
         List<GroupedTaskInfo> projected = mRecentTasksController.generateList(tasks, "test");
-        assertThat(projected).hasSize(3);
-        assertThat(projected.stream().filter(g -> g.getType() == TYPE_SPLIT).count()).isEqualTo(1);
-        assertThat(projected.stream().filter(g -> g.getType() == TYPE_FULLSCREEN).count())
-                .isEqualTo(2);
-        GroupedTaskInfo pair = projected.stream().filter(g -> g.getType() == TYPE_SPLIT)
-                .findFirst().get();
+        assertThat(projected).hasSize(1);
+        GroupedTaskInfo pair = projected.get(0);
+        assertThat(pair.getType()).isEqualTo(TYPE_SPLIT);
+        assertThat(pair.getTaskInfoList()).hasSize(4);
+        assertThat(pair.getTaskInfo1().configuration.windowConfiguration.getBounds())
+                .isEqualTo(mRecentTasksController.getMultiSplitGroups().get(1)
+                        .getVisibleBounds().get(1));
+        assertThat(tasks.get(3).configuration.windowConfiguration.getBounds().isEmpty()).isTrue();
         assertThat(pair.getTaskInfo1().taskId).isEqualTo(1);
         assertThat(pair.getTaskInfo2().taskId).isEqualTo(3);
         for (int id = 1; id <= 4; id++) {
@@ -1325,7 +1327,7 @@ public class RecentTasksControllerTest extends ShellTestCase {
 
     @Test
     @DisableFlags(com.android.wm.shell.Flags.FLAG_ENABLE_SHELL_TOP_TASK_TRACKING)
-    public void multiSplit_projectsPairAndSingles() {
+    public void multiSplit_projectsAllMembersAtFirstEncounter() {
         assertMultiSplitProjection();
     }
 
@@ -1346,7 +1348,7 @@ public class RecentTasksControllerTest extends ShellTestCase {
     }
 
     @Test
-    public void multiSplit_threeMembersProjectOnePairAndOneSingle() {
+    public void multiSplit_threeMembersProjectOneGroup() {
         saveFourAppGroup();
         MultiSplitGroupRepository.Group group = mRecentTasksController.getMultiSplitGroups().get(1);
         List<RunningTaskInfo> members = new ArrayList<>();
@@ -1360,11 +1362,23 @@ public class RecentTasksControllerTest extends ShellTestCase {
                 members, new Rect(0, 0, 3200, 2400), 8);
         List<GroupedTaskInfo> projected = mRecentTasksController.generateList(
                 List.of(makeTaskInfo(1), makeTaskInfo(3), makeTaskInfo(4)), "test");
-        assertThat(projected).hasSize(2);
+        assertThat(projected).hasSize(1);
         assertThat(projected.get(0).getType()).isEqualTo(TYPE_SPLIT);
-        assertThat(projected.get(0).getTaskInfoList()).hasSize(2);
-        assertThat(projected.get(1).getType()).isEqualTo(TYPE_FULLSCREEN);
-        assertThat(projected.get(1).getTaskInfo1().taskId).isEqualTo(4);
+        assertThat(projected.get(0).getTaskInfoList()).hasSize(3);
+        assertThat(projected.get(0).getTaskInfoList().get(2).taskId).isEqualTo(4);
+    }
+
+    @Test
+    public void multiSplit_excludedRepresentativeKeepsOtherMembers() {
+        saveFourAppGroup();
+        RunningTaskInfo pinned = makeRunningTaskInfo(3);
+        pinned.configuration.windowConfiguration.setWindowingMode(WINDOWING_MODE_PINNED);
+        List<GroupedTaskInfo> result = mRecentTasksController.generateList(
+                List.of(makeRunningTaskInfo(1), makeRunningTaskInfo(2), pinned,
+                        makeRunningTaskInfo(4)), "test");
+        assertThat(result).hasSize(3);
+        assertThat(result.stream().allMatch(g -> g.getType() == TYPE_FULLSCREEN)).isTrue();
+        assertThat(result.stream().anyMatch(g -> g.containsTask(3))).isFalse();
     }
 
     @Test

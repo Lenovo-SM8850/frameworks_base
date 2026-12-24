@@ -166,6 +166,26 @@ class GroupedTaskInfoTest : ShellTestCase() {
     }
 
     @Test
+    fun splitMembersKeepOrderAndBoundsThroughParcel() {
+        val tasks = listOf(1, 2, 4, 3).map { createTaskInfo(it) }
+        val leaf = Rect(20, 30, 80, 90)
+        tasks.last().configuration.windowConfiguration.setBounds(leaf)
+        val group = GroupedTaskInfo.forSplitTasks(tasks, splitTasksGroupInfo().splitBounds)
+        val parcel = Parcel.obtain()
+        try {
+            group.writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            val result = GroupedTaskInfo.CREATOR.createFromParcel(parcel)
+            assertThat(result.type).isEqualTo(TYPE_SPLIT)
+            assertThat(result.taskInfoList.map { it.taskId }).containsExactly(1, 2, 4, 3).inOrder()
+            assertThat(result.taskInfoList.last().configuration.windowConfiguration.bounds)
+                .isEqualTo(leaf)
+        } finally {
+            parcel.recycle()
+        }
+    }
+
+    @Test
     fun testParcelling_splitTasks() {
         val taskInfo = splitTasksGroupInfo()
         val parcel = Parcel.obtain()

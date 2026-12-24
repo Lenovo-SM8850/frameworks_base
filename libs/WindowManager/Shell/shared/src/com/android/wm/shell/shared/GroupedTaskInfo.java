@@ -136,9 +136,23 @@ public class GroupedTaskInfo implements Parcelable {
     public static GroupedTaskInfo forSplitTasks(@NonNull TaskInfo task1,
             @NonNull TaskInfo task2, @Nullable SplitBounds splitBounds,
             @Nullable SparseArray<ExtraTaskInfo> taskExtras) {
-        return new GroupedTaskInfo(/* deskId = */ -1, /* displayId = */ INVALID_DISPLAY,
-                List.of(task1, task2),
-                splitBounds, TYPE_SPLIT, /* minimizedFreeformTaskIds = */ null,
+        return forSplitTasks(List.of(task1, task2), splitBounds, taskExtras);
+    }
+
+    /** The first two tasks represent the outer split branches. */
+    public static GroupedTaskInfo forSplitTasks(@NonNull List<TaskInfo> tasks,
+            @Nullable SplitBounds splitBounds) {
+        return forSplitTasks(tasks, splitBounds, null);
+    }
+
+    /** Preserves per-task metadata for every member of a split group. */
+    public static GroupedTaskInfo forSplitTasks(@NonNull List<TaskInfo> tasks,
+            @Nullable SplitBounds splitBounds, @Nullable SparseArray<ExtraTaskInfo> taskExtras) {
+        if (tasks.size() < 2) {
+            throw new IllegalArgumentException("Expected at least two split tasks");
+        }
+        return new GroupedTaskInfo(-1, INVALID_DISPLAY, List.copyOf(tasks), splitBounds,
+                TYPE_SPLIT, null,
                 new TaskIdToExtraInfo(taskExtras != null ? taskExtras : new SparseArray<>()));
     }
 

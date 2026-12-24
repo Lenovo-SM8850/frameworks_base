@@ -70,10 +70,7 @@ constructor(
                 else groupedTasks.elementAtOrNull(1)
 
             val foregroundTaskIds =
-                listOfNotNull(
-                    foregroundGroup?.taskInfo1?.taskId,
-                    foregroundGroup?.taskInfo2?.taskId,
-                )
+                foregroundGroup?.taskInfoList.orEmpty().map { it.taskId }
 
             groupedTasks.flatMap { groupedTaskInfo ->
                 val recentTasks = mutableListOf<RecentTask>()
@@ -98,32 +95,16 @@ constructor(
                         )
                     }
                 } else {
-                    val task1 =
-                        if (groupedTaskInfo.taskInfo1 != null) {
+                    groupedTaskInfo.taskInfoList.forEach { taskInfo ->
+                        recentTasks.add(
                             RecentTask(
-                                groupedTaskInfo.taskInfo1!!,
-                                groupedTaskInfo.taskInfo1!!.taskId in foregroundTaskIds &&
-                                    groupedTaskInfo.taskInfo1!!.isVisible,
-                                userManager
-                                    .getUserInfo(groupedTaskInfo.taskInfo1!!.userId)
-                                    .toUserType(),
+                                taskInfo,
+                                taskInfo.taskId in foregroundTaskIds && taskInfo.isVisible,
+                                userManager.getUserInfo(taskInfo.userId).toUserType(),
                                 groupedTaskInfo.splitBounds,
                             )
-                        } else null
-
-                    val task2 =
-                        if (groupedTaskInfo.taskInfo2 != null) {
-                            RecentTask(
-                                groupedTaskInfo.taskInfo2!!,
-                                groupedTaskInfo.taskInfo2!!.taskId in foregroundTaskIds &&
-                                    groupedTaskInfo.taskInfo2!!.isVisible,
-                                userManager
-                                    .getUserInfo(groupedTaskInfo.taskInfo2!!.userId)
-                                    .toUserType(),
-                                groupedTaskInfo.splitBounds,
-                            )
-                        } else null
-                    recentTasks.addAll(listOfNotNull(task1, task2))
+                        )
+                    }
                 }
                 recentTasks
             }
