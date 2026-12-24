@@ -258,26 +258,20 @@ public class UninstallAlertDialogFragment extends DialogFragment implements
     }
 
     private boolean hasClonedInstance(String packageName) {
-        // Check if clone user is present on the device.
-        UserHandle cloneUser = null;
+        // Check if another instance of given package exists in any clone user profile.
         UserManager userManager = getContext().getSystemService(UserManager.class);
         List<UserHandle> profiles = userManager.getUserProfiles();
         for (UserHandle userHandle : profiles) {
-            if (!userHandle.equals(UserHandle.SYSTEM) && isCloneProfile(userHandle)) {
-                cloneUser = userHandle;
-                break;
+            if (userHandle.equals(UserHandle.SYSTEM) || !isCloneProfile(userHandle)) {
+                continue;
             }
-        }
-
-        // Check if another instance of given package exists in clone user profile.
-        if (cloneUser != null) {
             try {
                 if (getContext().getPackageManager().getPackageUidAsUser(packageName,
-                        PackageManager.PackageInfoFlags.of(0), cloneUser.getIdentifier()) > 0) {
+                        PackageManager.PackageInfoFlags.of(0), userHandle.getIdentifier()) > 0) {
                     return true;
                 }
             } catch (PackageManager.NameNotFoundException e) {
-                return false;
+                // Not cloned in this profile.
             }
         }
         return false;

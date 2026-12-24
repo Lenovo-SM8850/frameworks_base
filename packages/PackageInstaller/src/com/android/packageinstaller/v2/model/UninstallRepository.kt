@@ -386,24 +386,19 @@ class UninstallRepository(private val context: Context) {
             return false
         }
 
-        // Check if the user from where an app is being uninstalled has a clone profile
-        var cloneUser: UserHandle? = null
-        val profiles = userManagerForTargetUser.userProfiles
-        for (userHandle in profiles) {
-            if (userHandle != UserHandle.SYSTEM && isCloneProfile(userHandle)) {
-                cloneUser = userHandle
-                break
+        // Check if another instance of given package exists in any clone profile of the user from
+        // where an app is being uninstalled.
+        return userManagerForTargetUser.userProfiles
+            .filter { it != UserHandle.SYSTEM && isCloneProfile(it) }
+            .any { cloneUser ->
+                try {
+                    packageManager.getPackageUidAsUser(
+                        packageName, PackageInfoFlags.of(0), cloneUser.identifier
+                    ) > 0
+                } catch (e: PackageManager.NameNotFoundException) {
+                    false
+                }
             }
-        }
-        // Check if another instance of given package exists in clone user profile.
-        return try {
-            cloneUser != null &&
-                packageManager.getPackageUidAsUser(
-                packageName, PackageInfoFlags.of(0), cloneUser.identifier
-                ) > 0
-        } catch (e: PackageManager.NameNotFoundException) {
-            false
-        }
     }
 
     private fun isCloneProfile(userHandle: UserHandle): Boolean {
