@@ -35,6 +35,7 @@ constructor(
     private val statusBarStateController: StatusBarStateController,
     private val powerManager: PowerManager,
     private val systemClock: SystemClock,
+    systemProperties: SystemPropertiesHelper,
     @Background val bgExecutor: DelayableExecutor,
 ) {
 
@@ -43,6 +44,9 @@ constructor(
     }
 
     private var inited = false
+
+    /** Whether SystemUI restarted, rather than started for the first time since the device did. */
+    private val restarted = systemProperties.getBoolean("sys.boot_completed", false)
 
     val listener =
         object : StatusBarStateController.StateListener {
@@ -65,6 +69,11 @@ constructor(
     }
 
     fun maybeRestartSleep() {
+        if (!restarted) {
+            // The state is from before the device was turned off.
+            storeSleepState(false)
+            return
+        }
         bgExecutor.executeDelayed(
             {
                 if (settings.getBool(RESTART_SLEEP_KEY, false)) {

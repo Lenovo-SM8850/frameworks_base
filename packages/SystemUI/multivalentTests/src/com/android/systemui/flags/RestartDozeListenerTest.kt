@@ -23,6 +23,7 @@ import com.android.systemui.SysuiTestCase
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.util.concurrency.FakeExecutor
 import com.android.systemui.util.mockito.eq
+import com.android.systemui.util.mockito.whenever
 import com.android.systemui.util.settings.FakeSettings
 import com.android.systemui.util.time.FakeSystemClock
 import com.google.common.truth.Truth.assertThat
@@ -47,6 +48,7 @@ class RestartDozeListenerTest : SysuiTestCase() {
     val settings = FakeSettings()
     @Mock lateinit var statusBarStateController: StatusBarStateController
     @Mock lateinit var powerManager: PowerManager
+    @Mock lateinit var systemProperties: SystemPropertiesHelper
     val clock = FakeSystemClock()
     val executor = FakeExecutor(clock)
     lateinit var listener: StatusBarStateController.StateListener
@@ -54,13 +56,24 @@ class RestartDozeListenerTest : SysuiTestCase() {
     @Before
     fun setup() {
         MockitoAnnotations.initMocks(this)
-        restartDozeListener =
-            RestartDozeListener(settings, statusBarStateController, powerManager, clock, executor)
+        restartDozeListener = createListener(bootCompleted = true)
 
         val captor = ArgumentCaptor.forClass(StatusBarStateController.StateListener::class.java)
         restartDozeListener.init()
         verify(statusBarStateController).addCallback(captor.capture())
         listener = captor.value
+    }
+
+    private fun createListener(bootCompleted: Boolean): RestartDozeListener {
+        whenever(systemProperties.getBoolean("sys.boot_completed", false)).thenReturn(bootCompleted)
+        return RestartDozeListener(
+            settings,
+            statusBarStateController,
+            powerManager,
+            clock,
+            systemProperties,
+            executor,
+        )
     }
 
     @Test
@@ -96,5 +109,15 @@ class RestartDozeListenerTest : SysuiTestCase() {
         executor.runAllReady()
         verify(powerManager, never()).wakeUp(anyLong(), anyInt(), anyString())
         verify(powerManager, never()).goToSleep(anyLong())
+    }
+
+    @Test
+    fun testRestoreDozeState_clearedOnDeviceBoot() {
+        settings.putBool(RestartDozeListener.RESTART_SLEEP_KEY, true)
+        createListener(bootCompleted = false).maybeRestartSleep()
+        executor.advanceClockToLast()
+        executor.runAllReady()
+        verify(powerManager, never()).goToSleep(anyLong())
+        assertThat(settings.getBool(RestartDozeListener.RESTART_SLEEP_KEY)).isFalse()
     }
 }
