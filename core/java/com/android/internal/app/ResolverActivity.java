@@ -821,15 +821,26 @@ public class ResolverActivity extends Activity implements
     }
 
     protected @Nullable UserHandle fetchCloneProfileUserHandle() {
-        mCloneProfileUserHandle = null;
-        UserManager userManager = getSystemService(UserManager.class);
-        for (final UserInfo userInfo :
-                userManager.getProfiles(mPersonalProfileUserHandle.getIdentifier())) {
-            if (userInfo.isCloneProfile()) {
-                mCloneProfileUserHandle = userInfo.getUserHandle();
-            }
+        // Of several clone profiles, the one this was launched from decides what is queried.
+        final List<UserHandle> cloneProfiles = getCloneProfileUserHandles();
+        final UserHandle myUser = UserHandle.of(UserHandle.myUserId());
+        if (cloneProfiles.contains(myUser)) {
+            mCloneProfileUserHandle = myUser;
+        } else {
+            mCloneProfileUserHandle = cloneProfiles.isEmpty() ? null : cloneProfiles.get(0);
         }
         return mCloneProfileUserHandle;
+    }
+
+    private List<UserHandle> getCloneProfileUserHandles() {
+        final List<UserHandle> cloneProfiles = new ArrayList<>();
+        for (final UserInfo userInfo : getSystemService(UserManager.class)
+                .getProfiles(mPersonalProfileUserHandle.getIdentifier())) {
+            if (userInfo.isCloneProfile()) {
+                cloneProfiles.add(userInfo.getUserHandle());
+            }
+        }
+        return cloneProfiles;
     }
 
     protected @Nullable UserHandle fetchPrivateProfileUserHandle() {
@@ -2753,6 +2764,11 @@ public class ResolverActivity extends Activity implements
                 && userHandle.equals(getPersonalProfileUserHandle())
                 && getCloneProfileUserHandle() != null) {
             userList.add(getCloneProfileUserHandle());
+            for (UserHandle cloneProfile : getCloneProfileUserHandles()) {
+                if (!userList.contains(cloneProfile)) {
+                    userList.add(cloneProfile);
+                }
+            }
         }
         return userList;
     }
