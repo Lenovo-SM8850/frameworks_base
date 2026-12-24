@@ -28,6 +28,7 @@ import android.content.pm.Flags;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.pm.UserInfo;
 import android.graphics.drawable.Drawable;
 import android.hardware.usb.IUsbManager;
 import android.net.Uri;
@@ -390,6 +391,17 @@ public class AppUtils {
             }
         }
         return -1;
+    }
+
+    /**
+     * Returns the ids of all clone user profiles.
+     */
+    public static List<Integer> getCloneUserIds(Context context) {
+        UserManager userManager = context.getSystemService(UserManager.class);
+        return userManager.getEnabledProfiles(context.getUserId()).stream()
+                .filter(UserInfo::isCloneProfile)
+                .map(userInfo -> userInfo.id)
+                .collect(Collectors.toList());
     }
 
     /**

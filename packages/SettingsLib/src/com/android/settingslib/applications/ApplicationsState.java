@@ -136,7 +136,8 @@ public class ApplicationsState {
     final long mAdminRetrieveFlags;
     final long mRetrieveFlags;
     PackageIntentReceiver mPackageIntentReceiver;
-    PackageIntentReceiver mClonePackageIntentReceiver;
+    /** Receivers by clone user, as a receiver can only be registered for one user. */
+    final SparseArray<PackageIntentReceiver> mClonePackageIntentReceivers = new SparseArray<>();
 
     boolean mResumed;
     boolean mHaveDisabledApps;
@@ -312,12 +313,12 @@ public class ApplicationsState {
             mPackageIntentReceiver.registerReceiver();
         }
 
-        // Listen to any package additions in clone user to refresh the app list.
-        if (mClonePackageIntentReceiver == null) {
-            int cloneUserId = AppUtils.getCloneUserId(mContext);
-            if (cloneUserId != -1) {
-                mClonePackageIntentReceiver = new PackageIntentReceiver();
-                mClonePackageIntentReceiver.registerReceiverForClone(cloneUserId);
+        // Listen to any package additions in clone users to refresh the app list.
+        for (int cloneUserId : AppUtils.getCloneUserIds(mContext)) {
+            if (!mClonePackageIntentReceivers.contains(cloneUserId)) {
+                PackageIntentReceiver receiver = new PackageIntentReceiver();
+                receiver.registerReceiverForClone(cloneUserId);
+                mClonePackageIntentReceivers.put(cloneUserId, receiver);
             }
         }
 
@@ -532,10 +533,10 @@ public class ApplicationsState {
             mPackageIntentReceiver.unregisterReceiver();
             mPackageIntentReceiver = null;
         }
-        if (mClonePackageIntentReceiver != null) {
-            mClonePackageIntentReceiver.unregisterReceiver();
-            mClonePackageIntentReceiver = null;
+        for (int i = 0; i < mClonePackageIntentReceivers.size(); i++) {
+            mClonePackageIntentReceivers.valueAt(i).unregisterReceiver();
         }
+        mClonePackageIntentReceivers.clear();
     }
 
     public AppEntry getEntry(String packageName, int userId) {
