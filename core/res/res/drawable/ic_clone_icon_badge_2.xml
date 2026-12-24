@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+        android:width="64dp"
+        android:height="64dp"
+        android:viewportWidth="64"
+        android:viewportHeight="64">
+<group
+    android:scaleX=".66"
+    android:scaleY=".66"
+    android:translateX="42"
+    android:translateY="42">
+    <path
+        android:pathData="M12,2A10,10 0,1 1,12 22A10,10 0,1 1,12 2ZM6.995 17.812V16.497Q6.995 15.971 7.433 15.62L9.063 14.025Q10.729 12.763 11.579 12.061Q12.43 11.36 12.877 10.79Q13.324 10.221 13.324 9.712Q13.324 8.415 12.026 8.415Q11.343 8.415 10.974 8.827Q10.606 9.239 10.484 9.852Q10.378 10.256 9.887 10.256H7.573Q7.415 10.256 7.302 10.142Q7.188 10.028 7.188 9.887Q7.223 8.73 7.827 7.792Q8.432 6.854 9.519 6.302Q10.606 5.75 12.026 5.75Q13.499 5.75 14.568 6.223Q15.638 6.697 16.19 7.556Q16.742 8.415 16.742 9.554Q16.742 10.817 15.962 11.833Q15.182 12.85 13.587 14.042L12.131 15.498H16.567Q16.76 15.498 16.883 15.62Q17.005 15.743 17.005 15.936V17.812Q17.005 17.987 16.883 18.119Q16.76 18.25 16.567 18.25H7.433Q7.258 18.25 7.126 18.119Q6.995 17.987 6.995 17.812Z"
+        android:fillColor="@android:color/system_neutral2_800"
+        android:fillType="evenOdd"/>
+</group>
+</vector>

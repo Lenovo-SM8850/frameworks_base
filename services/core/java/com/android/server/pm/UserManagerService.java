@@ -3155,35 +3155,38 @@ public class UserManagerService extends IUserManager.Stub {
     @Override
     public @DrawableRes int getUserIconBadgeResId(@UserIdInt int userId) {
         checkManageOrInteractPermissionIfCallerInOtherProfileGroup(userId, "getUserIconBadgeResId");
-        final UserTypeDetails userTypeDetails = getUserTypeDetailsNoChecks(userId);
+        final UserInfo userInfo = getUserInfoNoChecks(userId);
+        final UserTypeDetails userTypeDetails = getUserTypeDetails(userInfo);
         if (userTypeDetails == null || !userTypeDetails.hasBadge()) {
             Slog.e(LOG_TAG, "Requested icon badge for non-badged user " + userId);
             return Resources.ID_NULL;
         }
-        return userTypeDetails.getIconBadge();
+        return userTypeDetails.getIconBadge(userInfo.profileBadge);
     }
 
     @Override
     public @DrawableRes int getUserBadgeResId(@UserIdInt int userId) {
         checkManageOrInteractPermissionIfCallerInOtherProfileGroup(userId, "getUserBadgeResId");
-        final UserTypeDetails userTypeDetails = getUserTypeDetailsNoChecks(userId);
+        final UserInfo userInfo = getUserInfoNoChecks(userId);
+        final UserTypeDetails userTypeDetails = getUserTypeDetails(userInfo);
         if (userTypeDetails == null || !userTypeDetails.hasBadge()) {
             Slog.e(LOG_TAG, "Requested badge for non-badged user " + userId);
             return Resources.ID_NULL;
         }
-        return userTypeDetails.getBadgePlain();
+        return userTypeDetails.getBadgePlain(userInfo.profileBadge);
     }
 
     @Override
     public @DrawableRes int getUserBadgeNoBackgroundResId(@UserIdInt int userId) {
         checkManageOrInteractPermissionIfCallerInOtherProfileGroup(userId,
                 "getUserBadgeNoBackgroundResId");
-        final UserTypeDetails userTypeDetails = getUserTypeDetailsNoChecks(userId);
+        final UserInfo userInfo = getUserInfoNoChecks(userId);
+        final UserTypeDetails userTypeDetails = getUserTypeDetails(userInfo);
         if (userTypeDetails == null || !userTypeDetails.hasBadge()) {
             Slog.e(LOG_TAG, "Requested badge (no background) for non-badged user " + userId);
             return Resources.ID_NULL;
         }
-        return userTypeDetails.getBadgeNoBackground();
+        return userTypeDetails.getBadgeNoBackground(userInfo.profileBadge);
     }
 
     @Override

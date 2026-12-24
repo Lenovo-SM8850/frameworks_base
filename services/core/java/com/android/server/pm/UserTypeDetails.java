@@ -37,6 +37,7 @@ import com.android.server.pm.UserActivitiesAllowlist;
 
 import java.io.PrintWriter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -114,12 +115,20 @@ public final class UserTypeDetails {
     // Fields for profiles only, controlling the nature of their badges.
     // All badge information should be set if {@link #hasBadge()} is true.
 
-    /** Resource ID of the badge put on icons. */
-    private @DrawableRes final int mIconBadge;
-    /** Resource ID of the badge. Should be set if mIconBadge is set. */
-    private @DrawableRes final int mBadgePlain;
-    /** Resource ID of the badge without a background. Should be set if mIconBadge is set. */
-    private @DrawableRes final int mBadgeNoBackground;
+    /**
+     * Resource IDs of the badge put on icons.
+     *
+     * <p>This is an array because, in general, there may be multiple users of the same user type.
+     * In this case, the user is indexed according to its {@link UserInfo#profileBadge}.
+     */
+    private final @Nullable int[] mIconBadge;
+    /** Resource IDs of the badge, indexed alike. Should be set if mIconBadge is set. */
+    private final @Nullable int[] mBadgePlain;
+    /**
+     * Resource IDs of the badge without a background, indexed alike. Should be set if mIconBadge
+     * is set.
+     */
+    private final @Nullable int[] mBadgeNoBackground;
 
     /** Resource ID of the status bar icon. */
     private @DrawableRes final int mStatusBarIcon;
@@ -189,7 +198,8 @@ public final class UserTypeDetails {
     private UserTypeDetails(@NonNull String name, boolean enabled, int maxAllowed,
             @UserInfoFlag int baseType, @UserInfoFlag int defaultUserInfoPropertyFlags,
             @Nullable int[] labels, int maxAllowedPerParent, boolean profileParentRequired,
-            int iconBadge, int badgePlain, int badgeNoBackground,
+            @Nullable int[] iconBadge, @Nullable int[] badgePlain,
+            @Nullable int[] badgeNoBackground,
             int statusBarIcon,
             @Nullable int[] badgeLabels, @Nullable int[] badgeColors,
             @Nullable int[] darkThemeBadgeColors,
@@ -287,22 +297,51 @@ public final class UserTypeDetails {
 
     /** Returns whether users of this user type should be badged. */
     public boolean hasBadge() {
-        return mIconBadge != Resources.ID_NULL;
+        return getIconBadge() != Resources.ID_NULL;
     }
 
-    /** Resource ID of the badge to put on icons. */
+    /** Resource ID of the first badge to put on icons. */
     public @DrawableRes int getIconBadge() {
-        return mIconBadge;
+        return getIconBadge(0);
     }
 
-    /** Resource ID of the badge. Used for {@link UserManager#getUserBadgeResId(int)}. */
+    /**
+     * Returns the Resource ID of the badgeIndexth badge to put on icons, where the badgeIndex is
+     * expected to be the {@link UserInfo#profileBadge} of the user.
+     * If badgeIndex exceeds the number of badges, returns the badge for the highest index.
+     */
+    public @DrawableRes int getIconBadge(int badgeIndex) {
+        return getBadge(mIconBadge, badgeIndex);
+    }
+
+    /** Resource ID of the first badge. */
     public @DrawableRes int getBadgePlain() {
-        return mBadgePlain;
+        return getBadgePlain(0);
     }
 
-    /** Resource ID of the badge without a background. */
+    /**
+     * Resource ID of the badgeIndexth badge, see {@link #getIconBadge(int)}. Used for
+     * {@link UserManager#getUserBadgeResId(int)}.
+     */
+    public @DrawableRes int getBadgePlain(int badgeIndex) {
+        return getBadge(mBadgePlain, badgeIndex);
+    }
+
+    /** Resource ID of the first badge without a background. */
     public @DrawableRes int getBadgeNoBackground() {
-        return mBadgeNoBackground;
+        return getBadgeNoBackground(0);
+    }
+
+    /** Resource ID of the badgeIndexth badge without background, see {@link #getIconBadge(int)}. */
+    public @DrawableRes int getBadgeNoBackground(int badgeIndex) {
+        return getBadge(mBadgeNoBackground, badgeIndex);
+    }
+
+    private static @DrawableRes int getBadge(@Nullable int[] badges, int badgeIndex) {
+        if (badges == null || badges.length == 0 || badgeIndex < 0) {
+            return Resources.ID_NULL;
+        }
+        return badges[Math.min(badgeIndex, badges.length - 1)];
     }
 
     /** Resource ID of the status bar icon. */
@@ -433,9 +472,12 @@ public final class UserTypeDetails {
         UserRestrictionsUtils.dumpRestrictions(pw, restrictionsPrefix, mDefaultRestrictions);
 
         pw.print(prefix); pw.print("mProfileParentRequired: "); pw.println(mProfileParentRequired);
-        pw.print(prefix); pw.print("mIconBadge: "); pw.println(mIconBadge);
-        pw.print(prefix); pw.print("mBadgePlain: "); pw.println(mBadgePlain);
-        pw.print(prefix); pw.print("mBadgeNoBackground: "); pw.println(mBadgeNoBackground);
+        pw.print(prefix); pw.print("mIconBadge: ");
+        pw.println(Arrays.toString(mIconBadge));
+        pw.print(prefix); pw.print("mBadgePlain: ");
+        pw.println(Arrays.toString(mBadgePlain));
+        pw.print(prefix); pw.print("mBadgeNoBackground: ");
+        pw.println(Arrays.toString(mBadgeNoBackground));
         pw.print(prefix); pw.print("mStatusBarIcon: "); pw.println(mStatusBarIcon);
         pw.print(prefix); pw.print("mBadgeLabels.length: ");
         pw.println(mBadgeLabels != null ? mBadgeLabels.length : "0(null)");
@@ -471,9 +513,9 @@ public final class UserTypeDetails {
         private @Nullable int[] mBadgeColors = null;
         private @Nullable int[] mDarkThemeBadgeColors = null;
         private boolean mProfileParentRequired = false;
-        private @DrawableRes int mIconBadge = Resources.ID_NULL;
-        private @DrawableRes int mBadgePlain = Resources.ID_NULL;
-        private @DrawableRes int mBadgeNoBackground = Resources.ID_NULL;
+        private @Nullable int[] mIconBadge = null;
+        private @Nullable int[] mBadgePlain = null;
+        private @Nullable int[] mBadgeNoBackground = null;
         private @DrawableRes int mStatusBarIcon = Resources.ID_NULL;
         private @StringRes int mAccessibilityString = Resources.ID_NULL;
         // Default UserProperties cannot be null but for efficiency we don't initialize it now.
@@ -535,17 +577,17 @@ public final class UserTypeDetails {
             return this;
         }
 
-        public Builder setIconBadge(@DrawableRes int badgeIcon) {
+        public Builder setIconBadge(@DrawableRes int ... badgeIcon) {
             mIconBadge = badgeIcon;
             return this;
         }
 
-        public Builder setBadgePlain(@DrawableRes int badgePlain) {
+        public Builder setBadgePlain(@DrawableRes int ... badgePlain) {
             mBadgePlain = badgePlain;
             return this;
         }
 
-        public Builder setBadgeNoBackground(@DrawableRes int badgeNoBackground) {
+        public Builder setBadgeNoBackground(@DrawableRes int ... badgeNoBackground) {
             mBadgeNoBackground = badgeNoBackground;
             return this;
         }
@@ -692,7 +734,7 @@ public final class UserTypeDetails {
         }
 
         private boolean hasBadge() {
-            return mIconBadge != Resources.ID_NULL;
+            return getBadge(mIconBadge, 0) != Resources.ID_NULL;
         }
 
         private boolean isProfile() {

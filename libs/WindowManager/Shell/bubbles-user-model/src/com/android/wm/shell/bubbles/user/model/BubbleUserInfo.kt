@@ -18,5 +18,11 @@ package com.android.wm.shell.bubbles.user.model
 
 import com.android.users.UserType
 
-/** User info needed for displaying bubbles for the user. */
-data class BubbleUserInfo(val userId: Int, val userType: UserType)
+/**
+ * User info needed for displaying bubbles for the user.
+ *
+ * @property badgeIndex index of the user among the profiles of its type
+ */
+data class BubbleUserInfo
+@JvmOverloads
+constructor(val userId: Int, val userType: UserType, val badgeIndex: Int = 0)

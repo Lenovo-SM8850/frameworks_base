@@ -711,12 +711,14 @@ public class Utils {
     public static UserIconInfo fetchUserIconInfo(@NonNull Context context,
             @NonNull UserHandle user) {
         UserType userType = UserType.MAIN;
+        int badgeIndex = 0;
         try {
             UserInfo ui =
                     context.getSystemService(UserManager.class).getUserInfo(user.getIdentifier());
             if (ui != null) {
                 if (ui.isCloneProfile()) {
                     userType = UserType.CLONED;
+                    badgeIndex = ui.profileBadge;
                 } else if (ui.isManagedProfile()) {
                     userType = UserType.WORK;
                 } else if (ui.isPrivateProfile()) {
@@ -730,7 +732,7 @@ public class Utils {
         } catch (Exception e) {
             // Ignore
         }
-        return new UserIconInfo(user, userType);
+        return new UserIconInfo(user, userType, user.hashCode(), badgeIndex);
     }
 
     /** Get the corresponding adaptive icon drawable. */

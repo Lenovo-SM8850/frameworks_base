@@ -5688,6 +5688,9 @@
         [CHAR LIMIT=20]
     -->
     <string name="clone_profile_label_badge">Clone <xliff:g id="label" example="Messenger">%1$s</xliff:g></string>
+    <string name="clone_profile_label_badge_2">2nd Clone <xliff:g id="label" example="Messenger">%1$s</xliff:g></string>
+    <string name="clone_profile_label_badge_3">3rd Clone <xliff:g id="label" example="Messenger">%1$s</xliff:g></string>
+    <string name="clone_profile_label_badge_4">4th Clone <xliff:g id="label" example="Messenger">%1$s</xliff:g></string>
 
     <!--
         Used to wrap a label for content description for a Private profile, e.g. "Private Messenger"

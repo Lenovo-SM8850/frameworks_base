@@ -41,6 +41,6 @@ class UserManagerBubbleUserResolver @Inject constructor(private val userManager:
                 userInfo.isPrivateProfile -> UserType.PRIVATE
                 else -> UserType.MAIN
             }
-        return BubbleUserInfo(userId, userType)
+        return BubbleUserInfo(userId, userType, badgeIndex = userInfo?.profileBadge ?: 0)
     }
 }

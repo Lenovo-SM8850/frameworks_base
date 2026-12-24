@@ -23,6 +23,7 @@ import android.os.UserHandle
 import com.android.launcher3.icons.BaseIconFactory
 import com.android.launcher3.icons.IconFactory
 import com.android.launcher3.util.UserIconInfo
+import com.android.settingslib.Utils
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.users.UserType
 import javax.inject.Inject
@@ -47,7 +48,12 @@ constructor(
                 val userHandler = UserHandle.of(userId)
                 val options =
                     BaseIconFactory.IconOptions().apply {
-                        setUser(UserIconInfo(userHandler, userType))
+                        setUser(
+                            // Clones carry the number of their profile.
+                            if (userType == UserType.CLONED)
+                                Utils.fetchUserIconInfo(context, userHandler)
+                            else UserIconInfo(userHandler, userType)
+                        )
                     }
                 val badgedIcon = iconFactory.createBadgedIconBitmap(icon, options)
                 badgedIcon.newIcon(context)

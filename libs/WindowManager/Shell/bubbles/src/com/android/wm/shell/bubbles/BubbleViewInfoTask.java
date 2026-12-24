@@ -387,7 +387,8 @@ public class BubbleViewInfoTask {
         BubbleUserInfo bubbleUserInfo = userResolver.resolve(b.getUser().getIdentifier());
         info.userType = bubbleUserInfo.getUserType();
         UserIconInfo userIconInfo =
-                new UserIconInfo(b.getUser(), bubbleUserInfo.getUserType());
+                new UserIconInfo(b.getUser(), bubbleUserInfo.getUserType(),
+                        b.getUser().hashCode(), bubbleUserInfo.getBadgeIndex());
         info.bubbleIcon = getBubbleIcon(info, c, b, iconFactory, appIcon, badgeIcon, userIconInfo);
 
         BitmapInfo badgeBitmapInfo = iconFactory.getBadgeBitmap(

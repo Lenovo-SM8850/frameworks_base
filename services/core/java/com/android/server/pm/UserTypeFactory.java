@@ -88,6 +88,9 @@ public final class UserTypeFactory {
 
     private static final String LOG_TAG = "UserTypeFactory";
 
+    /** Every clone profile holds one clone of an app, so this is the number of clones per app. */
+    private static final int MAX_CLONE_PROFILES_PER_PARENT = 4;
+
     /** This is a utility class, so no instantiable constructor. */
     private UserTypeFactory() {}
 
@@ -144,17 +147,33 @@ public final class UserTypeFactory {
         return new UserTypeDetails.Builder()
                 .setName(USER_TYPE_PROFILE_CLONE)
                 .setBaseType(FLAG_PROFILE)
-                .setMaxAllowed(getMaxSwitchableUsers())
-                .setMaxAllowedPerParent(1)
+                .setMaxAllowed(
+                        getMaxSwitchableUsers() * MAX_CLONE_PROFILES_PER_PARENT)
+                .setMaxAllowedPerParent(MAX_CLONE_PROFILES_PER_PARENT)
                 .setProfileParentRequired(true)
                 .setLabels(R.string.profile_label_clone)
-                .setIconBadge(com.android.internal.R.drawable.ic_clone_icon_badge)
-                .setBadgePlain(com.android.internal.R.drawable.ic_clone_badge)
+                .setIconBadge(
+                        com.android.internal.R.drawable.ic_clone_icon_badge,
+                        com.android.internal.R.drawable.ic_clone_icon_badge_2,
+                        com.android.internal.R.drawable.ic_clone_icon_badge_3,
+                        com.android.internal.R.drawable.ic_clone_icon_badge_4)
+                .setBadgePlain(
+                        com.android.internal.R.drawable.ic_clone_badge,
+                        com.android.internal.R.drawable.ic_clone_badge_2,
+                        com.android.internal.R.drawable.ic_clone_badge_3,
+                        com.android.internal.R.drawable.ic_clone_badge_4)
                 // Clone doesn't use BadgeNoBackground, so just set to BadgePlain as a placeholder.
-                .setBadgeNoBackground(com.android.internal.R.drawable.ic_clone_badge)
+                .setBadgeNoBackground(
+                        com.android.internal.R.drawable.ic_clone_badge,
+                        com.android.internal.R.drawable.ic_clone_badge_2,
+                        com.android.internal.R.drawable.ic_clone_badge_3,
+                        com.android.internal.R.drawable.ic_clone_badge_4)
                 .setStatusBarIcon(Resources.ID_NULL)
                 .setBadgeLabels(
-                        com.android.internal.R.string.clone_profile_label_badge)
+                        com.android.internal.R.string.clone_profile_label_badge,
+                        com.android.internal.R.string.clone_profile_label_badge_2,
+                        com.android.internal.R.string.clone_profile_label_badge_3,
+                        com.android.internal.R.string.clone_profile_label_badge_4)
                 .setBadgeColors(
                         com.android.internal.R.color.system_neutral2_800)
                 .setDarkThemeBadgeColors(

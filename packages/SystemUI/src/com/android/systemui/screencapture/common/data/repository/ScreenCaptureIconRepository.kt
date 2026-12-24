@@ -93,11 +93,18 @@ constructor(
     private suspend fun badgeIcon(icon: Drawable, @UserIdInt userId: Int): Drawable {
         return withContext(bgContext) {
             val iconType = async { getIconTypeForUser(userId) }
+            val badgeIndex = async { userManager.getUserInfo(userId)?.profileBadge ?: 0 }
 
             iconFactoryProvider.get().use { iconFactory ->
                 val options =
                     BaseIconFactory.IconOptions().apply {
-                        setUser(UserIconInfo(UserHandle(userId), iconType.await()))
+                        setUser(
+                            UserIconInfo(
+                                user = UserHandle(userId),
+                                type = iconType.await(),
+                                badgeIndex = badgeIndex.await(),
+                            )
+                        )
                     }
                 val badgedIcon = iconFactory.createBadgedIconBitmap(icon, options)
                 badgedIcon.newIcon(context)
