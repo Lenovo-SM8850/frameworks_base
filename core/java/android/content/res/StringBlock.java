@@ -200,7 +200,7 @@ public final class StringBlock implements Closeable {
             }
             if (res != null) {
                 if (mStrings != null) mStrings[idx] = res;
-                else mSparseStrings.put(idx, res);
+                else if (mSparseStrings != null) mSparseStrings.put(idx, res);
             }
             return res;
         }
