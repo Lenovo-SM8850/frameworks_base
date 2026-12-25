@@ -19,6 +19,7 @@ package com.android.wm.shell.transition;
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_HOME;
 import static android.os.UserHandle.USER_NULL;
 import static android.view.Display.DEFAULT_DISPLAY;
+import static android.view.WindowManager.TRANSIT_CHANGE;
 import static android.view.WindowManager.TRANSIT_FLAG_KEYGUARD_GOING_AWAY;
 import static android.view.WindowManager.TRANSIT_NONE;
 import static android.view.WindowManager.TRANSIT_WAKE;
@@ -267,6 +268,10 @@ public class HomeTransitionObserver implements TransitionObserver,
             if (gestureToHomeTransition || TransitionUtil.isClosingMode(mode)
                     || (!isBackGesture && TransitionUtil.isOpeningMode(mode))) {
                 return gestureToHomeTransition || TransitionUtil.isOpeningType(mode);
+            }
+            if (!isBackGesture && mode == TRANSIT_CHANGE && change.hasFlags(FLAG_MOVED_TO_TOP)) {
+                // Home that was started again behind an app counts as visible before it is shown.
+                return true;
             }
         }
         return null;

@@ -27,6 +27,7 @@ import static android.view.WindowManager.TRANSIT_TO_BACK;
 import static android.view.WindowManager.TRANSIT_TO_FRONT;
 import static android.view.WindowManager.TRANSIT_WAKE;
 import static android.window.TransitionInfo.FLAG_BACK_GESTURE_ANIMATED;
+import static android.window.TransitionInfo.FLAG_MOVED_TO_TOP;
 
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.verify;
 import static com.android.wm.shell.desktopmode.DesktopModeTransitionTypes.TRANSIT_DESKTOP_MODE_CANCEL_DRAG_TO_DESKTOP;
@@ -173,6 +174,24 @@ public class HomeTransitionObserverTest extends ShellTestCase {
 
         verify(mListener, times(1))
                 .onHomeVisibilityChanged(/* isVisible= */ false, /* keyguardGoingAway= */ false,
+                        /* behindDesktop= */ false, /* skipHomeRevealAnimation= */ false);
+    }
+
+    @Test
+    public void testHomeActivityMovedToTopNotifiesHomeIsVisible() throws RemoteException {
+        ActivityManager.RunningTaskInfo taskInfo = createTaskInfo(1, ACTIVITY_TYPE_HOME);
+        TransitionInfo info =
+                new TransitionInfoBuilder(TRANSIT_OPEN)
+                        .addChange(TRANSIT_CHANGE, FLAG_MOVED_TO_TOP, taskInfo)
+                        .build();
+
+        mHomeTransitionObserver.onTransitionReady(mock(IBinder.class),
+                info,
+                mock(SurfaceControl.Transaction.class),
+                mock(SurfaceControl.Transaction.class));
+
+        verify(mListener, times(1))
+                .onHomeVisibilityChanged(/* isVisible= */ true, /* keyguardGoingAway= */ false,
                         /* behindDesktop= */ false, /* skipHomeRevealAnimation= */ false);
     }
 
