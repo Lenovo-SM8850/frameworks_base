@@ -680,6 +680,21 @@ private fun AxBrightnessSlider(
     val mirrorBackgroundColor = AxTileDefaults.backgroundColor()
     var dragging by remember { mutableStateOf(false) }
     val details = LocalStyledPanelDetails.current
+    val autoAvailable =
+        remember(context) {
+            context.resources.getBoolean(
+                com.android.internal.R.bool.config_automatic_brightness_available
+            )
+        }
+    // A tap on the icon switches automatic brightness, but not on the mirror or in the editor.
+    val iconSwitch = remember { AxQsSliderIconSwitch() }
+    val iconTappable by
+        rememberUpdatedState(interactive && enabled && autoAvailable && !mirrorInOverlay)
+    val autoProgress =
+        animateFloatAsState(
+            targetValue = if (viewModel.autoMode) 1f else 0f,
+            label = "AxBrightnessSliderAuto",
+        )
     val currentDragging by rememberUpdatedState(dragging)
     val currentOnDraggingChanged by rememberUpdatedState(onDraggingChanged)
     val inputModifier =
@@ -695,6 +710,7 @@ private fun AxBrightnessSlider(
                     }
                 }
                 .then(details?.let { Modifier.sliderLongPress(it.onBrightness) } ?: Modifier)
+                .then(iconSwitch.sliderModifier({ iconTappable }, viewModel::onIconClick))
                 .sliderPercentage {
                     (value - valueRange.start) / (valueRange.endInclusive - valueRange.start)
                 }
@@ -769,22 +785,30 @@ private fun AxBrightnessSlider(
         trackBackgroundColor = if (mirrorInOverlay) mirrorBackgroundColor else Color.Transparent,
         icon = { iconModifier ->
             val lookIcon = LocalModularQsLook.current.brightnessIcon
+            val switchModifier =
+                if (iconTappable) {
+                    iconSwitch.iconModifier(
+                        label = stringResource(R.string.quick_settings_autobrightness_label),
+                        checked = viewModel.autoMode,
+                        onToggle = viewModel::onIconClick,
+                    )
+                } else {
+                    Modifier
+                }
             if (lookIcon != null) {
                 Icon(
                     painter = painterResource(lookIcon),
                     contentDescription = null,
-                    modifier = iconModifier,
-                )
-            } else if (viewModel.autoMode) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_qs_brightness_auto_on),
-                    contentDescription = null,
-                    modifier = iconModifier,
+                    modifier =
+                        iconModifier.then(switchModifier).axBrightnessAutoMark {
+                            autoProgress.value
+                        },
                 )
             } else {
                 AxBrightnessGlyph(
                     level = { sliderGlyphLevel(animatedValue, valueRange) },
-                    modifier = iconModifier,
+                    auto = { autoProgress.value },
+                    modifier = iconModifier.then(switchModifier),
                 )
             }
         },
