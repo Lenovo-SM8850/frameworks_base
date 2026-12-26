@@ -128,6 +128,8 @@ data class ModularQsLook(
     val roundPageDots: Boolean = false,
     /** Whether the labels under the tiles have a shadow while the panel is glass. */
     val tileLabelShadow: Boolean = false,
+    /** Whether the note at the end of the panel has its icon after the text. */
+    val noteIcon: Boolean = false,
 ) {
     val pillShape: RoundedCornerShape =
         pillCorner?.let { RoundedCornerShape(it) } ?: RoundedCornerShape(percent = 50)
@@ -199,6 +201,7 @@ private val OneUiLook =
         pillStartPadding = 14.dp,
         roundSliderFill = true,
         waveProgress = true,
+        noteIcon = true,
         toolbar = ModularQsToolbarLook.CLOCK,
     )
 

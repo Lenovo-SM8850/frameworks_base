@@ -19,8 +19,10 @@ package com.android.systemui.qs.ui.composable
 import android.media.AudioManager
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -44,6 +46,7 @@ import com.android.systemui.bluetooth.connecteddevices.ConnectedBluetoothDevices
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
 import com.android.systemui.qs.composefragment.ui.GridAnchor
+import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsViewModel
 import com.android.systemui.qs.panels.data.repository.AxQsSettingsRepository
 import com.android.systemui.qs.panels.domain.interactor.RemixQsInteractor
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
@@ -55,6 +58,7 @@ import com.android.systemui.qs.panels.ui.compose.LocalColorOSTileStatus
 import com.android.systemui.qs.panels.ui.compose.LocalConnectedBluetoothDevices
 import com.android.systemui.qs.panels.ui.compose.LocalStyledPanelDetails
 import com.android.systemui.qs.panels.ui.compose.ModularQsClock
+import com.android.systemui.qs.panels.ui.compose.ModularQsNote
 import com.android.systemui.qs.panels.ui.compose.ModularQsTheme
 import com.android.systemui.qs.panels.ui.compose.StyledPanelDetails
 import com.android.systemui.qs.panels.ui.compose.StyledPanelDetailsController
@@ -88,6 +92,8 @@ internal constructor(
     val sliderDetails: StyledPanelDetails,
     val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
     val bluetoothDevicesInteractor: ConnectedBluetoothDevicesInteractor,
+    /** For the monitoring note that the footer of the AOSP panel has. */
+    val footerActionsViewModel: FooterActionsViewModel,
 ) {
     /** Whether the open panel shows the time and date, so that the header above it doesn't. */
     val hasClock: Boolean
@@ -122,6 +128,7 @@ constructor(
     private val ringerSliderViewModel: Provider<RingerSliderViewModel>,
     private val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
     private val bluetoothDevicesInteractor: Provider<ConnectedBluetoothDevicesInteractor>,
+    private val footerActionsViewModelFactory: FooterActionsViewModel.Factory,
     /** The Remix style, which the AOSP panel draws. */
     val remixQsInteractor: RemixQsInteractor,
 ) {
@@ -152,6 +159,7 @@ constructor(
                 },
             tileHapticsViewModelFactory = tileHapticsViewModelFactory,
             bluetoothDevicesInteractor = bluetoothDevicesInteractor.get(),
+            footerActionsViewModel = footerActionsViewModelFactory.create(coroutineScope),
         )
     }
 
@@ -241,23 +249,30 @@ fun ContentScope.ModularQsGrid(
     ModularQsLocals(panel) {
         Box(modifier.fillMaxWidth()) {
             GridAnchor()
-            AxQsMixedGrid(
-                tiles = containerViewModel.tileGridViewModel.tileViewModels,
-                toolbarViewModel = panel.toolbarViewModel,
-                axQsViewModel = panel.axQsViewModel,
-                mediaViewModel = panel.axMediaViewModel,
-                mediaViewModelFactory = containerViewModel.mediaViewModelFactory,
-                tileHapticsViewModelFactory = panel.tileHapticsViewModelFactory,
-                detailsViewModel = containerViewModel.detailsViewModel,
-                brightnessSliderViewModel = containerViewModel.brightnessSliderViewModel,
-                volumeSliderViewModel = panel.volumeSliderViewModel,
-                compact = compact,
-                listening = { listening },
-                inset = inset,
-                clock = clock,
-                modifier =
-                    if (compact) Modifier else Modifier.element(Elements.QuickSettingsContent),
-            )
+            // One element, so that the note moves with the tiles.
+            Column(if (compact) Modifier else Modifier.element(Elements.QuickSettingsContent)) {
+                AxQsMixedGrid(
+                    tiles = containerViewModel.tileGridViewModel.tileViewModels,
+                    toolbarViewModel = panel.toolbarViewModel,
+                    axQsViewModel = panel.axQsViewModel,
+                    mediaViewModel = panel.axMediaViewModel,
+                    mediaViewModelFactory = containerViewModel.mediaViewModelFactory,
+                    tileHapticsViewModelFactory = panel.tileHapticsViewModelFactory,
+                    detailsViewModel = containerViewModel.detailsViewModel,
+                    brightnessSliderViewModel = containerViewModel.brightnessSliderViewModel,
+                    volumeSliderViewModel = panel.volumeSliderViewModel,
+                    compact = compact,
+                    listening = { listening },
+                    inset = inset,
+                    clock = clock,
+                )
+                if (!compact) {
+                    ModularQsNote(
+                        viewModel = panel.footerActionsViewModel,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
         }
     }
 }
