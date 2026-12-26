@@ -42,6 +42,12 @@ object QuickSettings {
                 contentPicker = SharedQsTileContentPicker,
             )
 
+        /** A part of a modular panel that is not a tile. */
+        fun modularControlKey(id: String) =
+            ElementKey(debugName = "ModularQs-$id", identity = ModularControlIdentity(id))
+
+        val ModularControlMatcher = ElementKey.withIdentity { it is ModularControlIdentity }
+
         val TileElementMatcher = ElementKey.withIdentity { it is TileIdentity }
         val TileElementNoRevealMatcher =
             ElementKey.withIdentity { it is TileIdentity && !it.enableRevealEffect }
@@ -92,5 +98,7 @@ object QuickSettings {
         }
     }
 }
+
+private data class ModularControlIdentity(val id: String)
 
 private data class TileIdentity(val spec: TileSpec, val enableRevealEffect: Boolean)

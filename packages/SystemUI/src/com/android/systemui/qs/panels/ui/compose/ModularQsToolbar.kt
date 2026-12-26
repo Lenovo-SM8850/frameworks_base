@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -33,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +44,8 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.android.compose.animation.Expandable
+import com.android.compose.animation.scene.ContentScope
+import com.android.compose.animation.scene.ElementKey
 import com.android.systemui.animation.Expandable as SystemUiExpandable
 import com.android.systemui.common.shared.model.Icon as IconModel
 import com.android.systemui.common.ui.compose.Icon as SystemUiIcon
@@ -52,6 +57,7 @@ import com.android.systemui.qs.footer.ui.compose.rememberSystemSettingEnabled
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsButtonViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
 import com.android.systemui.res.R
+import kotlin.math.roundToInt
 
 private val EditButtonWidth = 62.dp
 private val EditButtonHeight = 34.dp
@@ -64,16 +70,31 @@ private val CompactHeaderButtonWidth = 36.dp
 private val HeaderButtonHeight = 44.dp
 private val HeaderGridGap = 12.dp
 
-/**
- * The row above the open panel with the editor, the settings, the power menu and the user.
- *
- * @param clock the time and date of the looks that show them, null where the panel has none
- */
+private val HeaderElement = ElementKey("ModularQs-header")
+
+/** The row above the tiles, the same element in both panels of the combined shade. */
 @Composable
-internal fun ModularQsToolbar(
+internal fun ContentScope.ModularQsHeader(
     viewModel: ToolbarViewModel,
     clock: (@Composable (Modifier) -> Unit)?,
+    others: () -> Float,
     modifier: Modifier = Modifier,
+) {
+    Element(HeaderElement, modifier) { ModularQsToolbar(viewModel, clock, others) }
+}
+
+/**
+ * The row above the panel with the editor, the settings, the power menu and the user.
+ *
+ * @param clock the time and date of the looks that show them, null where the panel has none
+ * @param others how much of the buttons beside the settings one shows, as only the open panel has
+ *   them
+ */
+@Composable
+private fun ModularQsToolbar(
+    viewModel: ToolbarViewModel,
+    clock: (@Composable (Modifier) -> Unit)?,
+    others: () -> Float,
 ) {
     val look = LocalModularQsLook.current.toolbar
     val editViewModel =
@@ -84,6 +105,9 @@ internal fun ModularQsToolbar(
     val onEdit: (() -> Unit)? =
         { editViewModel.onButtonClick() }
             .takeIf { showEdit && editViewModel.isEditButtonVisible }
+    // Buttons that don't show keep their room, so that nothing moves when they come in.
+    val othersShown by remember(others) { derivedStateOf { others() > 0f } }
+    val fade = Modifier.graphicsLayer { alpha = others() }
     val isRound = look == ModularQsToolbarLook.ROUND
     val isHeader = look == ModularQsToolbarLook.TITLE || look == ModularQsToolbarLook.CLOCK
     val compact = LocalConfiguration.current.smallestScreenWidthDp < LargeScreenWidthDp
@@ -108,7 +132,7 @@ internal fun ModularQsToolbar(
             0.dp
         }
     Row(
-        modifier.fillMaxWidth().padding(bottom = gridGap),
+        Modifier.fillMaxWidth().padding(bottom = gridGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (look) {
@@ -157,7 +181,13 @@ internal fun ModularQsToolbar(
                         look == ModularQsToolbarLook.TITLE ||
                         look == ModularQsToolbarLook.CLOCK
                 ) {
-                    onEdit?.let { EditAction(it, isRound = false, buttonSize, iconSize) }
+                    onEdit?.let {
+                        if (othersShown) {
+                            EditAction(it, isRound = false, buttonSize, iconSize, fade)
+                        } else {
+                            Spacer(Modifier.size(buttonSize))
+                        }
+                    }
                 }
             }
             val settings: @Composable () -> Unit = {
@@ -174,14 +204,16 @@ internal fun ModularQsToolbar(
                     }
             }
             val power: @Composable () -> Unit = {
-                if (showPower) {
+                if (showPower && othersShown) {
                     ToolbarAction(
                         viewModel.powerButtonViewModel,
                         isRound,
                         buttonSize,
                         iconSize,
-                        Modifier.sysuiResTag("pm_lite"),
+                        fade.sysuiResTag("pm_lite"),
                     )
+                } else if (showPower) {
+                    Spacer(Modifier.size(buttonSize))
                 }
             }
             edit()
@@ -192,15 +224,24 @@ internal fun ModularQsToolbar(
                 settings()
                 power()
             }
-            viewModel.userSwitcherViewModel?.let {
-                ToolbarAction(
-                    it,
-                    isRound,
-                    buttonSize,
-                    iconSize,
-                    Modifier.sysuiResTag("multi_user_switch"),
-                )
-            }
+            viewModel.userSwitcherViewModel
+                ?.takeIf { othersShown }
+                ?.let {
+                    // It grows from the end of the row, where the settings button makes room.
+                    val grow =
+                        Modifier.layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val width = (placeable.width * others()).roundToInt()
+                            layout(width, placeable.height) { placeable.placeRelative(0, 0) }
+                        }
+                    ToolbarAction(
+                        it,
+                        isRound,
+                        buttonSize,
+                        iconSize,
+                        grow.then(fade).sysuiResTag("multi_user_switch"),
+                    )
+                }
         }
     }
 }
@@ -296,13 +337,14 @@ private fun EditAction(
     isRound: Boolean,
     size: DpSize,
     iconSize: Dp = ActionIconSize,
+    modifier: Modifier = Modifier,
 ) {
     ActionButton(
         { onClick() },
         null,
         isRound,
         size,
-        Modifier.sysuiResTag("qs_edit_mode_button"),
+        modifier.sysuiResTag("qs_edit_mode_button"),
     ) {
         // The pencil fills more of its box than the other icons.
         EditIcon(iconSize - 2.dp)

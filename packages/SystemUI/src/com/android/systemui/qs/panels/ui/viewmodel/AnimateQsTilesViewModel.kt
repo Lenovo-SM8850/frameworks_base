@@ -19,6 +19,7 @@ package com.android.systemui.qs.panels.ui.viewmodel
 import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.media.controls.ui.controller.MediaHierarchyManager.Companion.LOCATION_QQS
 import com.android.systemui.media.controls.ui.controller.MediaHierarchyManager.Companion.LOCATION_QS
+import com.android.systemui.qs.panels.data.repository.AxQsSettingsRepository
 import com.android.systemui.qs.panels.domain.interactor.InFirstPageInteractor
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
 import com.android.systemui.shade.ui.viewmodel.ShadeSceneContentViewModel
@@ -37,10 +38,15 @@ class AnimateQsTilesViewModel
 @AssistedInject
 constructor(
     private val inFirstPageInteractor: InFirstPageInteractor,
+    private val axQsSettingsRepository: AxQsSettingsRepository,
     mediaInRowInLandscapeViewModelFactory: MediaInRowInLandscapeViewModel.Factory,
 ) : ExclusiveActivatable() {
     val animateQsTiles
-        get() = inFirstPageInteractor.inFirstPage && !mediaAppearsSuddenly
+        get() =
+            // A tile of a modular style has another form and place in each panel.
+            axQsSettingsRepository.style.value == null &&
+                inFirstPageInteractor.inFirstPage &&
+                !mediaAppearsSuddenly
 
     private val qqsMediaInRowViewModel =
         mediaInRowInLandscapeViewModelFactory.create(

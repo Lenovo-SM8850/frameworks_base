@@ -17,6 +17,7 @@
 package com.android.systemui.qs.panels.ui.viewmodel
 
 import com.android.systemui.kosmos.Kosmos
+import com.android.systemui.qs.panels.data.repository.axQsSettingsRepository
 import com.android.systemui.qs.panels.domain.interactor.inFirstPageInteractor
 
 val Kosmos.animateQsTilesViewModelFactory by
@@ -25,6 +26,7 @@ val Kosmos.animateQsTilesViewModelFactory by
             override fun create(): AnimateQsTilesViewModel {
                 return AnimateQsTilesViewModel(
                     inFirstPageInteractor,
+                    axQsSettingsRepository,
                     mediaInRowInLandscapeViewModelFactory,
                 )
             }

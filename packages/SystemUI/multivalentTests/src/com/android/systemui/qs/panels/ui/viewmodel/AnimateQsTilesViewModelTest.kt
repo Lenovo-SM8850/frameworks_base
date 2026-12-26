@@ -16,6 +16,7 @@
 
 package com.android.systemui.qs.panels.ui.viewmodel
 
+import android.provider.Settings
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.systemui.SysuiTestCase
@@ -28,7 +29,10 @@ import com.android.systemui.lifecycle.activateIn
 import com.android.systemui.media.controls.shared.model.MediaData
 import com.android.systemui.media.remedia.data.repository.mediaPipelineRepository
 import com.android.systemui.qs.composefragment.dagger.usingMediaInComposeFragment
+import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.testKosmos
+import com.android.systemui.user.data.repository.userRepository
+import com.android.systemui.util.settings.fakeSettings
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -78,6 +82,20 @@ class AnimateQsTilesViewModelTest : SysuiTestCase() {
             inFirstPageViewModel.inFirstPage = true
             setConfigurationForMediaInRow(true)
             setMediaState(MediaState.NOT_ACTIVE_MEDIA)
+
+            assertThat(underTest.animateQsTiles).isFalse()
+        }
+
+    @Test
+    fun inFirstPage_modularStyle_noAnimate() =
+        kosmos.runTest {
+            inFirstPageViewModel.inFirstPage = true
+            setMediaState(MediaState.NO_MEDIA)
+            fakeSettings.putIntForUser(
+                Settings.System.QS_PANEL_STYLE,
+                ModularQsStyle.ONE_UI.settingValue,
+                userRepository.getSelectedUserInfo().id,
+            )
 
             assertThat(underTest.animateQsTiles).isFalse()
         }

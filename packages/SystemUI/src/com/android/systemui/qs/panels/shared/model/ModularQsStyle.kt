@@ -14,6 +14,8 @@ package com.android.systemui.qs.panels.shared.model
  * @property id the name of the style in the keys its layout is stored under
  * @property controls the default controls of the open panel, in the order they are packed in
  * @property compactControls the default controls above the notifications in the combined shade
+ * @property collapsedPanel whether there is, in place of [compactControls], the header of the open
+ *   panel, one row of its tiles and a slim brightness slider above the notifications
  * @property spans the default sizes of the controls that take more than one cell
  * @property tileRows the rows of a page of the tile grid, null to show all tiles at once
  */
@@ -21,11 +23,12 @@ enum class ModularQsStyle(
     val settingValue: Int,
     val id: String,
     val controls: List<String>,
-    val compactControls: List<String>,
+    val compactControls: List<String> = emptyList(),
     val spans: Map<String, AxQsSpan>,
     val sliderStyle: AxQsVerticalSliderStyle,
     val showTileLabels: Boolean,
     val tileRows: Int? = null,
+    val collapsedPanel: Boolean = false,
 ) {
     NOTHING_OS(
         settingValue = 3,
@@ -152,8 +155,6 @@ enum class ModularQsStyle(
                 AxQsControl.SOUND_MODE.id,
                 AxQsControl.MEDIA.id,
             ),
-        compactControls =
-            listOf("wifi", "internet", "bt", "flashlight", "rotation", "dnd", "airplane"),
         spans =
             mapOf(
                 "wifi" to AxQsSpan(2, 1),
@@ -165,6 +166,7 @@ enum class ModularQsStyle(
             ),
         sliderStyle = AxQsVerticalSliderStyle.FLAT,
         showTileLabels = false,
+        collapsedPanel = true,
     );
 
     companion object {

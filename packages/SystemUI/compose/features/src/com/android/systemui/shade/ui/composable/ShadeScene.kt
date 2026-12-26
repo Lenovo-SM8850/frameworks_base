@@ -130,8 +130,6 @@ import com.android.systemui.notifications.ui.composable.rawYSpaceInWindow
 import com.android.systemui.notifications.ui.modifier.drawPunchHole
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.footer.ui.compose.FooterActionsWithAnimatedVisibility
-import com.android.systemui.qs.panels.ui.compose.headerClockAlpha
-import com.android.systemui.qs.panels.ui.compose.quickSettingsProgress
 import com.android.systemui.qs.panels.shared.flags.QsLayoutMode
 import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
@@ -500,17 +498,9 @@ private fun ContentScope.SingleShade(
                     viewModel = headerViewModel,
                     isSplitShade = false,
                     modifier = Modifier.element(Shade.Elements.ShadeHeader),
+                    // The panel under the header has the time itself.
                     clockAlpha = {
-                        if (modularPanel?.hasClock == true) {
-                            headerClockAlpha(
-                                quickSettingsProgress(
-                                    layoutState.currentTransition,
-                                    inQuickSettings = false,
-                                )
-                            )
-                        } else {
-                            1f
-                        }
+                        if (modularPanel?.hasClock == true && viewModel.isQsEnabled) 0f else 1f
                     },
                 )
             },
@@ -1111,7 +1101,7 @@ private fun ContentScope.SplitShade(
                                                     ModularQsGrid(
                                                         panel = modularPanel,
                                                         containerViewModel = qsContainerViewModel,
-                                                        clockAlpha = { 1f },
+                                                        showClock = true,
                                                     )
                                                 } else {
                                                     QuickSettingsContent(

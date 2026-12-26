@@ -47,6 +47,8 @@ fun TransitionBuilder.shadeToQuickSettingsTransition(
     anchoredTranslate(Elements.QuickSettingsContent, Elements.GridAnchor)
 
     sharedElement(Elements.TileElementMatcher, enabled = animateQsTilesAsShared())
+    // The panels of a modular style have different layouts, so one fades over to the other.
+    sharedElement(Elements.ModularControlMatcher, enabled = false)
 
     // This will animate between 0f (QQS) and 0.5, fading in the QQS tiles when coming back
     // from non first page QS. The QS content ends fading out at 0.43f, so there's a brief
@@ -105,13 +107,16 @@ private val QsTileElementNoRevealMatcher =
     object : ElementMatcher {
         override fun matches(key: ElementKey, content: ContentKey): Boolean {
             return content != Scenes.Shade &&
-                Elements.TileElementNoRevealMatcher.matches(key, content)
+                (Elements.TileElementNoRevealMatcher.matches(key, content) ||
+                    Elements.ModularControlMatcher.matches(key, content))
         }
     }
 
 private val QqsTileElementMatcher =
     object : ElementMatcher {
         override fun matches(key: ElementKey, content: ContentKey): Boolean {
-            return content == Scenes.Shade && Elements.TileElementMatcher.matches(key, content)
+            return content == Scenes.Shade &&
+                (Elements.TileElementMatcher.matches(key, content) ||
+                    Elements.ModularControlMatcher.matches(key, content))
         }
     }

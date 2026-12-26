@@ -51,6 +51,7 @@ import com.android.systemui.qs.panels.data.repository.AxQsSettingsRepository
 import com.android.systemui.qs.panels.domain.interactor.RemixQsInteractor
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
+import com.android.systemui.qs.panels.ui.compose.AxQsCollapsedPanel
 import com.android.systemui.qs.panels.ui.compose.AxQsControlPreview
 import com.android.systemui.qs.panels.ui.compose.AxQsMixedGrid
 import com.android.systemui.qs.panels.ui.compose.ColorOSTileStatus
@@ -62,6 +63,7 @@ import com.android.systemui.qs.panels.ui.compose.ModularQsNote
 import com.android.systemui.qs.panels.ui.compose.ModularQsTheme
 import com.android.systemui.qs.panels.ui.compose.StyledPanelDetails
 import com.android.systemui.qs.panels.ui.compose.StyledPanelDetailsController
+import com.android.systemui.qs.panels.ui.compose.quickSettingsProgress
 import com.android.systemui.qs.panels.ui.edit.AxQsEditUi
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.AxQsViewModel
@@ -95,7 +97,7 @@ internal constructor(
     /** For the monitoring note that the footer of the AOSP panel has. */
     val footerActionsViewModel: FooterActionsViewModel,
 ) {
-    /** Whether the open panel shows the time and date, so that the header above it doesn't. */
+    /** Whether the panel shows the time and date itself, so that the header above it doesn't. */
     val hasClock: Boolean
         get() = axQsViewModel.style == ModularQsStyle.ONE_UI
 
@@ -221,7 +223,7 @@ fun ContentScope.StopEditingWhenShadeCloses(
  *
  * @param compact whether these are the rows above the notifications of the combined shade
  * @param inset the space that the host already leaves at each side
- * @param clockAlpha how much of the clock of the panel shows, null where the panel has buttons only
+ * @param showClock whether the open panel has the time and date beside its buttons
  */
 @Composable
 fun ContentScope.ModularQsGrid(
@@ -230,7 +232,7 @@ fun ContentScope.ModularQsGrid(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     inset: Dp = 0.dp,
-    clockAlpha: (() -> Float)? = null,
+    showClock: Boolean = false,
 ) {
     // The scenes are always composed, so the tiles have to be told when they are visible.
     var listening by remember { mutableStateOf(false) }
@@ -238,39 +240,64 @@ fun ContentScope.ModularQsGrid(
         listening = true
         onStopOrDispose { listening = false }
     }
-    val clock: (@Composable (Modifier) -> Unit)? =
-        if (clockAlpha == null) {
-            null
-        } else {
-            { clockModifier ->
-                ModularQsClock(containerViewModel.shadeHeaderViewModel, clockAlpha, clockModifier)
+    val clock: @Composable (Modifier) -> Unit = { clockModifier ->
+        ModularQsClock(containerViewModel.shadeHeaderViewModel, clockModifier)
+    }
+    val hasCollapsedPanel = panel.axQsViewModel.style.collapsedPanel
+    // Of the header that both panels share, the collapsed one shows the settings button only.
+    val openProgress: () -> Float =
+        if (hasCollapsedPanel) {
+            {
+                quickSettingsProgress(layoutState.currentTransition, inQuickSettings = !compact)
+                    .coerceIn(0f, 1f)
             }
+        } else {
+            { 1f }
         }
     ModularQsLocals(panel) {
         Box(modifier.fillMaxWidth()) {
             GridAnchor()
-            // One element, so that the note moves with the tiles.
-            Column(if (compact) Modifier else Modifier.element(Elements.QuickSettingsContent)) {
-                AxQsMixedGrid(
+            if (compact && hasCollapsedPanel) {
+                AxQsCollapsedPanel(
                     tiles = containerViewModel.tileGridViewModel.tileViewModels,
                     toolbarViewModel = panel.toolbarViewModel,
                     axQsViewModel = panel.axQsViewModel,
-                    mediaViewModel = panel.axMediaViewModel,
-                    mediaViewModelFactory = containerViewModel.mediaViewModelFactory,
-                    tileHapticsViewModelFactory = panel.tileHapticsViewModelFactory,
-                    detailsViewModel = containerViewModel.detailsViewModel,
                     brightnessSliderViewModel = containerViewModel.brightnessSliderViewModel,
-                    volumeSliderViewModel = panel.volumeSliderViewModel,
-                    compact = compact,
+                    tileHapticsViewModelFactory = panel.tileHapticsViewModelFactory,
+                    // A part of this panel, so only the setting that hides it everywhere counts.
+                    showBrightness = containerViewModel.isBrightnessSliderVisible,
                     listening = { listening },
                     inset = inset,
                     clock = clock,
+                    openProgress = openProgress,
                 )
-                if (!compact) {
-                    ModularQsNote(
-                        viewModel = panel.footerActionsViewModel,
-                        modifier = Modifier.padding(horizontal = 16.dp),
+            } else {
+                // One element, so that the note moves with the tiles.
+                Column(
+                    if (compact) Modifier else Modifier.element(Elements.QuickSettingsContent)
+                ) {
+                    AxQsMixedGrid(
+                        tiles = containerViewModel.tileGridViewModel.tileViewModels,
+                        toolbarViewModel = panel.toolbarViewModel,
+                        axQsViewModel = panel.axQsViewModel,
+                        mediaViewModel = panel.axMediaViewModel,
+                        mediaViewModelFactory = containerViewModel.mediaViewModelFactory,
+                        tileHapticsViewModelFactory = panel.tileHapticsViewModelFactory,
+                        detailsViewModel = containerViewModel.detailsViewModel,
+                        brightnessSliderViewModel = containerViewModel.brightnessSliderViewModel,
+                        volumeSliderViewModel = panel.volumeSliderViewModel,
+                        compact = compact,
+                        listening = { listening },
+                        inset = inset,
+                        clock = clock.takeIf { showClock },
+                        headerButtons = openProgress,
                     )
+                    if (!compact) {
+                        ModularQsNote(
+                            viewModel = panel.footerActionsViewModel,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
                 }
             }
         }
