@@ -471,7 +471,8 @@ public class SettingsProvider extends ContentProvider {
         final @CanBeCURRENT @UserIdInt int requestingUserId = getRequestingUserId(args);
         final int callingDeviceId = getDeviceId();
         if (method != null && method.startsWith("GET_")) {
-            String spoofed = getSpoofedValue(name);
+            String spoofed = Settings.CALL_METHOD_GET_SECURE.equals(method)
+                    && isSandboxSetting(name) ? null : getSpoofedValue(name);
             if (spoofed != null) {
                 return Bundle.forPair(Settings.NameValueTable.VALUE, spoofed);
             }
@@ -666,7 +667,10 @@ public class SettingsProvider extends ContentProvider {
             AxSandboxManager sandboxManager =
                     getContext().getSystemService(AxSandboxManager.class);
             if (sandboxManager != null) {
-                settings = sandboxManager.getSpoofedSetting(callingPackage, name, UserHandle.getCallingUserId());
+                // getCallingPackage() verified the package against the original Binder UID.
+                final int userId = UserHandle.getCallingUserId();
+                settings = Binder.withCleanCallingIdentity(
+                        () -> sandboxManager.getSpoofedSetting(callingPackage, name, userId));
             }
         } catch (Exception e) {}
 
@@ -699,7 +703,8 @@ public class SettingsProvider extends ContentProvider {
         }
 
         if (args.name != null) {
-            String spoofed = getSpoofedValue(args.name);
+            String spoofed = TABLE_SECURE.equals(args.table)
+                    && isSandboxSetting(args.name) ? null : getSpoofedValue(args.name);
             if (spoofed != null) {
                 synchronized (mLock) {
                     SettingsState state = mSettingsRegistry.getSettingsLocked(
@@ -1116,6 +1121,9 @@ public class SettingsProvider extends ContentProvider {
 
         for (int i = 0; i < nameCount; i++) {
             String name = names.get(i);
+            if (SettingsState.isSecureSettingsKey(settingsState.mKey) && isSandboxSetting(name)) {
+                continue;
+            }
             Setting setting = settingsState.getSettingLocked(name);
             pw.print("_id:"); pw.print(toDumpString(String.valueOf(setting.getId())));
             pw.print(" name:"); pw.print(toDumpString(name));
@@ -2055,6 +2063,8 @@ public class SettingsProvider extends ContentProvider {
         // Make sure the caller can change the settings.
         enforceHasAtLeastOnePermission(Manifest.permission.WRITE_SECURE_SETTINGS);
 
+        enforceSandboxAccess(name);
+
         // Resolve the userId on whose behalf the call is made.
         final int callingUserId = resolveCallingUserIdEnforcingPermissions(requestingUserId);
         final int callingDeviceId = getDeviceId();
@@ -2576,7 +2586,26 @@ public class SettingsProvider extends ContentProvider {
         return setting.getValue();
     }
 
+    private static boolean isSandboxSetting(String name) {
+        return name != null && name.startsWith("sandbox_");
+    }
+
+    @VisibleForTesting
+    int getSettingsCallingUid() {
+        return Binder.getCallingUid();
+    }
+
+    private void enforceSandboxAccess(String name) {
+        if (isSandboxSetting(name)
+                && UserHandle.getAppId(getSettingsCallingUid()) != Process.SYSTEM_UID) {
+            throw new SecurityException("Sandbox configuration is system-only");
+        }
+    }
+
     private void enforceSettingReadable(String settingName, int settingsType, int userId) {
+        if (settingsType == SETTINGS_TYPE_SECURE) {
+            enforceSandboxAccess(settingName);
+        }
         // Imported issuer material is a secret, not a public spoof configuration.
         // Enforce before SDK/system-app/test-only readability exemptions.
         if (settingsType == SETTINGS_TYPE_SECURE
@@ -2584,7 +2613,7 @@ public class SettingsProvider extends ContentProvider {
                 && Binder.getCallingUid() != Process.SYSTEM_UID) {
             throw new SecurityException("TrickyStore keybox is system-only");
         }
-        if (UserHandle.getAppId(Binder.getCallingUid()) < Process.FIRST_APPLICATION_UID) {
+        if (UserHandle.getAppId(getSettingsCallingUid()) < Process.FIRST_APPLICATION_UID) {
             return;
         }
         ApplicationInfo ai = getCallingApplicationInfoOrThrow();
@@ -3291,6 +3320,13 @@ public class SettingsProvider extends ContentProvider {
     @VisibleForTesting
     float getStoredHighestRefreshRate() {
         return mHighestRefreshRate;
+    }
+
+    @VisibleForTesting
+    void injectSettingsRegistry(SettingsRegistry registry) {
+        synchronized (mLock) {
+            mSettingsRegistry = registry;
+        }
     }
 
     @VisibleForTesting
@@ -4025,6 +4061,11 @@ public class SettingsProvider extends ContentProvider {
         private static boolean shouldExcludeSettingFromReset(Setting setting, String prefix) {
             // If a prefix was specified, exclude settings whose names don't start with it.
             if (prefix != null && !setting.getName().startsWith(prefix)) {
+                return true;
+            }
+            if (SettingsState.isSecureSettingsKey(setting.getKey())
+                    && isSandboxSetting(setting.getName())
+                    && UserHandle.getAppId(Binder.getCallingUid()) != Process.SYSTEM_UID) {
                 return true;
             }
             // Never reset SECURE_FRP_MODE, as it could be abused to bypass FRP via RescueParty.

@@ -115,6 +115,7 @@ import android.app.ApplicationThreadConstants;
 import android.app.BackgroundStartPrivileges;
 import android.app.BroadcastOptions;
 import android.app.ForegroundServiceDelegationOptions;
+import android.app.IActivityManager;
 import android.app.IApplicationThread;
 import android.app.IUidObserver;
 import android.app.Notification;
@@ -230,6 +231,7 @@ import org.mockito.stubbing.Answer;
 import org.mockito.verification.VerificationMode;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -3139,6 +3141,43 @@ public class ActivityManagerServiceTest {
     public void testStartProcess_auditOutgoingTransactions_pccProcessDiffPkgUid() throws Exception {
         startProcessAndCheckAuditOutgoingTransactionTrue(
                 REGULAR_UID, "com.android.pcc:pcc", PCC_UID_1);
+    }
+
+    @Test
+    public void testSandboxPermissionGranted_resolvesUser() {
+        ActivityManagerService spyAms = spy(mAms);
+        doReturn(PackageManager.PERMISSION_GRANTED).when(spyAms)
+                .checkCallingPermission(Manifest.permission.MANAGE_APP_SANDBOX);
+        doReturn(TEST_USER_ID).when(mUserController).handleIncomingUser(anyInt(), anyInt(),
+                eq(UserHandle.USER_CURRENT), eq(false),
+                eq(android.app.ActivityManagerInternal.ALLOW_FULL_ONLY),
+                anyString(), any());
+
+        assertEquals(TEST_USER_ID, spyAms.enforceSandboxPermissionForUser(UserHandle.USER_CURRENT));
+    }
+
+    @Test
+    public void testSandboxPermissionDenied() {
+        ActivityManagerService spyAms = spy(mAms);
+        doReturn(PackageManager.PERMISSION_DENIED).when(spyAms)
+                .checkCallingPermission(Manifest.permission.MANAGE_APP_SANDBOX);
+
+        int checked = 0;
+        for (Method method : IActivityManager.class.getDeclaredMethods()) {
+            if (!method.getName().contains("Sandbox")) continue;
+            Class<?>[] types = method.getParameterTypes();
+            Object[] args = new Object[types.length];
+            for (int i = 0; i < types.length; i++) {
+                if (types[i] == int.class) args[i] = TEST_USER_ID;
+                if (types[i] == boolean.class) args[i] = true;
+                if (types[i] == String.class) args[i] = TEST_PACKAGE;
+            }
+            InvocationTargetException error = assertThrows(InvocationTargetException.class,
+                    () -> method.invoke(spyAms, args));
+            assertTrue(method.getName(), error.getCause() instanceof SecurityException);
+            checked++;
+        }
+        assertEquals(36, checked);
     }
 
     @Test

@@ -5079,6 +5079,10 @@
     <permission android:name="android.permission.MANAGE_ACTIVITY_STACKS"
         android:protectionLevel="signature" />
 
+    <!-- Allows management of app locks, hidden apps and sandbox settings. @hide -->
+    <permission android:name="android.permission.MANAGE_APP_SANDBOX"
+        android:protectionLevel="signature" />
+
     <!-- @SystemApi @hide Allows an application to create/manage/remove tasks -->
     <permission android:name="android.permission.MANAGE_ACTIVITY_TASKS"
         android:protectionLevel="signature|recents"

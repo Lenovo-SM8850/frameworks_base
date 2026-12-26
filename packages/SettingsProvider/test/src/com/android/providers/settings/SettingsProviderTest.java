@@ -20,11 +20,17 @@ import static junit.framework.Assert.assertEquals;
 import static junit.framework.Assert.assertNull;
 import static junit.framework.Assert.assertSame;
 import static junit.framework.Assert.fail;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import android.companion.virtual.VirtualDeviceManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.IPackageManager;
 import android.database.ContentObserver;
 import android.database.Cursor;
 import android.net.Uri;
@@ -32,14 +38,18 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.os.UserHandle;
+import android.os.UserManager;
 import android.provider.Settings;
 import android.util.Log;
 import android.virtualdevice.cts.common.VirtualDeviceRule;
+
+import androidx.test.core.app.ApplicationProvider;
 
 import org.junit.Rule;
 import org.junit.Test;
 
 import java.io.FileNotFoundException;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -61,6 +71,67 @@ public class SettingsProviderTest extends BaseSettingsProviderTest {
     public VirtualDeviceRule mRule = VirtualDeviceRule.createDefault();
 
     private final Object mLock = new Object();
+
+    @Test
+    public void sandboxSecureSettings_getQueryAndList() throws Exception {
+        List<String> names = List.of("sandbox_config", "sandbox_credential_hash",
+                "sandbox_security_question", "sandbox_security_answer", "sandbox_future_key");
+        SettingsState state = mock(SettingsState.class);
+        when(state.getSettingNamesLocked()).thenReturn(names);
+        for (String name : names) {
+            SettingsState.Setting setting = mock(SettingsState.Setting.class);
+            when(setting.getName()).thenReturn(name);
+            when(setting.getValue()).thenReturn("private");
+            when(state.getSettingLocked(name)).thenReturn(setting);
+        }
+        int user = UserHandle.myUserId();
+        IPackageManager pm = mock(IPackageManager.class);
+        ApplicationInfo ai = new ApplicationInfo();
+        ai.flags = ApplicationInfo.FLAG_SYSTEM;
+        when(pm.getApplicationInfo(null, 0, user)).thenReturn(ai);
+        for (int uid : new int[] {10123, 1000, 1001000}) {
+            SettingsProvider provider = new SettingsProvider() {
+                @Override
+                public boolean onCreate() {
+                    return true;
+                }
+
+                @Override
+                int getSettingsCallingUid() {
+                    return uid;
+                }
+            };
+            provider.attachInfoForTesting(ApplicationProvider.getApplicationContext(), null);
+            provider.injectServices(mock(UserManager.class), pm, null);
+            SettingsProvider.SettingsRegistry registry =
+                    provider.new SettingsRegistry(Looper.getMainLooper());
+            provider.injectSettingsRegistry(registry);
+            registry.injectSettings(state, SettingsProvider.SETTINGS_TYPE_SECURE,
+                    user, Context.DEVICE_ID_DEFAULT);
+            List<String> listed = provider.call(Settings.CALL_METHOD_LIST_SECURE, null, null)
+                    .getStringArrayList(SettingsProvider.RESULT_SETTINGS_LIST);
+            assertEquals(uid == 10123 ? 0 : names.size(), listed.size());
+            for (String name : names) {
+                Uri uri = Settings.Secure.getUriFor(name);
+                if (uid == 10123) {
+                    assertThrows(SecurityException.class,
+                            () -> provider.call(Settings.CALL_METHOD_GET_SECURE, name, null));
+                    assertThrows(SecurityException.class,
+                            () -> provider.query(uri, NAME_VALUE_COLUMNS, null, null, null));
+                    assertThrows(SecurityException.class,
+                            () -> provider.call(Settings.CALL_METHOD_DELETE_SECURE, name, null));
+                } else {
+                    assertEquals("private", provider.call(Settings.CALL_METHOD_GET_SECURE,
+                            name, null).getString(Settings.NameValueTable.VALUE));
+                    try (Cursor cursor = provider.query(uri, NAME_VALUE_COLUMNS, null, null, null)) {
+                        assertTrue(cursor.moveToFirst());
+                        assertEquals("private", cursor.getString(1));
+                    }
+                    assertTrue(listed.contains(name + "=private"));
+                }
+            }
+        }
+    }
 
     @Test
     public void testSetAndGetGlobalViaFrontEndApiForSystemUser() throws Exception {
