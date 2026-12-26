@@ -282,10 +282,11 @@ class AxionVolumeRepositoryImpl @Inject constructor(
     .flowOn(backgroundDispatcher)
 
     private fun getAppVolumes(): List<AxionAppVolumeModel> {
-        val showAppVolume = Settings.System.getInt(
+        val showAppVolume = Settings.System.getIntForUser(
             context.contentResolver,
             Settings.System.SHOW_APP_VOLUME,
-            0
+            0,
+            UserHandle.USER_CURRENT
         ) == 1
         if (!showAppVolume) return emptyList()
         return audioManager.listAppVolumes()
