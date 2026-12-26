@@ -100,6 +100,8 @@ data class ModularQsLook(
     val labelRowGap: Dp? = null,
     /** Whether the fill of a slider ends in the shape of its track instead of a flat edge. */
     val roundSliderFill: Boolean = false,
+    /** Whether the played part of the media progress is a wave. */
+    val waveProgress: Boolean = false,
     /** Whether the ringer control shows every icon instead of dots. */
     val ringerIcons: Boolean = false,
     val toolbar: ModularQsToolbarLook,
@@ -194,6 +196,7 @@ private val OneUiLook =
         pillIconContainer = 54.dp,
         pillStartPadding = 14.dp,
         roundSliderFill = true,
+        waveProgress = true,
         toolbar = ModularQsToolbarLook.END,
     )
 
