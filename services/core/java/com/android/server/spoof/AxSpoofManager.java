@@ -236,10 +236,12 @@ public class AxSpoofManager implements IAxSpoofManager {
                     return;
                 }
                 if (TRICKYSTORE_ENABLED_KEY.equals(last)) {
+                    final boolean wasOn = mTrickyStoreOn;
                     mTrickyStoreOn = readTrickyStoreOn();
                     mDuckRkp.onSettingsChanged(true);
                     syncKeyboxAlerts();
                     updateChainKind();
+                    if (wasOn != mTrickyStoreOn) killGmsFamily();
                     return;
                 }
                 if (PIF_ENABLED_KEY.equals(last)) {
