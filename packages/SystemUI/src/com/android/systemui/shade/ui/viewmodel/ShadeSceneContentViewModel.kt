@@ -33,6 +33,7 @@ import com.android.systemui.notifications.ui.viewmodel.NotificationScrimViewMode
 import com.android.systemui.qs.FooterActionsController
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsViewModel
 import com.android.systemui.qs.panels.domain.interactor.TileSquishinessInteractor
+import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.MediaInRowInLandscapeViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.QuickQuickSettingsViewModel
@@ -162,6 +163,20 @@ constructor(
             }
         }
         awaitCancellation()
+    }
+
+    /**
+     * Goes on editing in the quick settings, which have the panel editor of the single shade, or
+     * ends editing if they cannot be opened.
+     */
+    fun moveEditorToQuickSettings(editModeViewModel: EditModeViewModel) {
+        val isShadeSettled = sceneInteractor.transitionState.isIdle(Scenes.Shade)
+        if (shadeMode !is ShadeMode.Single || !isShadeSettled) return
+        if (isQsEnabled) {
+            sceneInteractor.snapToScene(Scenes.QuickSettings, "Split shade ended while editing")
+        } else {
+            editModeViewModel.stopEditing()
+        }
     }
 
     /**

@@ -33,6 +33,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.android.compose.animation.scene.ContentScope
+import com.android.compose.lifecycle.DisposableEffectWithLifecycle
 import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
 import com.android.settingslib.volume.data.repository.AudioRepository
 import com.android.settingslib.volume.shared.model.AudioStream
@@ -51,7 +53,6 @@ import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.panels.data.repository.AxQsSettingsRepository
-import com.android.systemui.qs.panels.domain.interactor.EditTilesResetInteractor
 import com.android.systemui.qs.panels.domain.interactor.RemixQsInteractor
 import com.android.systemui.qs.panels.shared.model.AxMediaSurface
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
@@ -75,6 +76,7 @@ import com.android.systemui.qs.panels.ui.compose.isPhoneInPortrait
 import com.android.systemui.qs.panels.ui.edit.AxQsEditUi
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.AxQsViewModel
+import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
 import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
@@ -102,7 +104,6 @@ internal constructor(
     val audioMode: StateFlow<Int>,
     val ringerSliderViewModel: RingerSliderViewModel,
     val sliderDetails: StyledPanelDetails,
-    val editTilesResetInteractor: EditTilesResetInteractor,
     val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
     val bluetoothDevicesInteractor: ConnectedBluetoothDevicesInteractor,
     private val shadeModeInteractor: ShadeModeInteractor,
@@ -150,7 +151,6 @@ constructor(
     private val audioRepository: AudioRepository,
     private val detailsController: Provider<StyledPanelDetailsController>,
     private val ringerSliderViewModel: Provider<RingerSliderViewModel>,
-    private val editTilesResetInteractor: Provider<EditTilesResetInteractor>,
     private val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
     private val bluetoothDevicesInteractor: Provider<ConnectedBluetoothDevicesInteractor>,
     /** The Remix style, which the AOSP panel draws. */
@@ -182,7 +182,6 @@ constructor(
                         it.volumeRequests,
                     )
                 },
-            editTilesResetInteractor = editTilesResetInteractor.get(),
             tileHapticsViewModelFactory = tileHapticsViewModelFactory,
             bluetoothDevicesInteractor = bluetoothDevicesInteractor.get(),
             shadeModeInteractor = shadeModeInteractor,
@@ -215,6 +214,30 @@ fun rememberModularQsPanel(factory: ModularQsPanelFactory): ModularQsPanel? {
                 }
             }
             panel
+        }
+    }
+}
+
+/**
+ * Ends editing when this content of the shade is left with the shade closed, and not when the open
+ * shade moves to another content.
+ *
+ * @param onClosed what else to reset then
+ */
+@Composable
+fun ContentScope.StopEditingWhenShadeCloses(
+    editModeViewModel: EditModeViewModel,
+    onClosed: () -> Unit = {},
+) {
+    val state = layoutState
+    val currentOnClosed by rememberUpdatedState(onClosed)
+    DisposableEffectWithLifecycle(key1 = editModeViewModel, key2 = state) {
+        onDispose {
+            if (
+                editModeViewModel.onEditorHostHidden(state.currentScene, state.currentOverlays)
+            ) {
+                currentOnClosed()
+            }
         }
     }
 }
@@ -333,7 +356,6 @@ fun ModularQsEdit(
                 )
             },
             animateItemBounds = true,
-            onResetTiles = { panel.editTilesResetInteractor.reset() },
             isMediaIdle = {
                 !panel.axMediaViewModel.hasVisibleSessions(AxMediaSurface.CONTROL)
             },

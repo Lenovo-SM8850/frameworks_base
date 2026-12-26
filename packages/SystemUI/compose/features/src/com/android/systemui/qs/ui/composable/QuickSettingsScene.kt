@@ -72,7 +72,6 @@ import com.android.compose.animation.scene.content.state.TransitionState
 import com.android.compose.animation.scene.rememberMutableSceneTransitionLayoutState
 import com.android.compose.animation.scene.transitions
 import com.android.compose.gesture.gesturesDisabled
-import com.android.compose.lifecycle.DisposableEffectWithLifecycle
 import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
 import com.android.compose.modifiers.padding
 import com.android.compose.modifiers.thenIf
@@ -264,11 +263,8 @@ private fun ContentScope.QuickSettingsScene(
 
                 val coroutineScope = rememberCoroutineScope()
 
-                DisposableEffectWithLifecycle(key1 = viewModel, key2 = sceneState) {
-                    onDispose {
-                        viewModel.qsContainerViewModel.editModeViewModel.stopEditing()
-                        sceneState.snapTo(QS)
-                    }
+                StopEditingWhenShadeCloses(viewModel.qsContainerViewModel.editModeViewModel) {
+                    sceneState.snapTo(QS)
                 }
 
                 LaunchedEffectWithLifecycle(

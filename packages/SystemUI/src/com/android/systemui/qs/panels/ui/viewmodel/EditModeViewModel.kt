@@ -23,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.util.fastMap
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListUpdateCallback
+import com.android.compose.animation.scene.OverlayKey
+import com.android.compose.animation.scene.SceneKey
 import com.android.internal.logging.UiEventLogger
 import com.android.systemui.common.ui.domain.interactor.ConfigurationInteractor
 import com.android.systemui.dagger.SysUISingleton
@@ -35,11 +37,14 @@ import com.android.systemui.qs.panels.domain.interactor.GridLayoutTypeInteractor
 import com.android.systemui.qs.panels.domain.interactor.TilesAvailabilityInteractor
 import com.android.systemui.qs.panels.shared.model.GridLayoutType
 import com.android.systemui.qs.panels.ui.compose.GridLayout
+import com.android.systemui.qs.panels.ui.edit.AxQsEditDraft
 import com.android.systemui.qs.pipeline.domain.interactor.CurrentTilesInteractor
 import com.android.systemui.qs.pipeline.domain.interactor.CurrentTilesInteractor.Companion.POSITION_AT_END
 import com.android.systemui.qs.pipeline.domain.interactor.MinimumTilesInteractor
 import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.qs.pipeline.shared.metricSpec
+import com.android.systemui.scene.shared.model.Overlays
+import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.util.compose.state.SnapshotFlowBuilder
 import com.android.systemui.util.kotlin.emitOnStart
@@ -81,6 +86,12 @@ constructor(
         private set
 
     val isEditingFlow = snapshotFlowBuilder.snapshotFlow { isEditing }
+
+    /**
+     * What the editor of the modular panel changed. It is here so that it outlasts the content of
+     * the shade that hosts the editor. Each time editing starts, there is none.
+     */
+    var modularDraft: AxQsEditDraft? by mutableStateOf(null)
 
     val gridLayout: GridLayout
         get() = gridLayoutMap[gridLayoutTypeInteractor.layout] ?: defaultGridLayout
@@ -168,6 +179,7 @@ constructor(
     fun startEditing() {
         if (!isEditing) {
             uiEventLogger.log(QSEditEvent.QS_EDIT_OPEN)
+            modularDraft = null
         }
         isEditing = true
     }
@@ -178,6 +190,21 @@ constructor(
             uiEventLogger.log(QSEditEvent.QS_EDIT_CLOSED)
         }
         isEditing = false
+    }
+
+    /**
+     * Ends editing if the content that hosts the editor was left because the shade closed. The open
+     * shade can also move to another content, as when the display turns, and editing goes on there.
+     *
+     * @return whether the shade is closed
+     */
+    fun onEditorHostHidden(currentScene: SceneKey, currentOverlays: Set<OverlayKey>): Boolean {
+        val isShadeClosed =
+            currentScene != Scenes.Shade &&
+                currentScene != Scenes.QuickSettings &&
+                Overlays.QuickSettingsShade !in currentOverlays
+        if (isShadeClosed) stopEditing()
+        return isShadeClosed
     }
 
     /**
