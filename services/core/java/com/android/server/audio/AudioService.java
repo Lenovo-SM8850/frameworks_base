@@ -1062,7 +1062,7 @@ public class AudioService extends IAudioService.Stub
 
     private final UserRestrictionsListener mUserRestrictionsListener =
             new AudioServiceUserRestrictionsListener();
-    private int mCurrentUserId = UserHandle.USER_SYSTEM;
+    private volatile int mCurrentUserId = UserHandle.USER_SYSTEM;
 
     // Accessed only on mAudioHandler, including Binder owner death callbacks.
     private IBinder mStartedJocCodecOwner;
@@ -12977,6 +12977,25 @@ public class AudioService extends IAudioService.Stub
         }
     }
 
+    private boolean canSetAppVolume(int userId) {
+        synchronized (mAppVolumesLock) {
+            if (userId != mAppVolumesUserId) {
+                return false;
+            }
+        }
+        final int uid = Binder.getCallingUid();
+        if (UserHandle.getUserId(uid) == userId || uid == SYSTEM_UID) {
+            return true;
+        }
+        if (UserHandle.getUserId(uid) != UserHandle.USER_SYSTEM) {
+            return false;
+        }
+        // The volume panel can run in the system user for the foreground user.
+        final PackageManagerInternal pm = LocalServices.getService(PackageManagerInternal.class);
+        return uid == pm.getPackageUid(pm.getSystemUiServiceComponent().getPackageName(),
+                PackageManager.MATCH_SYSTEM_ONLY, UserHandle.USER_SYSTEM);
+    }
+
     @Override
     @EnforcePermission(MODIFY_AUDIO_ROUTING)
     public int setAppVolume(String packageName, float volume) {
@@ -12985,11 +13004,15 @@ public class AudioService extends IAudioService.Stub
             return AudioSystem.BAD_VALUE;
         }
         final float clampedVolume = Math.max(0.0f, Math.min(1.0f, volume));
+        final int userId = getCurrentUserIdFromCache();
+        if (!canSetAppVolume(userId)) {
+            return AudioSystem.PERMISSION_DENIED;
+        }
         final int status;
         try (SafeCloseable ignored = ClearCallingIdentityContext.create()) {
             status = AudioSystem.setAppVolume(packageName, clampedVolume);
             if (status == AudioSystem.SUCCESS) {
-                updatePersistedAppVolume(packageName, clampedVolume, null);
+                updatePersistedAppVolume(userId, packageName, clampedVolume, null);
             }
         }
         return status;
@@ -13002,21 +13025,28 @@ public class AudioService extends IAudioService.Stub
         if (TextUtils.isEmpty(packageName)) {
             return AudioSystem.BAD_VALUE;
         }
+        final int userId = getCurrentUserIdFromCache();
+        if (!canSetAppVolume(userId)) {
+            return AudioSystem.PERMISSION_DENIED;
+        }
         final int status;
         try (SafeCloseable ignored = ClearCallingIdentityContext.create()) {
             status = AudioSystem.setAppMute(packageName, mute);
             if (status == AudioSystem.SUCCESS) {
-                updatePersistedAppVolume(packageName, null, mute);
+                updatePersistedAppVolume(userId, packageName, null, mute);
             }
         }
         return status;
     }
 
-    private void updatePersistedAppVolume(String packageName,
+    private void updatePersistedAppVolume(int userId, String packageName,
             @Nullable Float volume, @Nullable Boolean mute) {
-        final int userId;
-        final String serialized;
         synchronized (mAppVolumesLock) {
+            if (userId != mAppVolumesUserId || userId != getCurrentUserIdFromCache()) {
+                // A user switch raced the mixer call.
+                mAudioHandler.post(() -> restoreAppVolume(packageName));
+                return;
+            }
             AppVolumeState state = mAppVolumes.get(packageName);
             if (state == null) {
                 state = new AppVolumeState(1.0f, false);
@@ -13032,12 +13062,21 @@ public class AudioService extends IAudioService.Stub
             } else {
                 mAppVolumes.put(packageName, state);
             }
-            userId = mAppVolumesUserId != UserHandle.USER_NULL
-                    ? mAppVolumesUserId : getCurrentUserIdFromCache();
-            serialized = serializeAppVolumesLocked();
+            sendMsg(mAudioHandler, MSG_PERSIST_APP_VOLUMES, SENDMSG_REPLACE,
+                    userId, 0, serializeAppVolumesLocked(), PERSIST_DELAY);
         }
-        sendMsg(mAudioHandler, MSG_PERSIST_APP_VOLUMES, SENDMSG_REPLACE,
-                userId, 0, serialized, PERSIST_DELAY);
+    }
+
+    private void restoreAppVolume(String packageName) {
+        final float volume;
+        final boolean muted;
+        synchronized (mAppVolumesLock) {
+            final AppVolumeState state = mAppVolumes.get(packageName);
+            volume = state == null ? 1.0f : state.volume;
+            muted = state != null && state.muted;
+        }
+        AudioSystem.setAppVolume(packageName, volume);
+        AudioSystem.setAppMute(packageName, muted);
     }
 
     @GuardedBy("mAppVolumesLock")
