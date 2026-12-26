@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.internal.jank.Cuj
+import com.android.internal.logging.InstanceId
 import com.android.systemui.animation.Expandable
 import com.android.systemui.classifier.Classifier
 import com.android.systemui.dagger.qualifiers.Application
@@ -41,6 +42,8 @@ import com.android.systemui.media.dialog.MediaOutputDialogManager
 import com.android.systemui.plugins.FalsingManager
 import com.android.systemui.qs.panels.data.repository.AxMediaHistoryRepository
 import com.android.systemui.qs.panels.shared.model.AxMediaSurface
+import com.android.systemui.qs.panels.ui.compose.ModularQsLook
+import com.android.systemui.qs.panels.ui.media.AxMediaDetailsDialog
 import com.android.systemui.settings.UserTracker
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import javax.inject.Inject
@@ -64,6 +67,7 @@ constructor(
     private val keyguardTransitionInteractor: KeyguardTransitionInteractor,
     private val mediaOutputDialogManager: MediaOutputDialogManager,
     private val userTracker: UserTracker,
+    private val detailsDialog: AxMediaDetailsDialog,
 ) {
     private var scrubbingSessionKey: Any? by mutableStateOf(null)
     private var gutsSessionKey: Any? by mutableStateOf(null)
@@ -187,7 +191,12 @@ constructor(
         scrubbingSessionKey = null
     }
 
-    fun openSession(session: MediaSessionModel, expandable: Expandable) {
+    /** Shows the sessions of [surface] with their seek bars, starting at [sessionKey]. */
+    fun showDetails(surface: AxMediaSurface, sessionKey: InstanceId, look: ModularQsLook) {
+        detailsDialog.show(this, surface, sessionKey, look)
+    }
+
+    fun openSession(session: MediaSessionModel, expandable: Expandable?) {
         falsingSystem.runIfNotFalseTap(FalsingManager.LOW_PENALTY) { session.onClick(expandable) }
     }
 
