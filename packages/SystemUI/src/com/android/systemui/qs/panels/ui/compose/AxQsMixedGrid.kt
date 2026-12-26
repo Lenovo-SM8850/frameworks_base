@@ -353,6 +353,8 @@ internal fun ContentScope.AxQsMixedGrid(
                         spacing = spacing,
                     )
                 }
+        // A style with the label inside the tile needs no room under it.
+        val labelControlTiles = showTileLabels && !compact && !look.labelInTile
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = widths.sidePadding),
             verticalArrangement = Arrangement.spacedBy(spacing),
@@ -390,6 +392,13 @@ internal fun ContentScope.AxQsMixedGrid(
                     animateItemBounds = foldable && !tileArea.isRevealing,
                     foldedIds = foldedIds,
                     growth = areaMetrics?.takeUnless { compact }?.let(tileArea::growth),
+                    labelled = { labelControlTiles && it.value is AxQsGridValue.Tile },
+                    labelSpacing = look.labelRowGap ?: spacing,
+                    label = { item ->
+                        (item.value as? AxQsGridValue.Tile)?.let {
+                            AxTileGridLabel(it.viewModel, item.span)
+                        }
+                    },
                     content = { ItemContent(it, areaMetrics) },
                 )
             }

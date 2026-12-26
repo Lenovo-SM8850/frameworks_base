@@ -73,6 +73,9 @@ fun <T> AxQsGrid(
     onItemBounds: (String, Rect) -> Unit = { _, _ -> },
     onCells: ((List<AxQsGridCell>) -> Unit)? = null,
     growth: AxQsGridGrowth? = null,
+    labelled: (AxQsGridItem<T>) -> Boolean = { false },
+    labelSpacing: Dp = rowSpacing,
+    label: @Composable (AxQsGridItem<T>) -> Unit = {},
     content: @Composable (AxQsGridItem<T>) -> Unit,
 ) {
     require(columns > 0)
@@ -82,6 +85,11 @@ fun <T> AxQsGrid(
     val placements =
         remember(packed, columns, foldedIds) { foldAxQsPlacements(packed, columns, foldedIds) }
     val foldedRows = axQsPlacementRows(packed) - axQsPlacementRows(placements)
+    // Only an item of one cell has its label under it.
+    val labelledPlacements =
+        placements.filter { it.item.span == AxQsSpan.TileDefault && labelled(it.item) }
+    val labelledIds = labelledPlacements.mapTo(mutableSetOf()) { it.item.id }
+    val labelledRows = labelledPlacements.mapTo(mutableSetOf()) { it.row }
     val shownFoldedRows =
         animateFloatAsState(
             foldedRows.toFloat(),
@@ -100,7 +108,18 @@ fun <T> AxQsGrid(
                             } else {
                                 Modifier
                             }
-                        Box(itemModifier.fillMaxSize()) { content(placement.item) }
+                        // The same tree with and without a label, so that a resize keeps the item.
+                        Column(itemModifier.fillMaxSize()) {
+                            Box(Modifier.fillMaxWidth().weight(1f)) { content(placement.item) }
+                            if (placement.item.id in labelledIds) {
+                                Box(
+                                    Modifier.fillMaxWidth().height(AX_TILE_LABEL_HEIGHT),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    label(placement.item)
+                                }
+                            }
+                        }
                     }
                 }
             },
@@ -120,10 +139,20 @@ fun <T> AxQsGrid(
             val grownEndRow = grown?.let { it.row + it.item.span.rows } ?: Int.MAX_VALUE
             val extra = growth?.extraPx?.invoke() ?: 0
 
-            fun rowTop(row: Int): Int {
-                return row * (rowHeightPx + verticalSpacingPx) +
-                    axQsGridShift(row, grownEndRow, extra)
-            }
+            val labelHeightPx = AX_TILE_LABEL_HEIGHT.roundToPx()
+            val rows =
+                maxOf(placements.maxOfOrNull { it.row + it.item.span.rows } ?: 0, minimumRows)
+            val rowTops =
+                axQsRowTops(
+                    rows = rows,
+                    cellHeight = rowHeightPx,
+                    spacing = verticalSpacingPx,
+                    labelledRows = labelledRows,
+                    labelHeight = labelHeightPx,
+                    labelSpacing = labelSpacing.roundToPx(),
+                )
+
+            fun rowTop(row: Int): Int = rowTops[row] + axQsGridShift(row, grownEndRow, extra)
 
             val placeables =
                 measurables.mapIndexed { index, measurable ->
@@ -136,7 +165,8 @@ fun <T> AxQsGrid(
                     val itemHeight =
                         rowHeightPx * placement.item.span.rows +
                             verticalSpacingPx * (placement.item.span.rows - 1) +
-                            if (placement === grown) extra else 0
+                            (if (placement.item.id in labelledIds) labelHeightPx else 0) +
+                            (if (placement === grown) extra else 0)
                     val top = rowTop(placement.row)
                     onItemBounds(
                         placement.item.id,
@@ -149,14 +179,12 @@ fun <T> AxQsGrid(
                     )
                     measurable.measure(Constraints.fixed(itemWidth, itemHeight))
                 }
-            val rows =
-                maxOf(placements.maxOfOrNull { it.row + it.item.span.rows } ?: 0, minimumRows)
             onCells?.invoke(
                 buildList {
                     repeat(rows) { row ->
                         repeat(columns) { column ->
                             val left = columnStart(column)
-                            val top = row * (rowHeightPx + verticalSpacingPx)
+                            val top = rowTops[row]
                             add(
                                 AxQsGridCell(
                                     position = AxQsGridPosition(column, row),
@@ -175,7 +203,14 @@ fun <T> AxQsGrid(
                     }
                 }
             )
-            val rowsHeight = rowHeightPx * rows + verticalSpacingPx * (rows - 1).coerceAtLeast(0)
+            val rowsHeight =
+                if (rows == 0) {
+                    0
+                } else {
+                    rowTops[rows - 1] +
+                        rowHeightPx +
+                        if (rows - 1 in labelledRows) labelHeightPx else 0
+                }
             // What grew, and what it moved down, may end below the rows.
             val bottom =
                 placeables.indices.maxOfOrNull {
@@ -208,6 +243,28 @@ data class AxQsGridCell(val position: AxQsGridPosition, val bounds: Rect)
  * below that item moves down with it, and what is beside it stays.
  */
 class AxQsGridGrowth(val id: String, val extraPx: () -> Int)
+
+/**
+ * The top of each of [rows] rows of cells, in pixels. A row of [labelledRows] is higher by the
+ * [labelHeight] under its cells, and [labelSpacing] instead of [spacing] follows it.
+ */
+internal fun axQsRowTops(
+    rows: Int,
+    cellHeight: Int,
+    spacing: Int,
+    labelledRows: Set<Int>,
+    labelHeight: Int,
+    labelSpacing: Int,
+): List<Int> {
+    var top = 0
+    return List(rows) { row ->
+        top.also {
+            top +=
+                cellHeight +
+                    if (row in labelledRows) labelHeight + labelSpacing else spacing
+        }
+    }
+}
 
 /** How far the items of [row] move down for an item that ends before [grownEndRow]. */
 internal fun axQsGridShift(row: Int, grownEndRow: Int, extra: Int): Int =

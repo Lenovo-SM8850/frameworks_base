@@ -80,6 +80,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -382,6 +383,9 @@ private fun AxEditableGrid(
             }
         }
 
+    val look = LocalModularQsLook.current
+    val showLabels = axQsViewModel.showTileLabels(config)
+
     AxQsDragAutoScroll(listState, scrollState, viewportBounds)
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -413,6 +417,7 @@ private fun AxEditableGrid(
                     controlPreview = controlPreview,
                     verticalSliderStyle = verticalSliderStyle,
                     hapticFeedback = hapticFeedback,
+                    showLabels = showLabels && !look.labelInTile,
                 )
             }
         }
@@ -442,6 +447,7 @@ private fun AxEditableGrid(
                     controlPreview = controlPreview,
                     verticalSliderStyle = verticalSliderStyle,
                     hapticFeedback = hapticFeedback,
+                    showLabels = showLabels,
                 )
             }
         }
@@ -536,6 +542,7 @@ private fun AxEditableGridSection(
         @Composable (AxQsControl, AxQsSpan, Int, AxQsVerticalSliderStyle) -> Unit,
     verticalSliderStyle: (AxQsControl) -> AxQsVerticalSliderStyle,
     hapticFeedback: HapticFeedback,
+    showLabels: Boolean,
 ) {
     val items = listState.items.filter { it.section == section }
     val gridPadding = if (section == AxQsGridSection.CONTROLS) EditGridPadding else 0.dp
@@ -620,6 +627,20 @@ private fun AxEditableGridSection(
                     Modifier.fillMaxWidth().onGloballyPositioned {
                         listState.updateGridOrigin(section, it.positionInRoot())
                     },
+                labelled = { showLabels && it.value is AxEditGridValue.Tile },
+                labelSpacing = LocalModularQsLook.current.labelRowGap ?: spacing,
+                label = { item ->
+                    (item.value as? AxEditGridValue.Tile)?.let {
+                        Text(
+                            text = it.viewModel.label.text,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                },
             ) { item ->
                 val isSelected = selectedId == item.id
                 var itemSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
