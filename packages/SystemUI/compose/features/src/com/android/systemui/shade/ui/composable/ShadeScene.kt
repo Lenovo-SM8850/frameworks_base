@@ -90,7 +90,6 @@ import com.android.compose.gesture.effect.ContentOverscrollEffectOptions
 import com.android.compose.gesture.effect.OffsetOverscrollEffect
 import com.android.compose.gesture.effect.rememberOffsetOverscrollEffect
 import com.android.compose.gesture.gesturesDisabled
-import com.android.compose.lifecycle.DisposableEffectWithLifecycle
 import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
 import com.android.compose.modifiers.animateContentSizeNoClip
 import com.android.compose.modifiers.height
@@ -156,6 +155,7 @@ import com.android.systemui.qs.ui.composable.QsEditMode
 import com.android.systemui.qs.ui.composable.QuickSettingsContent
 import com.android.systemui.qs.ui.composable.QuickSettingsShade
 import com.android.systemui.qs.ui.composable.QuickSettingsShade.systemGestureExclusionInShade
+import com.android.systemui.qs.ui.composable.StopEditingWhenShadeCloses
 import com.android.systemui.qs.ui.composable.TileRevealFlag
 import com.android.systemui.qs.ui.composable.rememberModularQsPanel
 import com.android.systemui.qs.ui.composable.singleShadeNotificationWidth
@@ -358,6 +358,23 @@ private fun ContentScope.SingleShade(
     }
 
     LaunchedEffectWithLifecycle(Unit) { viewModel.detectShadeModeChanges() }
+    // The editor of the modular panel stays open when the split shade turns into this one, and the
+    // quick settings are the content that shows it.
+    modularPanel?.let { panel ->
+        val editModeViewModel = panel.axQsViewModel.editModeViewModel
+        StopEditingWhenShadeCloses(editModeViewModel)
+        val isEditorHidden by
+            remember(editModeViewModel, viewModel, layoutState) {
+                derivedStateOf {
+                    editModeViewModel.isEditing &&
+                        viewModel.shadeMode is ShadeMode.Single &&
+                        layoutState.isIdle(Scenes.Shade)
+                }
+            }
+        LaunchedEffectWithLifecycle(isEditorHidden) {
+            if (isEditorHidden) viewModel.moveEditorToQuickSettings(editModeViewModel)
+        }
+    }
 
     val mediaInRow = viewModel.showMediaInRow
 
@@ -1036,14 +1053,8 @@ private fun ContentScope.SplitShade(
 
                         val coroutineScope = rememberCoroutineScope()
 
-                        DisposableEffectWithLifecycle(
-                            key1 = qsContainerViewModel,
-                            key2 = sceneState,
-                        ) {
-                            onDispose {
-                                qsContainerViewModel.editModeViewModel.stopEditing()
-                                sceneState.snapTo(QS)
-                            }
+                        StopEditingWhenShadeCloses(qsContainerViewModel.editModeViewModel) {
+                            sceneState.snapTo(QS)
                         }
 
                         LaunchedEffect(sceneState, qsContainerViewModel.isEditing, coroutineScope) {

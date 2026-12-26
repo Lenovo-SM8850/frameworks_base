@@ -12,7 +12,6 @@ import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.qs.panels.shared.model.AxQsControl
 import com.android.systemui.qs.panels.shared.model.AxQsGridPosition
-import com.android.systemui.qs.panels.shared.model.AxQsGridSection
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.shared.model.AxQsVerticalSliderStyle
 import com.android.systemui.qs.panels.shared.model.ModularQsConfig
@@ -38,6 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The style of the modular Quick Settings panel, and the layout the user gave to it. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -71,6 +71,12 @@ constructor(
             .distinctUntilChanged()
             .stateIn(applicationScope, SharingStarted.Eagerly, false)
 
+    /**
+     * One write at a time. The layout is read here as well, so that a save that takes more than
+     * one setting is seen as a whole.
+     */
+    private val writeDispatcher = backgroundDispatcher.limitedParallelism(1)
+
     val config: StateFlow<ModularQsConfig> =
         combine(userRepository.selectedUserInfo, style) { user, style -> user.id to style }
             .distinctUntilChanged()
@@ -82,45 +88,26 @@ constructor(
                     secureSettings
                         .observerFlow(userId, *keys)
                         .onStart { emit(Unit) }
-                        .map { readConfig(style, userId) }
+                        .map { withContext(writeDispatcher) { readConfig(style, userId) } }
                 }
             }
             .distinctUntilChanged()
             .flowOn(backgroundDispatcher)
             .stateIn(applicationScope, SharingStarted.Eagerly, ModularQsConfig())
 
-    fun setOrder(order: List<String>, section: AxQsGridSection) {
-        val field = if (section == AxQsGridSection.CONTROLS) CONTROLS else TILES
-        write { style, userId ->
-            put(style, userId, field, order.distinct().joinToString(",").ifEmpty { NONE })
+    /**
+     * Saves what [change] makes of the stored layout of [style], with one write for each setting
+     * that differs.
+     */
+    fun update(style: ModularQsStyle, userId: Int, change: (ModularQsConfig) -> ModularQsConfig) {
+        applicationScope.launch(writeDispatcher) {
+            val stored = readConfig(style, userId)
+            val before = stored.toFields()
+            change(stored).toFields().forEach { (field, value) ->
+                if (before[field] != value) put(style, userId, field, value)
+            }
         }
     }
-
-    fun setSpan(id: String, span: AxQsSpan) = write { style, userId ->
-        put(style, userId, SPANS, (readConfig(style, userId).spans + (id to span)).serialize())
-    }
-
-    fun setPositions(positions: Map<String, AxQsGridPosition>) = write { style, userId ->
-        put(style, userId, POSITIONS, positions.serialize())
-    }
-
-    fun setSliderStyle(control: AxQsControl, sliderStyle: AxQsVerticalSliderStyle) =
-        write { style, userId ->
-            val field = SLIDER_FIELDS[control] ?: return@write
-            put(style, userId, field, sliderStyle.settingValue.toString())
-        }
-
-    fun setColumns(section: AxQsGridSection, columns: Int) = write { style, userId ->
-        val field = if (section == AxQsGridSection.CONTROLS) CONTROL_COLUMNS else TILE_COLUMNS
-        put(style, userId, field, columns.toString())
-    }
-
-    fun setTileLabels(show: Boolean) = write { style, userId ->
-        put(style, userId, LABELS, if (show) "1" else "0")
-    }
-
-    /** Goes back to the default layout of the current style. The other styles keep theirs. */
-    fun resetLayout() = write { style, userId -> ALL_FIELDS.forEach { put(style, userId, it, "") } }
 
     private fun readConfig(style: ModularQsStyle, userId: Int): ModularQsConfig {
         fun get(field: String): String? =
@@ -144,15 +131,6 @@ constructor(
         )
     }
 
-    private fun write(block: (ModularQsStyle, Int) -> Unit) {
-        val style = this.style.value ?: return
-        val userId = userRepository.getSelectedUserInfo().id
-        applicationScope.launch(writeDispatcher) { block(style, userId) }
-    }
-
-    /** One write at a time, since [setSpan] adds to what is stored. */
-    private val writeDispatcher = backgroundDispatcher.limitedParallelism(1)
-
     private fun put(style: ModularQsStyle, userId: Int, field: String, value: String) {
         secureSettings.putStringForUser(key(style, field), value, userId)
     }
@@ -173,6 +151,23 @@ constructor(
         } else {
             split(',').map(String::trim).filter(String::isNotEmpty).distinct()
         }
+
+    private fun List<String>?.serializeOrder(): String =
+        this?.distinct()?.joinToString(",")?.ifEmpty { NONE }.orEmpty()
+
+    /** The settings of a layout, empty for what is at its default. */
+    private fun ModularQsConfig.toFields(): Map<String, String> = buildMap {
+        put(CONTROLS, controls.serializeOrder())
+        put(TILES, tiles.serializeOrder())
+        put(SPANS, spans.serialize())
+        put(POSITIONS, positions.serialize())
+        SLIDER_FIELDS.forEach { (control, field) ->
+            put(field, sliderStyles[control]?.settingValue?.toString().orEmpty())
+        }
+        put(CONTROL_COLUMNS, controlColumns?.toString().orEmpty())
+        put(TILE_COLUMNS, tileColumns?.toString().orEmpty())
+        put(LABELS, showTileLabels?.let { if (it) "1" else "0" }.orEmpty())
+    }
 
     private fun <V : Any> String?.toMap(parse: (String) -> V?): Map<String, V> = buildMap {
         this@toMap?.split(',')?.forEach { entry ->

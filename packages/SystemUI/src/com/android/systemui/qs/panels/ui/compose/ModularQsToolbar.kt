@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
@@ -267,6 +268,7 @@ internal fun ModularQsSideToolbar(viewModel: ToolbarViewModel, modifier: Modifie
 /** The buttons of the editor in the place of [ModularQsSideToolbar]. */
 @Composable
 internal fun ModularQsSideEditToolbar(
+    onLeave: () -> Unit,
     onDone: () -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
@@ -278,9 +280,16 @@ internal fun ModularQsSideEditToolbar(
         Alignment.CenterHorizontally,
     ) {
         EditorAction(
-            onDone,
+            onLeave,
             Icons.AutoMirrored.Outlined.ArrowBack,
             stringResource(com.android.internal.R.string.action_bar_up_description),
+            isRound,
+            "qs_edit_leave_button",
+        )
+        EditorAction(
+            onDone,
+            Icons.Outlined.Check,
+            stringResource(R.string.quick_settings_done),
             isRound,
             "qs_edit_done_button",
         )
