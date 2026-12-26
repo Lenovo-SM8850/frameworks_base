@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -258,6 +259,20 @@ internal fun ContentScope.AxQsMixedGrid(
         }
     }
 
+    // A media card as wide as the grid takes one row while it has nothing to play.
+    val mediaIdle by
+        remember(mediaViewModel) {
+            derivedStateOf { !mediaViewModel.hasVisibleSessions(AxMediaSurface.CONTROL) }
+        }
+    val foldable =
+        controlItems.any {
+            it.id == AxQsControl.MEDIA.id && it.span.columns >= controlColumns && it.span.rows > 1
+        }
+    val foldedIds = if (foldable && mediaIdle) setOf(AxQsControl.MEDIA.id) else emptySet()
+    // The editor shows the saved sizes, so it keeps the rows that fit beside those.
+    val recordFitRows: suspend (Int, Boolean) -> Unit =
+        if (foldedIds.isEmpty()) axQsViewModel::recordFitRows else { _, _ -> }
+
     val look = LocalModularQsLook.current
     BoxWithConstraints(modifier.fillMaxWidth()) {
         if (!axQsViewModel.isLargeScreen && maxWidth + inset * 2 >= WideMinWidth) {
@@ -279,6 +294,8 @@ internal fun ContentScope.AxQsMixedGrid(
                     tileColumns = tileColumns,
                     tileRows = axQsViewModel.style.tileRows,
                     showTileLabels = showTileLabels,
+                    foldedIds = foldedIds,
+                    animateItemBounds = foldable && !tileArea.isRevealing,
                     toolbar = { ModularQsSideToolbar(toolbarViewModel) },
                     media = {
                         if (
@@ -372,6 +389,9 @@ internal fun ContentScope.AxQsMixedGrid(
                     rowHeight = rowHeight,
                     spacing = spacing,
                     modifier = Modifier.width(controlWidth),
+                    // The area moves what is below it with the finger, without an animation.
+                    animateItemBounds = foldable && !tileArea.isRevealing,
+                    foldedIds = foldedIds,
                     growth = areaMetrics?.takeUnless { compact }?.let(tileArea::growth),
                     content = { ItemContent(it, areaMetrics) },
                 )
@@ -387,7 +407,7 @@ internal fun ContentScope.AxQsMixedGrid(
                     modifier = Modifier.width(tileWidth),
                     fit = LocalQsGridFit.current.takeUnless { compact },
                     storedRows = axQsViewModel.storedRows,
-                    onRowsFit = axQsViewModel::recordFitRows,
+                    onRowsFit = recordFitRows,
                     content = { ItemContent(it, null) },
                     label = { item ->
                         (item.value as? AxQsGridValue.Tile)?.let { AxTileGridLabel(it.viewModel, item.span) }
@@ -425,6 +445,8 @@ private fun AxQsWideGrid(
     tileColumns: Int,
     tileRows: Int?,
     showTileLabels: Boolean,
+    foldedIds: Set<String>,
+    animateItemBounds: Boolean,
     toolbar: @Composable () -> Unit,
     media: @Composable () -> Unit,
     growth: (TileAreaMetrics) -> AxQsGridGrowth,
@@ -463,6 +485,8 @@ private fun AxQsWideGrid(
             rowHeight = rowHeight,
             spacing = spacing,
             modifier = Modifier.fillMaxWidth(),
+            animateItemBounds = animateItemBounds,
+            foldedIds = foldedIds,
             growth = areaMetrics?.let(growth),
             content = { content(it, areaMetrics) },
         )
