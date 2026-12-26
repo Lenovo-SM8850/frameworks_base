@@ -33,6 +33,13 @@ public final class ComputerLocked extends ComputerEngine {
         super(args, -1);
     }
 
+    @Override
+    public boolean shouldHideFromCaller(int callingUid, String targetPackage, int targetUserId) {
+        synchronized (mService.mLock) {
+            return super.shouldHideFromCaller(callingUid, targetPackage, targetUserId);
+        }
+    }
+
     protected ComponentName resolveComponentName() {
         return mService.getResolveComponentName();
     }

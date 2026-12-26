@@ -614,6 +614,10 @@ public abstract class PackageManagerInternal {
             @AppIdInt int recipientAppId, int visibleUid,
             boolean direct, boolean retainOnUpdate);
 
+    /** Drops earlier same-user visibility grants to a newly hidden package. */
+    public abstract void revokeImplicitAccessToHiddenPackage(
+            @NonNull String packageName, @UserIdInt int userId);
+
     public abstract boolean isInstantAppInstallerComponent(ComponentName component);
     /**
      * Prunes instant apps and state associated with uninstalled

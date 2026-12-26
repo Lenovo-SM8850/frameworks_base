@@ -95,6 +95,9 @@ import java.util.List;
  */
 @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
 public interface Computer extends PackageDataSnapshot {
+    boolean isHiddenBySandbox(String packageName, int userId);
+
+    boolean shouldHideFromCaller(int callingUid, String targetPackage, int targetUserId);
 
     int getVersion();
 

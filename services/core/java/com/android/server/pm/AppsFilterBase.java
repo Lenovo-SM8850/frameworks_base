@@ -328,13 +328,16 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
     public SparseArray<int[]> getVisibilityAllowList(PackageDataSnapshot snapshot,
             PackageStateInternal setting, int[] users,
             ArrayMap<String, ? extends PackageStateInternal> existingSettings) {
-        if (isForceQueryable(setting.getAppId())) {
-            return null;
-        }
+        final Computer computer = (Computer) snapshot;
+        final boolean forceQueryable = isForceQueryable(setting.getAppId());
         // let's reserve max memory to limit the number of allocations
         SparseArray<int[]> result = new SparseArray<>(users.length);
         for (int u = 0; u < users.length; u++) {
             final int userId = users[u];
+            final boolean hidden = computer.isHiddenBySandbox(setting.getPackageName(), userId);
+            if (forceQueryable && !hidden) {
+                continue;
+            }
             int[] appIds = new int[existingSettings.size()];
             int[] buffer = null;
             int allowListSize = 0;
@@ -349,8 +352,12 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
                     continue;
                 }
                 final int existingUid = UserHandle.getUid(userId, existingAppId);
-                if (!shouldFilterApplication(snapshot, existingUid, existingSetting, setting,
-                        userId)) {
+                if (hidden && computer.shouldHideFromCaller(existingUid,
+                        setting.getPackageName(), userId)) {
+                    continue;
+                }
+                if (forceQueryable || !shouldFilterApplication(snapshot, existingUid,
+                        existingSetting, setting, userId)) {
                     if (buffer == null) {
                         buffer = new int[appIds.length];
                     }
@@ -363,7 +370,7 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
             }
             result.put(userId, Arrays.copyOf(appIds, allowListSize));
         }
-        return result;
+        return forceQueryable && result.size() == 0 ? null : result;
     }
 
     /**

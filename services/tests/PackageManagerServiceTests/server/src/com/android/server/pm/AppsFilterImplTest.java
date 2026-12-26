@@ -21,7 +21,9 @@ import static android.os.Process.INVALID_UID;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -1302,6 +1304,83 @@ public class AppsFilterImplTest {
                 appsFilter.shouldFilterApplication(mSnapshot, DUMMY_TARGET_APPID, target,
                         instrumentation, SYSTEM_USER));
         watcher.verifyNoChangeReported("shouldFilterApplication");
+    }
+
+    @Test
+    public void hidePackage_revokesEarlierGrantsOnlyForThatUser() throws Exception {
+        when(mFeatureConfigMock.snapshot()).thenReturn(mFeatureConfigMock);
+        final AppsFilterImpl filter = new AppsFilterImpl(mFeatureConfigMock, new String[]{},
+                false, null, mMockHandler);
+        simulateAddBasicAndroid(filter);
+        filter.onSystemReady(mPmInternal);
+        final PackageSetting target = simulateAddPackage(filter, pkg("com.some.target"),
+                DUMMY_TARGET_APPID);
+        final PackageSetting caller = simulateAddPackage(filter, pkg("com.some.caller"),
+                DUMMY_CALLING_APPID);
+        when(mSnapshot.getPackageOrSharedUser(DUMMY_CALLING_APPID))
+                .thenReturn(Pair.create(caller, null));
+        final int otherCaller = UserHandle.getUid(SECONDARY_USER, DUMMY_CALLING_APPID);
+        final int otherTarget = UserHandle.getUid(SECONDARY_USER, DUMMY_TARGET_APPID);
+        filter.grantImplicitAccess(DUMMY_CALLING_APPID, DUMMY_TARGET_APPID, false);
+        filter.grantImplicitAccess(DUMMY_CALLING_APPID, DUMMY_TARGET_APPID, true);
+        filter.grantImplicitAccess(otherCaller, otherTarget, true);
+        filter.grantImplicitAccess(otherCaller, DUMMY_TARGET_APPID, false);
+        final AppsFilterSnapshot before = filter.snapshot();
+        assertFalse(before.shouldFilterApplication(mSnapshot, DUMMY_CALLING_APPID, caller,
+                target, SYSTEM_USER));
+
+        filter.revokeImplicitAccessToHiddenPackage(mSnapshot, target, SYSTEM_USER);
+        final AppsFilterSnapshot hidden = filter.snapshot();
+        assertTrue(before.hasImplicitAccess(DUMMY_CALLING_APPID, DUMMY_TARGET_APPID));
+        assertFalse(hidden.hasImplicitAccess(DUMMY_CALLING_APPID, DUMMY_TARGET_APPID));
+        assertTrue(hidden.shouldFilterApplication(mSnapshot, DUMMY_CALLING_APPID, caller,
+                target, SYSTEM_USER));
+        assertTrue(hidden.hasImplicitAccess(otherCaller, otherTarget));
+        assertTrue(hidden.hasImplicitAccess(otherCaller, DUMMY_TARGET_APPID));
+        assertFalse(hidden.shouldFilterApplication(mSnapshot, otherCaller, caller,
+                target, SECONDARY_USER));
+
+        filter.grantImplicitAccess(DUMMY_CALLING_APPID, DUMMY_TARGET_APPID, false);
+        final AppsFilterSnapshot granted = filter.snapshot();
+        assertTrue(granted.hasImplicitAccess(DUMMY_CALLING_APPID, DUMMY_TARGET_APPID));
+        assertFalse(granted.shouldFilterApplication(mSnapshot, DUMMY_CALLING_APPID, caller,
+                target, SYSTEM_USER));
+    }
+
+    @Test
+    public void hiddenPackage_visibilityAllowList() throws Exception {
+        checkHiddenVisibilityAllowList(false);
+    }
+
+    @Test
+    public void hiddenForceQueryablePackage_visibilityAllowList() throws Exception {
+        checkHiddenVisibilityAllowList(true);
+    }
+
+    private void checkHiddenVisibilityAllowList(boolean forceQueryable) throws Exception {
+        final AppsFilterImpl appsFilter = new AppsFilterImpl(mFeatureConfigMock, new String[]{},
+                false, null, mMockHandler);
+        simulateAddBasicAndroid(appsFilter);
+        appsFilter.onSystemReady(mPmInternal);
+        final String name = "com.some.target";
+        final PackageSetting target = simulateAddPackage(appsFilter,
+                pkg(name).setForceQueryable(forceQueryable), DUMMY_TARGET_APPID,
+                setting -> setting.setPkgFlags(ApplicationInfo.FLAG_SYSTEM));
+        simulateAddPackage(appsFilter, pkg("com.some.caller", name), DUMMY_CALLING_APPID);
+        assertEquals(forceQueryable, appsFilter.isForceQueryable(DUMMY_TARGET_APPID));
+        when(mSnapshot.isHiddenBySandbox(name, SYSTEM_USER)).thenReturn(true);
+        when(mSnapshot.shouldHideFromCaller(DUMMY_CALLING_APPID, name, SYSTEM_USER))
+                .thenReturn(true);
+
+        final SparseArray<int[]> lists = appsFilter.getVisibilityAllowList(
+                mSnapshot, target, USER_ARRAY, mExisting);
+        assertThat(toList(lists.get(SYSTEM_USER)), contains(DUMMY_TARGET_APPID));
+        if (forceQueryable) {
+            assertNull(lists.get(SECONDARY_USER));
+        } else {
+            assertThat(toList(lists.get(SECONDARY_USER)),
+                    contains(DUMMY_CALLING_APPID, DUMMY_TARGET_APPID));
+        }
     }
 
     @Test

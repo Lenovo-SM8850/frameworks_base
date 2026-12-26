@@ -65,6 +65,7 @@ import org.mockito.ArgumentMatchers.isNull
 import org.mockito.Mockito.spy
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
 import org.mockito.kotlin.KArgumentCaptor
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
@@ -120,6 +121,44 @@ class LauncherAppsServiceTest : PackageHelperTestBase() {
             .thenReturn(mockDpmInternal)
 
         launcherAppsService = TestLauncherAppsImpl(context)
+    }
+
+    @Test
+    fun hiddenPackage_isInvisibleAfterClearingIdentity() {
+        val computer = spy(pms.snapshotComputer() as ComputerEngine)
+        org.mockito.Mockito.doReturn(true).`when`(computer)
+            .isHiddenBySandbox(TEST_PACKAGE_2, TEST_USER_ID)
+        val uid = UserHandle.getUid(TEST_USER_ID, packageSetting1.appId)
+        launcherAppsService.testUid = uid
+        `when`(mockPmInternal.getPackageInfo(
+            eq(TEST_PACKAGE_2), anyLong(), anyInt(), eq(TEST_USER_ID)
+        )).thenAnswer {
+            computer.getPackageInfoInternal(
+                TEST_PACKAGE_2, PackageManager.VERSION_CODE_HIGHEST.toLong(),
+                it.getArgument(1), it.getArgument(2), TEST_USER_ID
+            )
+        }
+        `when`(mockPmInternal.getApplicationInfo(
+            eq(TEST_PACKAGE_2), anyLong(), anyInt(), eq(TEST_USER_ID)
+        )).thenAnswer {
+            computer.getApplicationInfoInternal(
+                TEST_PACKAGE_2, it.getArgument(1), it.getArgument(2), TEST_USER_ID
+            )
+        }
+
+        assertThat(launcherAppsService.isPackageEnabled(
+            TEST_PACKAGE_1, TEST_PACKAGE_2, TEST_USER_HANDLE
+        )).isFalse()
+        assertThat(launcherAppsService.getApplicationInfo(
+            TEST_PACKAGE_1, TEST_PACKAGE_2, 0, TEST_USER_HANDLE
+        )).isNull()
+        verify(computer, times(2)).isHiddenBySandbox(TEST_PACKAGE_2, TEST_USER_ID)
+        verify(mockPmInternal).getPackageInfo(
+            eq(TEST_PACKAGE_2), anyLong(), eq(uid), eq(TEST_USER_ID)
+        )
+        verify(mockPmInternal).getApplicationInfo(
+            eq(TEST_PACKAGE_2), anyLong(), eq(uid), eq(TEST_USER_ID)
+        )
     }
 
     @Test
@@ -759,6 +798,9 @@ class LauncherAppsServiceTest : PackageHelperTestBase() {
         context
     ) {
         var isLockAppsPermissionGranted = false
+        var testUid: Int? = null
+
+        override fun injectBinderCallingUid(): Int = testUid ?: super.injectBinderCallingUid()
 
         override fun verifyCallingPackage(callingPackage: String?, callerUid: Int) {
             // Skip package verification for tests.

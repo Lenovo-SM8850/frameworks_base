@@ -511,6 +511,45 @@ public final class AppsFilterImpl extends AppsFilterLocked implements Watchable,
         return changed;
     }
 
+    void revokeImplicitAccessToHiddenPackage(Computer snapshot, PackageStateInternal target,
+            int userId) {
+        final int targetUid = UserHandle.getUid(userId, target.getAppId());
+        final ArraySet<Integer> callers = new ArraySet<>();
+        final boolean cacheReady;
+        synchronized (mImplicitlyQueryableLock) {
+            for (WatchedSparseSetArray<Integer> grants : List.of(
+                    mImplicitlyQueryable, mRetainedImplicitlyQueryable)) {
+                for (int i = grants.size() - 1; i >= 0; i--) {
+                    final int uid = grants.keyAt(i);
+                    if (UserHandle.getUserId(uid) == userId && grants.remove(uid, targetUid)) {
+                        callers.add(uid);
+                    }
+                }
+            }
+            if (callers.isEmpty()) return;
+            cacheReady = mCacheReady;
+            if (!cacheReady) {
+                invalidateCache("hidePackage: " + target.getPackageName());
+            }
+        }
+
+        // Other visibility rules can still allow the pair. Never take the cache lock
+        // while removing grants, as cache updates can consult the grant sets.
+        if (cacheReady) {
+            synchronized (mCacheLock) {
+                for (int i = 0; i < callers.size(); i++) {
+                    final int uid = callers.valueAt(i);
+                    final var caller = snapshot.getPackageOrSharedUser(UserHandle.getAppId(uid));
+                    if (caller == null) continue;
+                    final Object setting = caller.first != null ? caller.first : caller.second;
+                    mShouldFilterCache.put(uid, targetUid, shouldFilterApplicationInternal(
+                            snapshot, uid, setting, target, userId));
+                }
+            }
+        }
+        onChanged();
+    }
+
     public void onSystemReady(PackageManagerInternal pmInternal) {
         mOverlayReferenceMapper.rebuildIfDeferred();
         mFeatureConfig.onSystemReady();
@@ -894,19 +933,23 @@ public final class AppsFilterImpl extends AppsFilterLocked implements Watchable,
             logCacheRebuilt(reason, SystemClock.currentTimeMicro() - currentTimeUs,
                     users.length, settings.size());
 
-            if (!mCacheValid.compareAndSet(CACHE_VALID, CACHE_VALID)) {
+            // Publish readiness atomically with respect to revocations during the build.
+            final boolean valid;
+            synchronized (mImplicitlyQueryableLock) {
+                valid = mCacheValid.get();
+                if (valid) {
+                    if (mNeedToUpdateCacheForImplicitAccess) {
+                        updateShouldFilterCacheForImplicitAccess();
+                        mNeedToUpdateCacheForImplicitAccess = false;
+                    }
+                    mCacheReady = true;
+                }
+            }
+            if (!valid) {
                 Slog.i(TAG, "Cache invalidated while building, retrying.");
                 updateEntireShouldFilterCacheAsync(pmInternal,
                         Math.min(delayMs * 2, CACHE_REBUILD_DELAY_MAX_MS), reason);
                 return;
-            }
-
-            synchronized (mImplicitlyQueryableLock) {
-                if (mNeedToUpdateCacheForImplicitAccess) {
-                    updateShouldFilterCacheForImplicitAccess();
-                    mNeedToUpdateCacheForImplicitAccess = false;
-                }
-                mCacheReady = true;
             }
 
             onChanged();

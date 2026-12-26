@@ -746,7 +746,7 @@ public class LauncherAppsService extends SystemService {
                     final ApplicationInfo appInfo = mPackageManagerInternal.getApplicationInfo(
                             packageName, getAppLockInfoFlag(callingPid, callingUid), callingUid,
                             user.getIdentifier());
-                    if (shouldShowSyntheticActivity(user, appInfo)) {
+                    if (shouldShowSyntheticActivity(user, appInfo, callingUid)) {
                         LauncherActivityInfoInternal info = getHiddenAppActivityInfo(packageName,
                                 callingUid, user);
                         if (info != null) {
@@ -765,7 +765,7 @@ public class LauncherAppsService extends SystemService {
                                 callingUid);
                 for (ApplicationInfo applicationInfo : installedPackages) {
                     if (!visiblePackages.contains(applicationInfo.packageName)) {
-                        if (!shouldShowSyntheticActivity(user, applicationInfo)) {
+                        if (!shouldShowSyntheticActivity(user, applicationInfo, callingUid)) {
                             continue;
                         }
                         LauncherActivityInfoInternal info =
@@ -799,7 +799,8 @@ public class LauncherAppsService extends SystemService {
             return new ParceledListSlice(result);
         }
 
-        private boolean shouldShowSyntheticActivity(UserHandle user, ApplicationInfo appInfo) {
+        private boolean shouldShowSyntheticActivity(UserHandle user, ApplicationInfo appInfo,
+                int callingUid) {
             if (appInfo == null || appInfo.isSystemApp() || appInfo.isUpdatedSystemApp()) {
                 return false;
             }
@@ -814,21 +815,21 @@ public class LauncherAppsService extends SystemService {
             // If app does not have any default enabled launcher activity or any permissions,
             // the app can legitimately have no icon so we do not show the synthetic activity.
             return requestsPermissions(pkg) && hasDefaultEnableLauncherActivity(
-                    appInfo.packageName);
+                    appInfo.packageName, callingUid, user.getIdentifier());
         }
 
         private boolean requestsPermissions(@NonNull AndroidPackage pkg) {
             return !ArrayUtils.isEmpty(pkg.getRequestedPermissions());
         }
 
-        private boolean hasDefaultEnableLauncherActivity(@NonNull String packageName) {
+        private boolean hasDefaultEnableLauncherActivity(@NonNull String packageName,
+                int callingUid, int userId) {
             final Intent matchIntent = new Intent(Intent.ACTION_MAIN);
             matchIntent.addCategory(Intent.CATEGORY_LAUNCHER);
             matchIntent.setPackage(packageName);
             final List<ResolveInfo> infoList = mPackageManagerInternal.queryIntentActivities(
                     matchIntent, matchIntent.resolveTypeIfNeeded(mContext.getContentResolver()),
-                    PackageManager.MATCH_DISABLED_COMPONENTS, Binder.getCallingUid(),
-                    getCallingUserId());
+                    PackageManager.MATCH_DISABLED_COMPONENTS, callingUid, userId);
             final int size = infoList.size();
             for (int i = 0; i < size; i++) {
                 if (infoList.get(i).activityInfo.enabled) {
@@ -1068,7 +1069,7 @@ public class LauncherAppsService extends SystemService {
          * they are not hidden from the system. No other app may know them.
          */
         private boolean canSeeHiddenPackages(int callingUid) {
-            if (callingUid == Process.SYSTEM_UID) {
+            if (UserHandle.isSameApp(callingUid, Process.SYSTEM_UID)) {
                 return true;
             }
             final long ident = injectClearCallingIdentity();
@@ -1082,6 +1083,17 @@ public class LauncherAppsService extends SystemService {
             }
         }
 
+        /**
+         * Returns the UID to ask the package manager with. It hides packages by UID, so ask as the
+         * system for the hidden ones that the caller gets. Everything else keeps its own checks.
+         */
+        private int getQueryUid(int callingUid, String packageName, int userId) {
+            final AxSandboxService sandbox = AxSandboxService.get();
+            return sandbox != null && sandbox.isPackageHidden(packageName, userId)
+                    && !sandbox.isPackageSandboxed(packageName, userId)
+                    && canSeeHiddenPackages(callingUid) ? Process.SYSTEM_UID : callingUid;
+        }
+
         @VisibleForTesting(visibility = VisibleForTesting.Visibility.PRIVATE)
         List<LauncherActivityInfoInternal> queryIntentLauncherActivities(
                 Intent intent, int callingUid, UserHandle user) {
@@ -1092,12 +1104,27 @@ public class LauncherAppsService extends SystemService {
         @VisibleForTesting(visibility = VisibleForTesting.Visibility.PRIVATE)
         List<LauncherActivityInfoInternal> queryIntentLauncherActivities(
                 Intent intent, int callingUid, int callingPid, UserHandle user) {
-            final List<ResolveInfo> apps = mPackageManagerInternal.queryIntentActivities(intent,
-                    intent.resolveTypeIfNeeded(mContext.getContentResolver()),
-                    PackageManager.MATCH_DIRECT_BOOT_AWARE
-                            | PackageManager.MATCH_DIRECT_BOOT_UNAWARE | getAppLockInfoFlag(
-                            callingPid, callingUid),
-                    callingUid, user.getIdentifier());
+            final String resolvedType =
+                    intent.resolveTypeIfNeeded(mContext.getContentResolver());
+            final long flags = PackageManager.MATCH_DIRECT_BOOT_AWARE
+                    | PackageManager.MATCH_DIRECT_BOOT_UNAWARE
+                    | getAppLockInfoFlag(callingPid, callingUid);
+            List<ResolveInfo> apps = mPackageManagerInternal.queryIntentActivities(intent,
+                    resolvedType, flags, callingUid, user.getIdentifier());
+            if (!UserHandle.isSameApp(callingUid, Process.SYSTEM_UID)
+                    && canSeeHiddenPackages(callingUid)) {
+                // Add the hidden packages that the package manager left out for the home app.
+                apps = new ArrayList<>(apps);
+                apps.removeIf(ri -> getQueryUid(callingUid, ri.activityInfo.packageName,
+                        user.getIdentifier()) != callingUid);
+                for (ResolveInfo ri : mPackageManagerInternal.queryIntentActivities(intent,
+                        resolvedType, flags, Process.SYSTEM_UID, user.getIdentifier())) {
+                    if (getQueryUid(callingUid, ri.activityInfo.packageName,
+                            user.getIdentifier()) != callingUid) {
+                        apps.add(ri);
+                    }
+                }
+            }
             final int numResolveInfos = apps.size();
             List<LauncherActivityInfoInternal> results = new ArrayList<>();
 
@@ -1131,7 +1158,8 @@ public class LauncherAppsService extends SystemService {
                 }
 
                 final IncrementalStatesInfo incrementalStatesInfo =
-                        mPackageManagerInternal.getIncrementalStatesInfo(packageName, callingUid,
+                        mPackageManagerInternal.getIncrementalStatesInfo(packageName,
+                                getQueryUid(callingUid, packageName, user.getIdentifier()),
                                 user.getIdentifier());
                 if (incrementalStatesInfo == null) {
                     // package doesn't exist any more; should not happen
@@ -1206,6 +1234,10 @@ public class LauncherAppsService extends SystemService {
                 return null;
             }
 
+            if (mPackageManagerInternal.filterAppAccess(packageName, injectBinderCallingUid(),
+                    user.getIdentifier())) {
+                return null;
+            }
             Intent[] intents = mShortcutServiceInternal.createShortcutIntents(
                     getCallingUserId(), callingPackage, packageName, shortcutId,
                     user.getIdentifier(), injectBinderCallingPid(),
@@ -1927,15 +1959,19 @@ public class LauncherAppsService extends SystemService {
                 return null;
             }
             final int callingUser = getCallingUserId();
+            final int callingUid = injectBinderCallingUid();
             final long identity = Binder.clearCallingIdentity();
 
             try {
-                if (packageName == null) {
+                if (packageName == null || mPackageManagerInternal.filterAppAccess(
+                        packageName, callingUid, callingUser)) {
                     return buildAppMarketIntentSenderForUser(user);
                 }
 
                 String installerPackageName = getInstallerPackage(packageName, callingUser);
                 if (installerPackageName == null
+                        || mPackageManagerInternal.filterAppAccess(installerPackageName, callingUid,
+                                user.getIdentifier())
                         || mPackageManagerInternal.getPackageUid(
                                         installerPackageName, /* flags= */ 0, user.getIdentifier())
                                 < 0) {
@@ -1959,7 +1995,7 @@ public class LauncherAppsService extends SystemService {
                                 packageInfoIntent.resolveTypeIfNeeded(
                                         mContext.getContentResolver()),
                                 PackageManager.MATCH_ALL,
-                                Process.myUid(),
+                                callingUid,
                                 user.getIdentifier())
                         .isEmpty()) {
                     if (DEBUG) {
@@ -2289,6 +2325,10 @@ public class LauncherAppsService extends SystemService {
                 return;
             }
 
+            if (mPackageManagerInternal.filterAppAccess(component.getPackageName(),
+                    injectBinderCallingUid(), user.getIdentifier())) {
+                return;
+            }
             final Intent intent;
             final long ident = Binder.clearCallingIdentity();
             try {
@@ -2524,8 +2564,10 @@ public class LauncherAppsService extends SystemService {
             }
             // Do not filter the uninstalled package access since it might break callbacks such as
             // shortcut changes and unavailable packages events.
-            return !mPackageManagerInternal.filterAppAccess(packageName, cookie.callingUid,
-                    user.getIdentifier(), false /* filterUninstalled */);
+            return !mPackageManagerInternal.filterAppAccess(packageName,
+                    getQueryUid(cookie.callingUid, packageName, user.getIdentifier()),
+                    user.getIdentifier(),
+                    false /* filterUninstalled */);
         }
 
         /** Returns whether or not the given appId is in allow list */

@@ -34,6 +34,8 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInfoList;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.content.pm.ServiceInfo;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Process;
@@ -41,6 +43,7 @@ import android.platform.test.annotations.DisableFlags;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.annotations.Presubmit;
 import android.platform.test.flag.junit.SetFlagsRule;
+import android.util.ArraySet;
 import android.util.SparseArray;
 
 import androidx.test.runner.AndroidJUnit4;
@@ -87,6 +90,9 @@ public final class ComputerEngineTest {
     @Mock private UserManagerInternal mUserManagerInternal;
     @Mock private AppsFilterSnapshot mAppsFilter;
     @Mock private Context mContext;
+    @Mock private SharedUserSetting mSharedCaller;
+    @Mock private PackageSetting mQueryAllCaller;
+    @Mock private PackageImpl mQueryAllPkg;
 
     // System app installed in one user.
     @Mock private PackageSetting mSystemApp1;
@@ -547,5 +553,93 @@ public final class ComputerEngineTest {
         expect.withMessage("Different sdk sandbox querying this sandbox process must be filtered")
                 .that(mCe.filterAppAccess(sdkSandboxUid1, sdkSandboxUid2))
                 .isTrue();
+    }
+
+    @Test
+    public void sandboxVisibility_usesOwnerAndSharedUid() {
+        final String hidden = NON_SYSTEM_APP_1_PKG_NAME;
+        final String sandboxed = NON_SYSTEM_APP_2_PKG_NAME;
+        final int sharedUid = 10002;
+        final int queryAllUid = 10003;
+        final int isolatedUid = Process.FIRST_ISOLATED_UID;
+        final Settings settings = spy(mSettings);
+        doReturn(mSharedCaller).when(settings).getSettingLPr(sharedUid);
+        final ArraySet<PackageStateInternal> members = new ArraySet<>();
+        members.add(mNonSystemApp1);
+        members.add(mNonSystemApp2);
+        doReturn(members).when(mSharedCaller).getPackageStates();
+        doReturn(mNonSystemApp1ForUser1).when(mNonSystemApp1).getUserStateOrDefault(0);
+        doReturn(mNonSystemApp2ForUser1).when(mNonSystemApp2).getUserStateOrDefault(0);
+        doReturn(mQueryAllCaller).when(settings).getSettingLPr(queryAllUid);
+        when(mQueryAllCaller.getPackageName()).thenReturn("query.all");
+        when(mQueryAllCaller.getPkg()).thenReturn(mQueryAllPkg);
+        when(mQueryAllPkg.getRequestedPermissions())
+                .thenReturn(new HashSet<>(List.of(Manifest.permission.QUERY_ALL_PACKAGES)));
+        doReturn(mNonSystemApp1ForUser1).when(mQueryAllCaller).getUserStateOrDefault(0);
+        final ComputerEngine ce = spy(new ComputerEngine(settings, mUserManager, mInjector,
+                mAppsFilter, 1));
+        doReturn(true).when(ce).isHiddenBySandbox(hidden, 0);
+        doReturn(true).when(ce).isSandboxed(sandboxed, 0);
+        doReturn(TEST_UID).when(ce).getIsolatedOwner(isolatedUid);
+        for (int uid : new int[]{1001, 1047, Process.SHELL_UID, sharedUid}) {
+            expect.that(ce.shouldHideFromCaller(uid, hidden, 0)).isFalse();
+            expect.that(ce.isAppDetached(sandboxed, 0, uid)).isFalse();
+        }
+        for (int uid : new int[]{TEST_UID, queryAllUid, isolatedUid,
+                Process.toSdkSandboxUid(TEST_UID)}) {
+            expect.that(ce.shouldHideFromCaller(uid, hidden, 0)).isTrue();
+            expect.that(ce.isAppDetached(sandboxed, 0, uid)).isTrue();
+        }
+        doReturn(sharedUid).when(ce).getIsolatedOwner(isolatedUid);
+        expect.that(ce.shouldHideFromCaller(isolatedUid, hidden, 0)).isFalse();
+        expect.that(ce.isAppDetached(sandboxed, 0, isolatedUid)).isFalse();
+    }
+
+    @Test
+    public void sandboxedApp_playStoreStaysDetachedWithImplicitAccess() {
+        final Settings settings = spy(mSettings);
+        doReturn(mSystemApp1).when(settings).getSettingLPr(TEST_UID);
+        when(mSystemApp1.getPackageName()).thenReturn("com.android.vending");
+        doReturn(mSystemApp1ForUser1).when(mSystemApp1).getUserStateOrDefault(0);
+        when(mNonSystemApp1.getAppId()).thenReturn(10123);
+        when(mAppsFilter.hasImplicitAccess(TEST_UID, 10123)).thenReturn(true);
+        final ComputerEngine ce = spy(new ComputerEngine(settings, mUserManager, mInjector,
+                mAppsFilter, 1));
+        doReturn(true).when(ce).isSandboxed(NON_SYSTEM_APP_1_PKG_NAME, 0);
+        expect.that(ce.isAppDetached(NON_SYSTEM_APP_1_PKG_NAME, 0, TEST_UID)).isTrue();
+    }
+
+    @Test
+    public void hiddenProvider_implicitAccessIsUidSpecific() {
+        when(mNonSystemApp1.getAppId()).thenReturn(10123);
+        doReturn(true).when(mCe).isHiddenBySandbox(NON_SYSTEM_APP_1_PKG_NAME, 0);
+        when(mAppsFilter.hasImplicitAccess(TEST_UID, 10123)).thenReturn(true);
+        expect.that(mCe.shouldHideFromCaller(TEST_UID, NON_SYSTEM_APP_1_PKG_NAME, 0)).isFalse();
+        expect.that(mCe.shouldHideFromCaller(TEST_UID + 1, NON_SYSTEM_APP_1_PKG_NAME, 0)).isTrue();
+    }
+
+    @Test
+    public void serviceQuery_filtersHiddenAndSandboxedEvenWhenAppsFilterAllows() {
+        doReturn(true).when(mCe).isHiddenBySandbox(NON_SYSTEM_APP_1_PKG_NAME, 0);
+        doReturn(true).when(mCe).isSandboxed(NON_SYSTEM_APP_2_PKG_NAME, 0);
+        final List<ResolveInfo> services = new ArrayList<>();
+        for (String pkg : List.of(NON_SYSTEM_APP_1_PKG_NAME, NON_SYSTEM_APP_2_PKG_NAME)) {
+            final ResolveInfo result = new ResolveInfo();
+            result.serviceInfo = new ServiceInfo();
+            result.serviceInfo.packageName = pkg;
+            services.add(result);
+        }
+        expect.that(mCe.applyPostServiceResolutionFilter(services, null, 0, TEST_UID)).isEmpty();
+    }
+
+    @Test
+    public void installerName_hiddenAndAbsentAreUnknown() {
+        doReturn(true).when(mCe).isHiddenBySandbox(NON_SYSTEM_APP_1_PKG_NAME, 1);
+        doReturn(mNonSystemApp1ForUser1).when(mNonSystemApp1).getUserStateOrDefault(1);
+        for (String pkg : List.of(NON_SYSTEM_APP_1_PKG_NAME, "absent")) {
+            IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                    () -> mCe.getInstallerPackageName(pkg, 1, TEST_UID));
+            expect.that(error.getMessage()).isEqualTo("Unknown package: " + pkg);
+        }
     }
 }

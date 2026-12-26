@@ -471,6 +471,15 @@ abstract class PackageManagerInternalBase extends PackageManagerInternal {
     }
 
     @Override
+    public final void revokeImplicitAccessToHiddenPackage(String packageName, int userId) {
+        final Computer computer = snapshot();
+        final PackageStateInternal target = computer.getPackageStates().get(packageName);
+        if (target != null) {
+            mService.mAppsFilter.revokeImplicitAccessToHiddenPackage(computer, target, userId);
+        }
+    }
+
+    @Override
     @Deprecated
     public final boolean isInstantAppInstallerComponent(ComponentName component) {
         final ActivityInfo instantAppInstallerActivity = mService.mInstantAppInstallerActivity;

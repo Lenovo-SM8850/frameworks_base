@@ -25,6 +25,12 @@ import java.util.Arrays;
  * Implements the copy-constructor that generates a snapshot of AppsFilter
  */
 public final class AppsFilterSnapshotImpl extends AppsFilterBase {
+    @Override
+    public boolean hasImplicitAccess(int callingUid, int targetUid) {
+        return isImplicitlyQueryable(callingUid, targetUid)
+                || isRetainedImplicitlyQueryable(callingUid, targetUid);
+    }
+
     AppsFilterSnapshotImpl(AppsFilterImpl orig) {
         synchronized (orig.mImplicitlyQueryableLock) {
             mImplicitlyQueryable = orig.mImplicitQueryableSnapshot.snapshot();

@@ -520,6 +520,11 @@ final class DeletePackageHelper {
             // semantics than normal for uninstalling system apps.
             final boolean clearPackageStateAndReturn;
             synchronized (mPm.mLock) {
+                final Computer snapshot = mPm.snapshotComputer();
+                if (snapshot.isHiddenBySandbox(packageName, userId)) {
+                    outInfo.mBroadcastAllowList = mPm.mAppsFilter.getVisibilityAllowList(
+                            snapshot, ps, new int[]{userId}, mPm.mSettings.getPackagesLocked());
+                }
                 markPackageUninstalledForUserLPw(ps, user, flags, callingUid);
                 if (!systemApp) {
                     // Do not uninstall the APK if an app should be cached
