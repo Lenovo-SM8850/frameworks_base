@@ -230,6 +230,8 @@ constructor(
             }
         }
 
+        StopEditingWhenShadeCloses(quickSettingsContainerViewModel.editModeViewModel)
+
         DisposableEffectWithLifecycle(contentViewModel.isDualShade) {
             // If Dual Shade got disabled while this overlay was shown, the overlay should be
             // replaced. This can happen when the device is folded.

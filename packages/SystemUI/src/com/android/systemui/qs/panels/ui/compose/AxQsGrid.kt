@@ -234,6 +234,55 @@ private fun <T> packItems(
     return items.mapNotNull { placements[it.id] }
 }
 
+/**
+ * The [items] of the control grid, in reading order and with their places, after the one named [id]
+ * changed places with the one [delta] away, null if there is none that way. Two of one size swap
+ * their places. Otherwise the two and what follows them are placed again in the new order.
+ */
+internal fun <T> swapAxQsGridItems(
+    items: List<AxQsGridItem<T>>,
+    id: String,
+    delta: Int,
+    columns: Int,
+): List<AxQsGridItem<T>>? {
+    val placed =
+        packItems(items, columns, null)
+            .sortedWith(compareBy<AxQsPlacement<T>>({ it.row }, { it.column }))
+            .map { it.item.copy(position = AxQsGridPosition(it.column, it.row)) }
+    val from = placed.indexOfFirst { it.id == id }
+    if (from < 0) return null
+    val to = (from + delta).coerceIn(0, placed.lastIndex)
+    if (from == to) return null
+    val moved = placed.toMutableList()
+    moved[from] = placed[to]
+    moved[to] = placed[from]
+    if (placed[from].span == placed[to].span) {
+        moved[from] = placed[to].copy(position = placed[from].position)
+        moved[to] = placed[from].copy(position = placed[to].position)
+        return moved
+    }
+    // Each one at the first free place after the one before it, so that the order changes.
+    val first = minOf(from, to)
+    val result = moved.take(first).toMutableList()
+    var cell = 0
+    result.lastOrNull()?.position?.let { cell = it.row * columns + it.column + 1 }
+    moved.drop(first).forEach { item ->
+        fun isFree(column: Int, row: Int) =
+            column + item.span.columns <= columns &&
+                result.none {
+                    val other = checkNotNull(it.position)
+                    other.column < column + item.span.columns &&
+                        column < other.column + it.span.columns &&
+                        other.row < row + item.span.rows &&
+                        row < other.row + it.span.rows
+                }
+        while (!isFree(cell % columns, cell / columns)) cell++
+        result.add(item.copy(position = AxQsGridPosition(cell % columns, cell / columns)))
+        cell++
+    }
+    return result
+}
+
 fun <T> fitAxQsGridItems(
     items: List<AxQsGridItem<T>>,
     columns: Int,

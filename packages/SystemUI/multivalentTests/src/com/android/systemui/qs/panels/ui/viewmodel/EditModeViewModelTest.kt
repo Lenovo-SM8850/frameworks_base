@@ -42,6 +42,9 @@ import com.android.systemui.qs.panels.data.repository.stockTilesRepository
 import com.android.systemui.qs.panels.domain.interactor.FakeTileAvailabilityInteractor
 import com.android.systemui.qs.panels.domain.interactor.tileAvailabilityInteractorsMap
 import com.android.systemui.qs.panels.shared.model.EditTileData
+import com.android.systemui.qs.panels.shared.model.ModularQsConfig
+import com.android.systemui.qs.panels.shared.model.ModularQsStyle
+import com.android.systemui.qs.panels.ui.edit.AxQsEditDraft
 import com.android.systemui.qs.pipeline.data.repository.FakeInstalledTilesComponentRepository
 import com.android.systemui.qs.pipeline.data.repository.MinimumTilesFixedRepository
 import com.android.systemui.qs.pipeline.data.repository.fakeInstalledTilesRepository
@@ -62,6 +65,8 @@ import com.android.systemui.qs.tiles.impl.internet.qsInternetTileConfig
 import com.android.systemui.qs.tiles.impl.sensorprivacy.qsCameraSensorPrivacyToggleTileConfig
 import com.android.systemui.qs.tiles.impl.sensorprivacy.qsMicrophoneSensorPrivacyToggleTileConfig
 import com.android.systemui.qs.tiles.impl.wifi.qsWifiTileConfig
+import com.android.systemui.scene.shared.model.Overlays
+import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.settings.userTracker
 import com.android.systemui.testKosmos
 import com.google.common.truth.Truth.assertThat
@@ -115,6 +120,14 @@ class EditModeViewModelTest(flags: FlagsParameterization) : SysuiTestCase() {
 
     private val Kosmos.underTest by Fixture { editModeViewModel }
 
+    private val draft =
+        AxQsEditDraft(
+            style = ModularQsStyle.ONE_UI,
+            userId = 0,
+            startConfig = ModularQsConfig(),
+            startTiles = emptyList(),
+        )
+
     @Before
     fun setUp() {
         with(kosmos) {
@@ -139,6 +152,42 @@ class EditModeViewModelTest(flags: FlagsParameterization) : SysuiTestCase() {
             assertThat(underTest.isEditing).isTrue()
 
             underTest.stopEditing()
+            assertThat(underTest.isEditing).isFalse()
+        }
+
+    @Test
+    fun startEditing_dropsTheDraftOfTheLastTime() =
+        kosmos.runTest {
+            underTest.startEditing()
+            underTest.modularDraft = draft
+            underTest.startEditing()
+            assertThat(underTest.modularDraft).isEqualTo(draft)
+
+            // Kept for the editor while it fades out.
+            underTest.stopEditing()
+            assertThat(underTest.modularDraft).isEqualTo(draft)
+
+            underTest.startEditing()
+            assertThat(underTest.modularDraft).isNull()
+        }
+
+    @Test
+    fun editorHostHidden_keepsEditingWhileTheShadeIsOpen() =
+        kosmos.runTest {
+            underTest.startEditing()
+
+            assertThat(underTest.onEditorHostHidden(Scenes.Shade, emptySet())).isFalse()
+            assertThat(underTest.onEditorHostHidden(Scenes.QuickSettings, emptySet())).isFalse()
+            assertThat(
+                    underTest.onEditorHostHidden(
+                        Scenes.Lockscreen,
+                        setOf(Overlays.QuickSettingsShade),
+                    )
+                )
+                .isFalse()
+            assertThat(underTest.isEditing).isTrue()
+
+            assertThat(underTest.onEditorHostHidden(Scenes.Gone, emptySet())).isTrue()
             assertThat(underTest.isEditing).isFalse()
         }
 

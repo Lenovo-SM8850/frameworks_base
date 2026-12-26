@@ -51,6 +51,7 @@ import com.android.systemui.qs.panels.shared.model.AxQsGridSection
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.ui.compose.AxQsGridCell
 import com.android.systemui.qs.panels.ui.compose.canFitAxQsGridItems
+import com.android.systemui.qs.panels.ui.compose.swapAxQsGridItems
 import kotlin.math.abs
 
 internal class AxQsEditListState<T>(initialItems: List<AxQsGridItem<T>>) {
@@ -60,6 +61,8 @@ internal class AxQsEditListState<T>(initialItems: List<AxQsGridItem<T>>) {
     private val _items: SnapshotStateList<AxQsGridItem<T>> = initialItems.toMutableStateList()
     private var dragSnapshot: List<AxQsGridItem<T>>? = null
     private var dragAnchor = Offset.Zero
+    // Moved by their places, so their bounds are old until the grid is laid out again.
+    private val staleBounds = mutableSetOf<String>()
 
     val items: List<AxQsGridItem<T>> = _items
 
@@ -119,17 +122,31 @@ internal class AxQsEditListState<T>(initialItems: List<AxQsGridItem<T>>) {
         return true
     }
 
-    fun moveBy(id: String, delta: Int, sectionOf: (AxQsGridItem<T>) -> AxQsGridSection): Boolean {
+    /**
+     * Moves an item [delta] places, for those who cannot drag it. The control grid puts its items
+     * at places, the tiles follow the order of the list.
+     */
+    fun moveBy(
+        id: String,
+        delta: Int,
+        columns: Int,
+        sectionOf: (AxQsGridItem<T>) -> AxQsGridSection,
+    ): Boolean {
         val item = item(id) ?: return false
-        val sectionItems = _items.filter { sectionOf(it) == sectionOf(item) }
-        val from = sectionItems.indexOfFirst { it.id == id }
-        if (from < 0) return false
-        val to = (from + delta).coerceIn(0, sectionItems.lastIndex)
-        if (from == to) return false
-        val targetId = sectionItems[to].id
-        val sourceIndex = indexOf(id)
-        val targetIndex = indexOf(targetId)
-        _items.add(targetIndex, _items.removeAt(sourceIndex))
+        val section = sectionOf(item)
+        val slots = _items.indices.filter { sectionOf(_items[it]) == section }
+        val sectionItems = slots.map { _items[it] }
+        val moved =
+            if (section == AxQsGridSection.CONTROLS) {
+                swapAxQsGridItems(sectionItems, id, delta, columns) ?: return false
+            } else {
+                val from = sectionItems.indexOfFirst { it.id == id }
+                val to = (from + delta).coerceIn(0, sectionItems.lastIndex)
+                if (from == to) return false
+                sectionItems.toMutableList().apply { add(to, removeAt(from)) }
+            }
+        moved.forEach { if (it.position != item(it.id)?.position) staleBounds.add(it.id) }
+        slots.forEachIndexed { index, slot -> _items[slot] = moved[index] }
         return true
     }
 
@@ -137,6 +154,7 @@ internal class AxQsEditListState<T>(initialItems: List<AxQsGridItem<T>>) {
         check(!dragInProgress)
         check(indexOf(id) >= 0)
         dragSnapshot = _items.toList()
+        staleBounds.clear()
         capturePositions()
         val bounds = itemBounds[id]?.second
         dragAnchor =
@@ -154,6 +172,7 @@ internal class AxQsEditListState<T>(initialItems: List<AxQsGridItem<T>>) {
 
     fun updateItemBounds(id: String, section: AxQsGridSection, bounds: Rect) {
         itemBounds[id] = section to bounds
+        staleBounds.remove(id)
     }
 
     fun updateGridOrigin(section: AxQsGridSection, origin: Offset) {
@@ -319,6 +338,7 @@ internal class AxQsEditListState<T>(initialItems: List<AxQsGridItem<T>>) {
     private fun capturePositions() {
         _items.indices.forEach { index ->
             val item = _items[index]
+            if (item.id in staleBounds) return@forEach
             val (section, bounds) = itemBounds[item.id] ?: return@forEach
             val position =
                 gridCells[section]
