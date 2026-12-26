@@ -689,13 +689,22 @@ private fun AxLiveControl(
             AxQsControl.SOUND_MODE -> AxQsSoundModeButton(modifier = Modifier.fillMaxSize())
             AxQsControl.CONNECTIVITY ->
                 ModularConnectivityCard(connectivityTiles, Modifier.fillMaxSize())
-            AxQsControl.DEVICES -> ModularDevicesPill(onDevicesClick, Modifier.fillMaxSize())
+            AxQsControl.DEVICES ->
+                ModularDevicesPill(
+                    onDevicesClick,
+                    Modifier.fillMaxSize(),
+                    iconOnly = span.columns == 1,
+                )
             AxQsControl.TILES -> tilesCard()
             AxQsControl.RINGER ->
-                RingerSliderTileContent(
-                    shape = axQsControlShape(AxQsControl.RINGER, span),
-                    modifier = Modifier.fillMaxSize(),
-                )
+                if (span.columns == 1) {
+                    AxQsRingerButton(modifier = Modifier.fillMaxSize())
+                } else {
+                    RingerSliderTileContent(
+                        shape = axQsControlShape(AxQsControl.RINGER, span),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             AxQsControl.MEDIA ->
                 AxMediaPanel(
                     viewModel = mediaViewModel,

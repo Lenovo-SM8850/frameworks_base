@@ -33,6 +33,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileLabelLineBreak
@@ -77,9 +80,41 @@ internal fun ModularControlLabel(
 
 /** Opens the Bluetooth devices. It does nothing without [onClick]. */
 @Composable
-internal fun ModularDevicesPill(onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun ModularDevicesPill(
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    iconOnly: Boolean = false,
+) {
     val look = LocalModularQsLook.current
     val scale = LocalTileScale.current
+    if (iconOnly) {
+        val description = stringResource(R.string.modular_qs_devices)
+        Box(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .modularSurface(look.pillShape)
+                    .clip(look.pillShape)
+                    .background(AxTileDefaults.backgroundColor())
+                    .then(
+                        if (onClick != null) {
+                            Modifier.clickable(role = Role.Button, onClick = onClick)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .semantics { contentDescription = description },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_coloros_my_devices),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(AxTileDefaults.LargeIconSize),
+            )
+        }
+        return
+    }
     Row(
         modifier =
             modifier

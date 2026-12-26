@@ -114,7 +114,7 @@ enum class AxQsControl(
     RINGER(
         id = "control:ringer",
         defaultSpan = AxQsSpan(4, 1),
-        minSpan = AxQsSpan.TileWideDefault,
+        minSpan = AxQsSpan.TileDefault,
         maxSpan = AxQsSpan.Max,
     ),
     MEDIA(
@@ -147,7 +147,7 @@ enum class AxQsControl(
     DEVICES(
         id = "control:devices",
         defaultSpan = AxQsSpan.TileWideDefault,
-        minSpan = AxQsSpan.TileWideDefault,
+        minSpan = AxQsSpan.TileDefault,
         maxSpan = AxQsSpan(4, 1),
     ),
     /** The tiles of the tile grid as pages of small circles, in place of that grid. */
