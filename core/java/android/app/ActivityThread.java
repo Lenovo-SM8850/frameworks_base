@@ -295,6 +295,7 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Executable;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.InetAddress;
 import java.nio.file.DirectoryStream;
@@ -312,6 +313,8 @@ import java.util.TimeZone;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+
+import sun.misc.Unsafe;
 
 /**
  * This manages the execution of the main thread in an
@@ -8322,6 +8325,31 @@ public final class ActivityThread extends ClientTransactionHandler
         return insInfo.nativeLibraryDir;
     }
 
+    /**
+     * Makes Build.VERSION.INCREMENTAL agree with Build.FINGERPRINT in the GMS processes.
+     * PackageManager reads ro.build.version.incremental to notice an OTA, so a build that
+     * overrides its fingerprint can't change the property itself.
+     */
+    private static void alignGmsIncremental(AppBindData data) {
+        final String gms = "com.google.android.gms";
+        // Any app can name its process like this, so the package has to match too.
+        if (!gms.equals(data.appInfo.packageName) || (!gms.equals(data.processName)
+                && !"com.google.android.gms.unstable".equals(data.processName))) {
+            return;
+        }
+        // brand/product/device:release/id/incremental:type/tags
+        final String[] parts = Build.FINGERPRINT.split("[/:]");
+        if (parts.length != 8 || parts[5].equals(Build.VERSION.INCREMENTAL)) return;
+        try {
+            final Field field = Build.VERSION.class.getDeclaredField("INCREMENTAL");
+            // Reflection refuses to write a static final field.
+            final int offset = (int) Field.class.getMethod("getOffset").invoke(field);
+            Unsafe.getUnsafe().putObject(Build.VERSION.class, offset, parts[5]);
+        } catch (ReflectiveOperationException e) {
+            Slog.w(TAG, "Failed to align the GMS incremental", e);
+        }
+    }
+
     @UnsupportedAppUsage
     @RavenwoodThrow(comment = "See ActivityThread_ravenwood for initialization on Ravenwood")
     private void handleBindApplication(AppBindData data) {
@@ -8544,6 +8572,8 @@ public final class ActivityThread extends ClientTransactionHandler
         final IActivityManager mgr = ActivityManager.getService();
         final ContextImpl appContext = ContextImpl.createAppContext(this, data.info);
         mConfigurationController.updateLocaleListFromAppContext(appContext);
+
+        alignGmsIncremental(data);
 
         GamePropsSpoofService.getInstance().spoofForPackage(data.appInfo.packageName);
 
