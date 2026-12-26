@@ -8,9 +8,6 @@ package com.android.systemui.qs.panels.ui.viewmodel
 
 import android.content.Context
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.Dp
 import com.android.internal.logging.UiEventLogger
 import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.lifecycle.Hydrator
@@ -27,9 +24,14 @@ import com.android.systemui.qs.panels.shared.model.AxQsLayout
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.shared.model.AxQsVerticalSliderStyle
 import com.android.systemui.qs.panels.shared.model.CONNECTIVITY_TILE_SPECS
+import com.android.systemui.qs.panels.shared.model.ModularQsArrangement
 import com.android.systemui.qs.panels.shared.model.ModularQsConfig
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
+import com.android.systemui.qs.panels.shared.model.defaultColumns
+import com.android.systemui.qs.panels.shared.model.modularQsAvailable
+import com.android.systemui.qs.panels.shared.model.modularQsDefaultLayout
+import com.android.systemui.qs.panels.shared.model.savedControls
 import com.android.systemui.qs.panels.ui.edit.AxQsEditDraft
 import com.android.systemui.qs.pipeline.data.repository.DefaultTilesRepository
 import com.android.systemui.qs.pipeline.domain.interactor.CurrentTilesInteractor
@@ -114,28 +116,25 @@ constructor(
     suspend fun recordFitRows(rows: Int, isLandscape: Boolean) =
         rowsInteractor.recordFitRows(rows, isLandscape)
 
-    /** Large screens keep the tile size and show as many columns as fit. */
+    /** Large screens keep the tile size, and have more columns to choose from. */
     val isLargeScreen: Boolean
         get() = context.resources.configuration.smallestScreenWidthDp >= 600
 
-    // What the panel has room for, which the editor follows.
-    private var columnsFit by mutableIntStateOf(LARGE_SCREEN_COLUMNS.last)
-
-    fun setGridWidth(width: Dp, tileSize: Dp, spacing: Dp) {
-        columnsFit =
-            ((width + spacing) / (tileSize + spacing)).toInt().coerceIn(LARGE_SCREEN_COLUMNS)
-    }
-
-    fun columns(layout: AxQsGridLayout, config: ModularQsConfig = this.config): Int {
+    fun columns(
+        layout: AxQsGridLayout,
+        isLandscape: Boolean,
+        config: ModularQsConfig = this.config,
+    ): Int {
         val saved =
             if (layout.section == AxQsGridSection.CONTROLS) config.controlColumns
             else config.tileColumns
-        return (saved ?: DEFAULT_COLUMNS).coerceIn(columnRange(layout))
+        return (saved ?: style.defaultColumns(isLargeScreen, isLandscape))
+            .coerceIn(columnRange(layout))
     }
 
     fun columnRange(layout: AxQsGridLayout): IntRange =
         when {
-            isLargeScreen -> LARGE_SCREEN_COLUMNS.first..columnsFit
+            isLargeScreen -> LARGE_SCREEN_COLUMNS
             layout.section == AxQsGridSection.CONTROLS -> 2..4
             else -> 3..5
         }
@@ -145,66 +144,83 @@ constructor(
 
     fun setTileLabels(show: Boolean) = editLayout { it.copy(showTileLabels = show) }
 
+    /** The default layout of the open panel, which [arrangement] and [tileIds] take. */
+    fun defaultLayout(columns: Int, tiles: List<String>): ModularQsArrangement =
+        modularQsDefaultLayout(style, columns, tiles)
+
     /**
-     * The controls or tiles to show, in order. The panel above the notifications of the combined
-     * shade shows the first rows of the open one, unless that one was never changed: then it has
-     * the default the style has for it.
+     * The layout on a grid of [columns] control columns: the saved one, or else the default of the
+     * style for [tiles]. The panel above the notifications of the combined shade shows the first
+     * rows of the open one, unless that one was never changed: then it has the default the style
+     * has for it.
      */
-    fun orderedIds(
+    fun arrangement(
         layout: AxQsLayout,
-        section: AxQsGridSection,
-        availableIds: List<String>,
-        defaultIds: List<String>,
+        columns: Int,
+        tiles: List<String>,
+        defaultLayout: ModularQsArrangement,
+        config: ModularQsConfig = this.config,
+    ): ModularQsArrangement {
+        val saved = config.arrangement(columns)
+        if (saved.savedControls(tiles) != null) return saved
+        val default =
+            if (layout == AxQsLayout.QQS) {
+                val available = tiles.toSet() + AxQsControl.entries.map(AxQsControl::id)
+                ModularQsArrangement(
+                    controls = modularQsAvailable(style.compactControls, available)
+                )
+            } else {
+                defaultLayout
+            }
+        return default.copy(tiles = saved.tiles)
+    }
+
+    /** The tiles of the tile grid, in order, for a grid of [columns] control columns. */
+    fun tileIds(
+        columns: Int,
+        tiles: List<String>,
+        defaultLayout: ModularQsArrangement,
         config: ModularQsConfig = this.config,
     ): List<String> {
-        val available = availableIds.toSet()
-        order(section, config)?.let { order ->
+        val available =
+            tiles.toSet() +
+                AxQsControl.entries.filter { it.canUseTileGrid }.map(AxQsControl::id)
+        val saved = config.arrangement(columns)
+        saved.tiles?.let { order ->
             return order.filter(available::contains)
-        }
-        if (layout == AxQsLayout.QQS && section == AxQsGridSection.CONTROLS) {
-            return style.compactControls.available(available)
         }
         // Everything that is not a control by default is a tile, also when only the tiles were
         // never changed.
-        val controls = config.controls ?: style.controls
-        if (section == AxQsGridSection.CONTROLS) return controls.available(available)
+        val controls =
+            saved.savedControls(tiles)
+                ?: (style.controls + defaultLayout.controls.orEmpty())
         val taken =
             if (AxQsControl.CONNECTIVITY.id in controls) controls + CONNECTIVITY_TILE_SPECS
             else controls
-        return (defaultIds + defaultTileIds).distinct().filter { it in available && it !in taken }
+        return (tiles + defaultTileIds).distinct().filter { it in available && it !in taken }
     }
 
-    private fun List<String>.available(ids: Set<String>): List<String> {
-        val network = NETWORK_TILE_IDS.firstOrNull(ids::contains)
-        return filter { it in ids && (it !in NETWORK_TILE_IDS || it == network) }
-    }
+    fun span(id: String, default: AxQsSpan, arrangement: ModularQsArrangement): AxQsSpan =
+        (style.spans + arrangement.spans)[id] ?: default
 
-    /** The order of a section, null when it was never changed. */
-    fun order(section: AxQsGridSection, config: ModularQsConfig = this.config): List<String>? =
-        if (section == AxQsGridSection.CONTROLS) config.controls else config.tiles
-
-    fun setOrder(order: List<String>, section: AxQsGridSection) = editLayout {
-        if (section == AxQsGridSection.CONTROLS) it.copy(controls = order.distinct())
-        else it.copy(tiles = order.distinct())
-    }
-
-    fun spans(config: ModularQsConfig = this.config): Map<String, AxQsSpan> =
-        style.spans + config.spans
-
-    fun span(id: String, default: AxQsSpan, config: ModularQsConfig = this.config): AxQsSpan =
-        spans(config)[id] ?: default
-
-    fun setSpan(id: String, span: AxQsSpan, columns: Int) {
-        val control = AxQsControl.entries.firstOrNull { it.id == id }
-        val coerced = control?.coerceSpan(span, columns) ?: span.coerceForControlTile(columns)
-        editLayout { it.copy(spans = it.spans + (id to coerced)) }
-    }
-
-    fun controlPositions(config: ModularQsConfig = this.config): Map<String, AxQsGridPosition> =
-        config.positions
-
-    fun setControlPositions(positions: Map<String, AxQsGridPosition>) = editLayout {
-        it.copy(positions = positions)
+    /** Takes what the editor shows as the layout of [columns] control columns. */
+    fun setArrangement(
+        columns: Int,
+        controls: List<String>,
+        tiles: List<String>,
+        spans: Map<String, AxQsSpan>,
+        positions: Map<String, AxQsGridPosition>,
+    ) = editLayout {
+        val before = it.arrangement(columns)
+        it.withArrangement(
+            columns,
+            ModularQsArrangement(
+                controls = controls.distinct(),
+                tiles = tiles.distinct(),
+                spans = before.spans + spans,
+                positions = positions,
+            ),
+        )
     }
 
     fun verticalSliderStyle(
@@ -290,8 +306,6 @@ constructor(
     }
 
     private companion object {
-        const val DEFAULT_COLUMNS = 4
-        val LARGE_SCREEN_COLUMNS = 4..6
-        val NETWORK_TILE_IDS = listOf("wifi", "internet")
+        val LARGE_SCREEN_COLUMNS = 4..8
     }
 }

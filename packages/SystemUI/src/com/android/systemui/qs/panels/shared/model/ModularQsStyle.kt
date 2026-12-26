@@ -193,7 +193,20 @@ enum class NothingQsPalette {
     }
 }
 
-/** What the user changed in the layout of a style. Everything that is null is at its default. */
+/** What is on the grids and where: the part of a layout that depends on the number of columns. */
+data class ModularQsArrangement(
+    val controls: List<String>? = null,
+    val tiles: List<String>? = null,
+    val spans: Map<String, AxQsSpan> = emptyMap(),
+    val positions: Map<String, AxQsGridPosition> = emptyMap(),
+)
+
+/**
+ * What the user changed in the layout of a style. Everything that is null is at its default.
+ *
+ * @property arrangements the arrangement saved for a number of control columns. [controls],
+ *   [tiles], [spans] and [positions] are the ones saved last, which a number without its own shows.
+ */
 data class ModularQsConfig(
     val controls: List<String>? = null,
     val tiles: List<String>? = null,
@@ -203,7 +216,23 @@ data class ModularQsConfig(
     val controlColumns: Int? = null,
     val tileColumns: Int? = null,
     val showTileLabels: Boolean? = null,
-)
+    val arrangements: Map<Int, ModularQsArrangement> = emptyMap(),
+) {
+    fun arrangement(columns: Int): ModularQsArrangement =
+        arrangements[columns] ?: ModularQsArrangement(controls, tiles, spans, positions)
+
+    fun withArrangement(columns: Int, arrangement: ModularQsArrangement): ModularQsConfig =
+        copy(
+            controls = arrangement.controls,
+            tiles = arrangement.tiles,
+            spans = arrangement.spans,
+            positions = arrangement.positions,
+            arrangements = arrangements + (columns to arrangement),
+        )
+}
+
+/** The numbers of control columns that an arrangement can be saved for. */
+val MODULAR_QS_COLUMN_COUNTS = 2..8
 
 /** The tiles [AxQsControl.CONNECTIVITY] has a row for, the first three that are there. */
 val CONNECTIVITY_TILE_SPECS = listOf("wifi", "internet", "cell", "bt")

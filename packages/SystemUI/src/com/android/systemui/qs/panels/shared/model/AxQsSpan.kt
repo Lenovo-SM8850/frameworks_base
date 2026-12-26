@@ -160,7 +160,7 @@ enum class AxQsControl(
 
     fun spans(columns: Int): AxQsControlSpans {
         val resolvedMax =
-            if (this == MEDIA || this == RINGER || isHorizontalSlider) {
+            if (this == MEDIA || this == RINGER || this == TILES || isHorizontalSlider) {
                 maxSpan.copy(columns = columns.coerceIn(minSpan.columns, AxQsSpan.MAX_COLUMNS))
             } else {
                 maxSpan
@@ -248,12 +248,15 @@ data class AxQsGridPosition(val column: Int, val row: Int) {
     override fun toString(): String = "$column:$row"
 
     companion object {
+        /** Saved rows are below this. A layout is far shorter, and the grid allocates each row. */
+        private const val ROW_LIMIT = 100
+
         fun parse(value: String): AxQsGridPosition? {
             val parts = value.split(':', limit = 2)
             if (parts.size != 2) return null
             val column = parts[0].toIntOrNull() ?: return null
             val row = parts[1].toIntOrNull() ?: return null
-            if (column < 0 || row < 0) return null
+            if (column !in 0 until AxQsSpan.MAX_COLUMNS || row !in 0 until ROW_LIMIT) return null
             return AxQsGridPosition(column, row)
         }
     }

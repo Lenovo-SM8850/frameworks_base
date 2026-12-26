@@ -2,6 +2,7 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,9 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -61,27 +64,31 @@ internal fun ContentScope.AxQsCollapsedPanel(
 ) {
     // The open panel, so that an edited layout is followed.
     val layout = AxQsLayout.QS
+    val isLandscape =
+        LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val controlColumns =
-        axQsViewModel.columns(AxQsGridLayout.from(layout, AxQsGridSection.CONTROLS))
-    val tileColumns = axQsViewModel.columns(AxQsGridLayout.from(layout, AxQsGridSection.TILES))
+        axQsViewModel.columns(
+            AxQsGridLayout.from(layout, AxQsGridSection.CONTROLS),
+            isLandscape,
+        )
+    val tileColumns =
+        axQsViewModel.columns(AxQsGridLayout.from(layout, AxQsGridSection.TILES), isLandscape)
     val tilesBySpec = tiles.associateBy { it.spec.spec }
     val tileSpecs = tiles.map { it.spec.spec }
-    val controlIds =
-        axQsViewModel.orderedIds(
-            layout = layout,
-            section = AxQsGridSection.CONTROLS,
-            availableIds = tileSpecs + AxQsControl.entries.map(AxQsControl::id),
-            defaultIds = tileSpecs,
-        )
-    val areaIds =
-        axQsViewModel.orderedIds(
-            layout = layout,
-            section = AxQsGridSection.TILES,
-            availableIds = tileSpecs,
-            defaultIds = tileSpecs,
-        )
+    val defaultLayout =
+        remember(axQsViewModel, controlColumns, tileSpecs) {
+            axQsViewModel.defaultLayout(controlColumns, tileSpecs)
+        }
+    val arrangement =
+        axQsViewModel.arrangement(layout, controlColumns, tileSpecs, defaultLayout)
+    val controlIds = arrangement.controls.orEmpty()
     val orderedTiles =
-        axQsCollapsedOrder(controlIds, axQsViewModel.controlPositions(), areaIds, tileSpecs)
+        axQsCollapsedOrder(
+                controlIds,
+                arrangement.positions,
+                axQsViewModel.tileIds(controlColumns, tileSpecs, defaultLayout),
+                tileSpecs,
+            )
             .mapNotNull(tilesBySpec::get)
     // This slider turns into a horizontal one of the open panel. A vertical one is not the same.
     val hasOpenSlider = AxQsControl.BRIGHTNESS_HORIZONTAL.id in controlIds

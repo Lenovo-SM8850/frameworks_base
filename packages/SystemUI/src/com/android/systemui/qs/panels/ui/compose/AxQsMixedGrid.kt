@@ -16,6 +16,7 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import android.content.res.Configuration
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -115,31 +116,30 @@ internal fun ContentScope.AxQsMixedGrid(
     tiles.forEach { tile -> values[tile.spec.spec] = AxQsGridValue.Tile(tile) }
     AxQsControl.entries.forEach { control -> values[control.id] = AxQsGridValue.Control(control) }
     val layout = if (compact) AxQsLayout.QQS else AxQsLayout.QS
+    val isLandscape =
+        LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val controlColumns =
-        axQsViewModel.columns(AxQsGridLayout.from(layout, AxQsGridSection.CONTROLS))
-    val tileColumns = axQsViewModel.columns(AxQsGridLayout.from(layout, AxQsGridSection.TILES))
+        axQsViewModel.columns(
+            AxQsGridLayout.from(layout, AxQsGridSection.CONTROLS),
+            isLandscape,
+        )
+    val tileColumns =
+        axQsViewModel.columns(AxQsGridLayout.from(layout, AxQsGridSection.TILES), isLandscape)
     val showTileLabels = axQsViewModel.showTileLabels()
-    val controlPositions = axQsViewModel.controlPositions()
     val tileSpecs = tiles.map { it.spec.spec }
     val tileArea = rememberTileAreaState(controlColumns, listening())
-    val controlIds =
-        axQsViewModel.orderedIds(
-            layout = layout,
-            section = AxQsGridSection.CONTROLS,
-            availableIds = values.keys.toList(),
-            defaultIds = tileSpecs,
-        )
+    val defaultLayout =
+        remember(axQsViewModel, controlColumns, tileSpecs) {
+            axQsViewModel.defaultLayout(controlColumns, tileSpecs)
+        }
+    val arrangement =
+        axQsViewModel.arrangement(layout, controlColumns, tileSpecs, defaultLayout)
+    val controlPositions = arrangement.positions
+    val controlIds = arrangement.controls.orEmpty().filter(values::containsKey)
     val hasTilesCard = AxQsControl.TILES.id in controlIds
     val tileIds =
         axQsViewModel
-            .orderedIds(
-                layout = AxQsLayout.QS,
-                section = AxQsGridSection.TILES,
-                availableIds =
-                    tileSpecs +
-                        AxQsControl.entries.filter { it.canUseTileGrid }.map(AxQsControl::id),
-                defaultIds = tileSpecs,
-            )
+            .tileIds(controlColumns, tileSpecs, defaultLayout)
             .filterNot(controlIds.toSet()::contains)
             .takeIf { !compact || hasTilesCard }
             .orEmpty()
@@ -151,7 +151,7 @@ internal fun ContentScope.AxQsMixedGrid(
                         id = id,
                         span =
                             axQsViewModel
-                                .span(id, AxQsSpan.TileDefault)
+                                .span(id, AxQsSpan.TileDefault, arrangement)
                                 .coerceForControlTile(controlColumns),
                         minSpan = AxQsSpan.ControlTileMin,
                         maxSpan = AxQsSpan.controlTileMax(controlColumns),
@@ -164,7 +164,7 @@ internal fun ContentScope.AxQsMixedGrid(
                         id = id,
                         span =
                             value.control.coerceSpan(
-                                axQsViewModel.span(id, spans.default),
+                                axQsViewModel.span(id, spans.default, arrangement),
                                 controlColumns,
                             ),
                         minSpan = spans.min,
@@ -460,9 +460,6 @@ internal fun BoxWithConstraintsScope.axQsGridWidths(
     val spacing = AxTileDefaults.TileSpacing * LocalTileScale.current
     val tileSize = AxTileDefaults.TileHeight * LocalTileScale.current
     val largeScreen = axQsViewModel.isLargeScreen
-    if (largeScreen) {
-        SideEffect { axQsViewModel.setGridWidth(gridWidth, tileSize, spacing) }
-    }
     // Large screens keep the tile size: a grid is as wide as its columns, and centred.
     fun widthOf(columns: Int): Dp =
         if (largeScreen) {

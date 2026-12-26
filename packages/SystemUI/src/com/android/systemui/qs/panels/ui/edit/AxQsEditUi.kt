@@ -93,6 +93,7 @@ import com.android.systemui.qs.panels.shared.model.AxQsGridSection
 import com.android.systemui.qs.panels.shared.model.AxQsLayout
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.shared.model.AxQsVerticalSliderStyle
+import com.android.systemui.qs.panels.shared.model.ModularQsArrangement
 import com.android.systemui.qs.panels.shared.model.ModularQsConfig
 import com.android.systemui.qs.panels.ui.compose.AxInteractiveTileContainer
 import com.android.systemui.qs.panels.ui.compose.LocalModularQsLook
@@ -269,47 +270,46 @@ private fun AxEditableGrid(
     val controlGridLayout = AxQsGridLayout.from(layout, AxQsGridSection.CONTROLS)
     val tileGridLayout = AxQsGridLayout.from(layout, AxQsGridSection.TILES)
     val config = axQsViewModel.editConfig
-    val controlColumns = axQsViewModel.columns(controlGridLayout, config)
-    val tileColumns = axQsViewModel.columns(tileGridLayout, config)
+    val controlColumns = axQsViewModel.columns(controlGridLayout, landscape, config)
+    val tileColumns = axQsViewModel.columns(tileGridLayout, landscape, config)
     val pickerControlColumns = controlColumns
     val pickerTileColumns = tileColumns
     val verticalSliderStyle: (AxQsControl) -> AxQsVerticalSliderStyle = { control ->
         axQsViewModel.verticalSliderStyle(control, axQsViewModel.editConfig)
     }
+    val currentSpecs = currentTiles.map { it.tileSpec.spec }
+    val defaultLayout =
+        remember(axQsViewModel, controlColumns, currentSpecs) {
+            axQsViewModel.defaultLayout(controlColumns, currentSpecs)
+        }
     val sourceItems =
-        remember(currentTiles, layout, controlColumns, tileColumns, config) {
+        remember(currentTiles, layout, controlColumns, tileColumns, config, defaultLayout) {
             buildEditItems(
                 currentTiles = currentTiles,
                 layout = layout,
                 controlColumns = controlColumns,
                 tileColumns = tileColumns,
                 config = config,
+                defaultLayout = defaultLayout,
                 viewModel = axQsViewModel,
             )
         }
     var selectedId by remember { mutableStateOf<String?>(null) }
     val listState = remember { AxQsEditListState(sourceItems) }
     val hapticFeedback = LocalHapticFeedback.current
-    val saveSpan: (String, AxQsSpan) -> Unit = { id, span ->
-        axQsViewModel.setSpan(id, span, controlColumns)
-    }
     val saveOrders = {
         val positions = listState.positions()
-        val controlOrder =
-            listState.items.filter { it.section == AxQsGridSection.CONTROLS }.map { it.id }
-        val tileOrder = listState.items.filter { it.section == AxQsGridSection.TILES }.map { it.id }
+        val controls = listState.items.filter { it.section == AxQsGridSection.CONTROLS }
+        val controlOrder = controls.map { it.id }
         val controlIds = controlOrder.toSet()
-        val spans = axQsViewModel.spans(axQsViewModel.editConfig)
-        listState.items
-            .filter { it.section == AxQsGridSection.CONTROLS }
-            .forEach { item ->
-                if (spans[item.id] != item.span) {
-                    saveSpan(item.id, item.span)
-                }
-            }
-        axQsViewModel.setOrder(controlOrder, AxQsGridSection.CONTROLS)
-        axQsViewModel.setOrder(tileOrder, AxQsGridSection.TILES)
-        axQsViewModel.setControlPositions(positions.filterKeys(controlIds::contains))
+        axQsViewModel.setArrangement(
+            columns = controlColumns,
+            controls = controlOrder,
+            tiles =
+                listState.items.filter { it.section == AxQsGridSection.TILES }.map { it.id },
+            spans = controls.associate { it.id to it.span },
+            positions = positions.filterKeys(controlIds::contains),
+        )
     }
 
     LaunchedEffect(sourceItems, listState.draggedId) {
@@ -411,7 +411,6 @@ private fun AxEditableGrid(
                     selectedId = selectedId,
                     onSelected = { selectedId = it },
                     onSave = saveOrders,
-                    onSaveSpan = saveSpan,
                     onTileRemoved = axQsViewModel::removeDraftTile,
                     onTransformSection = transformSection,
                     controlPreview = controlPreview,
@@ -441,7 +440,6 @@ private fun AxEditableGrid(
                     selectedId = selectedId,
                     onSelected = { selectedId = it },
                     onSave = saveOrders,
-                    onSaveSpan = saveSpan,
                     onTileRemoved = axQsViewModel::removeDraftTile,
                     onTransformSection = transformSection,
                     controlPreview = controlPreview,
@@ -505,15 +503,13 @@ private fun AxEditableGrid(
                     axQsViewModel.addDraftTile(addItem.viewModel.tileSpec)
                 }
                 listState.add(item)
-                if (item.section == AxQsGridSection.CONTROLS) {
-                    saveSpan(addItem.id, item.span)
-                }
                 saveOrders()
             },
             settings = {
                 AxQsGridSettingsInline(
                     controlLayout = controlGridLayout,
                     tileLayout = tileGridLayout,
+                    isLandscape = landscape,
                     viewModel = axQsViewModel,
                 )
             },
@@ -534,7 +530,6 @@ private fun AxEditableGridSection(
     selectedId: String?,
     onSelected: (String?) -> Unit,
     onSave: () -> Unit,
-    onSaveSpan: (String, AxQsSpan) -> Unit,
     onTileRemoved: (TileSpec) -> Unit,
     onTransformSection:
         (AxQsGridItem<AxEditGridValue>, AxQsGridSection) -> AxQsGridItem<AxEditGridValue>?,
@@ -708,10 +703,7 @@ private fun AxEditableGridSection(
                     )
                 }
                 val finishResize: (AxQsSpan) -> Unit = { span ->
-                    if (canResize(span)) {
-                        onSaveSpan(item.id, span)
-                        onSave()
-                    }
+                    if (canResize(span)) onSave()
                 }
                 val resizable = section == AxQsGridSection.CONTROLS && item.minSpan != item.maxSpan
                 val tileState =
@@ -938,6 +930,7 @@ private fun AxEditableGridSection(
 private fun AxQsGridSettingsInline(
     controlLayout: AxQsGridLayout,
     tileLayout: AxQsGridLayout,
+    isLandscape: Boolean,
     viewModel: AxQsViewModel,
 ) {
     val colorScheme = MaterialTheme.colorScheme.copy(surfaceBright = Color.Transparent)
@@ -950,14 +943,18 @@ private fun AxQsGridSettingsInline(
                     onCheckedChange = { viewModel.setTileLabels(it) },
                 )
             }
-            item { GridColumnSliderInline(layout = controlLayout, viewModel = viewModel) }
-            item { GridColumnSliderInline(layout = tileLayout, viewModel = viewModel) }
+            item { GridColumnSliderInline(controlLayout, isLandscape, viewModel) }
+            item { GridColumnSliderInline(tileLayout, isLandscape, viewModel) }
         }
     }
 }
 
 @Composable
-private fun GridColumnSliderInline(layout: AxQsGridLayout, viewModel: AxQsViewModel) {
+private fun GridColumnSliderInline(
+    layout: AxQsGridLayout,
+    isLandscape: Boolean,
+    viewModel: AxQsViewModel,
+) {
     val label =
         when (layout.section) {
             AxQsGridSection.CONTROLS -> axString("ax_qs_control_grid_columns", "Control columns")
@@ -965,7 +962,7 @@ private fun GridColumnSliderInline(layout: AxQsGridLayout, viewModel: AxQsViewMo
         }
     GridSizeSliderInline(
         label = label,
-        savedValue = viewModel.columns(layout, viewModel.editConfig),
+        savedValue = viewModel.columns(layout, isLandscape, viewModel.editConfig),
         range = viewModel.columnRange(layout),
         onValueChangeFinished = { viewModel.setColumns(layout, it) },
     )
@@ -1046,6 +1043,7 @@ private fun buildEditItems(
     controlColumns: Int,
     tileColumns: Int,
     config: ModularQsConfig,
+    defaultLayout: ModularQsArrangement,
     viewModel: AxQsViewModel,
 ): List<AxQsGridItem<AxEditGridValue>> {
     val values = LinkedHashMap<String, AxEditGridValue>()
@@ -1055,25 +1053,15 @@ private fun buildEditItems(
     AxQsControl.entries.forEach { control ->
         values[control.id] = AxEditGridValue.Control(control, AxQsGridSection.CONTROLS)
     }
-    val controlIds =
-        viewModel.orderedIds(
-            layout = layout,
-            section = AxQsGridSection.CONTROLS,
-            availableIds = values.keys.toList(),
-            defaultIds = currentTiles.map { it.tileSpec.spec },
-            config = config,
-        )
-    val controlPositions = viewModel.controlPositions(config)
+    val currentSpecs = currentTiles.map { it.tileSpec.spec }
+    val arrangement =
+        viewModel.arrangement(layout, controlColumns, currentSpecs, defaultLayout, config)
+    val controlIds = arrangement.controls.orEmpty().filter(values::containsKey)
+    val controlPositions = arrangement.positions
     val tileIds =
-        viewModel.orderedIds(
-            layout = layout,
-            section = AxQsGridSection.TILES,
-            availableIds =
-                currentTiles.map { it.tileSpec.spec } +
-                    AxQsControl.entries.filter { it.canUseTileGrid }.map(AxQsControl::id),
-            defaultIds = currentTiles.map { it.tileSpec.spec },
-            config = config,
-        ).filterNot(controlIds.toSet()::contains)
+        viewModel
+            .tileIds(controlColumns, currentSpecs, defaultLayout, config)
+            .filterNot(controlIds.toSet()::contains)
     val controlItems: List<AxQsGridItem<AxEditGridValue>> =
         controlIds.map { id ->
             when (val value = values.getValue(id)) {
@@ -1082,7 +1070,7 @@ private fun buildEditItems(
                         id = id,
                         span =
                             viewModel
-                                .span(id, AxQsSpan.TileDefault, config)
+                                .span(id, AxQsSpan.TileDefault, arrangement)
                                 .coerceForControlTile(controlColumns),
                         minSpan = AxQsSpan.ControlTileMin,
                         maxSpan = AxQsSpan.controlTileMax(controlColumns),
@@ -1094,7 +1082,7 @@ private fun buildEditItems(
                     AxQsGridItem<AxEditGridValue>(
                         id = id,
                         span =
-                            viewModel.span(id, spans.default, config).let {
+                            viewModel.span(id, spans.default, arrangement).let {
                                 value.control.coerceSpan(it, controlColumns)
                             },
                         minSpan = spans.min,

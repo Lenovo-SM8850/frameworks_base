@@ -164,7 +164,8 @@ internal fun rememberTileAreaMetrics(
                     (rowHeight.roundToPx() * span.rows + spacing.roundToPx() * (span.rows - 1))
                         .toFloat(),
                 count = count,
-                columns = look.cardTileColumns,
+                // A card wider than four cells has room for more of them.
+                columns = look.cardTileColumns * maxOf(span.columns, 4) / 4,
                 tileSize = look.cardTileSize,
                 density = density,
             )

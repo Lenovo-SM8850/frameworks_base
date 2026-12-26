@@ -77,6 +77,8 @@ data class AxQsEditDraft(
             tileColumns = merge(startConfig.tileColumns, config.tileColumns, saved.tileColumns),
             showTileLabels =
                 merge(startConfig.showTileLabels, config.showTileLabels, saved.showTileLabels),
+            arrangements =
+                mergeEntries(startConfig.arrangements, config.arrangements, saved.arrangements),
         )
     }
 

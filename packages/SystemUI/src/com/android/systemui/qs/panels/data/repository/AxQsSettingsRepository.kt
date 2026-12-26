@@ -14,6 +14,8 @@ import com.android.systemui.qs.panels.shared.model.AxQsControl
 import com.android.systemui.qs.panels.shared.model.AxQsGridPosition
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.shared.model.AxQsVerticalSliderStyle
+import com.android.systemui.qs.panels.shared.model.MODULAR_QS_COLUMN_COUNTS
+import com.android.systemui.qs.panels.shared.model.ModularQsArrangement
 import com.android.systemui.qs.panels.shared.model.ModularQsConfig
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
@@ -112,11 +114,26 @@ constructor(
     private fun readConfig(style: ModularQsStyle, userId: Int): ModularQsConfig {
         fun get(field: String): String? =
             secureSettings.getStringForUser(key(style, field), userId)?.takeIf(String::isNotBlank)
+        fun arrangement(suffix: String) =
+            ModularQsArrangement(
+                controls = get(CONTROLS + suffix)?.toOrder(),
+                tiles = get(TILES + suffix)?.toOrder(),
+                spans = get(SPANS + suffix).toMap { AxQsSpan.parse(it) },
+                positions = get(POSITIONS + suffix).toMap { AxQsGridPosition.parse(it) },
+            )
+        val last = arrangement("")
         return ModularQsConfig(
-            controls = get(CONTROLS)?.toOrder(),
-            tiles = get(TILES)?.toOrder(),
-            spans = get(SPANS).toMap { AxQsSpan.parse(it) },
-            positions = get(POSITIONS).toMap { AxQsGridPosition.parse(it) },
+            controls = last.controls,
+            tiles = last.tiles,
+            spans = last.spans,
+            positions = last.positions,
+            arrangements =
+                buildMap {
+                    MODULAR_QS_COLUMN_COUNTS.forEach { columns ->
+                        val saved = arrangement(columnsSuffix(columns))
+                        if (saved != ModularQsArrangement()) put(columns, saved)
+                    }
+                },
             sliderStyles =
                 buildMap {
                     SLIDER_FIELDS.forEach { (control, field) ->
@@ -157,16 +174,27 @@ constructor(
 
     /** The settings of a layout, empty for what is at its default. */
     private fun ModularQsConfig.toFields(): Map<String, String> = buildMap {
-        put(CONTROLS, controls.serializeOrder())
-        put(TILES, tiles.serializeOrder())
-        put(SPANS, spans.serialize())
-        put(POSITIONS, positions.serialize())
+        putArrangement(ModularQsArrangement(controls, tiles, spans, positions), "")
+        MODULAR_QS_COLUMN_COUNTS.forEach { columns ->
+            val saved = arrangements[columns] ?: ModularQsArrangement()
+            putArrangement(saved, columnsSuffix(columns))
+        }
         SLIDER_FIELDS.forEach { (control, field) ->
             put(field, sliderStyles[control]?.settingValue?.toString().orEmpty())
         }
         put(CONTROL_COLUMNS, controlColumns?.toString().orEmpty())
         put(TILE_COLUMNS, tileColumns?.toString().orEmpty())
         put(LABELS, showTileLabels?.let { if (it) "1" else "0" }.orEmpty())
+    }
+
+    private fun MutableMap<String, String>.putArrangement(
+        arrangement: ModularQsArrangement,
+        suffix: String,
+    ) {
+        put(CONTROLS + suffix, arrangement.controls.serializeOrder())
+        put(TILES + suffix, arrangement.tiles.serializeOrder())
+        put(SPANS + suffix, arrangement.spans.serialize())
+        put(POSITIONS + suffix, arrangement.positions.serialize())
     }
 
     private fun <V : Any> String?.toMap(parse: (String) -> V?): Map<String, V> = buildMap {
@@ -195,9 +223,15 @@ constructor(
                 AxQsControl.BRIGHTNESS to "brightness_slider_style",
                 AxQsControl.VOLUME to "volume_slider_style",
             )
+        /** The arrangement saved last has no suffix. */
         val ALL_FIELDS =
-            listOf(CONTROLS, TILES, SPANS, POSITIONS, CONTROL_COLUMNS, TILE_COLUMNS, LABELS) +
-                SLIDER_FIELDS.values
+            listOf(CONTROL_COLUMNS, TILE_COLUMNS, LABELS) +
+                SLIDER_FIELDS.values +
+                (listOf("") + MODULAR_QS_COLUMN_COUNTS.map { "_$it" }).flatMap {
+                    listOf(CONTROLS + it, TILES + it, SPANS + it, POSITIONS + it)
+                }
+
+        fun columnsSuffix(columns: Int) = "_$columns"
 
         fun key(style: ModularQsStyle, field: String) = "modular_qs_${style.id}_$field"
     }
