@@ -311,6 +311,14 @@ private fun AxMediaCard(
         } else {
             null
         }
+    // Only the expanded layout has a seek bar, the other ones open one in a dialog.
+    val seekable = layout == AxMediaLayout.Expanded
+    val longClickLabel =
+        if (allowGuts && session != null && !seekable) {
+            stringResource(R.string.accessibility_long_click_tile_details)
+        } else {
+            null
+        }
     ExpandableContainer(
         controller = rememberExpandableController(color = { background }, shape = shape),
         modifier = modifier.fillMaxSize().clip(shape),
@@ -350,13 +358,18 @@ private fun AxMediaCard(
                         }
                     },
                     onClickLabel = clickLabel,
+                    onLongClickLabel = longClickLabel,
                     onLongClick =
                         if (allowGuts) {
                             {
                                 if (gutsVisible) {
                                     viewModel.closeGuts()
                                 } else if (session != null) {
-                                    viewModel.showGuts(session)
+                                    if (seekable) {
+                                        viewModel.showGuts(session)
+                                    } else {
+                                        viewModel.showDetails(surface, session.key, look)
+                                    }
                                 }
                             }
                         } else {
