@@ -96,8 +96,11 @@ import com.android.systemui.qs.footer.ui.compose.FooterActionsWithAnimatedVisibi
 import com.android.systemui.qs.panels.ui.compose.LocalQsGridFit
 import com.android.systemui.qs.panels.ui.compose.QsGridFit
 import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
+import com.android.systemui.qs.panels.ui.compose.headerClockAlpha
+import com.android.systemui.qs.panels.ui.compose.panelClockAlpha
 import com.android.systemui.qs.panels.ui.compose.qsGridContent
 import com.android.systemui.qs.panels.ui.compose.qsGridViewport
+import com.android.systemui.qs.panels.ui.compose.quickSettingsProgress
 import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.style.ShadeGlass
 import com.android.systemui.qs.shared.ui.QuickSettings
@@ -259,6 +262,10 @@ private fun ContentScope.QuickSettingsScene(
                 )
 
             val coroutineScope = rememberCoroutineScope()
+            // Of the outer layout, which has the transition from the notifications.
+            val toQuickSettings: () -> Float = {
+                quickSettingsProgress(layoutState.currentTransition, inQuickSettings = true)
+            }
 
             StopEditingWhenShadeCloses(viewModel.qsContainerViewModel.editModeViewModel) {
                 sceneState.snapTo(QS)
@@ -295,6 +302,7 @@ private fun ContentScope.QuickSettingsScene(
                                 this@QuickSettingsScene.verticalOverscrollEffect,
                                 { isTransitioningFromQuickSettingsToShade },
                                 modularPanel,
+                                toQuickSettings,
                             )
                         }
                     }
@@ -435,6 +443,7 @@ private fun ContentScope.QuickSettingsContent(
     verticalOverscrollEffect: OverscrollEffect,
     isTransitioningFromQuickSettingsToShade: () -> Boolean,
     modularPanel: ModularQsPanel?,
+    toQuickSettings: () -> Float,
 ) {
     val cutoutLocation = LocalDisplayCutout.current().location
 
@@ -510,17 +519,25 @@ private fun ContentScope.QuickSettingsContent(
                             .sysuiResTag("expanded_qs_scroll_view")
                             .qsGridContent(gridFit)
                 ) {
+                    val headerAlpha: () -> Float =
+                        if (modularPanel?.hasClock == true) {
+                            { headerClockAlpha(toQuickSettings()) }
+                        } else {
+                            { 1f }
+                        }
                     with(LocalWindowSizeClass.current) {
                         when {
                             isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) ->
                                 CollapsedShadeHeader(
                                     viewModel = headerViewModel,
                                     isSplitShade = false,
+                                    clockAlpha = headerAlpha,
                                 )
                             else ->
                                 ExpandedShadeHeader(
                                     viewModel = headerViewModel,
                                     modifier = Modifier.padding(horizontal = 16.dp),
+                                    clockAlpha = headerAlpha,
                                 )
                         }
                     }
@@ -530,6 +547,7 @@ private fun ContentScope.QuickSettingsContent(
                             ModularQsGrid(
                                 panel = modularPanel,
                                 containerViewModel = viewModel.qsContainerViewModel,
+                                clockAlpha = { panelClockAlpha(toQuickSettings()) },
                             )
                         } else {
                             QuickSettingsContent(

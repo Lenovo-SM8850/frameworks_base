@@ -54,6 +54,7 @@ import com.android.systemui.qs.panels.ui.compose.ColorOSTileStatus
 import com.android.systemui.qs.panels.ui.compose.LocalColorOSTileStatus
 import com.android.systemui.qs.panels.ui.compose.LocalConnectedBluetoothDevices
 import com.android.systemui.qs.panels.ui.compose.LocalStyledPanelDetails
+import com.android.systemui.qs.panels.ui.compose.ModularQsClock
 import com.android.systemui.qs.panels.ui.compose.ModularQsTheme
 import com.android.systemui.qs.panels.ui.compose.StyledPanelDetails
 import com.android.systemui.qs.panels.ui.compose.StyledPanelDetailsController
@@ -88,6 +89,10 @@ internal constructor(
     val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
     val bluetoothDevicesInteractor: ConnectedBluetoothDevicesInteractor,
 ) {
+    /** Whether the open panel shows the time and date, so that the header above it doesn't. */
+    val hasClock: Boolean
+        get() = axQsViewModel.style == ModularQsStyle.ONE_UI
+
     /** The stream the volume keys change: the call one during a call, the media one otherwise. */
     var volumeSliderViewModel by mutableStateOf(mediaVolumeSliderViewModel)
         private set
@@ -208,6 +213,7 @@ fun ContentScope.StopEditingWhenShadeCloses(
  *
  * @param compact whether these are the rows above the notifications of the combined shade
  * @param inset the space that the host already leaves at each side
+ * @param clockAlpha how much of the clock of the panel shows, null where the panel has buttons only
  */
 @Composable
 fun ContentScope.ModularQsGrid(
@@ -216,6 +222,7 @@ fun ContentScope.ModularQsGrid(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     inset: Dp = 0.dp,
+    clockAlpha: (() -> Float)? = null,
 ) {
     // The scenes are always composed, so the tiles have to be told when they are visible.
     var listening by remember { mutableStateOf(false) }
@@ -223,6 +230,14 @@ fun ContentScope.ModularQsGrid(
         listening = true
         onStopOrDispose { listening = false }
     }
+    val clock: (@Composable (Modifier) -> Unit)? =
+        if (clockAlpha == null) {
+            null
+        } else {
+            { clockModifier ->
+                ModularQsClock(containerViewModel.shadeHeaderViewModel, clockAlpha, clockModifier)
+            }
+        }
     ModularQsLocals(panel) {
         Box(modifier.fillMaxWidth()) {
             GridAnchor()
@@ -239,6 +254,7 @@ fun ContentScope.ModularQsGrid(
                 compact = compact,
                 listening = { listening },
                 inset = inset,
+                clock = clock,
                 modifier =
                     if (compact) Modifier else Modifier.element(Elements.QuickSettingsContent),
             )

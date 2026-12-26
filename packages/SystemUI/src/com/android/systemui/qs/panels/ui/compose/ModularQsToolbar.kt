@@ -33,8 +33,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.android.compose.animation.Expandable
@@ -56,10 +59,22 @@ private val ActionButtonSize = 48.dp
 internal val ModularQsSideToolbarWidth = ActionButtonSize
 private val RoundButtonSize = 40.dp
 private val ActionIconSize = 24.dp
+private val HeaderButtonWidth = 44.dp
+private val CompactHeaderButtonWidth = 36.dp
+private val HeaderButtonHeight = 44.dp
+private val HeaderGridGap = 12.dp
 
-/** The row above the open panel with the editor, the settings, the power menu and the user. */
+/**
+ * The row above the open panel with the editor, the settings, the power menu and the user.
+ *
+ * @param clock the time and date of the looks that show them, null where the panel has none
+ */
 @Composable
-internal fun ModularQsToolbar(viewModel: ToolbarViewModel, modifier: Modifier = Modifier) {
+internal fun ModularQsToolbar(
+    viewModel: ToolbarViewModel,
+    clock: (@Composable (Modifier) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     val look = LocalModularQsLook.current.toolbar
     val editViewModel =
         rememberViewModel("ModularQsToolbar") { viewModel.editModeButtonViewModelFactory.create() }
@@ -70,16 +85,46 @@ internal fun ModularQsToolbar(viewModel: ToolbarViewModel, modifier: Modifier = 
         { editViewModel.onButtonClick() }
             .takeIf { showEdit && editViewModel.isEditButtonVisible }
     val isRound = look == ModularQsToolbarLook.ROUND
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    val isHeader = look == ModularQsToolbarLook.TITLE || look == ModularQsToolbarLook.CLOCK
+    val compact = LocalConfiguration.current.smallestScreenWidthDp < LargeScreenWidthDp
+    // The header buttons are narrower than they are high on a phone, to leave room beside them.
+    val buttonSize =
+        when {
+            isRound -> DpSize(RoundButtonSize, RoundButtonSize)
+            isHeader ->
+                DpSize(
+                    if (compact) CompactHeaderButtonWidth else HeaderButtonWidth,
+                    HeaderButtonHeight,
+                )
+            else -> DpSize(ActionButtonSize, ActionButtonSize)
+        }
+    val iconSize = if (isHeader) buttonSize.width / 2 else ActionIconSize
+    // The grid adds its own spacing under the row.
+    val gridGap =
+        if (isHeader) {
+            (HeaderGridGap - AxTileDefaults.TileSpacing * LocalTileScale.current)
+                .coerceAtLeast(0.dp)
+        } else {
+            0.dp
+        }
+    Row(
+        modifier.fillMaxWidth().padding(bottom = gridGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         when (look) {
             ModularQsToolbarLook.OUTLINED_EDIT -> onEdit?.let { OutlinedEditButton(it) }
-            ModularQsToolbarLook.ROUND -> onEdit?.let { EditAction(it, isRound = true) }
+            ModularQsToolbarLook.ROUND ->
+                onEdit?.let { EditAction(it, isRound = true, buttonSize) }
             ModularQsToolbarLook.TITLE ->
                 Text(
                     text = stringResource(R.string.harmony_control_centre),
                     color = ModularQsColors.onPanel(),
                     style = MaterialTheme.typography.headlineSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+            ModularQsToolbarLook.CLOCK -> clock?.invoke(Modifier.weight(1f))
             ModularQsToolbarLook.END -> Unit
         }
         // ColorOS shows the new state of a toggled round tile between the buttons.
@@ -91,29 +136,70 @@ internal fun ModularQsToolbar(viewModel: ToolbarViewModel, modifier: Modifier = 
                 modifier =
                     Modifier.weight(1f).padding(horizontal = LocalModularQsLook.current.spacing),
             )
-        } else {
+        } else if (
+            look != ModularQsToolbarLook.TITLE &&
+                (look != ModularQsToolbarLook.CLOCK || clock == null)
+        ) {
             Spacer(Modifier.weight(1f))
         }
         // The icons line up with the edge of the grid, not their touch targets.
-        val edge = if (isRound) 0.dp else (ActionButtonSize - ActionIconSize) / 2
-        Row(Modifier.offset(x = edge), Arrangement.spacedBy(if (isRound) 10.dp else 0.dp)) {
-            if (look == ModularQsToolbarLook.END || look == ModularQsToolbarLook.TITLE) {
-                onEdit?.let { EditAction(it, isRound = false) }
+        val edge = if (isRound) 0.dp else (buttonSize.width - iconSize) / 2
+        val gap =
+            when {
+                isRound -> 10.dp
+                isHeader && !compact -> 4.dp
+                else -> 0.dp
             }
-            viewModel.settingsButtonViewModel
-                ?.takeIf { showSettings }
-                ?.let {
-                    ToolbarAction(it, isRound, Modifier.sysuiResTag("settings_button_container"))
+        Row(Modifier.offset(x = edge), Arrangement.spacedBy(gap)) {
+            val edit: @Composable () -> Unit = {
+                if (
+                    look == ModularQsToolbarLook.END ||
+                        look == ModularQsToolbarLook.TITLE ||
+                        look == ModularQsToolbarLook.CLOCK
+                ) {
+                    onEdit?.let { EditAction(it, isRound = false, buttonSize, iconSize) }
                 }
-            if (showPower) {
-                ToolbarAction(
-                    viewModel.powerButtonViewModel,
-                    isRound,
-                    Modifier.sysuiResTag("pm_lite"),
-                )
+            }
+            val settings: @Composable () -> Unit = {
+                viewModel.settingsButtonViewModel
+                    ?.takeIf { showSettings }
+                    ?.let {
+                        ToolbarAction(
+                            it,
+                            isRound,
+                            buttonSize,
+                            iconSize,
+                            Modifier.sysuiResTag("settings_button_container"),
+                        )
+                    }
+            }
+            val power: @Composable () -> Unit = {
+                if (showPower) {
+                    ToolbarAction(
+                        viewModel.powerButtonViewModel,
+                        isRound,
+                        buttonSize,
+                        iconSize,
+                        Modifier.sysuiResTag("pm_lite"),
+                    )
+                }
+            }
+            edit()
+            if (look == ModularQsToolbarLook.CLOCK) {
+                power()
+                settings()
+            } else {
+                settings()
+                power()
             }
             viewModel.userSwitcherViewModel?.let {
-                ToolbarAction(it, isRound, Modifier.sysuiResTag("multi_user_switch"))
+                ToolbarAction(
+                    it,
+                    isRound,
+                    buttonSize,
+                    iconSize,
+                    Modifier.sysuiResTag("multi_user_switch"),
+                )
             }
         }
     }
@@ -130,24 +216,45 @@ internal fun ModularQsSideToolbar(viewModel: ToolbarViewModel, modifier: Modifie
     val showPower by rememberSystemSettingEnabled(Settings.System.QS_FOOTER_SHOW_POWER_MENU)
     val showSettings by rememberSystemSettingEnabled(Settings.System.QS_FOOTER_SHOW_SETTINGS)
     val isRound = LocalModularQsLook.current.toolbar == ModularQsToolbarLook.ROUND
+    val buttonSize =
+        if (isRound) DpSize(RoundButtonSize, RoundButtonSize)
+        else DpSize(ActionButtonSize, ActionButtonSize)
     Column(
         modifier.width(ModularQsSideToolbarWidth),
         Arrangement.spacedBy(if (isRound) 10.dp else 0.dp),
         Alignment.CenterHorizontally,
     ) {
         if (showEdit && editViewModel.isEditButtonVisible) {
-            EditAction({ editViewModel.onButtonClick() }, isRound)
+            EditAction({ editViewModel.onButtonClick() }, isRound, buttonSize)
         }
         viewModel.settingsButtonViewModel
             ?.takeIf { showSettings }
             ?.let {
-                ToolbarAction(it, isRound, Modifier.sysuiResTag("settings_button_container"))
+                ToolbarAction(
+                    it,
+                    isRound,
+                    buttonSize,
+                    ActionIconSize,
+                    Modifier.sysuiResTag("settings_button_container"),
+                )
             }
         if (showPower) {
-            ToolbarAction(viewModel.powerButtonViewModel, isRound, Modifier.sysuiResTag("pm_lite"))
+            ToolbarAction(
+                viewModel.powerButtonViewModel,
+                isRound,
+                buttonSize,
+                ActionIconSize,
+                Modifier.sysuiResTag("pm_lite"),
+            )
         }
         viewModel.userSwitcherViewModel?.let {
-            ToolbarAction(it, isRound, Modifier.sysuiResTag("multi_user_switch"))
+            ToolbarAction(
+                it,
+                isRound,
+                buttonSize,
+                ActionIconSize,
+                Modifier.sysuiResTag("multi_user_switch"),
+            )
         }
     }
 }
@@ -184,9 +291,21 @@ private fun EditIcon(size: Dp) {
 }
 
 @Composable
-private fun EditAction(onClick: () -> Unit, isRound: Boolean) {
-    ActionButton({ onClick() }, null, isRound, Modifier.sysuiResTag("qs_edit_mode_button")) {
-        EditIcon(22.dp)
+private fun EditAction(
+    onClick: () -> Unit,
+    isRound: Boolean,
+    size: DpSize,
+    iconSize: Dp = ActionIconSize,
+) {
+    ActionButton(
+        { onClick() },
+        null,
+        isRound,
+        size,
+        Modifier.sysuiResTag("qs_edit_mode_button"),
+    ) {
+        // The pencil fills more of its box than the other icons.
+        EditIcon(iconSize - 2.dp)
     }
 }
 
@@ -194,9 +313,11 @@ private fun EditAction(onClick: () -> Unit, isRound: Boolean) {
 private fun ToolbarAction(
     model: FooterActionsButtonViewModel,
     isRound: Boolean,
+    size: DpSize,
+    iconSize: Dp,
     modifier: Modifier = Modifier,
 ) {
-    ActionButton(model.onClick, model.onLongClick, isRound, modifier) {
+    ActionButton(model.onClick, model.onLongClick, isRound, size, modifier) {
         when (val icon = model.icon) {
             // The picture of the user keeps its colors.
             is IconModel.Loaded -> {
@@ -204,14 +325,14 @@ private fun ToolbarAction(
                 Image(
                     picture,
                     contentDescription = icon.contentDescription?.load(),
-                    modifier = Modifier.size(ActionIconSize).clip(CircleShape),
+                    modifier = Modifier.size(iconSize).clip(CircleShape),
                 )
             }
             is IconModel.Resource ->
                 SystemUiIcon(
                     icon = icon,
                     tint = ModularQsColors.onPanel(),
-                    modifier = Modifier.size(ActionIconSize),
+                    modifier = Modifier.size(iconSize),
                 )
         }
     }
@@ -222,6 +343,7 @@ private fun ActionButton(
     onClick: (SystemUiExpandable) -> Unit,
     onLongClick: ((SystemUiExpandable) -> Unit)?,
     isRound: Boolean,
+    size: DpSize,
     modifier: Modifier = Modifier,
     icon: @Composable () -> Unit,
 ) {
@@ -235,12 +357,9 @@ private fun ActionButton(
         onLongClick = onLongClick,
         modifier = if (isRound) modifier.modularSurface(CircleShape).then(light) else modifier,
         useModifierBasedImplementation = true,
-        defaultMinSize = !isRound,
+        defaultMinSize = !isRound && size.width >= ActionButtonSize,
     ) {
-        Box(
-            Modifier.size(if (isRound) RoundButtonSize else ActionButtonSize),
-            contentAlignment = Alignment.Center,
-        ) {
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             icon()
         }
     }

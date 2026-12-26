@@ -78,6 +78,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.DeviceFontFamilyName
 import androidx.compose.ui.text.font.Font
@@ -212,7 +214,9 @@ fun ContentScope.CollapsedShadeHeader(
     viewModel: ShadeHeaderViewModel,
     isSplitShade: Boolean,
     modifier: Modifier = Modifier,
+    clockAlpha: () -> Float = { 1f },
 ) {
+    val clockHidden by remember(clockAlpha) { derivedStateOf { clockAlpha() <= 0f } }
     val cutoutLocation = LocalDisplayCutout.current().location
     val minHorizontalPadding = ShadeHeader.Dimensions.MinHorizontalPadding
     val roundedCornerPadding = dimensionResource(R.dimen.rounded_corner_content_padding)
@@ -270,10 +274,11 @@ fun ContentScope.CollapsedShadeHeader(
                 }
                 Clock(
                     viewModel = viewModel,
-                    onClick = viewModel::onClockClicked,
+                    onClick = viewModel::onClockClicked.takeUnless { clockHidden },
                     textColor = textColor,
                     modifier =
                         Modifier.sysuiResTag("expanded_header_clock")
+                            .clockFade(clockAlpha, clockHidden)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .wrapContentSize(Alignment.CenterStart),
                 )
@@ -284,7 +289,9 @@ fun ContentScope.CollapsedShadeHeader(
                     modifier =
                         Modifier.element(ShadeHeader.Elements.CollapsedContentStart)
                             .weight(1f, fill = false)
+                            .clockFade(clockAlpha, clockHidden)
                             .clickable(
+                                enabled = !clockHidden,
                                 interactionSource = null,
                                 indication = null,
                                 onClick = viewModel::onDateClicked,
@@ -363,7 +370,9 @@ fun ContentScope.CollapsedShadeHeader(
 fun ContentScope.ExpandedShadeHeader(
     viewModel: ShadeHeaderViewModel,
     modifier: Modifier = Modifier,
+    clockAlpha: () -> Float = { 1f },
 ) {
+    val clockHidden by remember(clockAlpha) { derivedStateOf { clockAlpha() <= 0f } }
     val useExpandedFormat by remember { derivedStateOf { shouldUseExpandedFormat(layoutState) } }
 
     val textColor = ShadeHeader.Colors.textColor
@@ -410,11 +419,12 @@ fun ContentScope.ExpandedShadeHeader(
                             {
                                 Clock(
                                     viewModel = viewModel,
-                                    onClick = viewModel::onClockClicked,
+                                    onClick = viewModel::onClockClicked.takeUnless { clockHidden },
                                     scale = CLOCK_SCALING_FACTOR,
                                     textColor = textColor,
                                     modifier =
                                         Modifier.sysuiResTag("expanded_header_clock")
+                                            .clockFade(clockAlpha, clockHidden)
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .wrapContentSize(Alignment.CenterStart),
                                 )
@@ -515,20 +525,23 @@ fun ContentScope.ExpandedShadeHeader(
                             )
                             Clock(
                                 viewModel = viewModel,
-                                onClick = viewModel::onClockClicked,
+                                onClick = viewModel::onClockClicked.takeUnless { clockHidden },
                                 scale = CLOCK_SCALING_FACTOR,
                                 textColor = textColor,
-                                modifier = Modifier.sysuiResTag("expanded_header_clock"),
+                                modifier =
+                                    Modifier.sysuiResTag("expanded_header_clock")
+                                        .clockFade(clockAlpha, clockHidden),
                             )
                         }
                     } else {
                         Clock(
                             viewModel = viewModel,
-                            onClick = viewModel::onClockClicked,
+                            onClick = viewModel::onClockClicked.takeUnless { clockHidden },
                             scale = CLOCK_SCALING_FACTOR,
                             textColor = textColor,
                             modifier =
                                 Modifier.sysuiResTag("expanded_header_clock")
+                                    .clockFade(clockAlpha, clockHidden)
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .wrapContentSize(Alignment.CenterStart),
                         )
@@ -546,7 +559,9 @@ fun ContentScope.ExpandedShadeHeader(
                     textColor = textColor,
                     modifier =
                         Modifier.sysuiResTag("expanded_shade_header_day_date")
+                            .clockFade(clockAlpha, clockHidden)
                             .clickable(
+                                enabled = !clockHidden,
                                 interactionSource = null,
                                 indication = null,
                                 onClick = viewModel::onDateClicked,
@@ -575,6 +590,11 @@ fun ContentScope.ExpandedShadeHeader(
         }
     }
 }
+
+/** Fades the time and date of a header out, for while the panel below has its own. */
+private fun Modifier.clockFade(alpha: () -> Float, hidden: Boolean): Modifier =
+    graphicsLayer { this.alpha = alpha() }
+        .thenIf(hidden) { Modifier.clearAndSetSemantics { hideFromAccessibility() } }
 
 /**
  * The status bar that appears above both the Notifications and Quick Settings shade overlays when

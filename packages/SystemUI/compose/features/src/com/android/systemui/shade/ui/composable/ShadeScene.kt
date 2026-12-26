@@ -130,6 +130,8 @@ import com.android.systemui.notifications.ui.composable.rawYSpaceInWindow
 import com.android.systemui.notifications.ui.modifier.drawPunchHole
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.footer.ui.compose.FooterActionsWithAnimatedVisibility
+import com.android.systemui.qs.panels.ui.compose.headerClockAlpha
+import com.android.systemui.qs.panels.ui.compose.quickSettingsProgress
 import com.android.systemui.qs.panels.shared.flags.QsLayoutMode
 import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
@@ -498,6 +500,18 @@ private fun ContentScope.SingleShade(
                     viewModel = headerViewModel,
                     isSplitShade = false,
                     modifier = Modifier.element(Shade.Elements.ShadeHeader),
+                    clockAlpha = {
+                        if (modularPanel?.hasClock == true) {
+                            headerClockAlpha(
+                                quickSettingsProgress(
+                                    layoutState.currentTransition,
+                                    inQuickSettings = false,
+                                )
+                            )
+                        } else {
+                            1f
+                        }
+                    },
                 )
             },
             mediaAndQqsHeader = {
@@ -998,9 +1012,15 @@ private fun ContentScope.SplitShade(
         QsHeaderImageLayer(headerViewModel.qsHeaderImageInteractor)
 
         Column(modifier = Modifier.fillMaxSize()) {
+            // The panel beside the notifications has the time itself, but not its editor.
+            val panelHasClock =
+                viewModel.isQsEnabled &&
+                    modularPanel?.hasClock == true &&
+                    !qsContainerViewModel.isEditing
             CollapsedShadeHeader(
                 viewModel = headerViewModel,
                 isSplitShade = true,
+                clockAlpha = { if (panelHasClock) 0f else 1f },
                 modifier =
                     // unfoldTranslationXForStartSide may be updated every frame, so only read value
                     // in the layout phase by using lambda.
@@ -1091,6 +1111,7 @@ private fun ContentScope.SplitShade(
                                                     ModularQsGrid(
                                                         panel = modularPanel,
                                                         containerViewModel = qsContainerViewModel,
+                                                        clockAlpha = { 1f },
                                                     )
                                                 } else {
                                                     QuickSettingsContent(

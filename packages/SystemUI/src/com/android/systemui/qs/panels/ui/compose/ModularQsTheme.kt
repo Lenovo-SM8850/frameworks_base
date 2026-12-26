@@ -79,6 +79,8 @@ enum class ModularQsToolbarLook {
     END,
     /** The name of the panel at the start and everything else at the end. */
     TITLE,
+    /** The time and date, then edit, power, settings and user: One UI. */
+    CLOCK,
 }
 
 /** Sizes and shapes of a style, as they are on a phone that is 412dp wide. */
@@ -197,7 +199,7 @@ private val OneUiLook =
         pillStartPadding = 14.dp,
         roundSliderFill = true,
         waveProgress = true,
-        toolbar = ModularQsToolbarLook.END,
+        toolbar = ModularQsToolbarLook.CLOCK,
     )
 
 private val LocalModularQsPalette = staticCompositionLocalOf<ModularQsPalette?> { null }

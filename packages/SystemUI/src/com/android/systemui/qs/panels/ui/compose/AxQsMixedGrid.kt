@@ -89,6 +89,7 @@ import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.Au
  *
  * @param compact whether these are the rows above the notifications of the combined shade
  * @param inset the space that the host already leaves at each side
+ * @param clock the time and date for the row above the tiles, null where the panel has none
  */
 @Composable
 internal fun ContentScope.AxQsMixedGrid(
@@ -104,6 +105,7 @@ internal fun ContentScope.AxQsMixedGrid(
     compact: Boolean,
     listening: () -> Boolean,
     inset: Dp,
+    clock: (@Composable (Modifier) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val values = LinkedHashMap<String, AxQsGridValue>()
@@ -276,6 +278,8 @@ internal fun ContentScope.AxQsMixedGrid(
     val look = LocalModularQsLook.current
     BoxWithConstraints(modifier.fillMaxWidth()) {
         if (!axQsViewModel.isLargeScreen && maxWidth + inset * 2 >= WideMinWidth) {
+            // The time and date take a row above the grid, with the buttons.
+            val hasHeader = look.toolbar == ModularQsToolbarLook.CLOCK && clock != null
             if (compact) {
                 AxQsWideCompactGrid(
                     width = maxWidth,
@@ -286,6 +290,12 @@ internal fun ContentScope.AxQsMixedGrid(
                 )
             } else {
                 AxQsWideGrid(
+                    header =
+                        if (hasHeader) {
+                            { ModularQsToolbar(toolbarViewModel, clock, Modifier.fillMaxWidth()) }
+                        } else {
+                            null
+                        },
                     width = maxWidth,
                     controlItems = controlItems,
                     controlColumns = controlColumns,
@@ -367,7 +377,11 @@ internal fun ContentScope.AxQsMixedGrid(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (!compact) {
-                ModularQsToolbar(toolbarViewModel, Modifier.width(max(controlWidth, tileWidth)))
+                ModularQsToolbar(
+                    viewModel = toolbarViewModel,
+                    clock = clock,
+                    modifier = Modifier.width(max(controlWidth, tileWidth)),
+                )
                 // The media control in the grid takes over when it was added to it.
                 if (
                     AxQsControl.MEDIA.id !in controlIds &&
@@ -437,6 +451,7 @@ internal fun ContentScope.AxQsMixedGrid(
  */
 @Composable
 private fun AxQsWideGrid(
+    header: (@Composable () -> Unit)?,
     width: Dp,
     controlItems: List<AxQsGridItem<AxQsGridValue>>,
     controlColumns: Int,
@@ -468,10 +483,11 @@ private fun AxQsWideGrid(
             cardItems.isNotEmpty() -> controlColumns
             else -> tileColumns
         }
-    val gaps = PaneSpacing + if (sideBySide) PaneSpacing else 0.dp
+    val toolbarWidth = if (header == null) ModularQsSideToolbarWidth + PaneSpacing else 0.dp
+    val gap = if (sideBySide) PaneSpacing else 0.dp
     val cellWidth =
         wideCellWidth(
-            width = width - ModularQsSideToolbarWidth - gaps,
+            width = width - toolbarWidth - gap,
             columns = columns + otherColumns,
             spacings = columns - 1 + (otherColumns - 1).coerceAtLeast(0),
             spacing = spacing,
@@ -506,26 +522,29 @@ private fun AxQsWideGrid(
             },
         )
     }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(PaneSpacing, Alignment.CenterHorizontally),
-    ) {
-        toolbar()
-        Column(
-            modifier = Modifier.width(cellWidth * columns + spacing * (columns - 1)),
-            verticalArrangement = Arrangement.spacedBy(spacing),
+    Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+        header?.invoke()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(PaneSpacing, Alignment.CenterHorizontally),
         ) {
-            media()
-            if (sideBySide) {
-                controls(sideControls)
-            } else {
-                if (orderedItems.isNotEmpty()) controls(orderedItems)
-                if (tileItems.isNotEmpty()) tiles(tileColumns * 2)
+            if (header == null) toolbar()
+            Column(
+                modifier = Modifier.width(cellWidth * columns + spacing * (columns - 1)),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                media()
+                if (sideBySide) {
+                    controls(sideControls)
+                } else {
+                    if (orderedItems.isNotEmpty()) controls(orderedItems)
+                    if (tileItems.isNotEmpty()) tiles(tileColumns * 2)
+                }
             }
-        }
-        if (sideBySide) {
-            Box(Modifier.width(cellWidth * otherColumns + spacing * (otherColumns - 1))) {
-                if (cardItems.isNotEmpty()) controls(cardItems) else tiles(tileColumns)
+            if (sideBySide) {
+                Box(Modifier.width(cellWidth * otherColumns + spacing * (otherColumns - 1))) {
+                    if (cardItems.isNotEmpty()) controls(cardItems) else tiles(tileColumns)
+                }
             }
         }
     }
