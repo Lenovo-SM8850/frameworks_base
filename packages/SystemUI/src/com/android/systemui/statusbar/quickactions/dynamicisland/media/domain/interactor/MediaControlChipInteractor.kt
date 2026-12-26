@@ -143,6 +143,10 @@ constructor(
                 updateDynamicIslandState()
             }
         }
+    private val userChangedListener =
+        object : NotificationLockscreenUserManager.UserChangedListener {
+            override fun onUserChanged(userId: Int) = updateDynamicIslandState()
+        }
 
     private val mediaControlState: Flow<MediaControlState> = snapshotFlow {
         mediaRepository.currentMedia.firstOrNull { it.isActive }?.toMediaControlState(
@@ -335,6 +339,7 @@ constructor(
             dynamicIslandObserver,
             UserHandle.USER_ALL,
         )
+        lockscreenUserManager.addUserChangedListener(userChangedListener)
         updateDynamicIslandState()
         isEnabled.value = true
         setupLyricsWorker()

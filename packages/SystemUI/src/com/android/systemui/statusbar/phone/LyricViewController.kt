@@ -96,9 +96,6 @@ abstract class LyricViewController(
                 }
             }
         }
-
-        Dependency.get(DarkIconDispatcher::class.java).addDarkReceiver(this)
-        Dependency.get(NotificationListener::class.java).addNotificationHandler(this)
     }
 
     private var lyricsCallbackRegistered = false
@@ -165,11 +162,23 @@ abstract class LyricViewController(
 
     override fun onNotificationsInitialized() {}
 
-    fun destroy() {
+    /** Starts listening, for as long as the status bar view is attached. */
+    fun startListening() {
+        Dependency.get(DarkIconDispatcher::class.java).addDarkReceiver(this)
+        Dependency.get(NotificationListener::class.java).addNotificationHandler(this)
+    }
+
+    /** Releases every registration, so a removed status bar view is not kept alive. */
+    fun stopListening() {
+        Dependency.get(DarkIconDispatcher::class.java).removeDarkReceiver(this)
+        Dependency.get(NotificationListener::class.java).removeNotificationHandler(this)
         if (lyricsCallbackRegistered) {
             lyricsCallbackRegistered = false
             lyricsFetcher.removeCallback(lyricsCallback)
         }
+        // Nothing would clear a line shown now. Synced lyrics replay to the next callback.
+        mediaLyricsActive = false
+        stopLyric()
     }
 
     fun startLyric() {

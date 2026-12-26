@@ -34,6 +34,7 @@ import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInterac
 import com.android.systemui.keyguard.shared.model.KeyguardState
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.settings.UserTracker
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.shared.system.ActivityManagerWrapper
 import com.android.systemui.shared.system.TaskStackChangeListener
@@ -76,6 +77,7 @@ class StatusBarPopupChipsViewModel
 constructor(
     @Assisted private val displayId: Int,
     @Application private val context: Context,
+    private val userTracker: UserTracker,
     private val keyguardTransitionInteractor: KeyguardTransitionInteractor,
     private val shadeInteractor: ShadeInteractor,
     private val homeStatusBarVisibilityInteractor: HomeStatusBarVisibilityInteractor,
@@ -121,6 +123,13 @@ constructor(
                 if (!isDynamicIslandEnabled || (isForLockscreen && !isLockscreenEnabled)) {
                     currentShownPopupChipId = null
                 }
+            }
+        }
+
+    private val userCallback =
+        object : UserTracker.Callback {
+            override fun onUserChanged(newUser: Int, userContext: Context) {
+                dynamicIslandObserver.onChange(false)
             }
         }
 
@@ -502,6 +511,7 @@ constructor(
                 dynamicIslandObserver,
                 UserHandle.USER_ALL,
             )
+            userTracker.addCallback(userCallback, context.mainExecutor)
             dynamicIslandObserver.onChange(false)
 
             TaskStackChangeListeners.getInstance().registerTaskStackListener(taskStackListener)
@@ -604,6 +614,7 @@ constructor(
             } finally {
                 callState.remove(canShowCallFrom)
                 context.contentResolver.unregisterContentObserver(dynamicIslandObserver)
+                userTracker.removeCallback(userCallback)
                 TaskStackChangeListeners.getInstance().unregisterTaskStackListener(taskStackListener)
             }
         }

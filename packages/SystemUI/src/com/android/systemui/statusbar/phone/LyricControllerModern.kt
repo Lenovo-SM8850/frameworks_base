@@ -55,6 +55,7 @@ class LyricControllerModern(
             return
         }
 
+        startListening()
         settingsObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
                 val enabled = Settings.Secure.getIntForUser(
@@ -89,7 +90,7 @@ class LyricControllerModern(
             context.contentResolver.unregisterContentObserver(it)
             settingsObserver = null
         }
-        destroy()
+        stopListening()
     }
 
     fun updateVisibility(

@@ -23,6 +23,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
+import com.android.systemui.Dependency
+import com.android.systemui.settings.UserTracker
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -102,42 +104,16 @@ object DynamicIslandFeatureSettings {
     }
 
     fun observeDynamicIslandPopupColorMode(context: Context): Flow<Int> =
-        callbackFlow {
-            val observer =
-                object : ContentObserver(Handler(Looper.getMainLooper())) {
-                    override fun onChange(selfChange: Boolean) {
-                        trySend(context.contentResolver.readDynamicIslandPopupColorMode())
-                    }
-                }
-            context.contentResolver.registerContentObserver(
-                Settings.System.getUriFor(POPUP_COLOR_MODE),
-                false,
-                observer,
-                UserHandle.USER_ALL,
-            )
-            trySend(context.contentResolver.readDynamicIslandPopupColorMode())
-            awaitClose { context.contentResolver.unregisterContentObserver(observer) }
+        observeSetting(context, POPUP_COLOR_MODE) {
+            context.contentResolver.readDynamicIslandPopupColorMode()
         }
 
     fun ContentResolver.readDynamicIslandInt(key: String, defaultValue: Int): Int =
         Settings.System.getIntForUser(this, key, defaultValue, UserHandle.USER_CURRENT)
 
     fun observeDynamicIslandInt(context: Context, key: String, defaultValue: Int): Flow<Int> =
-        callbackFlow {
-            val observer =
-                object : ContentObserver(Handler(Looper.getMainLooper())) {
-                    override fun onChange(selfChange: Boolean) {
-                        trySend(context.contentResolver.readDynamicIslandInt(key, defaultValue))
-                    }
-                }
-            context.contentResolver.registerContentObserver(
-                Settings.System.getUriFor(key),
-                false,
-                observer,
-                UserHandle.USER_ALL,
-            )
-            trySend(context.contentResolver.readDynamicIslandInt(key, defaultValue))
-            awaitClose { context.contentResolver.unregisterContentObserver(observer) }
+        observeSetting(context, key) {
+            context.contentResolver.readDynamicIslandInt(key, defaultValue)
         }
 
     fun ContentResolver.readDynamicIslandFeatureEnabled(
@@ -176,27 +152,8 @@ object DynamicIslandFeatureSettings {
         key: String,
         defaultValue: Boolean = true,
     ): Flow<Boolean> =
-        callbackFlow {
-            val observer =
-                object : ContentObserver(Handler(Looper.getMainLooper())) {
-                    override fun onChange(selfChange: Boolean) {
-                        trySend(
-                            context.contentResolver.readDynamicIslandFeatureEnabled(
-                                key,
-                                defaultValue,
-                            )
-                        )
-                    }
-                }
-
-            context.contentResolver.registerContentObserver(
-                Settings.System.getUriFor(key),
-                false,
-                observer,
-                UserHandle.USER_ALL,
-            )
-            trySend(context.contentResolver.readDynamicIslandFeatureEnabled(key, defaultValue))
-            awaitClose { context.contentResolver.unregisterContentObserver(observer) }
+        observeSetting(context, key) {
+            context.contentResolver.readDynamicIslandFeatureEnabled(key, defaultValue)
         }
 
     /** Whether the island is on and shows what [key] stands for, so a stock chip need not. */
@@ -216,21 +173,35 @@ object DynamicIslandFeatureSettings {
         context: Context,
         key: String,
     ): Flow<Float> =
+        observeSetting(context, key) { context.contentResolver.readDynamicIslandScale(key) }
+
+    /** Emits [read] at once, and again when the setting [key] or the current user changes. */
+    private fun <T> observeSetting(context: Context, key: String, read: () -> T): Flow<T> =
         callbackFlow {
+            val userTracker = Dependency.get(UserTracker::class.java)
             val observer =
                 object : ContentObserver(Handler(Looper.getMainLooper())) {
                     override fun onChange(selfChange: Boolean) {
-                        trySend(context.contentResolver.readDynamicIslandScale(key))
+                        trySend(read())
                     }
                 }
-
+            val userCallback =
+                object : UserTracker.Callback {
+                    override fun onUserChanged(newUser: Int, userContext: Context) {
+                        trySend(read())
+                    }
+                }
             context.contentResolver.registerContentObserver(
                 Settings.System.getUriFor(key),
                 false,
                 observer,
                 UserHandle.USER_ALL,
             )
-            trySend(context.contentResolver.readDynamicIslandScale(key))
-            awaitClose { context.contentResolver.unregisterContentObserver(observer) }
+            userTracker.addCallback(userCallback, context.mainExecutor)
+            trySend(read())
+            awaitClose {
+                context.contentResolver.unregisterContentObserver(observer)
+                userTracker.removeCallback(userCallback)
+            }
         }
 }

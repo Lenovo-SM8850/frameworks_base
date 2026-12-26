@@ -18,6 +18,7 @@ package com.android.systemui.statusbar.pipeline.shared.ui.binder
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.content.Context
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Handler
@@ -35,6 +36,7 @@ import com.android.systemui.clock.ClockModernization
 import com.android.systemui.display.dagger.PerDisplaySingleton
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.res.R
+import com.android.systemui.settings.UserTracker
 import com.android.systemui.statusbar.chips.mediaprojection.domain.model.MediaProjectionStopDialogModel
 import com.android.systemui.statusbar.events.shared.model.SystemEventAnimationState
 import com.android.systemui.statusbar.events.shared.model.SystemEventAnimationState.AnimatingIn
@@ -74,7 +76,8 @@ interface HomeStatusBarViewBinder {
 }
 
 @PerDisplaySingleton
-class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinder {
+class HomeStatusBarViewBinderImpl @Inject constructor(private val userTracker: UserTracker) :
+    HomeStatusBarViewBinder {
     private data class Padding(
         val start: Int, val top: Int, val end: Int, val bottom: Int,
     )
@@ -335,12 +338,20 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                 )
                             }
                         }
+                    val userCallback =
+                        object : UserTracker.Callback {
+                            override fun onUserChanged(newUser: Int, userContext: Context) {
+                                lyricContentObserver.onChange(false, lyricEnabledUri)
+                            }
+                        }
+                    lyricView.startListening()
                     context.contentResolver.registerContentObserver(
                         lyricEnabledUri,
                         false,
                         lyricContentObserver,
                         UserHandle.USER_ALL,
                     )
+                    userTracker.addCallback(userCallback, context.mainExecutor)
                     lyricContentObserver.onChange(false, lyricEnabledUri)
                     try {
                         awaitCancellation()
@@ -348,6 +359,8 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                         runCatching {
                             context.contentResolver.unregisterContentObserver(lyricContentObserver)
                         }
+                        userTracker.removeCallback(userCallback)
+                        lyricView.stopListening()
                     }
                 }
 

@@ -31,6 +31,7 @@ import com.android.systemui.launcherProxyService
 import com.android.systemui.log.logBufferFactory
 import com.android.systemui.log.table.tableLogBufferFactory
 import com.android.systemui.scene.domain.interactor.sceneInteractor
+import com.android.systemui.settings.userTracker
 import com.android.systemui.shade.display.domain.interactor.shadeExpansionTargetDisplayInteractor
 import com.android.systemui.shade.domain.interactor.displayAwareShadeElementToggleInteractor
 import com.android.systemui.shade.domain.interactor.notificationElement
@@ -69,7 +70,7 @@ import com.android.systemui.user.domain.interactor.userLogoutInteractor
 import com.android.systemui.wmshell.shellInterface
 
 var Kosmos.homeStatusBarViewBinder: HomeStatusBarViewBinder by Kosmos.Fixture {
-    HomeStatusBarViewBinderImpl()
+    HomeStatusBarViewBinderImpl(userTracker)
 }
 
 var Kosmos.homeStatusBarViewModel: HomeStatusBarViewModel by Kosmos.Fixture {

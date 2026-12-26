@@ -18,22 +18,17 @@ package com.android.systemui.statusbar.quickactions.dynamicisland.media
 
 import com.android.systemui.CoreStartable
 import com.android.systemui.dagger.SysUISingleton
-import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.statusbar.quickactions.dynamicisland.media.domain.interactor.MediaControlChipInteractor
 import javax.inject.Inject
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 
 /** A [CoreStartable] that initializes and starts the media control chip functionality. */
 @SysUISingleton
 class MediaControlChipStartable
 @Inject
-constructor(
-    @Background val bgScope: CoroutineScope,
-    private val mediaControlChipInteractor: MediaControlChipInteractor,
-) : CoreStartable {
+constructor(private val mediaControlChipInteractor: MediaControlChipInteractor) : CoreStartable {
 
     override fun start() {
-        bgScope.launch { mediaControlChipInteractor.initialize() }
+        // Registers a user listener, whose list is only safe to change on the main thread.
+        mediaControlChipInteractor.initialize()
     }
 }
