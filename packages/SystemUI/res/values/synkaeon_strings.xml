@@ -370,6 +370,8 @@
     <string name="modular_qs_connectivity">Connections</string>
     <string name="modular_qs_devices">My devices</string>
     <string name="modular_qs_tiles">Tiles</string>
+    <!-- Shown in the tile card of the modular Quick Settings panel without tiles [CHAR LIMIT=30] -->
+    <string name="modular_qs_tiles_empty">No tiles</string>
     <string name="harmony_control_centre">Control Centre</string>
     <!-- Label of the Media tile in Quick Settings, which plays and pauses the music. [CHAR LIMIT=20] -->
     <string name="qs_media_tile_label">Media</string>

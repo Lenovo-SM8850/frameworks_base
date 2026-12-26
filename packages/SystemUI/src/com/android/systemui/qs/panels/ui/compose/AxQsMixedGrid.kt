@@ -115,6 +115,7 @@ internal fun ContentScope.AxQsMixedGrid(
     val showTileLabels = axQsViewModel.showTileLabels()
     val controlPositions = axQsViewModel.controlPositions()
     val tileSpecs = tiles.map { it.spec.spec }
+    val tileArea = rememberTileAreaState(controlColumns, listening())
     val controlIds =
         axQsViewModel.orderedIds(
             layout = layout,
@@ -188,10 +189,11 @@ internal fun ContentScope.AxQsMixedGrid(
             .takeIf { AxQsControl.CONNECTIVITY.id in controlIds }
             .orEmpty()
     val bluetoothTile = tiles.firstOrNull { it.spec.spec == BLUETOOTH_TILE_SPEC }
+    // The area of the tiles card listens for its tiles itself.
+    // The wide layout can have more controls in the rows above the notifications.
+    val gridItems = allControlItems + tileItems.takeUnless { hasTilesCard }.orEmpty()
     val visibleTiles =
-        // The wide layout can have more in the rows above the notifications.
-        ((allControlItems + tileItems).mapNotNull { (it.value as? AxQsGridValue.Tile)?.viewModel } +
-                connectivityTiles)
+        (gridItems.mapNotNull { (it.value as? AxQsGridValue.Tile)?.viewModel } + connectivityTiles)
             .distinct()
 
     // An element that is not placed yet in a transition is not drawn, and neither is its glass.
@@ -217,7 +219,8 @@ internal fun ContentScope.AxQsMixedGrid(
             }
         }
     }
-    val itemContent: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit = { item ->
+    @Composable
+    fun ItemContent(item: AxQsGridItem<AxQsGridValue>, areaMetrics: TileAreaMetrics?) {
         when (val value = item.value) {
             is AxQsGridValue.Tile -> tileContent(item)
             is AxQsGridValue.Control -> {
@@ -231,10 +234,22 @@ internal fun ContentScope.AxQsMixedGrid(
                             mediaViewModelFactory = mediaViewModelFactory,
                             brightnessSliderViewModel = brightnessSliderViewModel,
                             volumeSliderViewModel = volumeSliderViewModel,
-                            verticalSliderStyle = axQsViewModel.verticalSliderStyle(value.control),
+                            verticalSliderStyle =
+                                axQsViewModel.verticalSliderStyle(value.control),
                             connectivityTiles = connectivityTiles,
                             onDevicesClick = { bluetoothTile?.mainClick(null) },
-                            tilesCard = { ModularTilesCard(tileItems, content = tileContent) },
+                            tilesCard = {
+                                areaMetrics?.let {
+                                    TileArea(
+                                        items = tileItems,
+                                        state = tileArea,
+                                        metrics = it,
+                                        openable = !compact,
+                                        listening = listening,
+                                        content = { ItemContent(it, null) },
+                                    )
+                                }
+                            },
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -247,13 +262,20 @@ internal fun ContentScope.AxQsMixedGrid(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         if (!axQsViewModel.isLargeScreen && maxWidth + inset * 2 >= WideMinWidth) {
             if (compact) {
-                AxQsWideCompactGrid(maxWidth, allControlItems, controlColumns, itemContent)
+                AxQsWideCompactGrid(
+                    width = maxWidth,
+                    controlItems = allControlItems,
+                    controlColumns = controlColumns,
+                    tileCount = tileItems.size,
+                    content = { item, metrics -> ItemContent(item, metrics) },
+                )
             } else {
                 AxQsWideGrid(
                     width = maxWidth,
                     controlItems = controlItems,
                     controlColumns = controlColumns,
                     tileItems = tileItems.takeUnless { hasTilesCard }.orEmpty(),
+                    tileCount = tileItems.size,
                     tileColumns = tileColumns,
                     tileRows = axQsViewModel.style.tileRows,
                     showTileLabels = showTileLabels,
@@ -273,7 +295,8 @@ internal fun ContentScope.AxQsMixedGrid(
                             )
                         }
                     },
-                    content = itemContent,
+                    growth = tileArea::growth,
+                    content = { item, metrics -> ItemContent(item, metrics) },
                 )
             }
             return@BoxWithConstraints
@@ -309,6 +332,18 @@ internal fun ContentScope.AxQsMixedGrid(
             } else {
                 tileSize
             }
+        val areaMetrics =
+            controlItems
+                .firstOrNull { it.id == AxQsControl.TILES.id }
+                ?.let {
+                    rememberTileAreaMetrics(
+                        span = it.span,
+                        count = tileItems.size,
+                        cellWidth = axQsGridCellWidth(controlWidth, controlColumns, spacing),
+                        rowHeight = rowHeight,
+                        spacing = spacing,
+                    )
+                }
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = sidePadding),
             verticalArrangement = Arrangement.spacedBy(spacing),
@@ -337,7 +372,8 @@ internal fun ContentScope.AxQsMixedGrid(
                     rowHeight = rowHeight,
                     spacing = spacing,
                     modifier = Modifier.width(controlWidth),
-                    content = itemContent,
+                    growth = areaMetrics?.takeUnless { compact }?.let(tileArea::growth),
+                    content = { ItemContent(it, areaMetrics) },
                 )
             }
             if (tileItems.isNotEmpty() && !hasTilesCard) {
@@ -352,7 +388,7 @@ internal fun ContentScope.AxQsMixedGrid(
                     fit = LocalQsGridFit.current.takeUnless { compact },
                     storedRows = axQsViewModel.storedRows,
                     onRowsFit = axQsViewModel::recordFitRows,
-                    content = itemContent,
+                    content = { ItemContent(it, null) },
                     label = { item ->
                         (item.value as? AxQsGridValue.Tile)?.let { AxTileGridLabel(it.viewModel, item.span) }
                     },
@@ -385,12 +421,14 @@ private fun AxQsWideGrid(
     controlItems: List<AxQsGridItem<AxQsGridValue>>,
     controlColumns: Int,
     tileItems: List<AxQsGridItem<AxQsGridValue>>,
+    tileCount: Int,
     tileColumns: Int,
     tileRows: Int?,
     showTileLabels: Boolean,
     toolbar: @Composable () -> Unit,
     media: @Composable () -> Unit,
-    content: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit,
+    growth: (TileAreaMetrics) -> AxQsGridGrowth,
+    content: @Composable (AxQsGridItem<AxQsGridValue>, TileAreaMetrics?) -> Unit,
 ) {
     val spacing = AxTileDefaults.TileSpacing * LocalTileScale.current
     val orderedItems = axQsItemsInDisplayOrder(controlItems, controlColumns)
@@ -417,6 +455,7 @@ private fun AxQsWideGrid(
             spacing = spacing,
         )
     val rowHeight = cellWidth / LocalModularQsLook.current.cellAspect
+    val areaMetrics = cardItems.tileAreaMetrics(tileCount, cellWidth, rowHeight, spacing)
     val controls: @Composable (List<AxQsGridItem<AxQsGridValue>>) -> Unit = { items ->
         AxQsGrid(
             items = items,
@@ -424,7 +463,8 @@ private fun AxQsWideGrid(
             rowHeight = rowHeight,
             spacing = spacing,
             modifier = Modifier.fillMaxWidth(),
-            content = content,
+            growth = areaMetrics?.let(growth),
+            content = { content(it, areaMetrics) },
         )
     }
     val tiles: @Composable (Int) -> Unit = { columnCount ->
@@ -436,7 +476,7 @@ private fun AxQsWideGrid(
             showLabels = showTileLabels,
             circleCells = true,
             modifier = Modifier.fillMaxWidth(),
-            content = content,
+            content = { content(it, null) },
             label = { item ->
                 (item.value as? AxQsGridValue.Tile)?.let { AxTileGridLabel(it.viewModel, item.span) }
             },
@@ -473,7 +513,8 @@ private fun AxQsWideCompactGrid(
     width: Dp,
     controlItems: List<AxQsGridItem<AxQsGridValue>>,
     controlColumns: Int,
-    content: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit,
+    tileCount: Int,
+    content: @Composable (AxQsGridItem<AxQsGridValue>, TileAreaMetrics?) -> Unit,
 ) {
     val spacing = AxTileDefaults.TileSpacing * LocalTileScale.current
     val orderedItems = axQsItemsInDisplayOrder(controlItems, controlColumns)
@@ -489,17 +530,30 @@ private fun AxQsWideCompactGrid(
     if (items.isEmpty()) return
     val columns = items.maxOf { (it.position?.column ?: 0) + it.span.columns }
     val cellWidth = wideCellWidth(width, columns, columns - 1, spacing)
+    val rowHeight = cellWidth / LocalModularQsLook.current.cellAspect
+    val areaMetrics = items.tileAreaMetrics(tileCount, cellWidth, rowHeight, spacing)
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         AxQsGrid(
             items = items,
             columns = columns,
-            rowHeight = cellWidth / LocalModularQsLook.current.cellAspect,
+            rowHeight = rowHeight,
             spacing = spacing,
             modifier = Modifier.width(cellWidth * columns + spacing * (columns - 1)),
-            content = content,
+            content = { content(it, areaMetrics) },
         )
     }
 }
+
+/** The sizes for the area of the tiles card, null where the card is not among these. */
+@Composable
+private fun List<AxQsGridItem<AxQsGridValue>>.tileAreaMetrics(
+    count: Int,
+    cellWidth: Dp,
+    rowHeight: Dp,
+    spacing: Dp,
+): TileAreaMetrics? =
+    firstOrNull { it.id == AxQsControl.TILES.id }
+        ?.let { rememberTileAreaMetrics(it.span, count, cellWidth, rowHeight, spacing) }
 
 /** The width of a cell in landscape, at most that of a cell in portrait. */
 @Composable

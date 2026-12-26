@@ -14,13 +14,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,8 +35,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.android.systemui.common.ui.compose.PagerDots
-import com.android.systemui.qs.panels.shared.model.AxQsGridItem
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileLabelLineBreak
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toIconProvider
@@ -49,7 +43,7 @@ import com.android.systemui.res.R
 
 /** The background of a card with something in it that has a background of its own. */
 @Composable
-private fun Modifier.modularCard(shape: Shape): Modifier =
+internal fun Modifier.modularCard(shape: Shape): Modifier =
     modularSurface(shape).clip(shape).background(ModularQsColors.surface())
 
 /** Stands in for a control in the editor where the real one would be too small to make out. */
@@ -205,64 +199,3 @@ private fun ConnectivityRow(tile: TileViewModel, modifier: Modifier = Modifier) 
         }
     }
 }
-
-/** The tile grid as a card with pages of small circles, as many rows as fit its height. */
-@Composable
-internal fun <T> ModularTilesCard(
-    items: List<AxQsGridItem<T>>,
-    modifier: Modifier = Modifier,
-    content: @Composable (AxQsGridItem<T>) -> Unit,
-) {
-    val look = LocalModularQsLook.current
-    BoxWithConstraints(modifier.fillMaxSize().modularCard(look.cardShape)) {
-        val size = minOf(look.cardTileSize, maxHeight - CardPadding * 2).coerceAtLeast(0.dp)
-        val columns = look.cardTileColumns
-        val rows =
-            ((maxHeight - CardPadding * 2 - DotsHeight + CardGap) / (size + CardGap))
-                .toInt()
-                .coerceAtLeast(1)
-        val pages =
-            remember(items, columns, rows) {
-                items.chunked(columns * rows).ifEmpty { listOf(emptyList()) }
-            }
-        val pagerState = rememberPagerState { pages.size }
-        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-            Column(
-                modifier =
-                    Modifier.fillMaxHeight()
-                        .padding(horizontal = CardPadding)
-                        // The dots only take room from more than one row. A single row is
-                        // centered in the card and leaves enough of it free under it.
-                        .padding(bottom = if (rows > 1 && pages.size > 1) DotsHeight else 0.dp),
-                verticalArrangement = Arrangement.spacedBy(CardGap, Alignment.CenterVertically),
-            ) {
-                val filled = pages.getOrNull(page).orEmpty().chunked(columns)
-                // Every page has the same rows, so that they line up while swiping.
-                repeat(if (pages.size > 1) rows else filled.size) { index ->
-                    val row = filled.getOrNull(index).orEmpty()
-                    Row(Modifier.fillMaxWidth()) {
-                        repeat(columns) { column ->
-                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                Box(Modifier.size(size)) { row.getOrNull(column)?.let { content(it) } }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (pages.size > 1) {
-            PagerDots(
-                pagerState = pagerState,
-                activeColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .6f),
-                nonActiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .25f),
-                dotSize = 4.dp,
-                showArrows = false,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp),
-            )
-        }
-    }
-}
-
-private val CardPadding = 14.dp
-private val CardGap = 12.dp
-private val DotsHeight = 8.dp
