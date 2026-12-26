@@ -86,6 +86,7 @@ import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -655,20 +656,6 @@ private fun AxBrightnessSlider(
         animateFloatAsState(targetValue = value.toFloat(), label = "AxBrightnessSliderValue")
     val valueRange =
         viewModel.minBrightness.value.toFloat()..viewModel.maxBrightness.value.toFloat()
-    val percentage =
-        ((value - valueRange.start) * 100f / (valueRange.endInclusive - valueRange.start)).coerceIn(
-            0f,
-            100f,
-        )
-    val lookIcon = LocalModularQsLook.current.brightnessIcon
-    val iconRes =
-        if (lookIcon != null) {
-            lookIcon
-        } else if (viewModel.autoMode) {
-            R.drawable.ic_qs_brightness_auto_on
-        } else {
-            BrightnessSliderViewModel.getIconForPercentage(percentage)
-        }
     val interactionSource = remember { MutableInteractionSource() }
     val hapticsViewModel =
         rememberViewModel(traceName = "AxBrightnessSliderHaptics") {
@@ -781,11 +768,25 @@ private fun AxBrightnessSlider(
         verticalStyle = verticalStyle,
         trackBackgroundColor = if (mirrorInOverlay) mirrorBackgroundColor else Color.Transparent,
         icon = { iconModifier ->
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                modifier = iconModifier,
-            )
+            val lookIcon = LocalModularQsLook.current.brightnessIcon
+            if (lookIcon != null) {
+                Icon(
+                    painter = painterResource(lookIcon),
+                    contentDescription = null,
+                    modifier = iconModifier,
+                )
+            } else if (viewModel.autoMode) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_qs_brightness_auto_on),
+                    contentDescription = null,
+                    modifier = iconModifier,
+                )
+            } else {
+                AxBrightnessGlyph(
+                    level = { sliderGlyphLevel(animatedValue, valueRange) },
+                    modifier = iconModifier,
+                )
+            }
         },
         modifier =
             modifier
@@ -875,12 +876,43 @@ private fun AxVolumeSliderContent(
         )
 
     val details = LocalStyledPanelDetails.current
+    val look = LocalModularQsLook.current
     val output =
-        if (LocalModularQsLook.current.volumeOutputIcon) {
+        if (look.volumeOutputIcon) {
             rememberColorOSMediaOutput()
         } else {
             ColorOSMediaOutput.Other
         }
+    val iconRes = state.icon?.resId
+    // The call stream keeps its own icon, the ones of the panel style are for media.
+    val call = iconRes == R.drawable.ic_call
+    val muted =
+        state !is SliderState.Empty &&
+            (state.value <= state.valueRange.start || iconRes == R.drawable.ic_volume_off)
+    // Other routes and audio sharing have icons of their own.
+    val glyph =
+        when {
+            output != ColorOSMediaOutput.Other || look.volumeIcon != null -> null
+            iconRes == R.drawable.ic_music_note -> AxVolumeGlyphShape.NOTE
+            iconRes == R.drawable.ic_volume_on -> AxVolumeGlyphShape.SPEAKER
+            iconRes == R.drawable.ic_volume_off ->
+                if (booleanResource(R.bool.config_enableDesktopAudioUiCustomizations)) {
+                    AxVolumeGlyphShape.SPEAKER
+                } else {
+                    AxVolumeGlyphShape.NOTE
+                }
+            else -> null
+        }
+    val waves =
+        animateFloatAsState(
+            if (muted) {
+                0f
+            } else {
+                volumeGlyphWaves(sliderGlyphLevel(state.value, state.valueRange))
+            },
+            label = "AxVolumeSliderWaves",
+        )
+    val cross = animateFloatAsState(if (muted) 1f else 0f, label = "AxVolumeSliderCross")
 
     AxQsSlider(
         value = value,
@@ -900,13 +932,8 @@ private fun AxVolumeSliderContent(
         verticalStyle = verticalStyle,
         iconOnFill = ModularQsColors.palette.volumeIconOnFill,
         icon = { iconModifier ->
-            val look = LocalModularQsLook.current
-            val muted = state.value <= state.valueRange.start
-            // The call stream keeps its own glyph, the ones of the panel style are for media.
-            val call = state.icon?.resId == R.drawable.ic_call
             val lookIcon =
                 when (if (call) null else output) {
-                    null -> null
                     ColorOSMediaOutput.Wired ->
                         if (muted) {
                             R.drawable.ic_coloros_volume_headphones_mute
@@ -919,7 +946,14 @@ private fun AxVolumeSliderContent(
                     else -> if (muted) look.volumeMutedIcon else look.volumeIcon
                 }
             val icon = state.icon
-            if (lookIcon != null) {
+            if (glyph != null) {
+                AxVolumeGlyph(
+                    shape = glyph,
+                    waves = { waves.value },
+                    cross = { cross.value },
+                    modifier = iconModifier,
+                )
+            } else if (lookIcon != null) {
                 Icon(
                     painter = painterResource(lookIcon),
                     contentDescription = null,

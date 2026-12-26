@@ -5,8 +5,8 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
-import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
+import androidx.annotation.ColorRes
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -106,6 +106,7 @@ data class ModularQsLook(
     /** The circles of [com.android.systemui.qs.panels.shared.model.AxQsControl.TILES]. */
     val cardTileSize: Dp = 58.dp,
     val cardTileColumns: Int = 4,
+    /** The icons of the sliders, null for the ones that follow the level. */
     @DrawableRes val brightnessIcon: Int? = null,
     @DrawableRes val volumeIcon: Int? = null,
     @DrawableRes val volumeMutedIcon: Int? = null,
