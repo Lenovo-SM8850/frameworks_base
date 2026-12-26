@@ -441,8 +441,9 @@ public class AudioService extends IAudioService.Stub
 
     final Context mContext;
     private final ContentResolver mContentResolver;
-    private int mShowAppVolume;
     private final Object mAppVolumesLock = new Object();
+    @GuardedBy("mAppVolumesLock")
+    private boolean mAppVolumesEnabled;
     @GuardedBy("mAppVolumesLock")
     private final ArrayMap<String, AppVolumeState> mAppVolumes = new ArrayMap<>();
     @GuardedBy("mAppVolumesLock")
@@ -3870,9 +3871,6 @@ public class AudioService extends IAudioService.Stub
         updateMasterMono(cr);
 
         updateMasterBalance(cr);
-
-        mShowAppVolume = mSettings.getSystemIntForUser(cr,
-                Settings.System.SHOW_APP_VOLUME, 0, UserHandle.USER_CURRENT);
 
         mAudioHandler.post(() -> readAppVolumes(cr));
 
@@ -12836,7 +12834,15 @@ public class AudioService extends IAudioService.Stub
             mContentResolver.registerContentObserver(Settings.System.getUriFor(
                     Settings.System.MASTER_BALANCE), false, this, UserHandle.USER_ALL);
             mContentResolver.registerContentObserver(Settings.System.getUriFor(
-                    Settings.System.SHOW_APP_VOLUME), false, this);
+                    Settings.System.SHOW_APP_VOLUME), false, new ContentObserver(mAudioHandler) {
+                @Override
+                public void onChange(boolean selfChange, Collection<Uri> uris, int flags,
+                        int userId) {
+                    if (userId >= 0) {
+                        updateShowAppVolume(userId);
+                    }
+                }
+            }, UserHandle.USER_ALL);
             mContentResolver.registerContentObserver(Settings.System.getUriFor(
                     Settings.System.MAX_CALL_VOLUME), false, this);
             mContentResolver.registerContentObserver(Settings.System.getUriFor(
@@ -12927,7 +12933,6 @@ public class AudioService extends IAudioService.Stub
                                     : AudioManager.RINGER_MODE_SILENT,
                             "NotificationSoundSetting");
                 }
-                updateShowAppVolume(mContentResolver);
             }
 
             synchronized (mSurroundLock) {
@@ -12974,17 +12979,6 @@ public class AudioService extends IAudioService.Stub
                     "onMaxChangedFromUpdateStreamMax" /*obj: caller, for dumpsys*/, /*delay*/ 0);
         }
 
-        private void updateShowAppVolume(ContentResolver cr) {
-            int showAppVolume = mSettings.getSystemIntForUser(cr,
-                    Settings.System.SHOW_APP_VOLUME, 0, UserHandle.USER_CURRENT);
-            if (mShowAppVolume != showAppVolume) {
-                mShowAppVolume = showAppVolume;
-                if (mShowAppVolume == 0) {
-                    resetAppVolumes();
-                }
-            }
-        }
-
         @GuardedBy("mSurroundLock")
         private void updateEncodedSurroundOutput() {
             int newSurroundMode = mSettings.getGlobalInt(
@@ -13003,9 +12997,32 @@ public class AudioService extends IAudioService.Stub
         }
     }
 
+    private boolean appVolumesEnabled(int userId) {
+        return mSettings.getSystemIntForUser(mContentResolver,
+                Settings.System.SHOW_APP_VOLUME, 0, userId) != 0;
+    }
+
+    private void updateShowAppVolume(int userId) {
+        final boolean enabled = appVolumesEnabled(userId);
+        final boolean active;
+        synchronized (mAppVolumesLock) {
+            active = userId == mAppVolumesUserId;
+            if (active) {
+                mAppVolumesEnabled = enabled;
+            }
+        }
+        if (!enabled) {
+            if (active) {
+                resetAppVolumes();
+            } else if (!loadAppVolumes(mContentResolver, userId).isEmpty()) {
+                persistAppVolumes(userId, "");
+            }
+        }
+    }
+
     private boolean canSetAppVolume(int userId) {
         synchronized (mAppVolumesLock) {
-            if (userId != mAppVolumesUserId) {
+            if (!mAppVolumesEnabled || userId != mAppVolumesUserId) {
                 return false;
             }
         }
@@ -13068,8 +13085,9 @@ public class AudioService extends IAudioService.Stub
     private void updatePersistedAppVolume(int userId, String packageName,
             @Nullable Float volume, @Nullable Boolean mute) {
         synchronized (mAppVolumesLock) {
-            if (userId != mAppVolumesUserId || userId != getCurrentUserIdFromCache()) {
-                // A user switch raced the mixer call.
+            if (!mAppVolumesEnabled || userId != mAppVolumesUserId
+                    || userId != getCurrentUserIdFromCache()) {
+                // A reset or user switch raced the mixer call.
                 mAudioHandler.post(() -> restoreAppVolume(packageName));
                 return;
             }
@@ -13174,7 +13192,12 @@ public class AudioService extends IAudioService.Stub
             persistAppVolumes(prevUserId, pendingSnapshot);
         }
 
+        final boolean enabled = appVolumesEnabled(userId);
         final ArrayMap<String, AppVolumeState> loaded = loadAppVolumes(cr, userId);
+        if (!enabled && !loaded.isEmpty()) {
+            loaded.clear();
+            persistAppVolumes(userId, "");
+        }
         final ArrayList<String> toReset = new ArrayList<>();
         synchronized (mAppVolumesLock) {
             for (int i = 0; i < mAppVolumes.size(); i++) {
@@ -13186,6 +13209,7 @@ public class AudioService extends IAudioService.Stub
             mAppVolumes.clear();
             mAppVolumes.putAll(loaded);
             mAppVolumesUserId = userId;
+            mAppVolumesEnabled = enabled;
         }
 
         for (String pkg : toReset) {
@@ -13263,8 +13287,8 @@ public class AudioService extends IAudioService.Stub
         synchronized (mAppVolumesLock) {
             packagesToReset.addAll(mAppVolumes.keySet());
             mAppVolumes.clear();
-            userId = mAppVolumesUserId != UserHandle.USER_NULL
-                    ? mAppVolumesUserId : getCurrentUserIdFromCache();
+            userId = mAppVolumesUserId;
+            mAudioHandler.removeMessages(MSG_PERSIST_APP_VOLUMES);
         }
         ArrayList<AppVolume> volumes = new ArrayList<>();
         int status = AudioSystem.listAppVolumes(volumes);
@@ -13277,8 +13301,7 @@ public class AudioService extends IAudioService.Stub
             AudioSystem.setAppVolume(packageName, 1.0f);
             AudioSystem.setAppMute(packageName, false);
         }
-        sendMsg(mAudioHandler, MSG_PERSIST_APP_VOLUMES, SENDMSG_REPLACE,
-                userId, 0, "", PERSIST_DELAY);
+        persistAppVolumes(userId, "");
     }
 
     private void onMaxChangedMsg() {
