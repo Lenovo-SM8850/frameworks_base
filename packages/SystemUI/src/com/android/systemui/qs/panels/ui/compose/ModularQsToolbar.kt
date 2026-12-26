@@ -5,6 +5,8 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import android.provider.Settings
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,18 +26,26 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import com.android.compose.animation.Expandable
 import com.android.systemui.animation.Expandable as SystemUiExpandable
+import com.android.systemui.common.shared.model.Icon as IconModel
 import com.android.systemui.common.ui.compose.Icon as SystemUiIcon
+import com.android.systemui.common.ui.compose.load
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.cos.cosSpotLight
 import com.android.systemui.lifecycle.rememberViewModel
+import com.android.systemui.qs.footer.ui.compose.rememberSystemSettingEnabled
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsButtonViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
 import com.android.systemui.res.R
@@ -47,14 +57,18 @@ internal val ModularQsSideToolbarWidth = ActionButtonSize
 private val RoundButtonSize = 40.dp
 private val ActionIconSize = 24.dp
 
-/** The row above the open panel with the editor, the settings and the power menu. */
+/** The row above the open panel with the editor, the settings, the power menu and the user. */
 @Composable
 internal fun ModularQsToolbar(viewModel: ToolbarViewModel, modifier: Modifier = Modifier) {
     val look = LocalModularQsLook.current.toolbar
     val editViewModel =
         rememberViewModel("ModularQsToolbar") { viewModel.editModeButtonViewModelFactory.create() }
+    val showEdit by rememberSystemSettingEnabled(Settings.System.QS_FOOTER_SHOW_EDIT)
+    val showPower by rememberSystemSettingEnabled(Settings.System.QS_FOOTER_SHOW_POWER_MENU)
+    val showSettings by rememberSystemSettingEnabled(Settings.System.QS_FOOTER_SHOW_SETTINGS)
     val onEdit: (() -> Unit)? =
-        { editViewModel.onButtonClick() }.takeIf { editViewModel.isEditButtonVisible }
+        { editViewModel.onButtonClick() }
+            .takeIf { showEdit && editViewModel.isEditButtonVisible }
     val isRound = look == ModularQsToolbarLook.ROUND
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         when (look) {
@@ -86,10 +100,21 @@ internal fun ModularQsToolbar(viewModel: ToolbarViewModel, modifier: Modifier = 
             if (look == ModularQsToolbarLook.END || look == ModularQsToolbarLook.TITLE) {
                 onEdit?.let { EditAction(it, isRound = false) }
             }
-            viewModel.settingsButtonViewModel?.let {
-                ToolbarAction(it, isRound, Modifier.sysuiResTag("settings_button_container"))
+            viewModel.settingsButtonViewModel
+                ?.takeIf { showSettings }
+                ?.let {
+                    ToolbarAction(it, isRound, Modifier.sysuiResTag("settings_button_container"))
+                }
+            if (showPower) {
+                ToolbarAction(
+                    viewModel.powerButtonViewModel,
+                    isRound,
+                    Modifier.sysuiResTag("pm_lite"),
+                )
             }
-            ToolbarAction(viewModel.powerButtonViewModel, isRound, Modifier.sysuiResTag("pm_lite"))
+            viewModel.userSwitcherViewModel?.let {
+                ToolbarAction(it, isRound, Modifier.sysuiResTag("multi_user_switch"))
+            }
         }
     }
 }
@@ -101,19 +126,29 @@ internal fun ModularQsSideToolbar(viewModel: ToolbarViewModel, modifier: Modifie
         rememberViewModel("ModularQsSideToolbar") {
             viewModel.editModeButtonViewModelFactory.create()
         }
+    val showEdit by rememberSystemSettingEnabled(Settings.System.QS_FOOTER_SHOW_EDIT)
+    val showPower by rememberSystemSettingEnabled(Settings.System.QS_FOOTER_SHOW_POWER_MENU)
+    val showSettings by rememberSystemSettingEnabled(Settings.System.QS_FOOTER_SHOW_SETTINGS)
     val isRound = LocalModularQsLook.current.toolbar == ModularQsToolbarLook.ROUND
     Column(
         modifier.width(ModularQsSideToolbarWidth),
         Arrangement.spacedBy(if (isRound) 10.dp else 0.dp),
         Alignment.CenterHorizontally,
     ) {
-        if (editViewModel.isEditButtonVisible) {
+        if (showEdit && editViewModel.isEditButtonVisible) {
             EditAction({ editViewModel.onButtonClick() }, isRound)
         }
-        viewModel.settingsButtonViewModel?.let {
-            ToolbarAction(it, isRound, Modifier.sysuiResTag("settings_button_container"))
+        viewModel.settingsButtonViewModel
+            ?.takeIf { showSettings }
+            ?.let {
+                ToolbarAction(it, isRound, Modifier.sysuiResTag("settings_button_container"))
+            }
+        if (showPower) {
+            ToolbarAction(viewModel.powerButtonViewModel, isRound, Modifier.sysuiResTag("pm_lite"))
         }
-        ToolbarAction(viewModel.powerButtonViewModel, isRound, Modifier.sysuiResTag("pm_lite"))
+        viewModel.userSwitcherViewModel?.let {
+            ToolbarAction(it, isRound, Modifier.sysuiResTag("multi_user_switch"))
+        }
     }
 }
 
@@ -162,11 +197,23 @@ private fun ToolbarAction(
     modifier: Modifier = Modifier,
 ) {
     ActionButton(model.onClick, model.onLongClick, isRound, modifier) {
-        SystemUiIcon(
-            icon = model.icon,
-            tint = ModularQsColors.onPanel(),
-            modifier = Modifier.size(ActionIconSize),
-        )
+        when (val icon = model.icon) {
+            // The picture of the user keeps its colors.
+            is IconModel.Loaded -> {
+                val picture = remember(icon.drawable) { icon.drawable.toBitmap().asImageBitmap() }
+                Image(
+                    picture,
+                    contentDescription = icon.contentDescription?.load(),
+                    modifier = Modifier.size(ActionIconSize).clip(CircleShape),
+                )
+            }
+            is IconModel.Resource ->
+                SystemUiIcon(
+                    icon = icon,
+                    tint = ModularQsColors.onPanel(),
+                    modifier = Modifier.size(ActionIconSize),
+                )
+        }
     }
 }
 
