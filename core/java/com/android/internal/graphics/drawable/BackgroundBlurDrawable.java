@@ -87,6 +87,8 @@ public final class BackgroundBlurDrawable extends Drawable {
     public static final int MATERIAL_BOUNCER = 12;
     /** The Liquid Glass of {@link #MATERIAL_NONE}, toned down over bright content. */
     public static final int MATERIAL_GLASS_DIMMED = 13;
+    /** Glass on the dimmed backdrop of the shade, in the dark theme. Dimmed like the backdrop. */
+    public static final int MATERIAL_SHADE_TILE = 14;
 
     private final Aggregator mAggregator;
     private final RenderNode mRenderNode;
