@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import com.android.systemui.statusbar.quickactions.popups.shared.model.PopupActionModel
 
@@ -51,7 +52,11 @@ fun PopupActionChips(
             val backgroundColor =
                 if (action.emphasized) accent else popupContentColor.copy(alpha = 0.11f)
             val contentColor =
-                if (action.emphasized) MaterialTheme.colorScheme.onPrimary else popupContentColor
+                when {
+                    !action.emphasized -> popupContentColor
+                    accent.luminance() > 0.3f -> Color.Black
+                    else -> Color.White
+                }
 
             Text(
                 text = action.label,

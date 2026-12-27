@@ -121,7 +121,7 @@ fun SystemEventPopup(model: PopupContentModel.SystemEvent, modifier: Modifier = 
                 ) {
                     model.actions.forEach { action ->
                         PopupActionChips(
-                            actions = listOf(action.copy(emphasized = true)),
+                            actions = listOf(action),
                             accent = accent,
                             modifier = Modifier.widthIn(max = 320.dp),
                         )
