@@ -52,10 +52,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.android.systemui.qs.shared.style.LiquidGlassAccent
+import com.android.systemui.qs.shared.style.liquidGlassOn
+import com.android.systemui.qs.shared.style.shadeGlassControl
 import com.android.systemui.res.R
 
 data class UsbModeItem(
@@ -134,7 +138,9 @@ fun UsbModePickerContent(
                 imageVector = Icons.Outlined.Bolt,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.primary,
+                tint =
+                    if (liquidGlassOn) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.primary,
             )
             Text(
                 text = statusText,
@@ -148,20 +154,21 @@ fun UsbModePickerContent(
 
 @Composable
 private fun UsbModeRow(mode: UsbModeItem, onModeSelected: (Long) -> Unit) {
+    val glass = liquidGlassOn
     val containerColor by animateColorAsState(
-        targetValue = if (mode.selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.secondaryContainer
+        targetValue = when {
+            glass -> if (mode.selected) LiquidGlassAccent else shadeGlassControl
+            mode.selected -> MaterialTheme.colorScheme.primaryContainer
+            else -> MaterialTheme.colorScheme.secondaryContainer
         },
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "iconBg",
     )
     val iconTint by animateColorAsState(
-        targetValue = if (mode.selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSecondaryContainer
+        targetValue = when {
+            glass -> if (mode.selected) Color.White else MaterialTheme.colorScheme.onSurface
+            mode.selected -> MaterialTheme.colorScheme.onPrimaryContainer
+            else -> MaterialTheme.colorScheme.onSecondaryContainer
         },
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "iconTint",
@@ -191,7 +198,7 @@ private fun UsbModeRow(mode: UsbModeItem, onModeSelected: (Long) -> Unit) {
         Text(
             text = stringResource(mode.labelResId),
             style = MaterialTheme.typography.bodyLarge,
-            color = if (mode.selected) {
+            color = if (mode.selected && !glass) {
                 MaterialTheme.colorScheme.primary
             } else {
                 MaterialTheme.colorScheme.onSurface

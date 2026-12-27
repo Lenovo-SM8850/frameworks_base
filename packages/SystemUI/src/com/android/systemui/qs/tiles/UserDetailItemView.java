@@ -17,6 +17,7 @@
 package com.android.systemui.qs.tiles;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.TypedArray;
 import android.graphics.Bitmap;
@@ -95,6 +96,14 @@ public class UserDetailItemView extends LinearLayout {
     public void bind(String name, Drawable picture, int userId) {
         mName.setText(name);
         mAvatar.setDrawableWithBadge(picture, userId);
+    }
+
+    /** Sets the color of the ring around the picture of the user who is active. */
+    public void setActivatedFrameColor(int color) {
+        mAvatar.setFrameColor(new ColorStateList(
+                new int[][] {{android.R.attr.state_activated}, {}},
+                new int[] {color, getContext().getColor(
+                        R.color.qs_user_switcher_avatar_background)}));
     }
 
     public void setDisabledByAdmin(boolean disabled) {

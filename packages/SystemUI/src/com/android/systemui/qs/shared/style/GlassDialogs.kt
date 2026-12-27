@@ -6,8 +6,10 @@
 package com.android.systemui.qs.shared.style
 
 import android.app.Dialog
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -21,9 +23,13 @@ import android.graphics.drawable.LayerDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.widget.Button
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.ColorUtils
 import com.android.internal.R as InternalR
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.animation.GhostedViewTransitionAnimatorController
+import com.android.systemui.res.R
 import java.util.WeakHashMap
 
 /**
@@ -34,6 +40,7 @@ import java.util.WeakHashMap
  */
 object GlassDialogs {
     private const val DEFAULT_CORNER_DP = 28f
+    private const val LIGHT_CONTROL = 0x14000000
     /** Whether the glass of a dialog is the dark one, by the decor view of its window. */
     private val nightOf = WeakHashMap<View, Boolean>()
 
@@ -92,6 +99,7 @@ object GlassDialogs {
     /** Turns the opaque surface backgrounds inside the dialog into glass tiles. */
     private fun restyle(view: View, night: Boolean) {
         val background = view.background
+        if (view is Button && background != null) restyleButton(view, background, night)
         if (background != null && hasSurface(background, night)) {
             recolor(background.mutate(), tile(night), night)
             view.invalidate()
@@ -100,6 +108,41 @@ object GlassDialogs {
             for (i in 0 until view.childCount) restyle(view.getChildAt(i), night)
         }
     }
+
+    /** Fills the main button with the accent of the glass and the outlined ones with glass. */
+    private fun restyleButton(button: Button, background: Drawable, night: Boolean) {
+        val fill = findShape(background)?.color?.defaultColor ?: return
+        val main = button.context.getColorStateList(R.color.qs_dialog_btn_filled_background)
+        val isMain = fill == main.defaultColor
+        if (!isMain && fill != Color.TRANSPARENT) return
+        val shape = findShape(background.mutate()) ?: return
+        if (isMain) {
+            shape.color = withDisabled(LiquidGlassAccent.toArgb())
+            button.setTextColor(withDisabled(Color.WHITE))
+        } else {
+            shape.setStroke(0, Color.TRANSPARENT)
+            shape.setColor(if (night) LiquidGlassControl.toArgb() else LIGHT_CONTROL)
+        }
+        button.invalidate()
+    }
+
+    /** The shape that a button draws, which is not the mask of its ripple. */
+    private fun findShape(drawable: Drawable): GradientDrawable? =
+        when (drawable) {
+            is GradientDrawable -> drawable
+            is LayerDrawable ->
+                (0 until drawable.numberOfLayers)
+                    .filter { drawable.getId(it) != android.R.id.mask }
+                    .firstNotNullOfOrNull { findShape(drawable.getDrawable(it)) }
+            is DrawableWrapper -> drawable.drawable?.let { findShape(it) }
+            else -> null
+        }
+
+    private fun withDisabled(color: Int) =
+        ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(ColorUtils.setAlphaComponent(color, 0x4D), color),
+        )
 
     private fun hasSurface(drawable: Drawable, night: Boolean): Boolean =
         when (drawable) {
