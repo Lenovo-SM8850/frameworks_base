@@ -85,6 +85,7 @@ import com.android.systemui.qs.tiles.ringer.LocalRingerSliderViewModel
 import com.android.systemui.qs.tiles.ringer.RingerSliderViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
 import com.android.systemui.res.R
+import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
 import javax.inject.Inject
 import javax.inject.Provider
@@ -109,7 +110,12 @@ internal constructor(
     /** For the monitoring note that the footer of the AOSP panel has. */
     val footerActionsViewModel: FooterActionsViewModel,
     val sliderSettings: StateFlow<QsSliderSettings>,
+    private val shadeModeInteractor: ShadeModeInteractor,
 ) {
+    /** Whether Quick Settings has a panel of its own, apart from the notifications. */
+    val isDualShade: Boolean
+        get() = shadeModeInteractor.isDualShade
+
     /** Whether the panel shows the time and date itself, so that the header above it doesn't. */
     val hasClock: Boolean
         get() = axQsViewModel.style == ModularQsStyle.ONE_UI
@@ -147,6 +153,7 @@ constructor(
     /** The Remix style, which the AOSP panel draws. */
     val remixQsInteractor: RemixQsInteractor,
     private val sliderSettingsRepository: QsSliderSettingsRepository,
+    private val shadeModeInteractor: ShadeModeInteractor,
 ) {
     val style: StateFlow<ModularQsStyle?> = settingsRepository.style
 
@@ -177,6 +184,7 @@ constructor(
             bluetoothDevicesInteractor = bluetoothDevicesInteractor.get(),
             footerActionsViewModel = footerActionsViewModelFactory.create(coroutineScope),
             sliderSettings = sliderSettingsRepository.settings,
+            shadeModeInteractor = shadeModeInteractor,
         )
     }
 
@@ -417,6 +425,7 @@ private fun ModularQsLocals(
             style = panel.axQsViewModel.style,
             nothingPalette = nothingPalette,
             colorOsArtFill = panel.axQsViewModel.colorOsArtFill,
+            isDualShade = panel.isDualShade,
         ) {
             val tileStatus = remember { ColorOSTileStatus() }
             val sliderSettings by panel.sliderSettings.collectAsState()
