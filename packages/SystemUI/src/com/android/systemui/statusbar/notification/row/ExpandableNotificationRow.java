@@ -335,6 +335,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     private boolean mShowNoBackground;
     /** Whether this is a heads-up on Liquid Glass, over the blurred app. */
     private boolean mHeadsUpGlass;
+    private boolean mShadeExpanded;
     private ExpandableNotificationRow mNotificationParent;
     private OnExpandClickListener mOnExpandClickListener;
     private Path mExpandingClipPath;
@@ -1328,6 +1329,8 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         if (mIsBlurSupported) {
             updateColors();
         }
+        // The row is see-through again, not only its colors.
+        updateIfNeeded();
     }
 
     /**
@@ -5257,11 +5260,19 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     /**
      * Whether this is a heads-up that Liquid Glass draws as glass: it lies over an app, and has no
-     * color of its own.
+     * color of its own. One that arrives in the open shade looks like the other notifications.
      */
     private boolean isHeadsUpOnGlass() {
-        return (isPinned() || mHeadsupDisappearRunning) && mIsBlurSupported && !mOnKeyguard
+        return (isPinned() || mHeadsupDisappearRunning) && !mShadeExpanded
+                && mIsBlurSupported && !mOnKeyguard
                 && !isDozing() && mBgTint == NO_COLOR && LiquidGlass.isEnabled(mContext);
+    }
+
+    /** Sets whether the shade is open, at least in part. */
+    public void setShadeExpanded(boolean shadeExpanded) {
+        if (mShadeExpanded == shadeExpanded) return;
+        mShadeExpanded = shadeExpanded;
+        updateHeadsUpGlass();
     }
 
     private void updateHeadsUpGlass() {
