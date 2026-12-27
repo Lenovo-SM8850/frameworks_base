@@ -74,6 +74,7 @@ import com.android.systemui.common.ui.compose.PagerDots
 import com.android.systemui.qs.panels.ui.compose.AxTileDefaults
 import com.android.systemui.qs.panels.ui.compose.AxTileColorsDefaults
 import com.android.systemui.qs.panels.ui.compose.LocalTileScale
+import com.android.systemui.qs.panels.ui.compose.ModularQsColors
 import com.android.systemui.qs.panels.ui.compose.axQsControlShape
 import com.android.systemui.qs.panels.ui.compose.axQsGridCellWidth
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
@@ -397,8 +398,8 @@ private fun VerticalSliderStylePager(
         }
         PagerDots(
             pagerState = pagerState,
-            activeColor = MaterialTheme.colorScheme.primary,
-            nonActiveColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+            activeColor = ModularQsColors.accentOnPanel(),
+            nonActiveColor = ModularQsColors.accentOnPanel().copy(alpha = 0.5f),
             showArrows = false,
         )
     }

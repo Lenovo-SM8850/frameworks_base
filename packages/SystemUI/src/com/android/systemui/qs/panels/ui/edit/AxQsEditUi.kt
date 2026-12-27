@@ -95,6 +95,7 @@ import com.android.systemui.qs.panels.ui.compose.LocalModularQsLook
 import com.android.systemui.qs.panels.ui.compose.AxQsGrid
 import com.android.systemui.qs.panels.ui.compose.AxTileDefaults
 import com.android.systemui.qs.panels.ui.compose.LocalTileScale
+import com.android.systemui.qs.panels.ui.compose.ModularQsColors
 import com.android.systemui.qs.panels.ui.compose.localTileLabelLines
 import com.android.systemui.qs.panels.ui.compose.tileMarquee
 import com.android.systemui.qs.panels.ui.compose.axQsControlShape
@@ -160,19 +161,26 @@ fun AxQsEditUi(
     }
 
     if (showResetDialog) {
+        val buttonColors =
+            ButtonDefaults.textButtonColors(contentColor = ModularQsColors.accentOnPanel())
         AlertDialog(
             onDismissRequest = { showResetDialog = false },
             title = { Text(stringResource(com.android.internal.R.string.reset)) },
             text = { Text(stringResource(R.string.modular_qs_reset_message)) },
             confirmButton = {
-                TextButton(onClick = {
-                    axQsViewModel.resetLayout()
-                    resetEpoch++
-                    showResetDialog = false
-                }) { Text(stringResource(com.android.internal.R.string.reset)) }
+                TextButton(
+                    onClick = {
+                        axQsViewModel.resetLayout()
+                        resetEpoch++
+                        showResetDialog = false
+                    },
+                    colors = buttonColors,
+                ) {
+                    Text(stringResource(com.android.internal.R.string.reset))
+                }
             },
             dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) {
+                TextButton(onClick = { showResetDialog = false }, colors = buttonColors) {
                     Text(stringResource(android.R.string.cancel))
                 }
             }
@@ -556,7 +564,7 @@ private fun AxEditableGridSection(
             if (section == AxQsGridSection.CONTROLS) {
                 Modifier.border(
                     width = 2.dp,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = ModularQsColors.accentOnPanel(),
                     shape = RoundedCornerShape(EditGridCornerRadius),
                 )
             } else {
@@ -715,7 +723,7 @@ private fun AxEditableGridSection(
                     if (sliderControl != null) {
                         Color.White
                     } else {
-                        MaterialTheme.colorScheme.primary
+                        ModularQsColors.accentOnPanel()
                     }
                 val sliderSelectionPadding =
                     if (sliderControl != null) {
@@ -917,7 +925,12 @@ private fun AxQsGridSettingsInline(
     tileLayout: AxQsGridLayout,
     viewModel: AxQsViewModel,
 ) {
-    val colorScheme = MaterialTheme.colorScheme.copy(surfaceBright = Color.Transparent)
+    val colorScheme =
+        MaterialTheme.colorScheme.copy(
+            surfaceBright = Color.Transparent,
+            primary = ModularQsColors.accentOnPanel(),
+            onPrimary = ModularQsColors.contentOnAccent(),
+        )
     MaterialTheme(colorScheme = colorScheme) {
         PreferenceGroup {
             item {
