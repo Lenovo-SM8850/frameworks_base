@@ -108,7 +108,7 @@ enum class ModularQsStyle(
                 AxQsControl.VOLUME.id,
                 AxQsControl.BRIGHTNESS.id,
             ),
-        spans = mapOf(AxQsControl.MEDIA.id to AxQsSpan(4, 1)),
+        spans = mapOf(AxQsControl.MEDIA.id to AxQsSpan(4, 2)),
         sliderStyle = AxQsVerticalSliderStyle.FLAT,
         showTileLabels = false,
         tileRows = 3,

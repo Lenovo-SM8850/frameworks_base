@@ -159,6 +159,8 @@ data class ModularQsLook(
     val tileClips: Boolean = false,
     /** Whether the media card is a plain surface with the album art in its corner. */
     val mediaThumbnail: Boolean = false,
+    /** Whether the art fills that card instead, with the icon of the app in the corner. */
+    val mediaArtFill: Boolean = false,
     /** Whether the media card names its output at the start and has a button in words for it. */
     val mediaOutputButton: Boolean = false,
     /** The lines the title of a wide tile wraps over before it ends in an ellipsis. */
@@ -207,6 +209,7 @@ private val ColorOsLook =
         volumeOutputIcon = true,
         cosTouch = true,
         tileClips = true,
+        mediaThumbnail = true,
         tileTitleLines = 2,
         roundPageDots = true,
         tileLabelShadow = true,
@@ -222,6 +225,8 @@ private val MyUiLook =
         pillIconContainer = 40.dp,
         pillStartPadding = 14.dp,
         labelInTile = true,
+        waveProgress = true,
+        mediaOutputButton = true,
         toolbar = ModularQsToolbarLook.END,
     )
 
@@ -239,6 +244,7 @@ private val HarmonyLook =
         pillLabelSpacing = 6.dp,
         buttonIcon = 36.dp,
         darkModeIcon = 35.dp,
+        mediaThumbnail = true,
         toolbar = ModularQsToolbarLook.TITLE,
         cardTileSize = 49.dp,
         cardTileIconFraction = 0.6f,
@@ -400,7 +406,7 @@ fun ModularQsTheme(
         when (style) {
             ModularQsStyle.NOTHING_OS -> NothingLook
             ModularQsStyle.COLOR_OS ->
-                remember(colorOsArtFill) { ColorOsLook.copy(mediaThumbnail = !colorOsArtFill) }
+                remember(colorOsArtFill) { ColorOsLook.copy(mediaArtFill = colorOsArtFill) }
             ModularQsStyle.MY_UI -> MyUiLook
             ModularQsStyle.HARMONY -> HarmonyLook
             ModularQsStyle.ONE_UI -> OneUiLook

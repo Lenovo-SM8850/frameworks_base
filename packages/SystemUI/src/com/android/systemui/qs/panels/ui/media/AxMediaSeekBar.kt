@@ -22,6 +22,8 @@ import android.text.format.DateUtils
 import android.view.MotionEvent
 import android.view.View
 import android.widget.SeekBar
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,8 +35,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -60,6 +65,7 @@ internal fun MediaSeekBar(
     colors: AxMediaColors,
     dense: Boolean,
     interactive: Boolean,
+    thumb: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val height = if (dense) 20.dp else 32.dp
@@ -81,9 +87,26 @@ internal fun MediaSeekBar(
     val wave = LocalModularQsLook.current.waveProgress
     var dragging by remember { mutableStateOf(false) }
 
+    // Whether something behind the view takes the place of its track.
+    val ownTrack = wave || !thumb
+
     Column(modifier = modifier) {
         Box {
-            if (wave) {
+            if (!thumb) {
+                val trackHeight by
+                    animateDpAsState(if (dragging) 6.dp else 4.dp, label = "AxMediaTrackHeight")
+                Canvas(Modifier.matchParentSize()) {
+                    val stroke = trackHeight.toPx()
+                    val top = Offset(0f, (size.height - stroke) / 2)
+                    val track = Size(size.width, stroke)
+                    val corner = CornerRadius(stroke / 2)
+                    drawRoundRect(colors.foreground.copy(alpha = 0.2f), top, track, corner)
+                    clipRect(right = size.width * progress.coerceIn(0f, 1f)) {
+                        drawRoundRect(colors.foreground, top, track, corner)
+                    }
+                }
+            }
+            if (wave && thumb) {
                 AxMediaProgressWave(
                     progress = progress,
                     waving = session?.state == MediaSessionState.Playing && !dragging,
@@ -100,6 +123,7 @@ internal fun MediaSeekBar(
                         layoutDirection = View.LAYOUT_DIRECTION_LTR
                         setPadding(0, 0, 0, 0)
                         thumbOffset = 0
+                        if (!thumb) this.thumb = null
                         setOnTouchListener { view, event ->
                             val position = Offset(event.x, event.y)
                             when (event.actionMasked) {
@@ -161,12 +185,11 @@ internal fun MediaSeekBar(
                     seekBar.contentDescription = seekDescription
 
                     val accent = colors.primary.toArgb()
-                    // The wave behind the view takes the place of its track.
-                    val line = if (wave) Color.Transparent.toArgb() else accent
+                    val line = if (ownTrack) Color.Transparent.toArgb() else accent
                     if (stateHolder.lastColorArgb != accent || seekBar.progressTintList?.defaultColor != line) {
                         stateHolder.lastColorArgb = accent
                         val background =
-                            if (wave) Color.Transparent else colors.foreground.copy(alpha = 0.3f)
+                            if (ownTrack) Color.Transparent else colors.foreground.copy(alpha = 0.3f)
                         val bgTint = ColorStateList.valueOf(background.toArgb())
                         stateHolder.lastProgressBackgroundTintList = bgTint
 

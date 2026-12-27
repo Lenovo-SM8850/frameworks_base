@@ -192,14 +192,15 @@ internal fun MediaOutputChip(
     compact: Boolean,
     label: String? = null,
     showIcon: Boolean = true,
+    plain: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val outputDescription =
         session?.outputDevice?.name?.toString()?.takeUnless { it.isBlank() || it == "null" }
             ?: stringResource(R.string.ax_dynamic_bar_media_output)
     val interactionSource = remember { MutableInteractionSource() }
-    val chipHeight = if (compact) 20.dp else 24.dp
-    val iconSize = if (compact) 12.dp else 13.dp
+    val chipHeight = if (plain) 48.dp else if (compact) 20.dp else 24.dp
+    val iconSize = if (plain) 24.dp else if (compact) 12.dp else 13.dp
 
     ExpandableContainer(
         controller =
@@ -208,8 +209,8 @@ internal fun MediaOutputChip(
         defaultMinSize = false,
         useModifierBasedImplementation = true,
     ) { expandable ->
-        val chipBackground = colors.primary
-        val contentColor = colors.onPrimary
+        val chipBackground = if (plain) Color.Transparent else colors.primary
+        val contentColor = if (plain) colors.foreground else colors.onPrimary
         Row(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
@@ -218,7 +219,11 @@ internal fun MediaOutputChip(
                     .background(chipBackground)
                     .indication(interactionSource, ripple())
                     .heightIn(min = chipHeight)
-                    .semantics { contentDescription = outputDescription }
+                    .semantics {
+                        // A label without the icon says what the button does.
+                        contentDescription =
+                            label?.takeIf { showLabel && !showIcon } ?: outputDescription
+                    }
                     .clickable(
                         interactionSource = interactionSource,
                         indication = null,
@@ -278,6 +283,7 @@ internal fun AnimatedMediaText(
     style: TextStyle,
     modifier: Modifier = Modifier,
     textAlign: TextAlign? = null,
+    marquee: Boolean = true,
 ) {
     AnimatedContent(
         targetState = text,
@@ -291,9 +297,11 @@ internal fun AnimatedMediaText(
             color = color,
             style = style,
             maxLines = 1,
-            overflow = TextOverflow.Clip,
+            overflow = if (marquee) TextOverflow.Clip else TextOverflow.Ellipsis,
             textAlign = textAlign,
-            modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 1),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .then(if (marquee) Modifier.basicMarquee(iterations = 1) else Modifier),
         )
     }
 }

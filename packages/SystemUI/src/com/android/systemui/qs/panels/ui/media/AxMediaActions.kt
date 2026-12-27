@@ -97,6 +97,7 @@ internal fun MediaControls(
     actionSize: Dp,
     maxActions: Int = 3,
     spreadCoreActions: Boolean = false,
+    arrangement: Arrangement.Horizontal? = null,
     modifier: Modifier = Modifier,
 ) {
     val spacing = dimensionResource(R.dimen.qs_media_action_spacing)
@@ -120,11 +121,12 @@ internal fun MediaControls(
         with(Icons.Filled) {
             Row(
                 horizontalArrangement =
-                    if (spreadCoreActions) {
-                        Arrangement.SpaceEvenly
-                    } else {
-                        Arrangement.spacedBy(spacing, Alignment.CenterHorizontally)
-                    },
+                    arrangement
+                        ?: if (spreadCoreActions) {
+                            Arrangement.SpaceEvenly
+                        } else {
+                            Arrangement.spacedBy(spacing, Alignment.CenterHorizontally)
+                        },
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = modifier,
             ) {
