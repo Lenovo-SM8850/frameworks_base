@@ -89,6 +89,10 @@ public final class BackgroundBlurDrawable extends Drawable {
     public static final int MATERIAL_GLASS_DIMMED = 13;
     /** Glass on the dimmed backdrop of the shade, in the dark theme. Dimmed like the backdrop. */
     public static final int MATERIAL_SHADE_TILE = 14;
+    /** Glass with a tone of its own right over an app or the wallpaper, for dark content. */
+    public static final int MATERIAL_FACE_LIGHT = 15;
+    /** Glass with a tone of its own right over an app or the wallpaper, for light content. */
+    public static final int MATERIAL_FACE_DARK = 16;
 
     private final Aggregator mAggregator;
     private final RenderNode mRenderNode;

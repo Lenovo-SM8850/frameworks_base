@@ -39,6 +39,7 @@ import kotlinx.coroutines.DisposableHandle
 class BackgroundBlurAlphaSync(
     private val view: View,
     private val followAlpha: Boolean = true,
+    private val material: () -> Int = { BackgroundBlurDrawable.MATERIAL_NONE },
     private val drawable: () -> BackgroundBlurDrawable?,
 ) : ViewTreeObserver.OnPreDrawListener {
     private val cosGlass = CosFeatures.state(view.context, CosFeature.LockscreenGlass)
@@ -53,8 +54,7 @@ class BackgroundBlurAlphaSync(
         val blur = drawable() ?: return
         if (followAlpha) syncAlpha(blur)
         blur.setMaterial(
-            if (cosGlass.value) BackgroundBlurDrawable.MATERIAL_TILE_DARK
-            else BackgroundBlurDrawable.MATERIAL_NONE
+            if (cosGlass.value) BackgroundBlurDrawable.MATERIAL_TILE_DARK else material()
         )
     }
 

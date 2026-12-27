@@ -54,14 +54,17 @@ internal fun VolumeSurface(
     val shape = RoundedCornerShape(cornerRadius)
     val color =
         when {
-            glass -> Color(LockscreenGlass.surface(LocalContext.current))
+            glass -> Color(LockscreenGlass.faceSurface(LocalContext.current, hasText = true))
             blur -> LocalAndroidColorScheme.current.surfaceEffect1
             else -> MaterialTheme.colorScheme.surfaceContainer
         }
+    val material =
+        if (glass) LockscreenGlass.faceMaterial(LocalContext.current)
+        else BackgroundBlurDrawable.MATERIAL_NONE
     Box(
         modifier =
             modifier
-                .windowBlur(blur, cornerRadius)
+                .windowBlur(blur, cornerRadius, material)
                 .thenIf(glass) { Modifier.liquidGlassRim(shape) }
                 .clip(shape)
                 .background(color),
@@ -72,7 +75,7 @@ internal fun VolumeSurface(
 
 /** Blurs the app behind the window, faded by [LocalGlassBlurAlpha] as it ignores layer alpha. */
 @Composable
-private fun Modifier.windowBlur(enabled: Boolean, cornerRadius: Dp): Modifier {
+private fun Modifier.windowBlur(enabled: Boolean, cornerRadius: Dp, material: Int): Modifier {
     val view = LocalView.current
     val drawable = remember(view) { arrayOfNulls<BackgroundBlurDrawable>(1) }
     DisposableEffect(view) { onDispose { drawable[0]?.setVisible(false, false) } }
@@ -93,6 +96,7 @@ private fun Modifier.windowBlur(enabled: Boolean, cornerRadius: Dp): Modifier {
                     drawable[0] = it
                 }
         blur.setVisible(true, false)
+        blur.setMaterial(material)
         blur.setColor(0)
         blur.setBlurRadius(radius.roundToPx())
         blur.setCornerRadius(minOf(cornerRadius.toPx(), size.minDimension / 2f))

@@ -316,6 +316,16 @@ public class NotificationBackgroundView extends View implements Dumpable,
         if (mBackground != null) setTint(mTintColor);
     }
 
+    /** Gives the blur the face that goes with the fill of a glass card over an app or wallpaper. */
+    private void updateBlurMaterial() {
+        if (mBlurDrawable == null) return;
+        final boolean hasFace = mGlassCard && mCardContext != null
+                && mHeadsUpMaterial == BackgroundBlurDrawable.MATERIAL_NONE
+                && (mHeadsUpGlass || mShouldBlurBehind);
+        mBlurDrawable.setMaterial(
+                hasFace ? LockscreenGlass.faceMaterial(mCardContext) : mHeadsUpMaterial);
+    }
+
     private void updateBlurDrawableLook() {
         mHeadsUpMaterial = mHeadsUpGlass
                 ? NotificationGlass.headsUpMaterial(getContext(),
@@ -323,7 +333,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                         BackgroundBlurDrawable.MATERIAL_HEADS_UP_LIGHT)
                 : BackgroundBlurDrawable.MATERIAL_NONE;
         if (mBlurDrawable == null) return;
-        mBlurDrawable.setMaterial(mHeadsUpMaterial);
+        updateBlurMaterial();
         mBlurDrawable.setAlpha(blurRegionAlpha());
         final int radius;
         if (mHeadsUpGlass) {
@@ -721,6 +731,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                         mHeadsUpGlass || mShouldBlurBehind);
             }
             ((GradientDrawable) baseLayer.mutate()).setColor(color);
+            updateBlurMaterial();
         } else {
             baseLayer.mutate().setTintMode(PorterDuff.Mode.SRC_ATOP);
             baseLayer.setTint(tintColor);
