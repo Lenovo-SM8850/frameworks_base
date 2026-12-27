@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalSoundEffect
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -176,29 +178,32 @@ fun RingerSliderTileContent(
         // A target per mode, for touch, keyboards and screen readers alike. It follows the layout
         // direction, as the indicator does.
         if (interactable) {
-            Row(Modifier.fillMaxSize()) {
-                viewModel.availableModes.forEach { option ->
-                    val label =
-                        stringResource(
-                            when (option.mode) {
-                                AudioManager.RINGER_MODE_VIBRATE ->
-                                    R.string.volume_ringer_status_vibrate
-                                AudioManager.RINGER_MODE_SILENT ->
-                                    R.string.volume_ringer_status_silent
-                                else -> R.string.volume_ringer_status_normal
-                            }
-                        )
-                    Box(
-                        Modifier.weight(1f)
-                            .fillMaxHeight()
-                            .selectable(
-                                selected = option.mode == currentRingerMode,
-                                enabled = !isZenMuted,
-                                role = Role.RadioButton,
-                                onClick = { viewModel.setRingerMode(option.mode) },
+            // The new mode answers the click, not the old one.
+            CompositionLocalProvider(LocalSoundEffect provides QuietSoundEffect) {
+                Row(Modifier.fillMaxSize()) {
+                    viewModel.availableModes.forEach { option ->
+                        val label =
+                            stringResource(
+                                when (option.mode) {
+                                    AudioManager.RINGER_MODE_VIBRATE ->
+                                        R.string.volume_ringer_status_vibrate
+                                    AudioManager.RINGER_MODE_SILENT ->
+                                        R.string.volume_ringer_status_silent
+                                    else -> R.string.volume_ringer_status_normal
+                                }
                             )
-                            .semantics { contentDescription = label }
-                    )
+                        Box(
+                            Modifier.weight(1f)
+                                .fillMaxHeight()
+                                .selectable(
+                                    selected = option.mode == currentRingerMode,
+                                    enabled = !isZenMuted,
+                                    role = Role.RadioButton,
+                                    onClick = { viewModel.setRingerMode(option.mode) },
+                                )
+                                .semantics { contentDescription = label }
+                        )
+                    }
                 }
             }
         }

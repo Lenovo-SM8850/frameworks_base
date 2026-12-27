@@ -48,6 +48,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -70,6 +71,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoundEffect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -126,6 +128,8 @@ import com.android.systemui.qs.shared.style.shadeGlassControl
 import com.android.systemui.qs.shared.style.shadeGlassOn
 import com.android.systemui.qs.shared.style.shadeGlassSurface
 import com.android.systemui.qs.tileimpl.QSTileImpl
+import com.android.systemui.qs.tiles.ringer.QuietSoundEffect
+import com.android.systemui.qs.tiles.ringer.RingerModeFeedback
 import com.android.systemui.qs.tunable.qsTileRevealTunableAsState
 import com.android.systemui.res.R
 import kotlinx.coroutines.CoroutineScope
@@ -174,6 +178,27 @@ fun ContentScope.Tile(
     rows: Int = 1,
     height: Dp? = null,
 ) {
+    // The tile answers in the mode it changes to, not in the old one.
+    if (RingerModeFeedback.isAnsweredBy(tile.spec) && LocalSoundEffect.current != QuietSoundEffect) {
+        CompositionLocalProvider(LocalSoundEffect provides QuietSoundEffect) {
+            Tile(
+                tile = tile,
+                iconOnly = iconOnly,
+                squishiness = squishiness,
+                coroutineScope = coroutineScope,
+                bounceableInfo = bounceableInfo,
+                tileHapticsViewModelFactory = tileHapticsViewModelFactory,
+                modifier = modifier,
+                isVisible = isVisible,
+                requestToggleTextFeedback = requestToggleTextFeedback,
+                detailsViewModel = detailsViewModel,
+                enableRevealEffect = enableRevealEffect,
+                rows = rows,
+                height = height,
+            )
+        }
+        return
+    }
     // The Remix panel style draws its own tiles.
     if (LocalRemixQsStyle.current) {
         RemixTile(

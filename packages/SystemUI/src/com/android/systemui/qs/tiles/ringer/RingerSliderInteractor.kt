@@ -55,6 +55,7 @@ constructor(
 
     private val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     private val hasVibrator = vibrator?.hasVibrator() == true
+    private val feedback = RingerModeFeedback(context)
 
     val availableModes: List<RingerModeOption> = buildList {
         add(RingerModeOption(AudioManager.RINGER_MODE_NORMAL, Icons.Rounded.NotificationsActive))
@@ -72,7 +73,9 @@ constructor(
         get() = audioManager.ringerModeInternal
 
     fun setRingerMode(mode: Int) {
+        if (mode == currentMode) return
         audioManager.ringerModeInternal = mode
+        feedback.onModePicked(mode)
     }
 
     fun targetPosition(ringerMode: Int): Float {
