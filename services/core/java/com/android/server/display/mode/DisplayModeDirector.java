@@ -300,6 +300,12 @@ public class DisplayModeDirector {
     public DesiredDisplayModeSpecs getDesiredDisplayModeSpecs(int displayId) {
         synchronized (mLock) {
             SparseArray<Vote> votes = mVotesStorage.getVotes(displayId);
+            if (isExternalDisplayLocked(displayId)) {
+                // Per-app and MEMC rates are meant for the internal panel. An external display may
+                // go dark on every mode switch, so it must not follow the foreground app.
+                votes.remove(Vote.PRIORITY_USER_PREFERRED);
+                votes.remove(Vote.PRIORITY_MEMC);
+            }
             Display.Mode[] modes = mSupportedModesByDisplay.get(displayId);
             Display.Mode defaultMode = mDefaultModeByDisplay.get(displayId);
             if (modes == null || defaultMode == null) {

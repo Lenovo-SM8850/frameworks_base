@@ -113,6 +113,7 @@ import com.android.server.testutils.FakeDeviceConfigInterface;
 import junitparams.JUnitParamsRunner;
 import junitparams.Parameters;
 
+import org.synkaeon.display.IRefreshRateListener;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.ClassRule;
@@ -2101,6 +2102,46 @@ public class DisplayModeDirectorTest {
         var desiredSpecs = director.getDesiredDisplayModeSpecs(DISPLAY_ID_2);
         assertThat(desiredSpecs.primary.render.max).isEqualTo(expectedMaxRenderFrameRate);
         assertThat(desiredSpecs.appRequest.render.max).isEqualTo(expectedMaxRenderFrameRate);
+    }
+
+    @Test
+    @Parameters({
+        "0, 1, false",
+        "0, 1, true",
+        "1, 0, false",
+        "1, 0, true"
+    })
+    public void testRequestedRefreshRate_notAppliedToExternalDisplays(int internalDisplayId,
+            int externalDisplayId, boolean isMemc) throws Exception {
+        when(mInjector.supportsFrameRateOverride()).thenReturn(false);
+        int[] displayIds = new int[] {internalDisplayId, externalDisplayId};
+        Display.Mode[] modes = createDisplayModes(new float[] {60f, 120f}, /* baseModeId= */ 1);
+        DisplayModeDirector director = createDirectorFromModeArray(modes, modes[1], displayIds);
+        director.onBootCompleted();
+
+        // The request is already active when the external display is connected.
+        requestRefreshRate(isMemc, 60);
+        director.addExternalDisplayId(externalDisplayId);
+        assertThat(director.getDesiredDisplayModeSpecs(internalDisplayId).baseModeId).isEqualTo(1);
+        assertThat(director.getDesiredDisplayModeSpecs(externalDisplayId).baseModeId).isEqualTo(2);
+
+        requestRefreshRate(isMemc, -1);
+        assertThat(director.getDesiredDisplayModeSpecs(internalDisplayId).baseModeId).isEqualTo(2);
+        assertThat(director.getDesiredDisplayModeSpecs(externalDisplayId).baseModeId).isEqualTo(2);
+
+        // An internal display that reuses the ID of a removed external one follows the request.
+        requestRefreshRate(isMemc, 60);
+        director.getDisplayObserver().onDisplayRemoved(externalDisplayId);
+        setupModesForDisplays(director, displayIds, modes, modes[1]);
+        assertThat(director.getDesiredDisplayModeSpecs(externalDisplayId).baseModeId).isEqualTo(1);
+    }
+
+    private void requestRefreshRate(boolean isMemc, int refreshRate) throws RemoteException {
+        if (isMemc) {
+            mInjector.mRefreshRateListener.onRequestedMemcRefreshRate(refreshRate);
+        } else {
+            mInjector.mRefreshRateListener.onRequestedRefreshRate(refreshRate);
+        }
     }
 
     @Test
@@ -4336,6 +4377,7 @@ public class DisplayModeDirectorTest {
 
         private ContentObserver mPeakRefreshRateObserver;
         private ContentObserver mMinRefreshRateObserver;
+        private IRefreshRateListener.Stub mRefreshRateListener;
         private boolean mUserPreferredHdrModeAllowed = true;
         // Maps display ID to the user-preferred HDR mode
         // (defaults to HDR_PREFERENCE_HDR_ALLOWED)
@@ -4495,6 +4537,11 @@ public class DisplayModeDirectorTest {
         @Override
         public ModeChangeObserver getModeChangeObserver(VotesStorage votesStorage, Looper looper) {
             return mock(ModeChangeObserver.class);
+        }
+
+        @Override
+        public void registerRefreshRateListener(IRefreshRateListener.Stub listener) {
+            mRefreshRateListener = listener;
         }
 
         protected Display createDisplay(int id) {
