@@ -25,6 +25,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PointF;
 import android.graphics.PorterDuff;
 import android.graphics.RadialGradient;
 import android.graphics.Rect;
@@ -36,17 +37,20 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.util.AttributeSet;
+import android.util.MathUtils;
 import android.view.View;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
+import com.android.internal.graphics.ColorUtils;
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
 import com.android.internal.util.ArrayUtils;
 import com.android.internal.util.ContrastColorUtil;
 import com.android.systemui.Dumpable;
 import com.android.systemui.common.shared.colors.SurfaceEffectColors;
+import com.android.systemui.qs.shared.style.ColorOsPanelGlass;
 import com.android.systemui.qs.shared.style.LiquidGlass;
 import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.qs.shared.style.LockscreenGlass;
@@ -66,7 +70,8 @@ import java.util.Arrays;
  * A view that can be used for both the dimmed and normal background of an notification.
  */
 public class NotificationBackgroundView extends View implements Dumpable,
-        ExpandableNotificationRow.DismissButtonTargetVisibilityListener, ParentAlphaListener {
+        ExpandableNotificationRow.DismissButtonTargetVisibilityListener, ParentAlphaListener,
+        ColorOsPanelGlass.Card {
 
     private final boolean mDontModifyCorners;
     private Drawable mBackground;
@@ -141,6 +146,26 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private boolean mGlassBlurAvailable = true;
     private int mHeadsUpMaterial = BackgroundBlurDrawable.MATERIAL_NONE;
     private final RectF mGlassBounds = new RectF();
+    /** The fill of the card where there is no glass behind it. */
+    private int mFill;
+
+    // Glass on the panel of the ColorOS shade
+    private boolean mPanelGlass;
+    /** How much of the panel is there. The card has the glass to that part, the fill to the rest. */
+    private float mPanelShown;
+    private int mPanelRadius;
+    /** The height under which a card that is cut off fades out. */
+    private static final float PANEL_GLASS_FADE_DP = 8f;
+    private float mPanelCutAlpha = 1f;
+    private int mPanelTint;
+    // How far the corners of the stack reach into the card where it is cut off.
+    private final PointF mClipTopCorner = new PointF();
+    private final PointF mClipBottomCorner = new PointF();
+    /** The part of this view that the stack shows. */
+    private final Rect mPanelClip = new Rect();
+    private final Rect mTempClip = new Rect();
+    private final int[] mTempLocation = new int[2];
+    private boolean mAppearing;
 
     // Press light
     private Paint mPressLight;
@@ -172,6 +197,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
 
+        if (mBackground != null) setTint(mTintColor);
         createBlurDrawableIfNull();
         updateBlurDrawableVisibility();
     }
@@ -184,6 +210,10 @@ public class NotificationBackgroundView extends View implements Dumpable,
             mBlurDrawable.setVisible(false /* visible */, false /* restart */);
         }
         mBlurDrawable = null;
+        if (mPanelGlass) {
+            mPanelGlass = false;
+            ColorOsPanelGlass.removeCard(this);
+        }
         clearPressLight();
 
         super.onDetachedFromWindow();
@@ -206,6 +236,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
         if (mDrawDismissButtonCutout != targetVisible) {
             mDrawDismissButtonCutout = targetVisible;
+            if (mBackground != null) setTint(mTintColor);
             invalidate();
         }
     }
@@ -224,8 +255,8 @@ public class NotificationBackgroundView extends View implements Dumpable,
             if (!NotificationAddXOnHoverToDismiss.isEnabled()) {
                 if (mBackground != null) {
                     Rect bounds = calculateBackgroundBoundsInLegacyMode();
-                    if (isBlurBehindEnabled() && mBlurDrawable != null && mShouldBlurBehind) {
-                        drawLockscreenBlur(canvas, bounds);
+                    if (hasBlurRegion()) {
+                        drawBlurRegion(canvas, bounds);
                     }
 
                     mBackground.setBounds(bounds);
@@ -245,8 +276,8 @@ public class NotificationBackgroundView extends View implements Dumpable,
             if (mDrawDismissButtonCutout) {
                 canvas.clipPath(calculateDismissButtonCutoutPath(backgroundBounds));
             }
-            if (isBlurBehindEnabled() && mBlurDrawable != null && mShouldBlurBehind) {
-                drawLockscreenBlur(canvas, backgroundBounds);
+            if (hasBlurRegion()) {
+                drawBlurRegion(canvas, backgroundBounds);
             }
             if (mBackground != null) {
                 mBackground.setBounds(backgroundBounds);
@@ -262,6 +293,11 @@ public class NotificationBackgroundView extends View implements Dumpable,
     /** Whether the row may blur what is behind the window: on the lock screen, or a heads-up. */
     private boolean isBlurBehindEnabled() {
         return mHeadsUpGlass || isLockscreenBlurForNotificationsEnabled();
+    }
+
+    private boolean hasBlurRegion() {
+        return mBlurDrawable != null
+                && (mPanelGlass || (mShouldBlurBehind && isBlurBehindEnabled()));
     }
 
     /**
@@ -293,7 +329,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
     private void drawGlassRim(Canvas canvas, Rect bounds) {
         // The material of the heads-up draws its own edge.
-        if (bounds.isEmpty() || !mGlassCard
+        if (bounds.isEmpty() || !mGlassCard || (mPanelGlass && mPanelShown > 0f)
                 || mHeadsUpMaterial != BackgroundBlurDrawable.MATERIAL_NONE) {
             return;
         }
@@ -319,6 +355,10 @@ public class NotificationBackgroundView extends View implements Dumpable,
     /** Gives the blur the face that goes with the fill of a glass card over an app or wallpaper. */
     private void updateBlurMaterial() {
         if (mBlurDrawable == null) return;
+        if (mPanelGlass) {
+            mBlurDrawable.setMaterial(ColorOsPanelGlass.getCardMaterial());
+            return;
+        }
         final boolean hasFace = mGlassCard && mCardContext != null
                 && mHeadsUpMaterial == BackgroundBlurDrawable.MATERIAL_NONE
                 && (mHeadsUpGlass || mShouldBlurBehind);
@@ -336,7 +376,9 @@ public class NotificationBackgroundView extends View implements Dumpable,
         updateBlurMaterial();
         mBlurDrawable.setAlpha(blurRegionAlpha());
         final int radius;
-        if (mHeadsUpGlass) {
+        if (mPanelGlass) {
+            radius = ColorOsPanelGlass.blurRadius(mPanelShown);
+        } else if (mHeadsUpGlass) {
             radius = NotificationGlass.headsUpBlurRadius(getContext(), mBlurRadius);
         } else if (LiquidGlassShade.ownsShade(getContext())) {
             radius = LockscreenGlass.blurRadius(mBlurRadius);
@@ -344,6 +386,87 @@ public class NotificationBackgroundView extends View implements Dumpable,
             radius = mBlurRadius;
         }
         mBlurDrawable.setBlurRadius(radius);
+    }
+
+    /**
+     * Puts the card on the glass of the ColorOS shade, or takes it off. While it is drawn into a
+     * layer, grows into an app, moves into the shelf or is cut out around its dismiss button it
+     * only has its fill, as a blur region follows none of that.
+     */
+    private void updatePanelGlass() {
+        final boolean panelGlass = mGlassCard && !mHeadsUpGlass && !mShouldBlurBehind
+                && !mAppearing && !mExpandAnimationRunning && !mDrawDismissButtonCutout
+                && !mBlurHiddenInShelf
+                && isAttachedToWindow()
+                && LiquidGlassShade.isColorOsShade(getContext());
+        if (mPanelGlass == panelGlass) return;
+        mPanelGlass = panelGlass;
+        if (panelGlass) {
+            mPanelShown = ColorOsPanelGlass.shown();
+            mPanelClip.set(0, 0, getWidth(), Math.max(getHeight(), getActualHeight()));
+            ColorOsPanelGlass.addCard(this);
+            createBlurDrawableIfNull();
+        } else {
+            ColorOsPanelGlass.removeCard(this);
+        }
+        updateBlurDrawableLook();
+        updateBlurDrawableVisibility();
+    }
+
+    @Override
+    public void onPanelGlassChanged(float shown, @Nullable Rect clip, float clipTopRadius,
+            float clipBottomRadius) {
+        updateBlurMaterial();
+        final int radius = ColorOsPanelGlass.blurRadius(shown);
+        if (mPanelShown != shown || mPanelRadius != radius) {
+            mPanelShown = shown;
+            mPanelRadius = radius;
+            updateBlurDrawableLook();
+            updateFill();
+            invalidate();
+        }
+        if (shown == 0f) return;
+        final int width = getWidth();
+        final int height = Math.max(getHeight(), getActualHeight());
+        mTempClip.set(0, 0, width, height);
+        final ExpandableNotificationRow row =
+                getParent() instanceof ExpandableNotificationRow r ? r : null;
+        if (clip != null) {
+            getLocationInWindow(mTempLocation);
+            mTempClip.top = MathUtils.constrain(clip.top - mTempLocation[1], 0, height);
+            mTempClip.bottom = MathUtils.constrain(clip.bottom - mTempLocation[1], 0, height);
+            if (row == null || !row.shouldSkipHorizontalStackClip()) {
+                mTempClip.left = MathUtils.constrain(clip.left - mTempLocation[0], 0, width);
+                mTempClip.right = MathUtils.constrain(clip.right - mTempLocation[0], 0, width);
+            }
+        }
+        final float inset = clip == null ? 0f : Math.max(0f, Math.min(
+                mTempLocation[0] - clip.left, clip.right - mTempLocation[0] - width));
+        final boolean atTop = clip != null && mTempLocation[1] <= clip.top;
+        final boolean atBottom = clip != null && mTempLocation[1] + height >= clip.bottom;
+        final boolean cornersChanged =
+                setClipCorner(mClipTopCorner, atTop ? clipTopRadius : 0f, inset)
+                | setClipCorner(mClipBottomCorner, atBottom ? clipBottomRadius : 0f, inset);
+        if (cornersChanged || !mPanelClip.equals(mTempClip)) {
+            mPanelClip.set(mTempClip);
+            invalidate();
+        }
+    }
+
+    /** Sets the part of a round corner that is left at an inset from the side of the stack. */
+    private static boolean setClipCorner(PointF corner, float radius, float inset) {
+        final float x = Math.max(0f, radius - inset);
+        final float y = radius - (float) Math.sqrt(radius * radius - x * x);
+        if (corner.equals(x, y)) return false;
+        corner.set(x, y);
+        return true;
+    }
+
+    /** Sets whether the row is drawn into a layer that appears or disappears. */
+    void setAppearing(boolean appearing) {
+        if (mAppearing == appearing) return;
+        mAppearing = appearing;
+        if (mBackground != null) setTint(mTintColor);
     }
 
     @Override
@@ -554,7 +677,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
      * Blur regions are composited by SurfaceFlinger and ignore canvas clipping, so clip the
      * region bounds to the visible part of the row.
      */
-    private void drawLockscreenBlur(Canvas canvas, Rect backgroundBounds) {
+    private void drawBlurRegion(Canvas canvas, Rect backgroundBounds) {
         final Rect bounds = mBlurBounds;
         bounds.set(backgroundBounds);
         if (!mExpandAnimationRunning) {
@@ -564,11 +687,34 @@ public class NotificationBackgroundView extends View implements Dumpable,
         }
         // A heads-up unfolds within its clip bounds.
         final Rect clip = mHeadsUpGlass ? getClipBounds() : null;
-        if (bounds.isEmpty() || (clip != null && !bounds.intersect(clip))) {
+        if (bounds.isEmpty() || (clip != null && !bounds.intersect(clip))
+                || (mPanelGlass && !bounds.intersect(mPanelClip))) {
             return;
         }
         mBlurDrawable.setBounds(bounds);
-        updateBlurDrawableCornerRadii();
+        if (mPanelGlass) {
+            // A corner that is cut off keeps its width and gets shorter.
+            float top = Math.max(0f, mCornerRadii[1] - (bounds.top - backgroundBounds.top));
+            float bottom = Math.max(0f,
+                    mCornerRadii[5] - (backgroundBounds.bottom - bounds.bottom));
+            float topX = top > 0f ? mCornerRadii[0] : 0f;
+            float bottomX = bottom > 0f ? mCornerRadii[4] : 0f;
+            if (bounds.top == mPanelClip.top) {
+                top = Math.max(top, mClipTopCorner.y);
+                topX = Math.max(topX, mClipTopCorner.x);
+            }
+            if (bounds.bottom == mPanelClip.bottom) {
+                bottom = Math.max(bottom, mClipBottomCorner.y);
+                bottomX = Math.max(bottomX, mClipBottomCorner.x);
+            }
+            mBlurDrawable.setCornerRadius(topX, top, topX, top, bottomX, bottom, bottomX, bottom);
+            // The last bit of a card that slides under another would only be a bright line.
+            mPanelCutAlpha = Math.min(1f, bounds.height()
+                    / (PANEL_GLASS_FADE_DP * getResources().getDisplayMetrics().density));
+            mBlurDrawable.setAlpha(blurRegionAlpha());
+        } else {
+            updateBlurDrawableCornerRadii();
+        }
         mBlurDrawable.draw(canvas);
     }
 
@@ -587,7 +733,8 @@ public class NotificationBackgroundView extends View implements Dumpable,
      */
     private int blurRegionAlpha() {
         return mBlurHiddenInShelf && !mHeadsUpGlass
-                ? 0 : Math.round(mBlurDrawableAlpha * mSwipeAlpha);
+                ? 0 : Math.round(mBlurDrawableAlpha * mSwipeAlpha
+                        * (mPanelGlass ? mPanelShown * mPanelCutAlpha : 1f));
     }
 
     /** Fades the background fill, glass rim and blur region together during a swipe. */
@@ -610,6 +757,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
             return;
         }
         mBlurHiddenInShelf = hidden;
+        if (mBackground != null) setTint(mTintColor);
         if (mBlurDrawable != null) {
             mBlurDrawable.setAlpha(blurRegionAlpha());
             invalidate();
@@ -617,7 +765,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
     }
 
     private void createBlurDrawableIfNull() {
-        if (mShouldBlurBehind && mBlurDrawable == null) {
+        if ((mShouldBlurBehind || mPanelGlass) && mBlurDrawable == null) {
             mBlurDrawable = getViewRootImpl().createBackgroundBlurDrawable();
             updateBlurDrawableLook();
             mBlurDrawable.setXfermode(null);
@@ -631,8 +779,9 @@ public class NotificationBackgroundView extends View implements Dumpable,
         if (mBlurDrawable != null) {
             // If we don't need to render blur, making the drawable invisible will stop ViewRootImpl
             // from dispatching its bounds to SF.
-            mBlurDrawable.setVisible(mShouldBlurBehind, false);
-            if (!mShouldBlurBehind) {
+            final boolean visible = mShouldBlurBehind || mPanelGlass;
+            mBlurDrawable.setVisible(visible, false);
+            if (!visible) {
                 mBlurDrawable.setBounds(0, 0, 0, 0);
             } else {
                 // TODO(b/549753760): Best thing we can do right now to fetch the blur drawable
@@ -720,6 +869,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
         mGlassCard = isGlassCard();
         mCosGlass = mGlassCard && !mShouldBlurBehind
                 && LiquidGlassShade.isCosStyle(getContext());
+        updatePanelGlass();
         if (mIsBlurSupported) {
             final int color;
             if (!mGlassCard) {
@@ -730,7 +880,9 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 color = NotificationGlass.surface(getContext(), mCardContext,
                         mHeadsUpGlass || mShouldBlurBehind);
             }
-            ((GradientDrawable) baseLayer.mutate()).setColor(color);
+            mFill = color;
+            if (mPanelGlass) mPanelTint = NotificationGlass.materialTint(getContext(), color);
+            updateFill();
             updateBlurMaterial();
         } else {
             baseLayer.mutate().setTintMode(PorterDuff.Mode.SRC_ATOP);
@@ -738,6 +890,14 @@ public class NotificationBackgroundView extends View implements Dumpable,
         }
         setStatefulColors();
         invalidate();
+    }
+
+    /** The glass takes the place of the fill as the panel comes in, but for the tint set. */
+    private void updateFill() {
+        final int color = mPanelGlass
+                ? ColorUtils.blendARGB(mFill, mPanelTint, mPanelShown)
+                : mFill;
+        ((GradientDrawable) getBaseBackgroundLayer().mutate()).setColor(color);
     }
 
     public void setActualHeight(int actualHeight) {
@@ -934,6 +1094,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
         if (!mExpandAnimationRunning) {
             setDrawableAlpha(mDrawableAlpha);
         }
+        if (mBackground != null) setTint(mTintColor);
         invalidate();
     }
 

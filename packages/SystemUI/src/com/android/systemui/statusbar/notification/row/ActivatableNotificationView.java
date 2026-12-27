@@ -839,6 +839,7 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
         if (enable != mDrawingAppearAnimation) {
             mDrawingAppearAnimation = enable;
             setShouldBlurBehind();
+            mBackgroundNormal.setAppearing(enable);
             if (!enable) {
                 setContentAlpha(1.0f);
                 mAppearAnimationFraction = -1;

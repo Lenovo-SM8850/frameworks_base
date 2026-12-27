@@ -1549,7 +1549,7 @@ private fun Path.addGlassShape(bounds: androidx.compose.ui.geometry.Rect, radii:
     )
 }
 
-private const val GLASS_BLUR_MIN_ALPHA = 0.01f
+internal const val GLASS_BLUR_MIN_ALPHA = 0.01f
 private const val OVER_ART_FILL = 0.12f
 
 /**
