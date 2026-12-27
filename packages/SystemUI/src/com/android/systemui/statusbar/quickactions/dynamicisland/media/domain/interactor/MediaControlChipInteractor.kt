@@ -54,6 +54,7 @@ import com.android.systemui.media.controls.shared.model.MediaAction
 import com.android.systemui.media.controls.shared.model.MediaButton
 import com.android.systemui.media.controls.shared.model.getActionById
 import com.android.systemui.media.controls.shared.model.MediaDeviceData
+import com.android.systemui.media.controls.shared.withoutWidePadding
 import com.android.systemui.media.dialog.MediaOutputDialogManager
 import com.android.systemui.media.remedia.data.model.MediaDataModel
 import com.android.systemui.media.remedia.data.model.MediaDataUtils.isPlayingState
@@ -828,6 +829,7 @@ private fun MediaController.resolvePlaybackInfo(context: Context): PlaybackInfo 
                     icon = runCatching {
                         android.graphics.drawable.Icon.createWithResource(packageName, customAction.icon)
                             .loadDrawable(context)
+                            ?.withoutWidePadding()
                     }.getOrNull(),
                     action = Runnable {
                         transportControls.sendCustomAction(customAction, customAction.extras)

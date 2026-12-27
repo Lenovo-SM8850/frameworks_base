@@ -41,6 +41,7 @@ import com.android.systemui.media.controls.shared.MediaControlDrawables
 import com.android.systemui.media.controls.shared.MediaLogger
 import com.android.systemui.media.controls.shared.model.MediaAction
 import com.android.systemui.media.controls.shared.model.MediaButton
+import com.android.systemui.media.controls.shared.withoutWidePadding
 import com.android.systemui.media.controls.util.MediaControllerFactory
 import com.android.systemui.media.controls.util.SessionTokenFactory
 import com.android.systemui.res.R
@@ -309,7 +310,7 @@ constructor(
         customAction: CommandButton,
     ): MediaAction {
         return MediaAction(
-            getIconForAction(customAction, packageName),
+            getIconForAction(customAction, packageName)?.withoutWidePadding(),
             { executeAction(packageName, token, Player.COMMAND_INVALID, customAction) },
             customAction.displayName,
             null,
@@ -327,7 +328,7 @@ constructor(
         customAction: CommandButton,
     ): MediaAction {
         return MediaAction(
-            getIconForActionBlocking(customAction, packageName),
+            getIconForActionBlocking(customAction, packageName)?.withoutWidePadding(),
             { executeAction(packageName, token, Player.COMMAND_INVALID, customAction) },
             customAction.displayName,
             null,

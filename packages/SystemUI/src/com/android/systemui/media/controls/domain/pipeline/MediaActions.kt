@@ -38,6 +38,7 @@ import com.android.systemui.media.controls.shared.MediaControlDrawables
 import com.android.systemui.media.controls.shared.model.MediaAction
 import com.android.systemui.media.controls.shared.model.MediaButton
 import com.android.systemui.media.controls.shared.model.MediaNotificationAction
+import com.android.systemui.media.controls.shared.withoutWidePadding
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.res.R
 import com.android.systemui.util.kotlin.logI
@@ -202,7 +203,9 @@ private fun getCustomAction(
     @UserIdInt userId: Int,
 ): MediaAction {
     return MediaAction(
-        Icon.createWithResource(packageName, customAction.icon).loadDrawableAsUser(context, userId),
+        Icon.createWithResource(packageName, customAction.icon)
+            .loadDrawableAsUser(context, userId)
+            ?.withoutWidePadding(),
         { controller.transportControls.sendCustomAction(customAction, customAction.extras) },
         customAction.name,
         null,
