@@ -37,6 +37,8 @@ import com.android.settingslib.drawable.CircleFramedDrawable;
 import com.android.systemui.plugins.FalsingManager;
 import com.android.systemui.qs.PseudoGridView;
 import com.android.systemui.qs.QSUserSwitcherEvent;
+import com.android.systemui.qs.shared.style.LiquidGlass;
+import com.android.systemui.qs.shared.style.LiquidGlassKt;
 import com.android.systemui.qs.user.UserSwitchDialogController;
 import com.android.systemui.res.R;
 import com.android.systemui.shade.ShadeDisplayAware;
@@ -145,6 +147,9 @@ public class UserDetailView extends PseudoGridView {
                         item.isSwitchToEnabled ? null : getDisabledUserAvatarColorFilter());
                 v.bind(name, drawable, item.info.id);
             }
+            if (LiquidGlass.isEnabled(mContext)) {
+                v.setActivatedFrameColor(LiquidGlassKt.LIQUID_GLASS_ACCENT);
+            }
             v.setActivated(item.isCurrent);
             v.setSelected(item.isCurrent);
             v.setDisabledByAdmin(item.isDisabledByAdmin());
@@ -160,7 +165,7 @@ public class UserDetailView extends PseudoGridView {
 
         private static Drawable getDrawable(Context context,
                 UserRecord item) {
-            Drawable icon = getIconDrawable(context, item);
+            Drawable icon = getIconDrawable(context, item).mutate();
             int iconColorRes;
             if (item.isCurrent) {
                 iconColorRes = R.color.qs_user_switcher_selected_avatar_icon_color;
@@ -173,6 +178,9 @@ public class UserDetailView extends PseudoGridView {
 
             int bgRes = item.isCurrent ? R.drawable.bg_avatar_selected : R.drawable.qs_bg_avatar;
             Drawable bg = context.getDrawable(bgRes);
+            if (item.isCurrent && LiquidGlass.isEnabled(context)) {
+                bg.mutate().setTint(LiquidGlassKt.LIQUID_GLASS_ACCENT);
+            }
             LayerDrawable drawable = new LayerDrawable(new Drawable[]{bg, icon});
             return drawable;
         }

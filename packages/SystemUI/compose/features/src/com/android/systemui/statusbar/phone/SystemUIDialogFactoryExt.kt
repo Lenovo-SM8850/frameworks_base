@@ -79,6 +79,7 @@ import com.android.internal.graphics.ColorUtils
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.keyboard.shortcut.ui.composable.hasCompactWindowSize
 import com.android.systemui.qs.shared.style.GlassDialogs
+import com.android.systemui.qs.shared.style.LiquidGlassTune
 import com.android.systemui.qs.shared.style.liquidGlassOn
 import com.android.systemui.res.R
 import com.android.systemui.shared.system.BlurUtils.isVolumeAndPowerBlurEnabled
@@ -263,6 +264,8 @@ fun SystemUIDialogFactory.createBottomSheet(
                             if (isBlurSupported && liquidGlassOn && !isSystemInDarkTheme()) {
                                 // The dim behind the sheet would turn a thin light tint gray.
                                 Color(GlassDialogs.lightCard())
+                            } else if (isBlurSupported && liquidGlassOn) {
+                                Color(LiquidGlassTune.color("dialog_sheet", 0x99000000.toInt()))
                             } else if (isBlurSupported) {
                                 Color(
                                     ColorUtils.compositeColors(

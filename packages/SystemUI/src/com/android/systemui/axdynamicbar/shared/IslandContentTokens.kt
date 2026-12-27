@@ -68,7 +68,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.android.systemui.axdynamicbar.model.IslandEvent
+import com.android.systemui.qs.shared.style.isLightGlass
+import com.android.systemui.qs.shared.style.liquidGlassEnabled
+import com.android.systemui.qs.shared.style.shadeGlassControl
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandAccents
 
 internal val SpaceXxs = 2.dp
 internal val SpaceXs = 4.dp
@@ -190,7 +194,7 @@ internal fun Modifier.islandBlur(
  * Emphasis tone for an island event.
  *
  * [eventStyleFor] returns one of these instead of a fixed colour, so every hue the island draws
- * comes from the user's wallpaper-derived scheme:
+ * comes from the user's wallpaper-derived scheme, or from [glassTint] with Liquid Glass:
  *
  * - [ACCENT]    event identity (most events)
  * - [POSITIVE]  success / active / done — charging, recording saved, unlocked, validated VPN, calls
@@ -201,25 +205,48 @@ internal fun Modifier.islandBlur(
  */
 internal enum class IslandTone { ACCENT, POSITIVE, ATTENTION, ALERT }
 
+/** The clear hues of the status bar island. The muted ones of the wallpaper look dull on glass. */
+private val IslandTone.glassTint: Color
+    @Composable
+    get() {
+        val light = isLightGlass
+        return when (this) {
+            IslandTone.ACCENT -> if (light) Color(0xFF1967D2) else IslandAccents.Connectivity
+            IslandTone.POSITIVE -> if (light) Color(0xFF0B7A4B) else IslandAccents.Calls
+            IslandTone.ATTENTION -> if (light) Color(0xFF9A5B00) else IslandAccents.Alarm
+            IslandTone.ALERT -> if (light) Color(0xFFC5221F) else IslandAccents.Recording
+        }
+    }
+
 /** Saturated role: icon/text tints and translucent washes (`tint.copy(alpha = …)`). */
 internal val IslandTone.tint: Color
     @Composable
-    get() = when (this) {
-        IslandTone.ACCENT -> MaterialTheme.colorScheme.primary
-        IslandTone.POSITIVE -> MaterialTheme.colorScheme.secondary
-        IslandTone.ATTENTION -> MaterialTheme.colorScheme.tertiary
-        IslandTone.ALERT -> MaterialTheme.colorScheme.error
-    }
+    get() =
+        if (liquidGlassEnabled()) {
+            glassTint
+        } else {
+            when (this) {
+                IslandTone.ACCENT -> MaterialTheme.colorScheme.primary
+                IslandTone.POSITIVE -> MaterialTheme.colorScheme.secondary
+                IslandTone.ATTENTION -> MaterialTheme.colorScheme.tertiary
+                IslandTone.ALERT -> MaterialTheme.colorScheme.error
+            }
+        }
 
 /** Content legible on the saturated [tint] itself, for glyphs drawn inside a filled shape. */
 internal val IslandTone.onTint: Color
     @Composable
-    get() = when (this) {
-        IslandTone.ACCENT -> MaterialTheme.colorScheme.onPrimary
-        IslandTone.POSITIVE -> MaterialTheme.colorScheme.onSecondary
-        IslandTone.ATTENTION -> MaterialTheme.colorScheme.onTertiary
-        IslandTone.ALERT -> MaterialTheme.colorScheme.onError
-    }
+    get() =
+        if (liquidGlassEnabled()) {
+            if (isLightGlass) Color.White else Color.Black
+        } else {
+            when (this) {
+                IslandTone.ACCENT -> MaterialTheme.colorScheme.onPrimary
+                IslandTone.POSITIVE -> MaterialTheme.colorScheme.onSecondary
+                IslandTone.ATTENTION -> MaterialTheme.colorScheme.onTertiary
+                IslandTone.ALERT -> MaterialTheme.colorScheme.onError
+            }
+        }
 
 /** Filled container role: for chips that paint the tone as their background. */
 internal val IslandTone.container: Color
@@ -246,15 +273,25 @@ internal val SubtleGray: Color
 internal val CardBg: Color
     @Composable get() = MaterialTheme.colorScheme.surfaceBright
 internal val DarkCard: Color
-    @Composable get() = MaterialTheme.colorScheme.surfaceContainerHigh
+    @Composable
+    get() =
+        when {
+            !liquidGlassEnabled() -> MaterialTheme.colorScheme.surfaceContainerHigh
+            isLightGlass -> Color.White
+            else -> Color(0xFF3A3A3C)
+        }
 internal val OnCardText: Color
     @Composable get() = MaterialTheme.colorScheme.onSurface
 internal val OnCardSecondary: Color
     @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 internal val ActionBg: Color
-    @Composable get() = MaterialTheme.colorScheme.primary
+    @Composable
+    get() =
+        if (liquidGlassEnabled()) shadeGlassControl else MaterialTheme.colorScheme.primary
 internal val OnActionText: Color
-    @Composable get() = MaterialTheme.colorScheme.onPrimary
+    @Composable
+    get() =
+        if (liquidGlassEnabled()) OnCardText else MaterialTheme.colorScheme.onPrimary
 internal val DestructiveBg: Color
     @Composable get() = MaterialTheme.colorScheme.errorContainer
 internal val OnDestructiveText: Color

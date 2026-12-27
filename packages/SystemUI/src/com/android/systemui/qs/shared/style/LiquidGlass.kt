@@ -721,6 +721,12 @@ val LiquidGlassGreen = Color(0xFF30D158)
 val LiquidGlassOrange = Color(0xFFFF9F0A)
 val LiquidGlassIndigo = Color(0xFF5E5CE6)
 
+/** The main action or the choice in a dialog or sheet, dark enough for white text on it. */
+val LiquidGlassAccent = Color(LIQUID_GLASS_ACCENT)
+
+/** [LiquidGlassAccent] for views. */
+const val LIQUID_GLASS_ACCENT = 0xFF0A72E8.toInt()
+
 fun liquidGlassActive(spec: String): Color =
     when (spec) {
         "airplane" -> LiquidGlassOrange
