@@ -361,9 +361,64 @@ constructor(
                 }
 
                 sortedMedia = sortedMap
+
+                // The session can have got its artwork after the notification was read.
+                controller?.let {
+                    val metadata = withContext(backgroundDispatcher) { it.metadata }
+                    updateArtworkLocked(data.instanceId, metadata, isNew = false)
+                }
             }
         }
     }
+
+    /**
+     * Takes over the artwork of the session. Apps can start with a placeholder and send the real
+     * artwork with the metadata only, without another notification.
+     *
+     * @param isNew whether the session just sent it. Else it can be a thumbnail of what is shown.
+     */
+    @GuardedBy("mediaMutex")
+    private suspend fun updateArtworkLocked(
+        instanceId: InstanceId,
+        metadata: MediaMetadata?,
+        isNew: Boolean,
+    ) {
+        if (metadata == null) return
+        val bitmap =
+            metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: return
+        val model = currentMedia.find { it.instanceId == instanceId } ?: return
+        val shown =
+            ((model.background as? Icon.Loaded)?.drawable as? BitmapDrawable)?.bitmap
+        // Artwork that was loaded from a URI can be a larger version of the same picture.
+        if (
+            shown != null &&
+                shown.width > bitmap.width &&
+                (!isNew || metadata.hasArtworkUri())
+        ) {
+            return
+        }
+        if (withContext(backgroundDispatcher) { shown?.sameAs(bitmap) == true }) return
+
+        val colorScheme =
+            getScheme(
+                android.graphics.drawable.Icon.createWithBitmap(bitmap),
+                model.packageName,
+                UserHandle.getUserId(model.appUid),
+            )
+        val background =
+            Icon.Loaded(
+                BitmapDrawable(applicationContext.resources, bitmap),
+                contentDescription = null,
+            )
+        updateMediaModelInStateLocked(model) {
+            it.copy(background = background, colorScheme = colorScheme)
+        }
+    }
+
+    private fun MediaMetadata.hasArtworkUri() =
+        ARTWORK_URI_KEYS.any { !getString(it).isNullOrEmpty() }
 
     @GuardedBy("mediaMutex")
     private fun removeFromSortedMediaLocked(data: MediaData) {
@@ -426,7 +481,11 @@ constructor(
                 title = song.toString(),
                 subtitle = artist?.toString(),
                 contentDescription = contentDescription,
-                colorScheme = getScheme(artwork, packageName, userId),
+                colorScheme =
+                    // The artwork that stayed can be the one of the session.
+                    previousModel?.colorScheme?.takeIf {
+                        background != null && background === previousModel.background
+                    } ?: getScheme(artwork, packageName, userId),
                 notificationActions = actions,
                 notificationActionsCompressed = actionsToShowInCompact,
                 playbackStateActions = semanticActions,
@@ -637,6 +696,7 @@ constructor(
                 override fun onMetadataChanged(metadata: MediaMetadata?) {
                     applicationScope.launch(backgroundDispatcher) {
                         mediaMutex.withLock {
+                            updateArtworkLocked(instanceId, metadata, isNew = true)
                             val duration =
                                 metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
                             if (duration <= 0L) {
@@ -950,5 +1010,11 @@ constructor(
         private const val OneMinuteInSec = 60
         private const val OneHourInSec = OneMinuteInSec * 60
         private const val POSITION_UPDATE_INTERVAL_MILLIS = 500L
+        private val ARTWORK_URI_KEYS =
+            listOf(
+                MediaMetadata.METADATA_KEY_ALBUM_ART_URI,
+                MediaMetadata.METADATA_KEY_ART_URI,
+                MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI,
+            )
     }
 }
