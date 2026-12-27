@@ -25,8 +25,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.widget.Button
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
+import com.android.compose.PlatformButtonTint
 import com.android.internal.R as InternalR
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.animation.GhostedViewTransitionAnimatorController
@@ -107,9 +109,25 @@ object GlassDialogs {
             )
     }
 
+    /** Colors the list of more actions like the power menu, over which it opens without a blur. */
+    @JvmStatic
+    fun stylePowerMenuPopup(context: Context, background: Drawable?) {
+        if (background == null || !LiquidGlass.isEnabled(context)) return
+        background.mutate().setTint(powerMenuCard(context) or 0xFF000000.toInt())
+    }
+
+    /** The colors of [restyleButton] for composables. */
+    fun buttonTint(night: Boolean) =
+        PlatformButtonTint(
+            primary = LiquidGlassAccent,
+            onPrimary = ComposeColor.White,
+            secondary = if (night) LiquidGlassControl else ComposeColor(LIGHT_CONTROL),
+        )
+
     private fun isNight(context: Context) = context.resources.configuration.isNightModeActive
 
-    private fun tile(night: Boolean): Int =
+    /** The color of the tiles in a dialog. */
+    fun tile(night: Boolean): Int =
         if (night) LiquidGlassTune.color("surface", 0x3AFFFFFF)
         else LiquidGlassTune.color("dialog_light_tile", 0x8CFFFFFF.toInt())
 

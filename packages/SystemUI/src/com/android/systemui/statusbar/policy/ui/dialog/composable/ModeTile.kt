@@ -20,6 +20,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,6 +53,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.android.systemui.common.shared.model.copy
 import com.android.systemui.common.ui.compose.Icon
+import com.android.systemui.qs.shared.style.GlassDialogs
+import com.android.systemui.qs.shared.style.LiquidGlassAccent
+import com.android.systemui.qs.shared.style.liquidGlassOn
 import com.android.systemui.statusbar.policy.ui.dialog.viewmodel.ModeTileViewModel
 
 enum class ModeTileType {
@@ -101,9 +105,12 @@ fun ModeTile(
     type: ModeTileType = ModeTileType.DEFAULT,
     dimension: ModeTileDimension = ModeTileDimension.Default,
 ) {
+    val onGlass = type == ModeTileType.DEFAULT && liquidGlassOn
     val tileColor: Color by
         animateColorAsState(
             when {
+                onGlass && viewModel.enabled -> LiquidGlassAccent
+                onGlass -> Color(GlassDialogs.tile(isSystemInDarkTheme()))
                 viewModel.enabled -> MaterialTheme.colorScheme.primary
                 type == ModeTileType.DEFAULT -> MaterialTheme.colorScheme.surfaceVariant
                 else -> colorResource(com.android.internal.R.color.customColorSurfaceEffect1)
@@ -112,6 +119,7 @@ fun ModeTile(
     val contentColor: Color by
         animateColorAsState(
             when {
+                onGlass && viewModel.enabled -> Color.White
                 viewModel.enabled -> MaterialTheme.colorScheme.onPrimary
                 type == ModeTileType.DEFAULT -> MaterialTheme.colorScheme.onSurfaceVariant
                 else -> MaterialTheme.colorScheme.onSurface

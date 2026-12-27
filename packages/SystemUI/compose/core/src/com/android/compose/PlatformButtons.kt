@@ -31,11 +31,22 @@ import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.android.compose.ui.graphics.painter.rememberDrawablePainter
+
+/**
+ * Colors for buttons on a surface that those of the theme do not fit. The outlined ones get
+ * [secondary] instead of an outline.
+ */
+data class PlatformButtonTint(val primary: Color, val onPrimary: Color, val secondary: Color)
+
+/** The [PlatformButtonTint] to use, or null for the colors of the theme. */
+val LocalPlatformButtonTint = staticCompositionLocalOf<PlatformButtonTint?> { null }
 
 @Composable
 fun PlatformButton(
@@ -152,15 +163,19 @@ private val ButtonPaddings = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
 @Composable
 private fun filledButtonColors(): ButtonColors {
     val colors = MaterialTheme.colorScheme
+    val tint = LocalPlatformButtonTint.current
     return ButtonDefaults.buttonColors(
-        containerColor = colors.primary,
-        contentColor = colors.onPrimary,
+        containerColor = tint?.primary ?: colors.primary,
+        contentColor = tint?.onPrimary ?: colors.onPrimary,
     )
 }
 
 @Composable
 private fun outlineButtonColors(): ButtonColors {
-    return ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
+    return ButtonDefaults.outlinedButtonColors(
+        containerColor = LocalPlatformButtonTint.current?.secondary ?: Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    )
 }
 
 @Composable
@@ -171,7 +186,8 @@ private fun iconButtonColors(): IconButtonColors {
 }
 
 @Composable
-private fun outlineButtonBorder(): BorderStroke {
+private fun outlineButtonBorder(): BorderStroke? {
+    if (LocalPlatformButtonTint.current != null) return null
     return BorderStroke(width = 1.dp, color = MaterialTheme.colorScheme.primary)
 }
 

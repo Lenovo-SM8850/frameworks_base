@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.compose.LocalPlatformButtonTint
 import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.compose.theme.PlatformTheme
 import com.android.internal.graphics.ColorUtils
@@ -371,7 +372,12 @@ private fun SystemUIDialogFactory.create(
             setContent {
                 PlatformTheme {
                     val defaultContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    CompositionLocalProvider(LocalContentColor provides defaultContentColor) {
+                    val buttonTint =
+                        if (liquidGlassOn) GlassDialogs.buttonTint(isSystemInDarkTheme()) else null
+                    CompositionLocalProvider(
+                        LocalContentColor provides defaultContentColor,
+                        LocalPlatformButtonTint provides buttonTint,
+                    ) {
                         content(dialog)
                     }
                 }
