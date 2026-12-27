@@ -239,7 +239,8 @@ internal fun QsVolumeSlider(
             Spacer(modifier = Modifier.width(10.dp))
             RingerButton(
                 hapticsEnabled = hapticsEnabled != 0,
-                buttonSize = dimensions.thumbHeight,
+                // As the button at the end of the brightness slider.
+                buttonSize = 52.dp,
                 gradient = gradient,
             )
         }

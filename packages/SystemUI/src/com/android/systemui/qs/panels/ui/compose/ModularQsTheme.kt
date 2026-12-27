@@ -254,9 +254,10 @@ fun ModularQsTheme(
             ModularQsStyle.HARMONY -> HarmonyLook
             ModularQsStyle.ONE_UI -> OneUiLook
         }
-    val isClassic =
-        style == ModularQsStyle.NOTHING_OS && nothingPalette == NothingQsPalette.CLASSIC
-    val onPanel = if (isClassic) MaterialTheme.colorScheme.onSurface else palette.content
+    // The other palettes are over the shade of the system, which can be dark in the light theme.
+    val isOverShade =
+        style == ModularQsStyle.NOTHING_OS && nothingPalette != NothingQsPalette.FLAT
+    val onPanel = if (isOverShade) MaterialTheme.colorScheme.onSurface else palette.content
     MaterialTheme(
         colorScheme =
             MaterialTheme.colorScheme.copy(

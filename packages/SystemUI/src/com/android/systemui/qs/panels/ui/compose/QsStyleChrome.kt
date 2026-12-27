@@ -45,6 +45,7 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsStyleScheme
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.liquidRim
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.originInk
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.originVeil
+import com.android.systemui.qs.shared.style.LiquidGlassControl
 import com.android.systemui.res.R
 
 fun SliderColors.glassy(glass: QsGlass, tune: QsGlassTune): SliderColors {
@@ -52,7 +53,9 @@ fun SliderColors.glassy(glass: QsGlass, tune: QsGlassTune): SliderColors {
     return copy(
         activeTrackColor = activeTrackColor.copy(alpha = activeTrackColor.alpha * on),
         inactiveTrackColor =
-            inactiveTrackColor.copy(alpha = inactiveTrackColor.alpha * off.coerceAtLeast(.5f)),
+            // The veil of a look over glass would leave next to nothing of the empty part.
+            if (glass == QsGlass.LIQUID) LiquidGlassControl
+            else inactiveTrackColor.copy(alpha = inactiveTrackColor.alpha * off.coerceAtLeast(.5f)),
     )
 }
 
@@ -117,7 +120,7 @@ fun qsStyleSliderColors(style: QsStyle): SliderColors? {
             SliderDefaults.colors()
                 .copy(
                     thumbColor = vivid,
-                    activeTrackColor = vivid.copy(alpha = .3f),
+                    activeTrackColor = vivid.copy(alpha = .45f),
                     inactiveTrackColor = panelVeil(.07f),
                     activeTickColor = scheme.onSurface,
                     inactiveTickColor = scheme.onSurface,
