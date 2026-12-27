@@ -131,6 +131,8 @@ data class ModularQsLook(
     val tileClips: Boolean = false,
     /** Whether the media card is a plain surface with the album art in its corner. */
     val mediaThumbnail: Boolean = false,
+    /** Whether the media card names its output at the start and has a button in words for it. */
+    val mediaOutputButton: Boolean = false,
     /** The lines the title of a wide tile wraps over before it ends in an ellipsis. */
     val tileTitleLines: Int = 1,
     /** Whether the page dots are all round, with a highlight that follows the swipe. */
@@ -213,6 +215,7 @@ private val OneUiLook =
         pillStartPadding = 14.dp,
         roundSliderFill = true,
         waveProgress = true,
+        mediaOutputButton = true,
         noteIcon = true,
         toolbar = ModularQsToolbarLook.CLOCK,
     )

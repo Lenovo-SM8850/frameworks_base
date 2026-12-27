@@ -54,6 +54,7 @@ import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +84,9 @@ import com.android.systemui.media.remedia.shared.model.MediaSessionState
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
 import com.android.systemui.res.R
 import kotlin.math.abs
+
+/** The width that a button takes at least, less than its touch target where that does not fit. */
+internal val LocalMediaActionMinWidth = compositionLocalOf { 48.dp }
 
 @Composable
 internal fun MediaControls(
@@ -307,7 +311,7 @@ internal fun PlaceholderMediaAction(
     Box(
         contentAlignment = Alignment.Center,
         modifier =
-            Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            Modifier.sizeIn(minWidth = LocalMediaActionMinWidth.current, minHeight = 48.dp)
                 .clip(CircleShape)
                 .semantics {
                     contentDescription = description
@@ -403,7 +407,7 @@ internal fun MediaAction(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier =
-                    Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    Modifier.sizeIn(minWidth = LocalMediaActionMinWidth.current, minHeight = 48.dp)
                         .clip(CircleShape)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -461,7 +465,7 @@ internal fun MediaAction(
         }
         MediaActionModel.None -> Unit
         MediaActionModel.ReserveSpace ->
-            Spacer(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).size(width = buttonWidth, height = buttonHeight))
+            Spacer(Modifier.sizeIn(minWidth = LocalMediaActionMinWidth.current, minHeight = 48.dp).size(width = buttonWidth, height = buttonHeight))
     }
 }
 

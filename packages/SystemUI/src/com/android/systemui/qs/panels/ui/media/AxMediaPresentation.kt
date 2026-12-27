@@ -191,6 +191,7 @@ internal fun MediaOutputChip(
     showLabel: Boolean,
     compact: Boolean,
     label: String? = null,
+    showIcon: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val outputDescription =
@@ -240,7 +241,9 @@ internal fun MediaOutputChip(
                         }
                     ),
         ) {
-            if (session != null) {
+            if (!showIcon) {
+                // The label is enough.
+            } else if (session != null) {
                 Icon(
                     icon = session.outputDevice.icon,
                     tint = contentColor,
@@ -255,7 +258,7 @@ internal fun MediaOutputChip(
                 )
             }
             if (showLabel) {
-                Spacer(Modifier.width(4.dp))
+                if (showIcon) Spacer(Modifier.width(4.dp))
                 Text(
                     text = label ?: outputDescription,
                     color = contentColor,
