@@ -317,6 +317,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 : BackgroundBlurDrawable.MATERIAL_NONE;
         if (mBlurDrawable == null) return;
         mBlurDrawable.setMaterial(mHeadsUpMaterial);
+        mBlurDrawable.setAlpha(blurRegionAlpha());
         final int radius;
         if (mHeadsUpGlass) {
             radius = NotificationGlass.headsUpBlurRadius(getContext(), mBlurRadius);
@@ -554,9 +555,22 @@ public class NotificationBackgroundView extends View implements Dumpable,
         mBlurDrawable.draw(canvas);
     }
 
-    /** The blur region is not drawn with the view, so it takes the swipe alpha here. */
+    /** New clip bounds do not draw the view again, but the region of a heads-up depends on them. */
+    @Override
+    public void setClipBounds(Rect clipBounds) {
+        super.setClipBounds(clipBounds);
+        if (mHeadsUpGlass) {
+            invalidate();
+        }
+    }
+
+    /**
+     * The blur region is not drawn with the view, so it takes the swipe alpha here. A heads-up is
+     * not in the shelf, even while its row still has that state from the shade.
+     */
     private int blurRegionAlpha() {
-        return mBlurHiddenInShelf ? 0 : Math.round(mBlurDrawableAlpha * mSwipeAlpha);
+        return mBlurHiddenInShelf && !mHeadsUpGlass
+                ? 0 : Math.round(mBlurDrawableAlpha * mSwipeAlpha);
     }
 
     /** Fades the background fill, glass rim and blur region together during a swipe. */

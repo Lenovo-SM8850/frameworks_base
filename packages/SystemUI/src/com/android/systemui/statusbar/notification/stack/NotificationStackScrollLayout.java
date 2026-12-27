@@ -3697,6 +3697,7 @@ public class NotificationStackScrollLayout
 
     private void updateAnimationState(boolean running, View child) {
         if (child instanceof ExpandableNotificationRow row) {
+            row.setShadeExpanded(mIsExpanded);
             row.setAnimationRunning(running);
         }
     }
