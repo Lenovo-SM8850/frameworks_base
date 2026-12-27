@@ -9,6 +9,7 @@ import com.android.systemui.axdynamicbar.shared.EVENT_TYPE_IDS
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.util.settings.SecureSettings
+import com.android.systemui.util.settings.SystemSettings
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,9 +23,11 @@ import org.json.JSONArray
 class AxDynamicBarSettings @Inject constructor(
     @Main private val mainHandler: Handler,
     private val secureSettings: SecureSettings,
+    private val systemSettings: SystemSettings,
 ) {
     companion object {
         const val KEY_ENABLED = Settings.Secure.AX_DYNAMIC_BAR_ENABLED
+        const val KEY_ISLAND_ENABLED = Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND
         const val KEY_EVENTS = Settings.Secure.AX_DYNAMIC_BAR_EVENTS
         const val KEY_KEYGUARD_ENABLED = Settings.Secure.AX_DYNAMIC_BAR_KEYGUARD_ENABLED
         const val KEY_KEYGUARD_BATTERY_CHIP_MODE =
@@ -50,6 +53,7 @@ class AxDynamicBarSettings @Inject constructor(
     }
 
     private val _isEnabled = MutableStateFlow(false)
+    /** Whether the bar is on. The Dynamic Island shows the same events, so it wins over the bar. */
     @get:JvmName("getIsEnabled") val isEnabled: StateFlow<Boolean> = _isEnabled.asStateFlow()
 
     private val _isKeyguardEnabled = MutableStateFlow(true)
@@ -146,6 +150,12 @@ class AxDynamicBarSettings @Inject constructor(
             settingsObserver,
             UserHandle.USER_ALL,
         )
+        systemSettings.registerContentObserverForUserSync(
+            KEY_ISLAND_ENABLED,
+            false,
+            settingsObserver,
+            UserHandle.USER_ALL,
+        )
         secureSettings.registerContentObserverForUserSync(
             KEY_EVENTS,
             false,
@@ -226,11 +236,13 @@ class AxDynamicBarSettings @Inject constructor(
         if (!initialized) return
         initialized = false
         secureSettings.getContentResolver().unregisterContentObserver(settingsObserver)
+        systemSettings.getContentResolver().unregisterContentObserver(settingsObserver)
     }
 
     private fun refresh() {
         _isEnabled.value =
-            secureSettings.getIntForUser(KEY_ENABLED, 0, UserHandle.USER_CURRENT) == 1
+            secureSettings.getIntForUser(KEY_ENABLED, 0, UserHandle.USER_CURRENT) == 1 &&
+                systemSettings.getIntForUser(KEY_ISLAND_ENABLED, 0, UserHandle.USER_CURRENT) == 0
         _isKeyguardEnabled.value =
             secureSettings.getIntForUser(KEY_KEYGUARD_ENABLED, 1, UserHandle.USER_CURRENT) == 1
         _keyguardBatteryChipMode.value =
