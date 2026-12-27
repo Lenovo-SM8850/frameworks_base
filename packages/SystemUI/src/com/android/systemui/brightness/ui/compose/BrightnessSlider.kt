@@ -365,6 +365,8 @@ internal fun rememberSliderShapeMode(): Int {
             observer,
             UserHandle.USER_ALL,
         )
+        // The defaults of a new panel style can land between the first read and this point.
+        shapeMode = readShapeMode()
         onDispose { contentResolver.unregisterContentObserver(observer) }
     }
 

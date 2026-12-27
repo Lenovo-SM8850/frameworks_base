@@ -92,7 +92,8 @@ private fun ContentScope.RemixPanelPreview(
             isAtBottom = viewModel.isBrightnessSliderAtBottom,
         )
     val showMedia = viewModel.showMedia && !remix.mediaInGrid
-    val slidersByMedia = !isDualShade && remixSlidersByMedia(showMedia)
+    val slidersByMedia =
+        !isDualShade && remixSlidersByMedia(showMedia && viewModel.isBrightnessSliderVisible)
     val isMediaAbove = remix.tweaks.mediaPlaceIn(remix.look) == QsMediaPlace.ABOVE
 
     val brightness: @Composable () -> Unit = {

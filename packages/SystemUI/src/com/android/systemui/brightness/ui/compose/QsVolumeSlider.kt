@@ -115,6 +115,8 @@ private fun rememberSystemSetting(name: String, default: Int): State<Int> {
             observer,
             UserHandle.USER_ALL,
         )
+        // The defaults of a new panel style can land between the first read and this point.
+        state.intValue = readSetting(resolver, name, default)
         onDispose { resolver.unregisterContentObserver(observer) }
     }
     return state

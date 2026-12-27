@@ -21,13 +21,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import lineageos.providers.LineageSettings
 
 /** User settings for the brightness slider in Quick Settings, for the currently selected user. */
 interface QSBrightnessSliderSettingsRepository {
     val visibility: Flow<BrightnessSliderVisibility>
     val position: Flow<BrightnessSliderPosition>
+
+    /** Whether the sliders have a switch for automatic brightness. */
+    val hasAutoSwitch: Flow<Boolean>
 }
 
 @SysUISingleton
@@ -61,10 +63,13 @@ constructor(
             }
             .distinctUntilChanged()
 
+    override val hasAutoSwitch: Flow<Boolean> =
+        secureIntSetting(LineageSettings.Secure.QS_SHOW_AUTO_BRIGHTNESS, 1).map { it != 0 }
+
     private fun secureIntSetting(name: String, defaultValue: Int): Flow<Int> =
         userRepository.selectedUserInfo
             .flatMapLatest { userInfo ->
-                secureSettingChanges(name, userInfo.id).onStart { emit(Unit) }.map {
+                secureSettingChanges(name, userInfo.id).map {
                     LineageSettings.Secure.getIntForUser(
                         contentResolver,
                         name,
@@ -90,6 +95,8 @@ constructor(
                 observer,
                 userId,
             )
+            // Read the first value only now, so that no change is lost.
+            trySend(Unit)
             awaitClose { contentResolver.unregisterContentObserver(observer) }
         }
 

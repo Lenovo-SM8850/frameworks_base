@@ -102,7 +102,9 @@ fun ContentScope.QuickSettingsContent(
         )
     // Tall brightness and volume sliders can sit next to the player.
     val showMedia = viewModel.showMedia && !playerInGrid
-    val slidersByMedia = remixSlidersByMedia(showMedia && !mediaInRow)
+    val slidersByMedia = remixSlidersByMedia(
+            showMedia && !mediaInRow && viewModel.isBrightnessSliderVisible
+        )
 
     val mediaCard: @Composable () -> Unit = {
         if (isAlwaysComposedContentVisible()) {
@@ -146,15 +148,36 @@ fun ContentScope.QuickSettingsContent(
         }
     }
 
-    QuickSettingsPanelLayout(
-        brightness =
-            @Composable {
-                if (slider.isVisible && !slidersByMedia) {
-                    var isBrightnessSliderInteractable by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) {
-                        snapshotFlow { Elements.QuickSettingsContent.currentAlpha() }
-                            .filterNotNull()
-                            .collect { isBrightnessSliderInteractable = it >= .5f }
+    GlassFade({ glassAlpha(Elements.QuickSettingsContent) }) {
+        QuickSettingsPanelLayout(
+            brightness =
+                @Composable {
+                    if (slider.isVisible && !slidersByMedia) {
+                        var isBrightnessSliderInteractable by remember { mutableStateOf(false) }
+                        LaunchedEffect(Unit) {
+                            snapshotFlow { Elements.QuickSettingsContent.currentAlpha() }
+                                .filterNotNull()
+                                .collect { isBrightnessSliderInteractable = it >= .5f }
+                        }
+                        Element(modifier = Modifier, key = Elements.BrightnessSlider) {
+                            BrightnessSliderContainer(
+                                viewModel.brightnessSliderViewModel,
+                                containerColors =
+                                    ContainerColors(
+                                        Color.Transparent,
+                                        ContainerColors.defaultContainerColor,
+                                    ),
+                                modifier =
+                                    Modifier.padding(
+                                            vertical =
+                                                dimensionResource(id = R.dimen.qs_brightness_margin_top)
+                                        )
+                                        .thenIf(!isBrightnessSliderInteractable) {
+                                            Modifier.gesturesDisabled()
+                                        },
+                                allowVolumeSlider = true,
+                            )
+                        }
                     }
                 },
             tiles =
@@ -202,46 +225,33 @@ fun ContentScope.QuickSettingsContent(
                                 )
                             }
                         }
-
-                    CompositionLocalProvider(
-                        LocalQsBrightness provides viewModel.brightnessSliderViewModel
-                    ) {
-                        TileGrid(
-                            viewModel.tileGridViewModel,
-                            listening = { listening },
-                            modifier =
-                                Modifier.element(Elements.QuickSettingsTiles).then(revealModifier),
-                            enableRevealEffect = enableRevealEffect,
+                    }
+                },
+            media =
+                @Composable {
+                    if (slidersByMedia) {
+                        RemixMediaRow(
+                            media = mediaCard,
+                            brightness =
+                                viewModel.brightnessSliderViewModel.takeIf { slider.isVisible },
                         )
                     } else {
                         mediaCard()
                     }
-                }
-            },
-        media =
-            @Composable {
-                if (slidersByMedia) {
-                    RemixMediaRow(
-                        media = mediaCard,
-                        brightness =
-                            viewModel.brightnessSliderViewModel.takeIf { slider.isVisible },
-                    )
-                } else {
-                    mediaCard()
-                }
-            },
-        ordering = shadeComponentsViewModel?.qsShadeComponents,
-        mediaInRow = mediaInRow && !playerInGrid,
-        showMedia = showMedia,
-        isMediaAbove = remix != null && remix.tweaks.mediaPlaceIn(remix.look) == QsMediaPlace.ABOVE,
-        isBrightnessAtBottom = slider.isAtBottom,
-        modifier =
-            modifier
-                .element(Elements.QuickSettingsContent)
-                .padding(horizontal = dimensionResource(id = R.dimen.qs_horizontal_margin))
-                .singleShadeQsWidth()
-                .sysuiResTag("quick_settings_panel"),
-    )
+                },
+            ordering = shadeComponentsViewModel?.qsShadeComponents,
+            mediaInRow = mediaInRow && !playerInGrid,
+            showMedia = showMedia,
+            isMediaAbove = remix != null && remix.tweaks.mediaPlaceIn(remix.look) == QsMediaPlace.ABOVE,
+            isBrightnessAtBottom = slider.isAtBottom,
+            modifier =
+                modifier
+                    .element(Elements.QuickSettingsContent)
+                    .padding(horizontal = dimensionResource(id = R.dimen.qs_horizontal_margin))
+                    .singleShadeQsWidth()
+                    .sysuiResTag("quick_settings_panel"),
+        )
+    }
 }
 
 @Composable

@@ -426,6 +426,10 @@ internal fun <T> swapAxQsGridItems(
     return result
 }
 
+/**
+ * The [items] that fit in [maxRows] rows. One that moved up to fit has its new place, or a grid
+ * without the limit would put it back below the last row.
+ */
 fun <T> fitAxQsGridItems(
     items: List<AxQsGridItem<T>>,
     columns: Int,

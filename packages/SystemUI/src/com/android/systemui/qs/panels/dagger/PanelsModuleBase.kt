@@ -34,6 +34,7 @@ import com.android.systemui.qs.panels.domain.interactor.SizedTilesResetInteracto
 import com.android.systemui.qs.panels.domain.startable.QSLargeSpecsCommand
 import com.android.systemui.qs.panels.domain.startable.QSPanelsCoreStartable
 import com.android.systemui.qs.panels.domain.startable.QSShadeComponentsCommand
+import com.android.systemui.qs.panels.domain.startable.QsSliderDefaultsStartable
 import com.android.systemui.qs.panels.shared.model.GridLayoutType
 import com.android.systemui.qs.panels.shared.model.InfiniteGridLayoutType
 import com.android.systemui.qs.panels.shared.model.PaginatedGridLayoutType
@@ -80,6 +81,11 @@ interface PanelsModuleBase {
     @IntoMap
     @ClassKey(QSPanelsCoreStartable::class)
     fun bindQSPanelsCoreStartable(impl: QSPanelsCoreStartable): CoreStartable
+
+    @Binds
+    @IntoMap
+    @ClassKey(QsSliderDefaultsStartable::class)
+    fun bindQsSliderDefaultsStartable(impl: QsSliderDefaultsStartable): CoreStartable
 
     @Binds
     @IntoMap

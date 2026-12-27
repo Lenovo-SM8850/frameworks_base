@@ -52,17 +52,21 @@ import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsViewModel
 import com.android.systemui.qs.panels.data.repository.AxQsSettingsRepository
+import com.android.systemui.qs.panels.data.repository.QsSliderSettingsRepository
 import com.android.systemui.qs.panels.domain.interactor.RemixQsInteractor
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
+import com.android.systemui.qs.panels.shared.model.QsSliderSettings
 import com.android.systemui.qs.panels.ui.compose.AxQsCollapsedPanel
 import com.android.systemui.qs.panels.ui.compose.AxQsControlPreview
 import com.android.systemui.qs.panels.ui.compose.AxQsMixedGrid
+import com.android.systemui.qs.panels.ui.compose.AxQsSlimSliders
 import com.android.systemui.qs.panels.ui.compose.ColorOSTileStatus
 import com.android.systemui.qs.panels.ui.compose.LocalColorOSTileStatus
 import com.android.systemui.qs.panels.ui.compose.LocalConnectedBluetoothDevices
 import com.android.systemui.qs.panels.ui.compose.LocalQsGridFit
 import com.android.systemui.qs.panels.ui.compose.LocalQsSidePanel
+import com.android.systemui.qs.panels.ui.compose.LocalQsSliderSettings
 import com.android.systemui.qs.panels.ui.compose.LocalStyledPanelDetails
 import com.android.systemui.qs.panels.ui.compose.ModularQsClock
 import com.android.systemui.qs.panels.ui.compose.ModularQsNote
@@ -104,6 +108,7 @@ internal constructor(
     val bluetoothDevicesInteractor: ConnectedBluetoothDevicesInteractor,
     /** For the monitoring note that the footer of the AOSP panel has. */
     val footerActionsViewModel: FooterActionsViewModel,
+    val sliderSettings: StateFlow<QsSliderSettings>,
 ) {
     /** Whether the panel shows the time and date itself, so that the header above it doesn't. */
     val hasClock: Boolean
@@ -141,6 +146,7 @@ constructor(
     private val footerActionsViewModelFactory: FooterActionsViewModel.Factory,
     /** The Remix style, which the AOSP panel draws. */
     val remixQsInteractor: RemixQsInteractor,
+    private val sliderSettingsRepository: QsSliderSettingsRepository,
 ) {
     val style: StateFlow<ModularQsStyle?> = settingsRepository.style
 
@@ -170,6 +176,7 @@ constructor(
             tileHapticsViewModelFactory = tileHapticsViewModelFactory,
             bluetoothDevicesInteractor = bluetoothDevicesInteractor.get(),
             footerActionsViewModel = footerActionsViewModelFactory.create(coroutineScope),
+            sliderSettings = sliderSettingsRepository.settings,
         )
     }
 
@@ -267,13 +274,26 @@ fun ContentScope.ModularQsGrid(
                     tiles = tiles,
                     toolbarViewModel = panel.toolbarViewModel,
                     axQsViewModel = panel.axQsViewModel,
-                    brightnessSliderViewModel = containerViewModel.brightnessSliderViewModel,
                     tileHapticsViewModelFactory = panel.tileHapticsViewModelFactory,
-                    // A part of this panel, so only the setting that hides it everywhere counts.
-                    showBrightness = containerViewModel.isBrightnessSliderVisible,
                     listening = { listening },
                     inset = gridInset,
                     clock = clock,
+                    sliders = { position, width ->
+                        AxQsSlimSliders(
+                            position = position,
+                            placement =
+                                LocalQsSliderSettings.current.placement(
+                                    panel.axQsViewModel.style,
+                                    collapsed = true,
+                                ),
+                            width = width,
+                            axQsViewModel = panel.axQsViewModel,
+                            brightnessSliderViewModel =
+                                containerViewModel.brightnessSliderViewModel,
+                            volumeSliderViewModel = panel.volumeSliderViewModel,
+                            collapsed = true,
+                        )
+                    },
                     openProgress = openProgress,
                 )
             } else {
@@ -399,8 +419,10 @@ private fun ModularQsLocals(
             colorOsArtFill = panel.axQsViewModel.colorOsArtFill,
         ) {
             val tileStatus = remember { ColorOSTileStatus() }
+            val sliderSettings by panel.sliderSettings.collectAsState()
             CompositionLocalProvider(
                 LocalColorOSTileStatus provides tileStatus,
+                LocalQsSliderSettings provides sliderSettings,
                 LocalRingerSliderViewModel provides panel.ringerSliderViewModel,
                 LocalStyledPanelDetails provides panel.sliderDetails,
                 LocalConnectedBluetoothDevices provides panel.bluetoothDevicesInteractor.devices,

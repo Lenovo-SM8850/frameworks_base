@@ -12,4 +12,5 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class FakeQSBrightnessSliderSettingsRepository : QSBrightnessSliderSettingsRepository {
     override val visibility = MutableStateFlow(BrightnessSliderVisibility.QS_ONLY)
     override val position = MutableStateFlow(BrightnessSliderPosition.TOP)
+    override val hasAutoSwitch = MutableStateFlow(true)
 }

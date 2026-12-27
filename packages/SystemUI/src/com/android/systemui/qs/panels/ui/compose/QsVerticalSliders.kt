@@ -34,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -50,6 +52,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.settingslib.volume.domain.interactor.AudioVolumeInteractor
 import com.android.settingslib.volume.shared.model.AudioStream
 import com.android.systemui.brightness.domain.model.GammaBrightness
+import com.android.systemui.brightness.ui.compose.VolumeSliderMode
+import com.android.systemui.brightness.ui.compose.rememberSliderShapeMode
+import com.android.systemui.brightness.ui.compose.rememberVolumeSliderMode
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.brightness.ui.viewmodel.Drag
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.panelVeil
@@ -71,12 +76,13 @@ fun QsCirclesMediaRow(
     volume: AudioVolumeInteractor?,
     modifier: Modifier = Modifier,
 ) {
+    val mode by rememberVolumeSliderMode()
     Row(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier.fillMaxWidth().height(172.dp),
     ) {
         Box(Modifier.weight(1f)) { media() }
-        if (brightness != null) {
+        if (brightness != null && (volume == null || mode != VolumeSliderMode.VOLUME_ONLY)) {
             VerticalBrightnessSlider(brightness)
         }
         if (volume != null) {
@@ -160,13 +166,22 @@ private fun VerticalVolumeSlider(interactor: AudioVolumeInteractor) {
     )
 }
 
+/** The round ends of the style, or the corners that the settings have for the sliders. */
+@Composable
+private fun verticalSliderShape(): Shape =
+    when (rememberSliderShapeMode()) {
+        2 -> RoundedCornerShape(SliderWidth / 4)
+        3 -> RectangleShape
+        else -> RoundedCornerShape(SliderWidth / 2)
+    }
+
 /** The slider's track and icon, shown until its value loads. */
 @Composable
 private fun EmptySlider(icon: Painter) {
     Box(
         Modifier.width(SliderWidth)
             .fillMaxHeight()
-            .clip(RoundedCornerShape(SliderWidth / 2))
+            .clip(verticalSliderShape())
             .background(panelVeil(.1f))
     ) {
         Icon(
@@ -196,7 +211,7 @@ private fun VerticalSlider(
     val iconSize = SliderIconSize
     val iconBottomPadding = SliderIconBottomPadding
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(SliderWidth / 2)
+    val shape = verticalSliderShape()
     val clamped = fraction.coerceIn(0f, 1f)
     val currentFraction by rememberUpdatedState(clamped)
     val currentOnChange by rememberUpdatedState(onChange)
