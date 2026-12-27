@@ -7,6 +7,7 @@ package com.android.systemui.qs.panels.ui.compose
 
 import android.provider.Settings
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -207,7 +208,7 @@ private fun ModularQsToolbar(
                             isRound,
                             buttonSize,
                             iconSize,
-                            Modifier.sysuiResTag("settings_button_container"),
+                            "settings_button_container",
                         )
                     }
             }
@@ -218,7 +219,8 @@ private fun ModularQsToolbar(
                         isRound,
                         buttonSize,
                         iconSize,
-                        fade.sysuiResTag("pm_lite"),
+                        "pm_lite",
+                        fade,
                     )
                 } else if (showPower) {
                     Spacer(Modifier.size(buttonSize))
@@ -247,7 +249,8 @@ private fun ModularQsToolbar(
                         isRound,
                         buttonSize,
                         iconSize,
-                        grow.then(fade).sysuiResTag("multi_user_switch"),
+                        "multi_user_switch",
+                        grow.then(fade),
                     )
                 }
         }
@@ -284,7 +287,7 @@ internal fun ModularQsSideToolbar(viewModel: ToolbarViewModel, modifier: Modifie
                     isRound,
                     buttonSize,
                     ActionIconSize,
-                    Modifier.sysuiResTag("settings_button_container"),
+                    "settings_button_container",
                 )
             }
         if (showPower) {
@@ -293,7 +296,7 @@ internal fun ModularQsSideToolbar(viewModel: ToolbarViewModel, modifier: Modifie
                 isRound,
                 buttonSize,
                 ActionIconSize,
-                Modifier.sysuiResTag("pm_lite"),
+                "pm_lite",
             )
         }
         viewModel.userSwitcherViewModel?.let {
@@ -302,7 +305,7 @@ internal fun ModularQsSideToolbar(viewModel: ToolbarViewModel, modifier: Modifie
                 isRound,
                 buttonSize,
                 ActionIconSize,
-                Modifier.sysuiResTag("multi_user_switch"),
+                "multi_user_switch",
             )
         }
     }
@@ -352,7 +355,8 @@ private fun EditAction(
         null,
         isRound,
         size,
-        modifier.sysuiResTag("qs_edit_mode_button"),
+        "qs_edit_mode_button",
+        modifier,
     ) {
         // The pencil fills more of its box than the other icons.
         EditIcon(iconSize - 2.dp)
@@ -365,9 +369,10 @@ private fun ToolbarAction(
     isRound: Boolean,
     size: DpSize,
     iconSize: Dp,
+    tag: String,
     modifier: Modifier = Modifier,
 ) {
-    ActionButton(model.onClick, model.onLongClick, isRound, size, modifier) {
+    ActionButton(model.onClick, model.onLongClick, isRound, size, tag, modifier) {
         when (val icon = model.icon) {
             // The picture of the user keeps its colors.
             is IconModel.Loaded -> {
@@ -394,23 +399,38 @@ private fun ActionButton(
     onLongClick: ((SystemUiExpandable) -> Unit)?,
     isRound: Boolean,
     size: DpSize,
+    tag: String,
     modifier: Modifier = Modifier,
     icon: @Composable () -> Unit,
 ) {
     val light =
         if (isRound && LocalModularQsLook.current.cosTouch) Modifier.cosSpotLight(CircleShape)
         else Modifier
-    Expandable(
-        color = if (isRound) ModularQsColors.surface() else Color.Transparent,
-        shape = CircleShape,
-        onClick = onClick,
-        onLongClick = onLongClick,
-        modifier = if (isRound) modifier.modularSurface(CircleShape).then(light) else modifier,
-        useModifierBasedImplementation = true,
-        defaultMinSize = !isRound && size.width >= ActionButtonSize,
-    ) {
-        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-            icon()
+    val button: @Composable (Modifier) -> Unit = { buttonModifier ->
+        Expandable(
+            color = Color.Transparent,
+            shape = CircleShape,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            modifier = buttonModifier.sysuiResTag(tag),
+            useModifierBasedImplementation = true,
+            defaultMinSize = !isRound && size.width >= ActionButtonSize,
+        ) {
+            Box(Modifier.size(size).then(light), contentAlignment = Alignment.Center) { icon() }
         }
+    }
+    if (!isRound) {
+        button(modifier)
+        return
+    }
+    // The surface is as large as the button, not its touch target. It is outside the expandable,
+    // which draws nothing while its dialog shows or closes.
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(size)
+                .modularSurface(CircleShape)
+                .background(ModularQsColors.surface(), CircleShape)
+        )
+        button(Modifier)
     }
 }
