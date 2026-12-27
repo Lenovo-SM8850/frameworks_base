@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.ColorUtils
 import com.android.compose.animation.scene.ContentKey
@@ -57,17 +58,7 @@ fun CosShadeGlass(state: SceneTransitionLayoutState, isSplitShade: Boolean) {
     // Liquid Glass has dark glass in both themes, the ColorOS panel follows the theme.
     val isColorOs = rememberColorOsShade()
     val isLight = isColorOs && !isSystemInDarkTheme()
-    val visibility =
-        remember(state, isColorOs, isSplitShade) {
-            val blurAt: (Float) -> Float =
-                if (isColorOs) {
-                    { shown -> LiquidGlassShade.colorOsBlurFraction(shown, isSplitShade) }
-                } else {
-                    ::leadingBlur
-                }
-            val visibility = { shadeVisibility(state, blurAt) }
-            visibility
-        }
+    val visibility = rememberGlassVisibility(state, isColorOs, isSplitShade)
     CompositionLocalProvider(LocalGlassBlurAlpha provides visibility) {
         Spacer(
             Modifier.fillMaxSize()
@@ -86,6 +77,34 @@ fun CosShadeGlass(state: SceneTransitionLayoutState, isSplitShade: Boolean) {
         )
     }
 }
+
+/**
+ * Fades out what a scene draws over the whole screen while the glass is shown. The glass is below
+ * the scenes, so a scrim that a scene has for the wallpaper would darken the glass as well.
+ */
+@Composable
+fun Modifier.hiddenByCosShadeGlass(state: SceneTransitionLayoutState): Modifier {
+    if (!rememberCosShadeGlass()) return this
+    val visibility = rememberGlassVisibility(state, rememberColorOsShade(), isSplitShade = false)
+    return graphicsLayer { alpha = 1f - visibility() }
+}
+
+@Composable
+private fun rememberGlassVisibility(
+    state: SceneTransitionLayoutState,
+    isColorOs: Boolean,
+    isSplitShade: Boolean,
+): () -> Float =
+    remember(state, isColorOs, isSplitShade) {
+        val blurAt: (Float) -> Float =
+            if (isColorOs) {
+                { shown -> LiquidGlassShade.colorOsBlurFraction(shown, isSplitShade) }
+            } else {
+                ::leadingBlur
+            }
+        val visibility = { shadeVisibility(state, blurAt) }
+        visibility
+    }
 
 /**
  * Reports whether the background that the shade puts behind the navigation bar is light, so that the
