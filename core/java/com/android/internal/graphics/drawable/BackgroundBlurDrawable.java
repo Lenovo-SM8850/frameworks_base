@@ -95,6 +95,8 @@ public final class BackgroundBlurDrawable extends Drawable {
     public static final int MATERIAL_FACE_LIGHT = 15;
     /** Glass with a tone of its own right over an app or the wallpaper, for light content. */
     public static final int MATERIAL_FACE_DARK = 16;
+    /** A card on {@link #MATERIAL_PANEL_DARK}. On the light panel it is a tile. */
+    public static final int MATERIAL_SHADE_CARD_DARK = 17;
 
     private final Aggregator mAggregator;
     private final RenderNode mRenderNode;

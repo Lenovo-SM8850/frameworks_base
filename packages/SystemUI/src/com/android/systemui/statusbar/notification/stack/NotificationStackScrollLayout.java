@@ -107,6 +107,7 @@ import com.android.systemui.dump.util.DumpUtilsKt;
 import com.android.systemui.headline.shared.StatusBarHeadline;
 import com.android.systemui.notifications.intelligence.rules.shared.NmContextualDisplayLaunch;
 import com.android.systemui.notifications.ui.YSpace;
+import com.android.systemui.qs.shared.style.ColorOsPanelGlass;
 import com.android.systemui.qs.shared.style.LiquidGlass;
 import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.qs.shared.style.NotificationGlass;
@@ -885,6 +886,8 @@ public class NotificationStackScrollLayout
                 updateChildren();
                 mChildrenUpdateRequested = false;
             }
+            // The children may have moved since the pre-draw listeners ran.
+            updatePanelGlass();
         }
     }
 
@@ -7124,7 +7127,8 @@ public class NotificationStackScrollLayout
 
     private void updateBlurEffect() {
         String blurTrackName = "NotificationStackScrollLayout";
-        final boolean fade = mBlurRadius > 0 && LiquidGlass.isEnabled(mContext);
+        final boolean fade = mBlurRadius > 0 && (LiquidGlass.isEnabled(mContext)
+                || LiquidGlassShade.isColorOsShade(mContext));
         if (fade) {
             // The window blur of the cards is not part of this view's content, so a RenderEffect
             // blur would leave it sharp under the bouncer. Fade both instead.
@@ -7344,6 +7348,46 @@ public class NotificationStackScrollLayout
         }
     }
 
+    private final Rect mPanelGlassClip = new Rect();
+    private final int[] mPanelGlassLocation = new int[2];
+    private final ColorOsPanelGlass.CardClip mPanelGlassCardClip = this::getPanelGlassClip;
+    private final ViewTreeObserver.OnPreDrawListener mPanelGlassUpdater = () -> {
+        updatePanelGlass();
+        return true;
+    };
+
+    /** Hands the clip of the stack to the cards that are glass on the panel of the ColorOS shade. */
+    private void updatePanelGlass() {
+        if (!mHeaderBlurEnabled) return;
+        if (mShouldUseRoundedRectClipping) {
+            getLocationInWindow(mPanelGlassLocation);
+            mPanelGlassClip.set(mRoundedRectClippingLeft,
+                    mRoundedRectClippingTop + mRoundedRectClippingYTranslation,
+                    mRoundedRectClippingRight,
+                    mRoundedRectClippingBottom + mRoundedRectClippingYTranslation);
+            mPanelGlassClip.offset(mPanelGlassLocation[0], mPanelGlassLocation[1]);
+        }
+        // A blur region can't have a hole, so the cards are not glass around one.
+        ColorOsPanelGlass.updateCards(
+                mShouldUseNegativeRoundedRectClipping ? 0f : ColorOsPanelGlass.shown(),
+                mPanelGlassCardClip, mRoundedClipCornerRadii[0], mRoundedClipCornerRadii[4]);
+    }
+
+    /** The clip that {@link #drawChild} gives the child of this view that the card is in. */
+    @Nullable
+    private Rect getPanelGlassClip(ColorOsPanelGlass.Card card) {
+        if (!mShouldUseRoundedRectClipping) return null;
+        final boolean clipIndividually = nsslUnclippedSinglePassRendering()
+                ? shouldClipIndividually()
+                : mLaunchingNotification;
+        if (!clipIndividually) return mPanelGlassClip;
+        View child = (View) card;
+        while (child != null && child.getParent() != this) {
+            child = child.getParent() instanceof View parent ? parent : null;
+        }
+        return child != null && shouldClipChild(child) ? mPanelGlassClip : null;
+    }
+
     private void prepareHeaderBlur(Canvas canvas) {
         mBlurHeader = false;
         if (!mHeaderBlurEnabled || !ShadeBlur.state(mContext).getValue() || !mIsExpanded || mAmbientState.getExpansionFraction() < 1f
@@ -7384,6 +7428,7 @@ public class NotificationStackScrollLayout
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        getViewTreeObserver().addOnPreDrawListener(mPanelGlassUpdater);
         NotificationGlass.addListener(mContext, mGlassLookListener);
         updateHeaderBlurEnabled();
         updateDecorViewsOnDarkGlass();
@@ -7413,6 +7458,7 @@ public class NotificationStackScrollLayout
 
     @Override
     protected void onDetachedFromWindow() {
+        getViewTreeObserver().removeOnPreDrawListener(mPanelGlassUpdater);
         NotificationGlass.removeListener(mGlassLookListener);
         resetGlassPress();
         super.onDetachedFromWindow();

@@ -192,6 +192,15 @@ object NotificationGlass {
         return tint(fill, get(context, TINT, 0).coerceIn(-100, 100) / 100f)
     }
 
+    /** What the tint set for cards leaves of [surface] on a card whose material is the fill. */
+    @JvmStatic
+    fun materialTint(context: Context, surface: Int): Int {
+        val amount = get(context, TINT, 0).coerceIn(-100, 100) / 100f
+        if (amount == 0f) return surface and 0xFFFFFF
+        val target = if (amount > 0f) 255 else 0
+        return Color.argb((255 * abs(amount) * 0.35f).roundToInt(), target, target, target)
+    }
+
     /** The material of the window blur behind a heads-up: the one of ColorOS, or plain glass. */
     @JvmStatic
     fun headsUpMaterial(context: Context, dark: Int, light: Int): Int =
