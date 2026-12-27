@@ -124,11 +124,11 @@ import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toIconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.toUiState
 import com.android.systemui.qs.pipeline.shared.TileSpec
-import com.android.systemui.qs.shared.style.LiquidGlassControl
-import com.android.systemui.qs.shared.style.LiquidGlassSurface
 import com.android.systemui.qs.shared.style.glassPress
 import com.android.systemui.qs.shared.style.glassRim
+import com.android.systemui.qs.shared.style.shadeGlassControl
 import com.android.systemui.qs.shared.style.shadeGlassOn
+import com.android.systemui.qs.shared.style.shadeGlassSurface
 import com.android.systemui.qs.tileimpl.QSTileImpl
 import com.android.systemui.qs.tunable.qsTileRevealTunableAsState
 import com.android.systemui.res.R
@@ -713,7 +713,7 @@ private fun TileColors.onGlass(state: Int): TileColors {
     if (state != STATE_ACTIVE && state != STATE_INACTIVE) {
         val content = MaterialTheme.colorScheme.onSurface.copy(alpha = UnavailableGlassContentAlpha)
         return TileColors(
-            background = LiquidGlassSurface,
+            background = shadeGlassSurface,
             iconBackground = Color.Transparent,
             label = content,
             secondaryLabel = content,
@@ -722,10 +722,10 @@ private fun TileColors.onGlass(state: Int): TileColors {
     }
     val filled = MaterialTheme.colorScheme.primary
     return copy(
-        background = if (background == filled) background else LiquidGlassSurface,
+        background = if (background == filled) background else shadeGlassSurface,
         iconBackground =
             if (iconBackground == filled || iconBackground == Color.Transparent) iconBackground
-            else LiquidGlassControl,
+            else shadeGlassControl,
     )
 }
 

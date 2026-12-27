@@ -51,7 +51,6 @@ import androidx.annotation.NonNull;
 import com.android.internal.graphics.ColorUtils;
 import com.android.systemui.common.shared.colors.SurfaceEffectColors;
 import com.android.systemui.dump.util.DumpUtilsKt;
-import com.android.systemui.qs.shared.style.LiquidGlass;
 import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
@@ -398,7 +397,7 @@ public class FooterView extends StackScrollerDecorView {
         updateColorOSStyle();
         // The buttons lie on the glass of the shade, not on a card.
         final boolean onGlass = mIsBlurSupported && NotificationGlass.isShadeOnGlass(mContext);
-        final @ColorInt int onSurface = NotificationGlass.textContext(mContext).getColor(
+        final @ColorInt int onSurface = mContext.getColor(
                 com.android.internal.R.color.materialColorOnSurface);
         // Same resource, separate drawables to prevent touch effects from showing on the wrong
         // button.
@@ -411,7 +410,7 @@ public class FooterView extends StackScrollerDecorView {
             if (notificationShadeBlur()) {
                 if (mIsBlurSupported) {
                     Color backgroundColor = Color.valueOf(onGlass
-                            ? LiquidGlass.viewSurface()
+                            ? NotificationGlass.surface(mContext, /* ownBlur= */ false)
                             : SurfaceEffectColors.surfaceEffect1(getContext()));
                     scHigh = ColorUtils.setAlphaComponent(backgroundColor.toArgb(), 0xFF);
                     // Apply alpha on background drawables.

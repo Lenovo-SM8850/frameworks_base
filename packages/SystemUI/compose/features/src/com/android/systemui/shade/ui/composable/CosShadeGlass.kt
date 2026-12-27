@@ -45,9 +45,8 @@ private val Shades =
 @Composable
 fun CosShadeGlass(state: SceneTransitionLayoutState, isSplitShade: Boolean) {
     if (!rememberCosShadeGlass()) return
-    // Liquid Glass has dark glass in both themes, the ColorOS panel follows the theme.
     val isColorOs = rememberColorOsShade()
-    val isLight = isColorOs && !isSystemInDarkTheme()
+    val isLight = !isSystemInDarkTheme()
     val visibility = rememberGlassVisibility(state, isColorOs, isSplitShade)
     CompositionLocalProvider(LocalGlassBlurAlpha provides visibility) {
         Spacer(

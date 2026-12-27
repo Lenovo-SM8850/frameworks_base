@@ -5666,11 +5666,9 @@ public class NotificationStackScrollLayout
      * Update colors of section headers, shade footer, and empty shade views.
      */
     void updateDecorViews() {
-        // Section headers and the empty shade lie on the glass of the shade, not on a card.
-        final Context colors = NotificationGlass.textContext(mContext);
-        final @ColorInt int onSurface = colors.getColor(
+        final @ColorInt int onSurface = mContext.getColor(
                 com.android.internal.R.color.materialColorOnSurface);
-        final @ColorInt int onSurfaceVariant = colors.getColor(
+        final @ColorInt int onSurfaceVariant = mContext.getColor(
                 com.android.internal.R.color.materialColorOnSurfaceVariant);
 
         ColorUpdateLogger colorUpdateLogger = ColorUpdateLogger.getInstance();

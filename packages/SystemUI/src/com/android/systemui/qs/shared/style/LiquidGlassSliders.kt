@@ -64,11 +64,13 @@ val liquidGlassIosSliders: Boolean
     @Composable get() = LiquidGlassSliders.ios(LocalContext.current).value
 
 /** A white fill on the glass track, with the ticks and icons in [accent]. */
+@Composable
 fun SliderColors.iosGlass(accent: Color): SliderColors =
     copy(
         thumbColor = Color.White,
         activeTrackColor = Color.White,
-        inactiveTrackColor = LiquidGlassControl,
+        inactiveTrackColor = shadeGlassControl,
         activeTickColor = accent,
-        inactiveTickColor = Color.White,
+        inactiveTickColor =
+            if (isLightGlass) Color.Black.copy(alpha = .5f) else Color.White,
     )

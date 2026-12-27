@@ -45,16 +45,18 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsStyleScheme
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.liquidRim
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.originInk
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.originVeil
-import com.android.systemui.qs.shared.style.LiquidGlassControl
+import com.android.systemui.qs.shared.style.shadeGlassControl
 import com.android.systemui.res.R
 
+@Composable
+@ReadOnlyComposable
 fun SliderColors.glassy(glass: QsGlass, tune: QsGlassTune): SliderColors {
     val (on, off) = glassAlphas(glass, tune) ?: return this
     return copy(
         activeTrackColor = activeTrackColor.copy(alpha = activeTrackColor.alpha * on),
         inactiveTrackColor =
             // The veil of a look over glass would leave next to nothing of the empty part.
-            if (glass == QsGlass.LIQUID) LiquidGlassControl
+            if (glass == QsGlass.LIQUID) shadeGlassControl
             else inactiveTrackColor.copy(alpha = inactiveTrackColor.alpha * off.coerceAtLeast(.5f)),
     )
 }

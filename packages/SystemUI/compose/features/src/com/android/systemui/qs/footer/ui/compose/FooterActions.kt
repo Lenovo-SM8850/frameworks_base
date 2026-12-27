@@ -130,6 +130,8 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsStyleScheme
 import com.android.systemui.qs.panels.ui.viewmodel.TextFeedbackViewModel
 import com.android.systemui.qs.shared.style.LiquidGlassControl
 import com.android.systemui.qs.shared.style.GlassFade
+import com.android.systemui.qs.shared.style.isLightGlass
+import com.android.systemui.qs.shared.style.shadeGlassSurface
 import com.android.systemui.qs.shared.ui.QuickSettings
 import com.android.systemui.qs.ui.composable.QuickSettingsTheme
 import com.android.systemui.qs.ui.compose.borderOnFocus
@@ -741,9 +743,14 @@ private fun buttonColorsForModel(footerAction: FooterActionsButtonViewModel): Bu
     return colors.copy(
         background =
             if (power) background.copy(alpha = background.alpha * GlassButtonOnAlpha)
-            else LiquidGlassControl
+            else glassButtonSurface()
     )
 }
+
+@Composable
+@ReadOnlyComposable
+private fun glassButtonSurface(): Color =
+    if (isLightGlass) shadeGlassSurface else LiquidGlassControl
 
 @Composable
 @ReadOnlyComposable
@@ -895,7 +902,7 @@ private object FooterActionsDefaults {
     fun glassTextButtonColors(): TextButtonColors =
         TextButtonColors(
             content = MaterialTheme.colorScheme.onSurface,
-            background = LiquidGlassControl,
+            background = glassButtonSurface(),
             border = null,
         )
 

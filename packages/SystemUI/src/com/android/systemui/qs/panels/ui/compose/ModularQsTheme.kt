@@ -29,11 +29,12 @@ import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileColors
-import com.android.systemui.qs.shared.style.LiquidGlassControl
-import com.android.systemui.qs.shared.style.LiquidGlassSurface
 import com.android.systemui.qs.shared.style.glassRim
+import com.android.systemui.qs.shared.style.isLightGlass
 import com.android.systemui.qs.shared.style.liquidGlassCosStyle
+import com.android.systemui.qs.shared.style.shadeGlassControl
 import com.android.systemui.qs.shared.style.shadeGlassOn
+import com.android.systemui.qs.shared.style.shadeGlassSurface
 import com.android.systemui.res.R
 
 /** Colors of the modular panel that the Material color scheme has no role for. */
@@ -281,11 +282,13 @@ fun ModularQsTheme(
 @Composable
 private fun ModularQsPalette.onGlass(): ModularQsPalette =
     if (glass && shadeGlassOn) {
-        val surface = if (liquidGlassCosStyle()) Color.Transparent else LiquidGlassSurface
+        val cosStyle = liquidGlassCosStyle()
+        val light = isLightGlass
+        val surface = if (cosStyle && !light) Color.Transparent else shadeGlassSurface
         copy(
             surface = surface,
-            unavailableSurface = surface,
-            chip = LiquidGlassControl,
+            unavailableSurface = if (light) surface.copy(alpha = surface.alpha * .6f) else surface,
+            chip = if (light) chip else shadeGlassControl,
             sliderTrack = surface,
         )
     } else {

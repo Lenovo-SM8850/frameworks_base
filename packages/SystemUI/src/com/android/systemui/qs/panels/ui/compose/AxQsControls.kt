@@ -21,6 +21,7 @@ import android.media.AudioManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -155,8 +156,7 @@ private fun AxQsButtonControl(
 @Composable
 internal fun AxQsDarkModeButton(interactive: Boolean = true, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    // Not the configuration of the panel, which is dark in both themes on Liquid Glass.
-    val isDark = context.applicationContext.resources.configuration.isNightModeActive
+    val isDark = isSystemInDarkTheme()
     AxQsButtonControl(
         description = stringResource(R.string.quick_settings_ui_mode_night_label),
         active = isDark,
