@@ -28,7 +28,10 @@ import com.airbnb.lottie.LottieProperty
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.rememberLottieDynamicProperties
 import com.airbnb.lottie.compose.rememberLottieDynamicProperty
+import com.android.settingslib.graph.SignalDrawable
+import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.connectivity.WifiIcons
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -42,7 +45,7 @@ internal object CosTileLottie {
 
     fun clips(spec: String?): Clips? =
         when (spec) {
-            "wifi", "internet" -> Clips(R.raw.cos_tile_wifi_on, R.raw.cos_tile_wifi_on)
+            "wifi" -> Clips(R.raw.cos_tile_wifi_on, R.raw.cos_tile_wifi_on)
             "bt" -> Clips(R.raw.cos_tile_bluetooth_on, R.raw.cos_tile_bluetooth_on)
             "cell" -> Clips(R.raw.cos_tile_cellular_on, R.raw.cos_tile_cellular_on)
             "airplane" -> Clips(R.raw.cos_tile_airplane_on, null)
@@ -56,8 +59,29 @@ internal object CosTileLottie {
             else -> null
         }
 
-    /** Whether the icon shows more than on and off, so that the clip only plays in between. */
-    fun keepsOwnIcon(spec: String?) = spec == "wifi" || spec == "internet" || spec == "cell"
+    /**
+     * The tile whose clip the internet tile plays while it shows [icon], null when it shows another
+     * connection, such as Ethernet, which has no clip.
+     */
+    fun internetSpec(icon: Icon): String? {
+        val resId =
+            when (icon) {
+                is Icon.Resource -> icon.resId
+                is Icon.Loaded -> {
+                    if (icon.drawable is SignalDrawable) return "cell"
+                    icon.resId
+                }
+            }
+        return if (resId in WIFI_ICONS) "wifi" else null
+    }
+
+    /** The icons of the internet tile with Wi-Fi and without any connection. */
+    private val WIFI_ICONS =
+        setOf(
+            R.drawable.ic_qs_no_internet_available,
+            R.drawable.ic_qs_no_internet_unavailable,
+            WifiIcons.WIFI_NO_NETWORK,
+        ) + WifiIcons.WIFI_FULL_ICONS.asList() + WifiIcons.WIFI_NO_INTERNET_ICONS.asList()
 
     fun cached(@RawRes res: Int): LottieComposition? = compositions[res]?.getOrNull()
 
@@ -123,7 +147,6 @@ internal fun cosTileLottie(
     }
 
     val composition = shown ?: return false
-    if (!playing && CosTileLottie.keepsOwnIcon(spec)) return false
     val turningOff = playing && !active
     val start = (if (turningOff) on else off).toArgb()
     val end = (if (turningOff) off else on).toArgb()
