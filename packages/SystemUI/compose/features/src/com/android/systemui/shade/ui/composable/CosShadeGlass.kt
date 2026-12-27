@@ -25,6 +25,7 @@ import androidx.core.graphics.ColorUtils
 import com.android.compose.animation.scene.ContentKey
 import com.android.compose.animation.scene.SceneTransitionLayoutState
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+import com.android.systemui.qs.shared.style.ColorOsPanelGlass
 import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.qs.shared.style.LocalGlassBlurAlpha
 import com.android.systemui.qs.shared.style.glassBlurRegion
@@ -55,9 +56,17 @@ fun CosShadeGlass(state: SceneTransitionLayoutState, isSplitShade: Boolean) {
     if (!rememberCosShadeGlass()) return
     val isColorOs = rememberColorOsShade()
     val visibility = rememberGlassVisibility(state, isColorOs, isSplitShade)
+    val isDark = isSystemInDarkTheme()
     val material =
-        if (isSystemInDarkTheme()) BackgroundBlurDrawable.MATERIAL_PANEL_DARK
+        if (isDark) BackgroundBlurDrawable.MATERIAL_PANEL_DARK
         else BackgroundBlurDrawable.MATERIAL_PANEL_LIGHT
+    if (isColorOs) {
+        DisposableEffect(isDark, visibility) {
+            val panel = ColorOsPanelGlass.Panel(isDark, visibility)
+            ColorOsPanelGlass.attach(panel)
+            onDispose { ColorOsPanelGlass.detach(panel) }
+        }
+    }
     CompositionLocalProvider(LocalGlassBlurAlpha provides visibility) {
         Spacer(
             Modifier.fillMaxSize()

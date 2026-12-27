@@ -1240,6 +1240,8 @@ private class GlassOrderNode(var order: GlassOrder) : Modifier.Node(), Traversab
 /**
  * @param clipContent Whether the content is cut to the shape of the glass where the glass is cut
  *   off above or below, or its fill stays visible outside the shorter corners.
+ * @param panel How much is there of the panel that the glass lies on. The glass fades with it and
+ *   has its radius, whatever [LocalGlassBlurAlpha] is.
  */
 @Composable
 fun Modifier.glassBlurRegion(
@@ -1250,6 +1252,7 @@ fun Modifier.glassBlurRegion(
     blurRadius: Int? = null,
     keepWhenFaded: Boolean = false,
     clipContent: Boolean = false,
+    panel: (() -> Float)? = null,
 ): Modifier {
     val view = LocalView.current
     val drawable = remember(view) { arrayOfNulls<BackgroundBlurDrawable>(1) }
@@ -1275,7 +1278,7 @@ fun Modifier.glassBlurRegion(
     val panelBlur = LiquidGlassTune.f("cos_panel_blur", 250.0f)
     val glassRadius =
         if (blurRadius != null) blurRadius
-        else if (material >= 5) panelBlur.toInt()
+        else if (material >= 5 || panel != null) panelBlur.toInt()
         else if (material != 0) LiquidGlassTune.f("cos_blur", 62.0f).toInt()
         // Over the COS shade glass, tiles at the panel's radius reuse its blur pass in
         // SurfaceFlinger instead of blurring the screen a second time.
@@ -1312,7 +1315,11 @@ fun Modifier.glassBlurRegion(
     }
     if (radius <= 0) return this
     val visible = remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
-    val fade = LocalGlassBlurAlpha.current
+    val contentFade = LocalGlassBlurAlpha.current
+    val fade =
+        remember(contentFade, panel) {
+            if (panel == null) contentFade else { { contentFade() * panel() } }
+        }
     val clipBottom = LocalGlassClipBottom.current
     val clipTop = LocalGlassClipTop.current
     val clipWindow = LocalGlassClipWindow.current
@@ -1332,11 +1339,15 @@ fun Modifier.glassBlurRegion(
     val radiusAt = { alpha: Float ->
         when {
             alpha < GLASS_BLUR_MIN_ALPHA -> 1
+            panel != null -> {
+                val shown = (panel() * ShadeLaunchFade.alpha).coerceIn(0f, 1f)
+                (radius * shown).toInt().coerceAtLeast(1)
+            }
             fadeRadius -> (radius * alpha).toInt().coerceAtLeast(1)
             else -> radius
         }
     }
-    LaunchedEffect(fade, allowed, radius, fadeRadius, keepWhenFaded) {
+    LaunchedEffect(fade, allowed, radius, fadeRadius, keepWhenFaded, panel) {
         androidx.compose.runtime.snapshotFlow {
                 if (allowed()) (fade() * ShadeLaunchFade.alpha).coerceIn(0f, 1f) else 0f
             }
@@ -1346,7 +1357,9 @@ fun Modifier.glassBlurRegion(
                 if (faded && !keepWhenFaded) {
                     if (blur.setVisible(false, false)) view.postInvalidateOnAnimation()
                 } else {
-                    if (fadeRadius || keepWhenFaded) blur.setBlurRadius(radiusAt(alpha))
+                    if (fadeRadius || keepWhenFaded || panel != null) {
+                        blur.setBlurRadius(radiusAt(alpha))
+                    }
                     blur.setAlpha(if (faded) 1 else (alpha * 255).toInt())
                 }
             }
