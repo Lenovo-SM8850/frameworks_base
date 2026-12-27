@@ -168,7 +168,8 @@ object NotificationGlass {
     /** Whether the notifications of the shade sit on glass. */
     @JvmStatic
     fun isShadeOnGlass(context: Context): Boolean =
-        shadeBlurs && LiquidGlassShade.ownsShade(context)
+        shadeBlurs &&
+            (LiquidGlassShade.ownsShade(context) || LiquidGlassShade.isColorOsShade(context))
 
     /**
      * The fill of a see-through card, over the blur of the shade or, with [ownBlur], right over an
@@ -182,8 +183,11 @@ object NotificationGlass {
     @JvmStatic
     fun surface(context: Context, card: Context, ownBlur: Boolean): Int {
         val fill =
-            if (ownBlur || !isNight(card)) LockscreenGlass.surface(card)
-            else LiquidGlass.viewSurface()
+            when {
+                ownBlur || !isNight(card) -> LockscreenGlass.surface(card)
+                LiquidGlassShade.isCosStyle(context) -> LiquidGlass.cosCardSurface()
+                else -> LiquidGlass.viewSurface()
+            }
         return tint(fill, get(context, TINT, 0).coerceIn(-100, 100) / 100f)
     }
 
