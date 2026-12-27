@@ -56,6 +56,7 @@ import android.provider.Settings.Global.HEADS_UP_ON
 import com.android.internal.logging.UiEventLogger.UiEventEnum
 import com.android.internal.logging.testing.UiEventLoggerFake
 import com.android.systemui.SysuiTestCase
+import com.android.systemui.axdynamicbar.domain.AxDynamicBarSettings
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.runCurrent
 import com.android.systemui.log.LogBuffer
@@ -79,7 +80,9 @@ import com.android.systemui.statusbar.notification.interruption.NotificationInte
 import com.android.systemui.statusbar.notification.interruption.PeekOldWhenSuppressor.Companion.MAX_HUN_WHEN_AGE_MS
 import com.android.systemui.statusbar.policy.FakeDeviceProvisionedController
 import com.android.systemui.statusbar.policy.data.repository.fakeDeviceProvisioningRepository
+import com.android.systemui.statusbar.quickactions.popups.domain.IslandNotificationState
 import com.android.systemui.util.FakeEventLog
+import com.android.systemui.util.settings.SecureSettings
 import com.android.systemui.util.settings.SystemSettings
 import com.android.systemui.util.settings.fakeGlobalSettings
 import com.android.systemui.util.settings.fakeSettings
@@ -142,6 +145,9 @@ abstract class VisualInterruptionDecisionProviderTestBase : SysuiTestCase() {
     protected val packageManager: PackageManager = mock()
     protected val notificationManager: NotificationManager = mock()
     protected val deviceProvisioningRepository = kosmos.fakeDeviceProvisioningRepository
+    protected val axDynamicBarSettings: AxDynamicBarSettings = mock()
+    protected val islandNotificationState = IslandNotificationState(headsUpManager)
+    protected val secureSettings: SecureSettings = kosmos.fakeSettings
     protected abstract val provider: VisualInterruptionDecisionProvider
 
     @Before

@@ -39,6 +39,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.PowerManager
 import android.os.SystemProperties
+import android.os.UserHandle
 import android.provider.Settings
 import android.provider.Settings.Global.HEADS_UP_NOTIFICATIONS_ENABLED
 import android.provider.Settings.Global.HEADS_UP_OFF
@@ -61,8 +62,10 @@ import com.android.systemui.statusbar.notification.interruption.VisualInterrupti
 import com.android.systemui.statusbar.policy.BatteryController
 import com.android.systemui.statusbar.policy.data.repository.DeviceProvisioningRepository
 import com.android.systemui.statusbar.policy.domain.interactor.DeviceProvisioningInteractor
+import com.android.systemui.statusbar.quickactions.popups.domain.IslandNotificationState
 import com.android.systemui.util.NotificationChannels
 import com.android.systemui.util.settings.GlobalSettings
+import com.android.systemui.util.settings.SecureSettings
 import com.android.systemui.util.settings.SystemSettings
 import com.android.systemui.util.time.SystemClock
 import com.android.wm.shell.bubbles.Bubbles
@@ -106,6 +109,8 @@ class PeekDisabledSuppressor(
             globalSettings.getUriFor(HEADS_UP_NOTIFICATIONS_ENABLED),
             /* notifyForDescendants = */ true,
             observer,
+            // The setting may have changed between the read below and the registration.
+            /* registered = */ { mainHandler.post { observer.onChange(/* selfChange= */ true) } },
         )
 
         // QQQ: Do we need to register for SETTING_HEADS_UP_TICKER? It seems unused.
@@ -121,6 +126,42 @@ class PeekAxDynamicBarSuppressor(
     reason = "suppressed by AxDynamicBar"
 ) {
     override fun shouldSuppress(): Boolean = settings.isNotificationEventsActive()
+}
+
+class PeekIslandSuppressor(private val notificationState: IslandNotificationState) :
+    VisualInterruptionCondition(types = setOf(PEEK), reason = "shown in the dynamic island") {
+    override fun shouldSuppress(): Boolean = notificationState.isShowingNotifications
+}
+
+class PeekGameSessionSuppressor(
+    private val secureSettings: SecureSettings,
+    private val userTracker: UserTracker,
+    private val headsUpManager: HeadsUpManager,
+    @Main private val mainHandler: Handler,
+) : VisualInterruptionCondition(types = setOf(PEEK), reason = "suppressed by game session") {
+    override fun shouldSuppress(): Boolean =
+        secureSettings.getIntForUser(HEADS_UP_SUPPRESSED, 0, userTracker.userId) == 1
+
+    override fun start() {
+        val observer =
+            object : ContentObserver(mainHandler) {
+                override fun onChange(selfChange: Boolean) {
+                    if (shouldSuppress()) {
+                        headsUpManager.releaseAllImmediately("PeekGameSessionSuppressor")
+                    }
+                }
+            }
+        secureSettings.registerContentObserverForUserAsync(
+            HEADS_UP_SUPPRESSED,
+            observer,
+            UserHandle.USER_ALL,
+        )
+    }
+
+    companion object {
+        /** Set per user by GameSpace while its session shows notifications over the game. */
+        const val HEADS_UP_SUPPRESSED = "gamespace_heads_up_suppressed"
+    }
 }
 
 class PulseDisabledSuppressor(

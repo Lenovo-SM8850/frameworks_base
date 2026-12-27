@@ -33,6 +33,7 @@ import com.android.systemui.islandevents.model.RecordingState
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.statusbar.NotificationLockscreenUserManager
 import com.android.systemui.statusbar.policy.ZenModeController
+import com.android.systemui.statusbar.quickactions.popups.domain.IslandNotificationState
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
 import com.android.systemui.statusbar.quickactions.popups.shared.SystemEventFeature
 import com.android.systemui.statusbar.quickactions.popups.shared.SystemEventFeature.*
@@ -77,6 +78,7 @@ constructor(
     private val audioManager: android.media.AudioManager,
     private val lockscreenUserManager: NotificationLockscreenUserManager,
     private val mapper: SystemEventPopupMapper,
+    private val notificationState: IslandNotificationState,
 ) : HydratedActivatable() {
 
     val chips: List<QuickActionChipModel.PopupChip> by
@@ -150,28 +152,7 @@ constructor(
                 clear = connectivity::clearVpn,
             )
 
-        // Heads-up notifications are put away while the island shows notifications itself.
-        fun updateHeadsUp(suppress: Boolean) {
-            val resolver = context.contentResolver
-            val key = Settings.Global.HEADS_UP_NOTIFICATIONS_ENABLED
-            val saved = Settings.Global.getString(resolver, SAVED_HEADS_UP)
-            if (suppress) {
-                if (saved == null) {
-                    Settings.Global.putInt(
-                        resolver,
-                        SAVED_HEADS_UP,
-                        Settings.Global.getInt(resolver, key, 1),
-                    )
-                }
-                Settings.Global.putInt(resolver, key, 0)
-            } else if (saved != null) {
-                if (Settings.Global.getInt(resolver, key, 1) == 0) {
-                    Settings.Global.putInt(resolver, key, saved.toIntOrNull() ?: 1)
-                }
-                Settings.Global.putString(resolver, SAVED_HEADS_UP, null)
-            }
-        }
-
+        val island = this@SystemEventPopupChipsViewModel
         val expiryJobs = mutableMapOf<String, Job>()
         fun expire(event: IslandEvent, duration: Long, clear: () -> Unit) {
             launch {
@@ -303,7 +284,7 @@ constructor(
             }
             launch {
                 enabledFeatures.collect { enabled ->
-                    updateHeadsUp(NOTIFICATIONS in enabled)
+                    notificationState.setShowingNotifications(island, NOTIFICATIONS in enabled)
                     if (RINGER in enabled) system.startRinger() else system.stopRinger()
                     if (CLIPBOARD in enabled) system.startClipboard() else system.stopClipboard()
                     if (BLUETOOTH in enabled) connectivity.startBluetooth()
@@ -331,7 +312,7 @@ constructor(
             }
             awaitCancellation()
         } finally {
-            updateHeadsUp(false)
+            notificationState.setShowingNotifications(island, false)
             expiryJobs.values.forEach { it.cancel() }
             system.onRingerChanged = null
             system.onClipboardCopied = null
@@ -456,8 +437,6 @@ constructor(
     }
 
     private companion object {
-        /** The pop-up setting from before the island took over, kept across restarts. */
-        const val SAVED_HEADS_UP = "dynamic_island_saved_heads_up"
         const val BLUETOOTH_CHIP_MS = 8_000L
         const val HOTSPOT_CHIP_MS = 8_000L
         const val VPN_CHIP_MS = 8_000L

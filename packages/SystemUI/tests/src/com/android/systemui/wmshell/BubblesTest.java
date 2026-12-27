@@ -102,6 +102,7 @@ import com.android.internal.statusbar.IStatusBarService;
 import com.android.launcher3.icons.BubbleIconFactory;
 import com.android.systemui.SysuiTestCase;
 import com.android.systemui.annotations.SlowerThanOneSecond;
+import com.android.systemui.axdynamicbar.domain.AxDynamicBarSettings;
 import com.android.systemui.biometrics.AuthController;
 import com.android.systemui.colorextraction.SysuiColorExtractor;
 import com.android.systemui.auth.biometrics.fingerprint.udfps.interactor.DeviceEntryUdfpsInteractor;
@@ -150,11 +151,13 @@ import com.android.systemui.statusbar.policy.DeviceProvisionedController;
 import com.android.systemui.statusbar.policy.KeyguardStateController;
 import com.android.systemui.statusbar.policy.SensitiveNotificationProtectionController;
 import com.android.systemui.statusbar.policy.ZenModeController;
+import com.android.systemui.statusbar.quickactions.popups.domain.IslandNotificationState;
 import com.android.systemui.statusbar.policy.data.repository.FakeDeviceProvisioningRepository;
 import com.android.systemui.statusbar.policy.domain.interactor.DeviceProvisioningInteractor;
 import com.android.systemui.user.domain.interactor.SelectedUserInteractor;
 import com.android.systemui.util.FakeEventLog;
 import com.android.systemui.util.settings.FakeGlobalSettings;
+import com.android.systemui.util.settings.SecureSettings;
 import com.android.systemui.util.settings.SystemSettings;
 import com.android.systemui.util.time.SystemClock;
 import com.android.users.UserType;
@@ -508,7 +511,10 @@ public class BubblesTest extends SysuiTestCase {
                         mContext,
                         mock(NotificationManager.class),
                         mock(NotificationSettingsInteractor.class),
-                        mock(DeviceProvisioningInteractor.class)
+                        mock(DeviceProvisioningInteractor.class),
+                        mock(AxDynamicBarSettings.class),
+                        new IslandNotificationState(mock(HeadsUpManager.class)),
+                        mock(SecureSettings.class)
                 );
         interruptionDecisionProvider.start();
 

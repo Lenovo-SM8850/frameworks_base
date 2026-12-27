@@ -25,9 +25,14 @@ import android.app.Notification.CATEGORY_REMINDER
 import android.app.NotificationManager
 import android.content.pm.PackageManager.PERMISSION_DENIED
 import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.provider.Settings.Global.HEADS_UP_NOTIFICATIONS_ENABLED
+import android.provider.Settings.Global.HEADS_UP_OFF
+import android.provider.Settings.Global.HEADS_UP_ON
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
+import com.android.systemui.kosmos.runCurrent
 import com.android.systemui.statusbar.notification.collection.NotificationEntry
+import com.android.systemui.statusbar.notification.interruption.PeekGameSessionSuppressor.Companion.HEADS_UP_SUPPRESSED
 import com.android.systemui.statusbar.notification.interruption.VisualInterruptionType.BUBBLE
 import com.android.systemui.statusbar.notification.interruption.VisualInterruptionType.PEEK
 import com.android.systemui.statusbar.notification.interruption.VisualInterruptionType.PULSE
@@ -36,6 +41,8 @@ import com.android.systemui.statusbar.policy.domain.interactor.deviceProvisionin
 import java.time.Duration
 import java.time.Instant
 import java.util.Optional
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.any
@@ -75,7 +82,60 @@ class VisualInterruptionDecisionProviderImplTest : VisualInterruptionDecisionPro
             notificationManager,
             settingsInteractor,
             kosmos.deviceProvisioningInteractor,
+            axDynamicBarSettings,
+            islandNotificationState,
+            secureSettings,
         )
+    }
+
+    @Test
+    fun testIslandNotifications_suppressPeekUntilNoIslandShowsThem() {
+        ensurePeekState()
+        val first = Any()
+        val second = Any()
+
+        islandNotificationState.setShowingNotifications(first, true)
+        islandNotificationState.setShowingNotifications(second, true)
+        assertPeekSuppressed()
+        assertPulseNotSuppressed()
+        assertBubbleNotSuppressed()
+        verify(headsUpManager, times(1)).releaseAllImmediately("IslandNotificationState")
+
+        islandNotificationState.setShowingNotifications(first, false)
+        assertPeekSuppressed()
+
+        islandNotificationState.setShowingNotifications(second, false)
+        assertPeekNotSuppressed()
+    }
+
+    @Test
+    fun testGameSession_suppressesPeekForItsUserOnly() {
+        ensurePeekState()
+        val userId = userTracker.userId
+
+        secureSettings.putIntForUser(HEADS_UP_SUPPRESSED, 1, userId + 1)
+        assertPeekNotSuppressed()
+
+        secureSettings.putIntForUser(HEADS_UP_SUPPRESSED, 1, userId)
+        assertPeekSuppressed()
+        assertPulseNotSuppressed()
+        assertBubbleNotSuppressed()
+
+        secureSettings.putIntForUser(HEADS_UP_SUPPRESSED, 0, userId)
+        assertPeekNotSuppressed()
+    }
+
+    @Test
+    fun testHeadsUpSetting_changedBeforeItsObserverIsRegistered() {
+        globalSettings.putInt(HEADS_UP_NOTIFICATIONS_ENABLED, HEADS_UP_OFF)
+        val suppressor =
+            PeekDisabledSuppressor(globalSettings, headsUpManager, logger, mainHandler)
+        suppressor.start()
+        globalSettings.putInt(HEADS_UP_NOTIFICATIONS_ENABLED, HEADS_UP_ON)
+        assertTrue(suppressor.shouldSuppress())
+
+        kosmos.runCurrent()
+        assertFalse(suppressor.shouldSuppress())
     }
 
     @Test

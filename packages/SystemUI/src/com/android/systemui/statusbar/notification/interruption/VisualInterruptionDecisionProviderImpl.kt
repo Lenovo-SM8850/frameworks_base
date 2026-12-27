@@ -43,8 +43,10 @@ import com.android.systemui.statusbar.policy.BatteryController
 import com.android.systemui.statusbar.policy.DeviceProvisionedController
 import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.android.systemui.statusbar.policy.domain.interactor.DeviceProvisioningInteractor
+import com.android.systemui.statusbar.quickactions.popups.domain.IslandNotificationState
 import com.android.systemui.util.EventLog
 import com.android.systemui.util.settings.GlobalSettings
+import com.android.systemui.util.settings.SecureSettings
 import com.android.systemui.util.settings.SystemSettings
 import com.android.systemui.util.time.SystemClock
 import com.android.wm.shell.bubbles.Bubbles
@@ -78,6 +80,8 @@ constructor(
     private val settingsInteractor: NotificationSettingsInteractor,
     private val deviceProvisioningInteractor: DeviceProvisioningInteractor,
     private val axDynamicBarSettings: com.android.systemui.axdynamicbar.domain.AxDynamicBarSettings,
+    private val islandNotificationState: IslandNotificationState,
+    private val secureSettings: SecureSettings,
 ) : VisualInterruptionDecisionProvider {
 
     interface Loggable {
@@ -154,8 +158,12 @@ constructor(
     override fun start() {
         check(!started)
 
+        addCondition(PeekIslandSuppressor(islandNotificationState))
         addCondition(PeekDisabledSuppressor(globalSettings, headsUpManager, logger, mainHandler))
         addCondition(PeekAxDynamicBarSuppressor(axDynamicBarSettings))
+        addCondition(
+            PeekGameSessionSuppressor(secureSettings, userTracker, headsUpManager, mainHandler)
+        )
         addCondition(PulseDisabledSuppressor(ambientDisplayConfiguration, userTracker))
         addCondition(PulseBatterySaverSuppressor(batteryController))
         addFilter(PeekPackageSnoozedSuppressor(headsUpManager))
