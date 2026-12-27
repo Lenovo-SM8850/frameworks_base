@@ -30,6 +30,7 @@ import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.qs.shared.style.LocalGlassBlurAlpha
 import com.android.systemui.qs.shared.style.LockscreenGlass
+import com.android.systemui.qs.shared.style.glassShadow
 import com.android.systemui.qs.shared.style.liquidGlassEnabled
 import com.android.systemui.qs.shared.style.liquidGlassRim
 import com.android.systemui.res.R
@@ -64,6 +65,9 @@ internal fun VolumeSurface(
     Box(
         modifier =
             modifier
+                .thenIf(material == BackgroundBlurDrawable.MATERIAL_FACE_LIGHT) {
+                    Modifier.glassShadow(cornerRadius)
+                }
                 .windowBlur(blur, cornerRadius, material)
                 .thenIf(glass) { Modifier.liquidGlassRim(shape) }
                 .clip(shape)

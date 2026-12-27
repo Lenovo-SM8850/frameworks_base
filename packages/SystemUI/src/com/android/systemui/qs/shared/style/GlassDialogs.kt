@@ -70,7 +70,9 @@ object GlassDialogs {
                 cornerRadius = radius
                 setColor(if (night) LiquidGlass.viewSurface() else lightCard())
             }
-        val layers = LayerDrawable(arrayOf(GlassBlur(window, tint), tint, GlassRim(tint, density)))
+        val hasShadow = !night && !LiquidGlassShade.isDarkGlass(window.context)
+        val rim = GlassRim(tint, density, hasShadow)
+        val layers = LayerDrawable(arrayOf(GlassBlur(window, tint), tint, rim))
         view.background = InsetDrawable(layers, insets.left, insets.top, insets.right, insets.bottom)
         val decor = window.decorView
         // The blur of the system for dialogs would be a second one and thin the tint out.
@@ -263,8 +265,11 @@ object GlassDialogs {
         override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
-    private class GlassRim(private val card: GradientDrawable, private val density: Float) :
-        Drawable() {
+    private class GlassRim(
+        private val card: GradientDrawable,
+        private val density: Float,
+        private val hasShadow: Boolean,
+    ) : Drawable() {
         private val rect = RectF()
         private val radii = FloatArray(8)
         private var fade = 0xFF
@@ -273,6 +278,7 @@ object GlassDialogs {
             if (fade == 0) return
             rect.set(bounds)
             radii.fill(card.cornerRadii?.get(0) ?: card.cornerRadius)
+            if (hasShadow) LiquidGlass.drawShadow(canvas, rect, radii[0], density)
             LiquidGlass.drawRim(canvas, rect, radii, density)
         }
 

@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -77,6 +78,7 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -558,6 +560,33 @@ object LiquidGlass {
         rimPaint.shader =
             rimShader(rect.left, rect.top, rect.right, rect.bottom, LiquidGlassTune.f("view_rim", 0.3f))
         drawRoundRectStroke(canvas, rimRect, rimRadii, rimPaint)
+    }
+
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shadowClip = android.graphics.Path()
+    private var shadowBlur = 0f
+
+    /**
+     * Draws the shadow around light glass that lies over an app. It keeps out of [rect], where it
+     * would darken the glass. Dark glass has none.
+     */
+    fun drawShadow(canvas: Canvas, rect: RectF, radius: Float, density: Float) {
+        val color = LiquidGlassTune.color("shadow", 0x0A000000)
+        if (rect.isEmpty || color ushr 24 == 0) return
+        val blur = LiquidGlassTune.f("shadow_blur", 10f).coerceAtLeast(0.1f) * density
+        if (blur != shadowBlur) {
+            shadowBlur = blur
+            shadowPaint.maskFilter = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL)
+        }
+        shadowPaint.color = color
+        shadowClip.rewind()
+        shadowClip.addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW)
+        val offset = LiquidGlassTune.f("shadow_y", 7f) * density
+        val save = canvas.save()
+        canvas.clipOutPath(shadowClip)
+        canvas.translate(0f, offset)
+        canvas.drawRoundRect(rect, radius, radius, shadowPaint)
+        canvas.restoreToCount(save)
     }
 
     // rimPath already holds this round rect. Equal circular corners stroke as a round rect,
@@ -1117,6 +1146,13 @@ fun Modifier.glassRim(
             glassBlurRegion(shape, clipSideways = clipSideways, clipContent = clipContent)
                 .liquidGlassRim(shape, strength)
     }
+}
+
+/** The shadow of light glass, see [LiquidGlass.drawShadow]. */
+fun Modifier.glassShadow(cornerRadius: Dp): Modifier = drawBehind {
+    val rect = RectF(0f, 0f, size.width, size.height)
+    val radius = minOf(cornerRadius.toPx(), size.minDimension / 2f)
+    drawIntoCanvas { LiquidGlass.drawShadow(it.nativeCanvas, rect, radius, density) }
 }
 
 @Composable
