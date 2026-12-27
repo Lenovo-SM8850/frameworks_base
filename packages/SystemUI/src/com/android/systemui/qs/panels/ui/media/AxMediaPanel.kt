@@ -307,7 +307,7 @@ private fun AxMediaCard(
                 session.appName,
             )
         } else if (lastMediaPackage != null) {
-            "Open last media app"
+            stringResource(R.string.modular_qs_open_last_media_app)
         } else {
             null
         }
@@ -472,7 +472,8 @@ private fun OneRowMediaContent(
     hasMultipleSessions: Boolean = false,
 ) {
     val hasOutputButton = LocalModularQsLook.current.mediaOutputButton
-    val title = session?.title?.takeIf { it.isNotBlank() } ?: "No media playing"
+    val title =
+        session?.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.qs_media_tile_idle)
     val subtitle = session?.subtitle.orEmpty()
     val metadata =
         if (subtitle.isEmpty()) {
@@ -588,7 +589,8 @@ private fun CompactMediaContent(
     interactive: Boolean,
     hasMultipleSessions: Boolean = false,
 ) {
-    val title = session?.title?.takeIf { it.isNotBlank() } ?: "No media playing"
+    val title =
+        session?.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.qs_media_tile_idle)
     val subtitle = session?.subtitle.orEmpty()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val sizing =
@@ -685,7 +687,8 @@ private fun ExpandedMediaContent(
     interactive: Boolean,
     hasMultipleSessions: Boolean = false,
 ) {
-    val title = session?.title?.takeIf { it.isNotBlank() } ?: "No media playing"
+    val title =
+        session?.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.qs_media_tile_idle)
     val subtitle = session?.subtitle.orEmpty()
     val showCoreActions =
         session?.actionButtonLayout !is MediaCardActionButtonLayout.SecondaryActionsOnly
