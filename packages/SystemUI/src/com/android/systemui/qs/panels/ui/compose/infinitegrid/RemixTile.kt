@@ -276,7 +276,7 @@ fun ContentScope.RemixTile(
                 chipOnly -> Modifier.glassPress()
                 else ->
                     (if (tune.sheen) Modifier.liquidSheen(decorShape) else Modifier)
-                        .glassRim(decorShape)
+                        .glassRim(decorShape, clipContent = enableRevealEffect)
                         .glassPress()
             }
 
@@ -288,21 +288,27 @@ fun ContentScope.RemixTile(
 
             val tunable by qsTileRevealTunableAsState()
             surfaceRevealModifier =
-                Modifier.verticalTactileSurfaceReveal(
-                    effectSpec =
-                        remember(tunable) {
-                            VerticalTactileSurfaceRevealEffect(
-                                maxCornerSize = { animatedCornerRadius },
-                                guaranteeDistance = tunable.guaranteeDistanceDp.dp,
-                                phase1HeightMin = tunable.phase1HeightMinDp.dp,
-                                phase1MarginX = tunable.phase1MarginXDp.dp,
-                                phase1FractionalInput = tunable.phase1FractionalInput,
-                                phase2HeightPercentStart = tunable.phase2HeightPercentStart,
-                                phase2FractionalInput = tunable.phase2FractionalInput,
-                            )
-                        },
-                    label = tile.traceName,
-                )
+                // The glass is a blur region of the window. It does not follow the clip of the
+                // reveal and has its own shape for tiles that are cut off.
+                if (glass == QsGlass.LIQUID) {
+                    Modifier
+                } else {
+                    Modifier.verticalTactileSurfaceReveal(
+                        effectSpec =
+                            remember(tunable) {
+                                VerticalTactileSurfaceRevealEffect(
+                                    maxCornerSize = { animatedCornerRadius },
+                                    guaranteeDistance = tunable.guaranteeDistanceDp.dp,
+                                    phase1HeightMin = tunable.phase1HeightMinDp.dp,
+                                    phase1MarginX = tunable.phase1MarginXDp.dp,
+                                    phase1FractionalInput = tunable.phase1FractionalInput,
+                                    phase2HeightPercentStart = tunable.phase2HeightPercentStart,
+                                    phase2FractionalInput = tunable.phase2FractionalInput,
+                                )
+                            },
+                        label = tile.traceName,
+                    )
+                }
 
             contentRevealModifier = Modifier.verticalFadeContentReveal(label = tile.traceName)
         } else {

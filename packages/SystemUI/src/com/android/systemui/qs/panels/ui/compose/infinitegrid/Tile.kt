@@ -251,21 +251,27 @@ fun ContentScope.Tile(
 
             val tunable by qsTileRevealTunableAsState()
             surfaceRevealModifier =
-                Modifier.verticalTactileSurfaceReveal(
-                    effectSpec =
-                        remember(tunable) {
-                            VerticalTactileSurfaceRevealEffect(
-                                maxCornerSize = { animatedCornerRadius },
-                                guaranteeDistance = tunable.guaranteeDistanceDp.dp,
-                                phase1HeightMin = tunable.phase1HeightMinDp.dp,
-                                phase1MarginX = tunable.phase1MarginXDp.dp,
-                                phase1FractionalInput = tunable.phase1FractionalInput,
-                                phase2HeightPercentStart = tunable.phase2HeightPercentStart,
-                                phase2FractionalInput = tunable.phase2FractionalInput,
-                            )
-                        },
-                    label = tile.traceName,
-                )
+                // The glass is a blur region of the window. It does not follow the clip of the
+                // reveal and has its own shape for tiles that are cut off.
+                if (onGlass) {
+                    Modifier
+                } else {
+                    Modifier.verticalTactileSurfaceReveal(
+                        effectSpec =
+                            remember(tunable) {
+                                VerticalTactileSurfaceRevealEffect(
+                                    maxCornerSize = { animatedCornerRadius },
+                                    guaranteeDistance = tunable.guaranteeDistanceDp.dp,
+                                    phase1HeightMin = tunable.phase1HeightMinDp.dp,
+                                    phase1MarginX = tunable.phase1MarginXDp.dp,
+                                    phase1FractionalInput = tunable.phase1FractionalInput,
+                                    phase2HeightPercentStart = tunable.phase2HeightPercentStart,
+                                    phase2FractionalInput = tunable.phase2FractionalInput,
+                                )
+                            },
+                        label = tile.traceName,
+                    )
+                }
 
             contentRevealModifier = Modifier.verticalFadeContentReveal(label = tile.traceName)
         } else {
@@ -315,7 +321,12 @@ fun ContentScope.Tile(
                             interactionSource = interactionSource.takeIf { bounceContainer },
                         )
                         .then(
-                            if (onGlass) Modifier.glassPress().glassRim(tileShape) else Modifier
+                            if (onGlass) {
+                                Modifier.glassPress()
+                                    .glassRim(tileShape, clipContent = enableRevealEffect)
+                            } else {
+                                Modifier
+                            }
                         ),
             ) { expandable ->
                 // Use main click on long press for small, available dual target tiles.
