@@ -73,6 +73,7 @@ import com.android.systemui.settings.DisplayTracker
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shared.R as sharedR
 import com.android.systemui.statusbar.lockscreen.LockscreenSmartspaceController
+import com.android.systemui.statusbar.lockscreen.SmartspaceDayPeriod
 import com.android.systemui.statusbar.policy.ConfigurationController
 import javax.inject.Inject
 
@@ -209,7 +210,9 @@ constructor(
         override val context = this@SmartspaceElementProvider.context
         override val source = ElementSource.STANDARD
 
-        private val view: View by lazy { smartspaceController.buildAndConnectView(context)!! }
+        private val view: View by lazy {
+            smartspaceController.buildAndConnectView(context)!!.also(SmartspaceDayPeriod::watch)
+        }
 
         @Composable
         override fun LockscreenScope<MovableElementContentScope>.LockscreenElement() {
@@ -223,7 +226,9 @@ constructor(
                     Modifier.fillMaxWidth()
                 } else {
                     val width = LocalConfiguration.current.screenWidthDp.dp
-                    Modifier.widthIn(max = width / 2f)
+                    // The pages take the width of their text unless that of the pager is exact, and
+                    // several show side by side.
+                    Modifier.widthIn(max = width / 2f).fillMaxWidth()
                 }
 
             var hasTargets by remember { mutableStateOf(false) }

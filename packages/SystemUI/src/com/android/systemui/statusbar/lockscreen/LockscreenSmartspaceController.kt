@@ -258,7 +258,10 @@ constructor(
                 }
             }
 
-            val filteredTargets = targets.filter(::filterSmartspaceTarget)
+            val filteredTargets =
+                targets
+                    .filter(::filterSmartspaceTarget)
+                    .withoutRepeatedEvents(systemClock.currentTimeMillis())
 
             synchronized(recentSmartspaceData) {
                 recentSmartspaceData.offerLast(filteredTargets)
