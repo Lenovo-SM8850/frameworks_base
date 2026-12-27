@@ -15,8 +15,12 @@ final class LiquidMotion {
         void onMotion();
     }
 
+    /** The height of a held lens, which stands out of its bar by 5 dp on either side. */
+    private static final float PRESSED_SCALE = 74f / 56f;
+    /** How much wider a held lens is than the pill at rest. */
+    private static final float PRESSED_WIDTH_DP = 21f;
+
     private final Listener mListener;
-    private final float mPressedScale;
     private float mMax;
     private float mTarget = Float.NaN;
     private boolean mReleasePending;
@@ -36,8 +40,7 @@ final class LiquidMotion {
     private final SpringAnimation mScaleXAnim = spring(mScaleX, 0.6f, 250f, 0.001f);
     private final SpringAnimation mScaleYAnim = spring(mScaleY, 0.7f, 250f, 0.001f);
 
-    LiquidMotion(float pressedScale, Listener listener) {
-        mPressedScale = pressedScale;
+    LiquidMotion(Listener listener) {
         mListener = listener;
         mValue.setValue(Float.NaN);
         mScaleX.setValue(1f);
@@ -78,8 +81,10 @@ final class LiquidMotion {
         return mPress.getValue();
     }
 
-    float scaleX() {
-        return mScaleX.getValue();
+    /** The width of a pill that is as wide as {@code rest} when nothing touches it. */
+    float width(float rest, float density) {
+        float grown = (mScaleX.getValue() - 1f) / (PRESSED_SCALE - 1f);
+        return rest + PRESSED_WIDTH_DP * density * grown;
     }
 
     float scaleY() {
@@ -97,8 +102,8 @@ final class LiquidMotion {
     void pressDown() {
         mReleasePending = false;
         mPressAnim.animateToFinalPosition(1f);
-        mScaleXAnim.animateToFinalPosition(mPressedScale);
-        mScaleYAnim.animateToFinalPosition(mPressedScale);
+        mScaleXAnim.animateToFinalPosition(PRESSED_SCALE);
+        mScaleYAnim.animateToFinalPosition(PRESSED_SCALE);
     }
 
     void release() {

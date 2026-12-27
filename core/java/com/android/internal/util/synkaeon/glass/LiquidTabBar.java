@@ -14,7 +14,6 @@ import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.RenderNode;
 import android.graphics.drawable.Drawable;
 import android.view.MotionEvent;
 import android.view.View;
@@ -44,8 +43,6 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
     private static final float INNER_PADDING_DP = 4f;
     private static final float HEIGHT_DP = 64f;
     private static final float BLUR_DP = 20f;
-    private static final float LENS_DP = 24f;
-    private static final float PRESSED_SCALE = 78f / 56f;
 
     private static final int ACCENT_LIGHT = 0xFF0088FF;
     private static final int ACCENT_DARK = 0xFF0091FF;
@@ -63,7 +60,7 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
     private final android.view.ViewOutlineProvider mOriginalOutline;
     private final NormalListener mListener;
 
-    private final LiquidMotion mMotion = new LiquidMotion(PRESSED_SCALE, this::onMotion);
+    private final LiquidMotion mMotion = new LiquidMotion(this::onMotion);
     private final Lens mLens = new Lens();
     private final Drawable mOriginalForeground;
 
@@ -215,7 +212,8 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
                 mGlassOn = true;
                 mGlass.setShape(mCapsule.left, mCapsule.top, mCapsule.right, mCapsule.bottom,
                                 mFloatCapsule.height() / 2f * (1f - n))
-                        .setLens(dp(LENS_DP), dp(LENS_DP) * (1f - n), 0f)
+                        .setRestingLens(mFloatCapsule.width(), mFloatCapsule.height(), mDensity,
+                                1f - n)
                         .setLook(dp(BLUR_DP), 1.5f, mDark ? 0.35f : 0.5f,
                                 mDark ? LiquidGlass.TINT_DARK : LiquidGlass.TINT_LIGHT)
                         .applyTo(mBar);
@@ -621,7 +619,7 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
         if (mSelected < 0 || Float.isNaN(mMotion.value()) || mCapsule.isEmpty()) return false;
         if (normal() >= 0.999f) return false;
         float v = mMotion.velocity() / 10f;
-        float w = pillWidth() * mMotion.scaleX()
+        float w = mMotion.width(pillWidth(), mDensity)
                 / (1f - Math.max(-0.2f, Math.min(0.2f, v * 0.75f)));
         float h = (mCapsule.height() - 2f * inner()) * mMotion.scaleY()
                 * (1f - Math.max(-0.2f, Math.min(0.2f, v * 0.25f)));
@@ -734,11 +732,6 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
                 mPaint.setColor((alpha << 24) | base);
                 canvas.drawRoundRect(mRect, h / 2f, h / 2f, mPaint);
             }
-            int shade = Math.round(255 * 0.03f * press * (1f - n));
-            if (shade > 0) {
-                mPaint.setColor(shade << 24);
-                canvas.drawRoundRect(mRect, h / 2f, h / 2f, mPaint);
-            }
         }
 
         @Override
@@ -754,30 +747,12 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
     }
 
     private final class Lens extends Drawable {
-        private final RenderNode mNode = new RenderNode("LiquidTabBarLens");
-        private final LiquidGlass mGlass = new LiquidGlass();
-        private final Paint mFill = new Paint();
+        private final HeldLens mHeld = new HeldLens();
         private final RectF mRect = new RectF();
 
         @Override
         public void draw(Canvas canvas) {
-            float press = mMotion.press();
-            if (press < 0.01f || !canvas.isHardwareAccelerated() || !pillRect(mRect)) return;
-            int w = Math.max(1, Math.round(mRect.width()));
-            int h = Math.max(1, Math.round(mRect.height()));
-            int left = Math.round(mRect.left);
-            int top = Math.round(mRect.top);
-            mNode.setPosition(left, top, left + w, top + h);
-            mGlass.setShape(0f, 0f, w, h, h / 2f)
-                    .setLens(dp(10f) * press, dp(14f) * press, dp(1.5f) * press)
-                    .setLook(0f, 1f, press, 0)
-                    .setInnerShadow(dp(8f), 0.15f * press);
-            mNode.setBackdropRenderEffect(mGlass.build());
-            Canvas c = mNode.beginRecording(w, h);
-            mFill.setColor(0x01000000);
-            c.drawRect(0f, 0f, 1f, 1f, mFill);
-            mNode.endRecording();
-            canvas.drawRenderNode(mNode);
+            if (pillRect(mRect)) mHeld.draw(canvas, mRect, mMotion.press(), mDensity);
         }
 
         @Override

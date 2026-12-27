@@ -24,11 +24,8 @@ public final class LiquidGlass {
             + "uniform float radius;\n"
             + "uniform float refractionHeight;\n"
             + "uniform float refractionAmount;\n"
-            + "uniform float dispersion;\n"
             + "uniform float saturation;\n"
             + "uniform float rim;\n"
-            + "uniform float innerShadow;\n"
-            + "uniform float innerShadowWidth;\n"
             + "layout(color) uniform half4 tint;\n"
             + "\n"
             + "float sdf(float2 p, float2 b, float r) {\n"
@@ -56,39 +53,19 @@ public final class LiquidGlass {
             + "  float depth = 1.0 - clamp(-d / refractionHeight, 0.0, 1.0);\n"
             + "  float dome = 1.0 - sqrt(1.0 - depth * depth);\n"
             + "  float2 sampleCoord = coord - n * dome * refractionAmount;\n"
-            + "  half4 color;\n"
-            + "  if (dispersion > 0.0) {\n"
-            + "    float2 spread = n * dome * dispersion;\n"
-            + "    half4 g = content.eval(sampleCoord);\n"
-            + "    color = half4(content.eval(sampleCoord + spread).r, g.g,\n"
-            + "        content.eval(sampleCoord - spread).b, g.a);\n"
-            + "  } else {\n"
-            + "    color = content.eval(sampleCoord);\n"
-            + "  }\n"
+            + "  half4 color = content.eval(sampleCoord);\n"
             + "  half lum = dot(color.rgb, half3(0.2126, 0.7152, 0.0722));\n"
             + "  color.rgb = clamp(mix(half3(lum), color.rgb, saturation), 0.0, 1.0);\n"
             + "  color.rgb = mix(color.rgb, tint.rgb, tint.a);\n"
             + "  float edge = 1.0 - smoothstep(0.0, 1.5, -d);\n"
             + "  float light = abs(dot(n, float2(0.7071, -0.7071)));\n"
             + "  color.rgb += half3(edge * (0.35 + 0.65 * light) * rim);\n"
-            + "  float inset = 1.0 - smoothstep(0.0, max(innerShadowWidth, 0.001), -d);\n"
-            + "  color.rgb *= 1.0 - innerShadow * inset * inset;\n"
             + "  float alpha = 1.0 - smoothstep(-0.75, 0.75, d);\n"
             + "  return half4(clamp(color.rgb, 0.0, 1.0), 1.0) * alpha;\n"
             + "}\n";
 
     private final RuntimeShader mShader = new RuntimeShader(SHADER);
 
-    {
-        mShader.setFloatUniform("innerShadow", 0f);
-        mShader.setFloatUniform("innerShadowWidth", 1f);
-    }
-
-    public LiquidGlass setInnerShadow(float width, float strength) {
-        mShader.setFloatUniform("innerShadowWidth", Math.max(width, 0.001f));
-        mShader.setFloatUniform("innerShadow", strength);
-        return this;
-    }
     private float mBlurRadius;
 
     public static final @ColorInt int TINT_LIGHT = 0x99F2F2F7;
@@ -100,10 +77,16 @@ public final class LiquidGlass {
         return this;
     }
 
-    public LiquidGlass setLens(float height, float amount, float dispersion) {
-        mShader.setFloatUniform("refractionHeight", Math.max(height, 1f));
-        mShader.setFloatUniform("refractionAmount", amount);
-        mShader.setFloatUniform("dispersion", dispersion);
+    /**
+     * Sets the lens of glass at rest. It grows with the shorter side of the glass, up to a limit.
+     *
+     * @param strength how much of the lens there is, from 0 to 1.
+     */
+    public LiquidGlass setRestingLens(float width, float height, float density, float strength) {
+        float side = Math.min(width, height);
+        mShader.setFloatUniform("refractionHeight",
+                Math.max(Math.min(side / 4f, 20f * density), 1f));
+        mShader.setFloatUniform("refractionAmount", Math.min(side / 2f, 60f * density) * strength);
         return this;
     }
 
