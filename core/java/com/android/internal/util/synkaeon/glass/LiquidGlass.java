@@ -107,6 +107,17 @@ public final class LiquidGlass {
         return this;
     }
 
+    /**
+     * Sets the lens of glass at rest. It grows with the shorter side of the glass, up to a limit.
+     *
+     * @param strength how much of the lens there is, from 0 to 1.
+     */
+    public LiquidGlass setRestingLens(float width, float height, float density, float strength) {
+        float side = Math.min(width, height);
+        return setLens(Math.min(side / 4f, 20f * density),
+                Math.min(side / 2f, 60f * density) * strength, 0f);
+    }
+
     public LiquidGlass setLook(float blurRadius, float saturation, float rim, @ColorInt int tint) {
         mBlurRadius = blurRadius;
         mShader.setFloatUniform("saturation", saturation);

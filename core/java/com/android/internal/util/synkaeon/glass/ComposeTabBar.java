@@ -446,7 +446,7 @@ final class ComposeTabBar {
             if (key != mGlassKey) {
                 mGlassKey = key;
                 mGlass.setShape(0f, 0f, w, h, h / 2f)
-                        .setLens(dp(24f), dp(24f), 0f)
+                        .setRestingLens(w, h, dp(1f), 1f)
                         .setLook(dp(20f), 1.5f, dark ? 0.35f : 0.5f,
                                 dark ? LiquidGlass.TINT_DARK : LiquidGlass.TINT_LIGHT);
                 mGlassNode.setBackdropRenderEffect(mGlass.build());

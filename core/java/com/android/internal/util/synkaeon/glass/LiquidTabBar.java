@@ -44,7 +44,6 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
     private static final float INNER_PADDING_DP = 4f;
     private static final float HEIGHT_DP = 64f;
     private static final float BLUR_DP = 20f;
-    private static final float LENS_DP = 24f;
     private static final float PRESSED_SCALE = 78f / 56f;
 
     private static final int ACCENT_LIGHT = 0xFF0088FF;
@@ -215,7 +214,8 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
                 mGlassOn = true;
                 mGlass.setShape(mCapsule.left, mCapsule.top, mCapsule.right, mCapsule.bottom,
                                 mFloatCapsule.height() / 2f * (1f - n))
-                        .setLens(dp(LENS_DP), dp(LENS_DP) * (1f - n), 0f)
+                        .setRestingLens(mFloatCapsule.width(), mFloatCapsule.height(), mDensity,
+                                1f - n)
                         .setLook(dp(BLUR_DP), 1.5f, mDark ? 0.35f : 0.5f,
                                 mDark ? LiquidGlass.TINT_DARK : LiquidGlass.TINT_LIGHT)
                         .applyTo(mBar);
