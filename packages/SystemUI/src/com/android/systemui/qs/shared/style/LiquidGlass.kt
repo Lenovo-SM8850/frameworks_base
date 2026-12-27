@@ -240,6 +240,9 @@ object LiquidGlass {
 
     @JvmStatic fun viewSurface(): Int = LiquidGlassTune.color("view_surface", 0x59121216)
 
+    /** The fill of a notification on the dark panel of ColorOS, a little lighter than that. */
+    fun cosCardSurface(): Int = LiquidGlassTune.color("cos_card", 0x21E3E3E3)
+
     @JvmStatic
     fun headsUpSurface(): Int = LiquidGlassTune.color("headsup_surface", 0x33FFFFFF)
 
@@ -507,8 +510,16 @@ object LiquidGlass {
             override fun create(key: Long) = AxBlurRimPainter()
         }
 
+    /** Draws the lit rim of the glass in [rect], next to a dark line on its edge if [darkEdge]. */
     @JvmStatic
-    fun drawRim(canvas: Canvas, rect: RectF, radii: FloatArray, density: Float) {
+    @JvmOverloads
+    fun drawRim(
+        canvas: Canvas,
+        rect: RectF,
+        radii: FloatArray,
+        density: Float,
+        darkEdge: Boolean = true,
+    ) {
         if (rect.isEmpty) return
         val ax = LiquidGlassTune.axRim
         if (ax != null && ax.enabled) {
@@ -525,7 +536,7 @@ object LiquidGlass {
         rimPath.reset()
         rimPath.addRoundRect(rect, radii, android.graphics.Path.Direction.CW)
         drawRoundRectGlow(canvas, rect, radii, density, LiquidGlassTune.f("view_glow", 0.5f))
-        val dark = LiquidGlassTune.f("edge_dark", 0.35f)
+        val dark = if (darkEdge) LiquidGlassTune.f("edge_dark", 0.35f) else 0f
         val hair = if (dark > 0f) LiquidGlassTune.f("edge_dark_width", 0.8f) * density else 0f
         if (dark > 0f) {
             rimRect.set(rect)

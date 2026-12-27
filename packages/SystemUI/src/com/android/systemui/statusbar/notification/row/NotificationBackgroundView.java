@@ -132,6 +132,8 @@ public class NotificationBackgroundView extends View implements Dumpable,
     // Liquid Glass
     private boolean mHeadsUpGlass;
     private boolean mGlassCard;
+    /** Whether that is the glass of ColorOS, without a dark line on its edge. */
+    private boolean mCosGlass;
     // The context that the colors of the card come from.
     private Context mCardContext;
     // Whether the tint is the plain see-through color of a card.
@@ -270,7 +272,10 @@ public class NotificationBackgroundView extends View implements Dumpable,
         return mIsBlurSupported
                 && mGlassBlurAvailable
                 && mSeeThroughTint
-                && (mHeadsUpGlass || LiquidGlassShade.ownsShade(getContext()));
+                && (mHeadsUpGlass || LiquidGlassShade.ownsShade(getContext())
+                        // On the lock screen the ColorOS shade leaves the card as it is.
+                        || (!mShouldBlurBehind
+                                && LiquidGlassShade.isColorOsShade(getContext())));
     }
 
     /** Whether the card is a plain see-through card resting in the shade, over its blur. */
@@ -294,7 +299,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
         }
         mGlassBounds.set(bounds);
         LiquidGlass.drawRim(canvas, mGlassBounds, mCornerRadii,
-                getResources().getDisplayMetrics().density);
+                getResources().getDisplayMetrics().density, /* darkEdge= */ !mCosGlass);
     }
 
     /** Sets whether the card is a heads-up on Liquid Glass, which blurs the app behind it. */
@@ -457,7 +462,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
     /** Whether the row is a plain glass card of the unlocked shade, which lights up on press. */
     private boolean canShowPressLight() {
-        return mGlassCard && !mHeadsUpGlass
+        return mGlassCard && !mHeadsUpGlass && LiquidGlassShade.ownsShade(getContext())
                 && getParent() instanceof ExpandableNotificationRow row
                 && !row.isOnKeyguard() && !row.mDozing;
     }
@@ -703,6 +708,8 @@ public class NotificationBackgroundView extends View implements Dumpable,
         mTintColor = tintColor;
         mSeeThroughTint = tintColor == SurfaceEffectColors.surfaceEffect1(mCardContext);
         mGlassCard = isGlassCard();
+        mCosGlass = mGlassCard && !mShouldBlurBehind
+                && LiquidGlassShade.isCosStyle(getContext());
         if (mIsBlurSupported) {
             final int color;
             if (!mGlassCard) {
