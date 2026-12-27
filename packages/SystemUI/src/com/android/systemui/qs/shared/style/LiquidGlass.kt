@@ -617,7 +617,11 @@ object LiquidGlassTune {
     const val LOCK_BLUR = "liquid_glass_lock_blur"
     private val QS_KEYS = listOf(QS_BLUR, QS_TINT, QS_FROST, QS_HIGHLIGHT, QS_DIM, LOCK_BLUR)
 
-    private val BLUR_NAMES = setOf("tile_blur", "tile_blur_cos", "cos_blur", "cos_panel_blur")
+    private val BLUR_NAMES =
+        setOf(
+            "tile_blur", "cos_blur", "cos_panel_blur",
+            "dialog_blur", "cos_dialog_blur",
+        )
     private val HIGHLIGHT_NAMES =
         setOf(
             "rim_tl", "rim_tl_mid", "rim_mid", "rim_br_mid", "rim_br",
@@ -1215,14 +1219,14 @@ fun Modifier.glassBlurRegion(
     // The glass follows the user's blur strength like the shade behind it, so a tile and the
     // panel around it show the same blurred backdrop instead of sharper shapes moving in the tile.
     val shadeRadius = com.android.systemui.statusbar.BlurUtils.shadeBlurRadius ?: 90.0f
-    val panelBlur = LiquidGlassTune.f("cos_panel_blur", 62.0f)
+    val panelBlur = LiquidGlassTune.f("cos_panel_blur", 250.0f)
     val glassRadius =
         if (blurRadius != null) blurRadius
         else if (material >= 5) panelBlur.toInt()
         else if (material != 0) LiquidGlassTune.f("cos_blur", 62.0f).toInt()
         // Over the COS shade glass, tiles at the panel's radius reuse its blur pass in
         // SurfaceFlinger instead of blurring the screen a second time.
-        else if (cosShade) LiquidGlassTune.f("tile_blur_cos", panelBlur).toInt()
+        else if (cosShade) panelBlur.toInt()
         else LiquidGlassTune.f("tile_blur", shadeRadius).toInt()
     // The blur slider at 0 keeps a region, so the tile shows what is behind the shade clearly
     // instead of the shade's own blur.

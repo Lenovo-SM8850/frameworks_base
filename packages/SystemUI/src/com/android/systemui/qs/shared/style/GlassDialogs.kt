@@ -185,7 +185,7 @@ object GlassDialogs {
         return if (night) max < 0x60 && max - min < 0x28 else min > 0xD8 && max - min < 0x18
     }
 
-    /** The compositor blur behind the card, at the Quick Settings panel blur. */
+    /** The compositor blur behind the card. */
     private class GlassBlur(private val window: Window, private val card: GradientDrawable) :
         Drawable() {
         private var blur: BackgroundBlurDrawable? = null
@@ -194,7 +194,12 @@ object GlassDialogs {
         override fun draw(canvas: Canvas) {
             // The animation of a dialog draws this for the dialog too, which it hides this way.
             if (fade == 0) return
-            val blurRadius = LiquidGlassTune.f("cos_panel_blur", 62.0f).toInt()
+            val blurRadius =
+                if (LiquidGlassShade.isDarkGlass(window.context)) {
+                    LiquidGlassTune.f("cos_dialog_blur", 300.0f).toInt()
+                } else {
+                    LiquidGlassTune.f("dialog_blur", 62.0f).toInt()
+                }
             if (blurRadius <= 0) return
             val root = window.peekDecorView()?.viewRootImpl ?: return
             val drawable = blur ?: root.createBackgroundBlurDrawable().also { blur = it }
