@@ -23,9 +23,11 @@ import android.service.quicksettings.Tile.STATE_ACTIVE
 import android.service.quicksettings.Tile.STATE_INACTIVE
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -116,6 +118,20 @@ object AxTileDefaults {
     }
 }
 
+/** The scale of what is in a wide tile of one row, which keeps its place in a lower tile. */
+@Composable
+@ReadOnlyComposable
+internal fun pillContentScale(height: Dp): Float =
+    minOf(LocalTileScale.current, height / AxTileDefaults.TileHeight)
+
+/** Whether the page around a tile is the one that is shown, not one composed ahead of it. */
+internal val LocalQsPageShown = staticCompositionLocalOf { { true } }
+
+/** Scrolls a name that is longer than its space once, when it is shown. */
+@Composable
+internal fun Modifier.tileMarquee(isVisible: Boolean): Modifier =
+    basicMarquee(iterations = if (isVisible && LocalQsPageShown.current()) 1 else 0, initialDelayMillis = 2000)
+
 @Composable
 fun AxLargeTileContent(
     label: String,
@@ -147,59 +163,70 @@ fun AxLargeTileContent(
 
     if (span.rows == 1) {
         val isDualTarget = toggleClick != null
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier =
-                modifier.padding(
-                    start = AxTileDefaults.PillStartPadding * scale,
-                    end = AxTileDefaults.LargeTileEndPadding * scale,
-                ),
-        ) {
-            Box(
+        BoxWithConstraints(modifier, Alignment.CenterStart, propagateMinConstraints = true) {
+            val pillScale = pillContentScale(maxHeight)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier =
-                    Modifier.size(AxTileDefaults.PillIconContainerSize * scale)
-                        .background(chipColor, CircleShape)
-                        .thenIf(isDualTarget) {
-                            Modifier.borderOnFocus(color = focusBorderColor, CircleShape.topEnd)
-                                .combinedClickable(
-                                    onClick = toggleClick!!,
-                                    onLongClick = onLongClick,
-                                    onLongClickLabel = longPressLabel,
-                                    hapticFeedbackEnabled = !Flags.msdlFeedback(),
-                                )
-                        },
-                contentAlignment = Alignment.Center,
+                    Modifier.padding(
+                        start = AxTileDefaults.PillStartPadding * pillScale,
+                        end = AxTileDefaults.LargeTileEndPadding * scale,
+                    ),
             ) {
-                ModularTileIcon(
-                    spec = spec,
-                    active = tileState == STATE_ACTIVE,
-                    iconProvider = iconProvider,
-                    color = colors.icon,
-                    size = { AxTileDefaults.LargeIconSize * scale },
-                )
-            }
-
-            Spacer(Modifier.width(AxTileDefaults.PillLabelSpacing * scale))
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.titleSmall.copy(lineBreak = TileLabelLineBreak),
-                    color = colors.label,
-                    maxLines = LocalModularQsLook.current.tileTitleLines,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!secondaryLabel.isNullOrBlank()) {
-                    Text(
-                        text = secondaryLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondaryLabel,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                Box(
+                    modifier =
+                        Modifier.size(AxTileDefaults.PillIconContainerSize * pillScale)
+                            .background(chipColor, CircleShape)
+                            .thenIf(isDualTarget) {
+                                Modifier.borderOnFocus(color = focusBorderColor, CircleShape.topEnd)
+                                    .combinedClickable(
+                                        onClick = toggleClick!!,
+                                        onLongClick = onLongClick,
+                                        onLongClickLabel = longPressLabel,
+                                        hapticFeedbackEnabled = !Flags.msdlFeedback(),
+                                    )
+                            },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ModularTileIcon(
+                        spec = spec,
+                        active = tileState == STATE_ACTIVE,
+                        iconProvider = iconProvider,
+                        color = colors.icon,
+                        size = { AxTileDefaults.LargeIconSize * pillScale },
                     )
+                }
+
+                Spacer(Modifier.width(AxTileDefaults.PillLabelSpacing * pillScale))
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    // A name that wraps is cut at its end, one that has a single line scrolls.
+                    val titleLines = LocalModularQsLook.current.tileTitleLines
+                    val isScrolling = titleLines == 1
+                    val overflow = if (isScrolling) TextOverflow.Clip else TextOverflow.Ellipsis
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.titleSmall.copy(lineBreak = TileLabelLineBreak),
+                        color = colors.label,
+                        maxLines = titleLines,
+                        overflow = overflow,
+                        modifier =
+                            if (isScrolling) Modifier.tileMarquee(isVisible()) else Modifier,
+                    )
+                    if (!secondaryLabel.isNullOrBlank()) {
+                        Text(
+                            text = secondaryLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.secondaryLabel,
+                            maxLines = 1,
+                            overflow = overflow,
+                            modifier =
+                                if (isScrolling) Modifier.tileMarquee(isVisible()) else Modifier,
+                        )
+                    }
                 }
             }
         }

@@ -24,9 +24,12 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
@@ -100,6 +103,10 @@ data class ModularQsLook(
     val pillStartPadding: Dp,
     /** Whether a small tile has its label under the icon, inside the tile. */
     val labelInTile: Boolean = false,
+    /** The lines of the label under a tile. One that is longer than a single line scrolls. */
+    val tileLabelLines: Int = 1,
+    val tileLabelHeight: Dp = 24.dp,
+    val tileLabelStyle: TextStyle = TextStyle.Default,
     /** The space between the rows of tiles with their labels under them. */
     val labelRowGap: Dp? = null,
     /** Whether the fill of a slider ends in the shape of its track instead of a flat edge. */
@@ -155,7 +162,10 @@ private val ColorOsLook =
         cardCorner = 32.dp,
         pillIconContainer = 53.dp,
         pillStartPadding = 12.dp,
-        labelRowGap = 4.dp,
+        tileLabelLines = 2,
+        tileLabelHeight = 28.dp,
+        tileLabelStyle = TextStyle(fontSize = 12.sp, lineHeight = 14.sp),
+        labelRowGap = 0.dp,
         ringerIcons = true,
         toolbar = ModularQsToolbarLook.ROUND,
         brightnessIcon = R.drawable.ic_coloros_brightness,
@@ -210,6 +220,19 @@ private val OneUiLook =
 private val LocalModularQsPalette = staticCompositionLocalOf<ModularQsPalette?> { null }
 private val LocalOnPanelColor = staticCompositionLocalOf { Color.Unspecified }
 val LocalModularQsLook = staticCompositionLocalOf { NothingLook }
+
+/** The height of the names under tiles, with space for all lines at a large font size. */
+@Composable
+@ReadOnlyComposable
+internal fun ModularQsLook.localTileLabelHeight(): Dp {
+    val lineHeight = tileLabelStyle.lineHeight
+    if (tileLabelLines == 1 || !lineHeight.isSp) return tileLabelHeight
+    val lines = with(LocalDensity.current) { lineHeight.toDp() } * tileLabelLines
+    return maxOf(tileLabelHeight, TileLabelTopPadding + lines)
+}
+
+/** The space above names of more than one line, which start at the same height as those of one. */
+internal val TileLabelTopPadding = 4.dp
 
 /** Whether the panel only has a side of the screen, as in Dual Shade on a wide one. */
 val LocalQsSidePanel = staticCompositionLocalOf { false }

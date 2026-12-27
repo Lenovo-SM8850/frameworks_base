@@ -90,6 +90,7 @@ fun <T> AxQsGrid(
         placements.filter { it.item.span == AxQsSpan.TileDefault && labelled(it.item) }
     val labelledIds = labelledPlacements.mapTo(mutableSetOf()) { it.item.id }
     val labelledRows = labelledPlacements.mapTo(mutableSetOf()) { it.row }
+    val labelHeight = LocalModularQsLook.current.localTileLabelHeight()
     val shownFoldedRows =
         animateFloatAsState(
             foldedRows.toFloat(),
@@ -113,7 +114,7 @@ fun <T> AxQsGrid(
                             Box(Modifier.fillMaxWidth().weight(1f)) { content(placement.item) }
                             if (placement.item.id in labelledIds) {
                                 Box(
-                                    Modifier.fillMaxWidth().height(AX_TILE_LABEL_HEIGHT),
+                                    Modifier.fillMaxWidth().height(labelHeight),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     label(placement.item)
@@ -139,7 +140,7 @@ fun <T> AxQsGrid(
             val grownEndRow = grown?.let { it.row + it.item.span.rows } ?: Int.MAX_VALUE
             val extra = growth?.extraPx?.invoke() ?: 0
 
-            val labelHeightPx = AX_TILE_LABEL_HEIGHT.roundToPx()
+            val labelHeightPx = labelHeight.roundToPx()
             val rows =
                 maxOf(placements.maxOfOrNull { it.row + it.item.span.rows } ?: 0, minimumRows)
             val rowTops =
@@ -477,7 +478,8 @@ fun <T> AxQsTileGrid(
             if (circleCells) axQsGridCellWidth(maxWidth, columns, spacing) / look.cellAspect
             else AxTileDefaults.TileHeight * LocalTileScale.current
         val rowSpacing = look.labelRowGap?.takeIf { showLabels } ?: spacing
-        val rowHeight = tileHeight + if (showLabels) AX_TILE_LABEL_HEIGHT else 0.dp
+        val labelHeight = look.localTileLabelHeight()
+        val rowHeight = tileHeight + if (showLabels) labelHeight else 0.dp
         val fittedRows =
             with(LocalDensity.current) {
                 val available = fit?.availableHeightPx ?: 0
@@ -529,7 +531,7 @@ fun <T> AxQsTileGrid(
                     }
                     if (showLabels) {
                         Box(
-                            modifier = Modifier.fillMaxWidth().height(AX_TILE_LABEL_HEIGHT),
+                            modifier = Modifier.fillMaxWidth().height(labelHeight),
                             contentAlignment = Alignment.Center,
                         ) {
                             label(item)
@@ -564,8 +566,6 @@ fun <T> AxQsTileGrid(
         }
     }
 }
-
-val AX_TILE_LABEL_HEIGHT = 24.dp
 
 fun useAxQsCircleCells(
     gridWidth: Dp,

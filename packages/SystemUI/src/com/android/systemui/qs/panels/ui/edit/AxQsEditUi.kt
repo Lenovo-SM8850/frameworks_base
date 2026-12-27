@@ -95,6 +95,8 @@ import com.android.systemui.qs.panels.ui.compose.LocalModularQsLook
 import com.android.systemui.qs.panels.ui.compose.AxQsGrid
 import com.android.systemui.qs.panels.ui.compose.AxTileDefaults
 import com.android.systemui.qs.panels.ui.compose.LocalTileScale
+import com.android.systemui.qs.panels.ui.compose.localTileLabelLines
+import com.android.systemui.qs.panels.ui.compose.tileMarquee
 import com.android.systemui.qs.panels.ui.compose.axQsControlShape
 import com.android.systemui.qs.panels.ui.compose.axQsGridCellWidth
 import com.android.systemui.qs.panels.ui.compose.axQsGridRowCount
@@ -605,13 +607,17 @@ private fun AxEditableGridSection(
                 labelSpacing = LocalModularQsLook.current.labelRowGap ?: spacing,
                 label = { item ->
                     (item.value as? AxEditGridValue.Tile)?.let {
+                        val look = LocalModularQsLook.current
+                        val lines = look.localTileLabelLines()
                         Text(
                             text = it.viewModel.label.text,
                             color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall.merge(look.tileLabelStyle),
+                            maxLines = lines,
+                            overflow = if (lines > 1) TextOverflow.Ellipsis else TextOverflow.Clip,
                             textAlign = TextAlign.Center,
+                            modifier =
+                                if (lines > 1) Modifier else Modifier.tileMarquee(isVisible = true),
                         )
                     }
                 },

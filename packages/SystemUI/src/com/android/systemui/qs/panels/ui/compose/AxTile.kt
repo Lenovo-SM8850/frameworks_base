@@ -70,7 +70,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -329,8 +328,8 @@ fun ContentScope.AxTile(
                                         color = colors.label,
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
                                         textAlign = TextAlign.Center,
+                                        modifier = Modifier.tileMarquee(isVisible()),
                                     )
                                 }
                             } else if (isOneByOne) {

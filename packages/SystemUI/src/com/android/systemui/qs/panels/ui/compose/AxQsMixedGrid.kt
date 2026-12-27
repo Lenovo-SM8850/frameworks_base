@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height as layoutHeight
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -292,6 +294,7 @@ internal fun ContentScope.AxQsMixedGrid(
                     tileColumns = tileColumns,
                     tileRows = axQsViewModel.style.tileRows,
                     showTileLabels = showTileLabels,
+                    listening = listening,
                     foldedIds = foldedIds,
                     animateItemBounds = foldable && !tileArea.isRevealing,
                     toolbar = { ModularQsSideToolbar(toolbarViewModel) },
@@ -388,7 +391,7 @@ internal fun ContentScope.AxQsMixedGrid(
                     labelSpacing = look.labelRowGap ?: spacing,
                     label = { item ->
                         (item.value as? AxQsGridValue.Tile)?.let {
-                            AxTileGridLabel(it.viewModel, item.span)
+                            AxTileGridLabel(it.viewModel, item.span, listening)
                         }
                     },
                     content = { ItemContent(it, areaMetrics) },
@@ -408,7 +411,9 @@ internal fun ContentScope.AxQsMixedGrid(
                     onRowsFit = recordFitRows,
                     content = { ItemContent(it, null) },
                     label = { item ->
-                        (item.value as? AxQsGridValue.Tile)?.let { AxTileGridLabel(it.viewModel, item.span) }
+                        (item.value as? AxQsGridValue.Tile)?.let {
+                            AxTileGridLabel(it.viewModel, item.span, listening)
+                        }
                     },
                 )
             }
@@ -511,6 +516,7 @@ private fun AxQsWideGrid(
     tileColumns: Int,
     tileRows: Int?,
     showTileLabels: Boolean,
+    listening: () -> Boolean,
     foldedIds: Set<String>,
     animateItemBounds: Boolean,
     toolbar: @Composable () -> Unit,
@@ -569,7 +575,9 @@ private fun AxQsWideGrid(
             modifier = Modifier.fillMaxWidth(),
             content = { content(it, null) },
             label = { item ->
-                (item.value as? AxQsGridValue.Tile)?.let { AxTileGridLabel(it.viewModel, item.span) }
+                (item.value as? AxQsGridValue.Tile)?.let {
+                    AxTileGridLabel(it.viewModel, item.span, listening)
+                }
             },
         )
     }
@@ -769,26 +777,42 @@ private fun AxLiveControl(
     }
 }
 
+/** The lines that names of tiles get. Chinese names fit on one. */
 @Composable
-private fun AxTileGridLabel(tile: TileViewModel, span: AxQsSpan) {
+internal fun ModularQsLook.localTileLabelLines(): Int =
+    if (LocalConfiguration.current.locales[0].language == "zh") 1 else tileLabelLines
+
+@Composable
+private fun AxTileGridLabel(tile: TileViewModel, span: AxQsSpan, isVisible: () -> Boolean) {
+    val look = LocalModularQsLook.current
+    val lines = look.localTileLabelLines()
     val state by tile.state.collectAsStateWithLifecycle(initialValue = tile.currentState)
     val hasOptions = recordsAtOnce(tile.spec.spec, span)
     Row(
         modifier =
-            Modifier.fillMaxWidth().thenIf(hasOptions) {
-                Modifier.pointerInput(tile) { detectTapGestures { tile.mainClick(null) } }
-            },
+            Modifier.fillMaxWidth()
+                .thenIf(hasOptions) {
+                    Modifier.pointerInput(tile) { detectTapGestures { tile.mainClick(null) } }
+                }
+                // Names of one and of two lines start at the same height.
+                .thenIf(look.tileLabelLines > 1) { Modifier.fillMaxHeight().padding(top = TileLabelTopPadding)
+                },
         horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = if (look.tileLabelLines > 1) Alignment.Top else Alignment.CenterVertically,
     ) {
         Text(
             text = state.label?.toString().orEmpty(),
             color = ModularQsColors.onPanel(),
-            style = MaterialTheme.typography.labelSmall.copy(shadow = tileLabelShadow()),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            style =
+                MaterialTheme.typography.labelSmall
+                    .copy(shadow = tileLabelShadow())
+                    .merge(look.tileLabelStyle),
+            maxLines = lines,
+            overflow = if (lines > 1) TextOverflow.Ellipsis else TextOverflow.Clip,
             textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f, fill = !hasOptions),
+            modifier =
+                Modifier.weight(1f, fill = !hasOptions)
+                    .then(if (lines == 1) Modifier.tileMarquee(isVisible()) else Modifier),
         )
         if (hasOptions) {
             Icon(
