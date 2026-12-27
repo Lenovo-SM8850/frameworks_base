@@ -31,11 +31,20 @@ import com.android.systemui.qs.panels.ui.compose.glassy
 import com.android.systemui.qs.panels.ui.compose.qsSliderStyle
 import com.android.systemui.qs.panels.ui.compose.qsStyleSliderColors
 import com.android.systemui.res.R
+import com.android.systemui.shade.rememberShadeBlur
 import com.android.systemui.shade.ui.ShadeColors
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
 private val LocalShadeGlass = compositionLocalOf { false }
+
+private val LocalColorOsShade = compositionLocalOf { false }
+
+/** Whether the content sits on the glass of the ColorOS shade, see [ColorOsPanelGlass]. */
+val colorOsGlassOn: Boolean
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalColorOsShade.current && ColorOsPanelGlass.isPresent
 
 /** Whether the content sits on the Liquid Glass shade, see [ShadeGlass]. */
 val shadeGlassOn: Boolean
@@ -73,14 +82,16 @@ fun ShadeGlass(
     val isFlat = ShadeColors.isNothingFlatPanel(LocalContext.current)
     val liquidGlass = liquidGlassEnabled()
     val colorOsShade = rememberColorOsShade()
+    val shadeBlur = rememberShadeBlur()
     val onGlass = blurSupported && !isFlat
     GlassTheme(onGlass) {
-        // The ColorOS shade has its own glass.
-        if (!onGlass || !liquidGlass || colorOsShade) {
+        if (!onGlass || (!liquidGlass && !colorOsShade)) {
             content()
         } else {
             CompositionLocalProvider(
-                LocalShadeGlass provides true,
+                // The ColorOS shade has its own glass.
+                LocalShadeGlass provides !colorOsShade,
+                LocalColorOsShade provides (colorOsShade && shadeBlur),
                 LocalGlassClipBottom provides clipBottom,
             ) {
                 GlassFade(alpha, content)

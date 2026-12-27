@@ -29,6 +29,9 @@ import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileColors
+import com.android.systemui.qs.shared.style.ColorOsPanelGlass
+import com.android.systemui.qs.shared.style.colorOsGlassOn
+import com.android.systemui.qs.shared.style.glassBlurRegion
 import com.android.systemui.qs.shared.style.glassRim
 import com.android.systemui.qs.shared.style.isLightGlass
 import com.android.systemui.qs.shared.style.liquidGlassCosStyle
@@ -59,6 +62,11 @@ data class ModularQsPalette(
     val glass: Boolean = false,
     /** A light edge around the surfaces while they aren't Liquid Glass. */
     val rim: Brush? = null,
+    /**
+     * The color of [surface] without glass while the surfaces are glass on the ColorOS panel, for
+     * what has none behind it. Null while they are not.
+     */
+    val surfaceOffGlass: Color? = null,
     /** The colors of the tiles that don't have the ones of the others while they are on. */
     val tileAccents: Map<String, ModularQsAccent> = emptyMap(),
 )
@@ -192,6 +200,11 @@ object ModularQsColors {
 
     @Composable @ReadOnlyComposable fun surface(): Color = palette.surface
 
+    /** The color of a surface that isn't a [modularSurface]. */
+    @Composable
+    @ReadOnlyComposable
+    fun surfaceOffGlass(): Color = palette.surfaceOffGlass ?: palette.surface
+
     @Composable @ReadOnlyComposable fun unavailableSurface(): Color = palette.unavailableSurface
 
     @Composable @ReadOnlyComposable fun chip(): Color = palette.chip
@@ -224,6 +237,12 @@ object ModularQsColors {
 fun Modifier.modularSurface(shape: Shape): Modifier {
     val palette = ModularQsColors.palette
     return when {
+        palette.surfaceOffGlass != null ->
+            glassBlurRegion(
+                shape,
+                material = ColorOsPanelGlass.tileMaterial,
+                panel = ColorOsPanelGlass::visibility,
+            )
         palette.glass && shadeGlassOn -> glassRim(shape)
         palette.rim != null -> border(1.dp, palette.rim, shape)
         else -> this
@@ -290,6 +309,13 @@ private fun ModularQsPalette.onGlass(): ModularQsPalette =
             unavailableSurface = if (light) surface.copy(alpha = surface.alpha * .6f) else surface,
             chip = if (light) chip else shadeGlassControl,
             sliderTrack = surface,
+        )
+    } else if (rim != null && colorOsGlassOn) {
+        copy(
+            surface = Color.Transparent,
+            unavailableSurface = Color.Transparent,
+            sliderTrack = Color.Transparent,
+            surfaceOffGlass = surface,
         )
     } else {
         this

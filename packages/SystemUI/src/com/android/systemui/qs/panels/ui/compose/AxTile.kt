@@ -530,7 +530,9 @@ object AxTileColorsDefaults {
     @ReadOnlyComposable
     fun unavailableTileColors(): TileColors {
         val bgColor = ModularQsColors.unavailableSurface()
-        val textColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
+        // On glass the usual 38% disappears.
+        val alpha = if (ModularQsColors.palette.surfaceOffGlass != null) .55f else .38f
+        val textColor = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
         return TileColors(
             background = bgColor,
             iconBackground = bgColor,

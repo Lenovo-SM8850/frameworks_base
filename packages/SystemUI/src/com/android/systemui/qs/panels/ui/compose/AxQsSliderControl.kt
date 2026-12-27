@@ -54,7 +54,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -65,6 +67,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -120,6 +123,7 @@ import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.panels.shared.model.AxQsControl
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.shared.model.AxQsVerticalSliderStyle
+import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.res.R
 import com.android.systemui.util.policy.PolicyRestriction
 import com.android.systemui.volume.dialog.sliders.ui.compose.SliderTrack
@@ -141,6 +145,9 @@ internal fun Modifier.axQsEntrance(progress: () -> Float): Modifier {
     }
 }
 
+/** The alpha of a flat slider, which the glass around it does not get from its layer. */
+private val LocalFlatSliderAlpha = staticCompositionLocalOf<MutableFloatState?> { null }
+
 @Composable
 private fun AxQsSliderControl(
     vertical: Boolean,
@@ -149,6 +156,34 @@ private fun AxQsSliderControl(
     mirrorInOverlay: Boolean = false,
     fillHeight: Boolean = false,
     entranceProgress: () -> Float = { 1f },
+    content: @Composable (sliderHeight: Dp, vertical: Boolean) -> Unit,
+) {
+    val sliderAlpha = remember { mutableFloatStateOf(1f) }
+    CompositionLocalProvider(LocalFlatSliderAlpha provides sliderAlpha) {
+        // The other styles only have a rim there.
+        val fades = fillHeight && ModularQsColors.palette.surfaceOffGlass != null
+        GlassFade({ if (fades) sliderAlpha.floatValue else 1f }) {
+            AxQsSliderSurface(
+                vertical,
+                modifier,
+                interceptParentScroll,
+                mirrorInOverlay,
+                fillHeight,
+                entranceProgress,
+                content,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AxQsSliderSurface(
+    vertical: Boolean,
+    modifier: Modifier,
+    interceptParentScroll: Boolean,
+    mirrorInOverlay: Boolean,
+    fillHeight: Boolean,
+    entranceProgress: () -> Float,
     content: @Composable (sliderHeight: Dp, vertical: Boolean) -> Unit,
 ) {
     val mirrorModifier =
@@ -285,7 +320,7 @@ private fun AxQsSlider(
     icon: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val inactiveTrackColor = AxTileDefaults.backgroundColor()
+    val inactiveTrackColor = ModularQsColors.surfaceOffGlass()
     val sliderScale = if (vertical) sliderHeight / AxSliderTrackHeight else 1f
     val iconSize = if (vertical) AxSliderIconSize * sliderScale else HorizontalSliderIconSize
     if (verticalStyle == AxQsVerticalSliderStyle.FLAT) {
@@ -297,6 +332,16 @@ private fun AxQsSlider(
             enabled = enabled,
             interactionSource = interactionSource,
             iconOnFill = iconOnFill,
+            // The glass behind the track is gone while only the slider is shown.
+            trackColor =
+                if (
+                    ModularQsColors.palette.surfaceOffGlass != null &&
+                        trackBackgroundColor != Color.Transparent
+                ) {
+                    trackBackgroundColor
+                } else {
+                    ModularQsColors.sliderTrack()
+                },
             icon = { icon(Modifier.size(FlatSliderIconSize).rotate(if (vertical) 90f else 0f)) },
             modifier = modifier,
         )
@@ -446,10 +491,10 @@ private fun AxQsFlatSlider(
     enabled: Boolean,
     interactionSource: MutableInteractionSource,
     iconOnFill: Color,
+    trackColor: Color,
     icon: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val trackColor = ModularQsColors.sliderTrack()
     val fillColor = ModularQsColors.sliderFill()
     val look = LocalModularQsLook.current
     val shape = look.pillShape
@@ -459,6 +504,9 @@ private fun AxQsFlatSlider(
     val range = valueRange.endInclusive - valueRange.start
     val fraction =
         if (range > 0f) ((value - valueRange.start) / range).coerceIn(0f, 1f) else 0f
+    val sliderAlpha = if (enabled) 1f else 0.38f
+    val glassAlpha = LocalFlatSliderAlpha.current
+    SideEffect { glassAlpha?.floatValue = sliderAlpha }
     Slider(
         value = value,
         onValueChange = onValueChange,
@@ -474,7 +522,7 @@ private fun AxQsFlatSlider(
                 modifier =
                     Modifier.fillMaxWidth()
                         .fillMaxHeight()
-                        .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
+                        .graphicsLayer { alpha = sliderAlpha }
                         .clip(shape)
                         .then(light)
                         .background(trackColor)
@@ -659,7 +707,7 @@ private fun AxBrightnessSlider(
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val contentDescription = stringResource(R.string.accessibility_brightness)
-    val mirrorBackgroundColor = AxTileDefaults.backgroundColor()
+    val mirrorBackgroundColor = ModularQsColors.surfaceOffGlass()
     var dragging by remember { mutableStateOf(false) }
     val currentDragging by rememberUpdatedState(dragging)
     val currentOnDraggingChanged by rememberUpdatedState(onDraggingChanged)
