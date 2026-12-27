@@ -64,4 +64,11 @@ interface LightBarController : CoreStartable {
         scrimBehindAlpha: Float,
         scrimInFrontColor: ColorExtractor.GradientColors,
     )
+
+    /**
+     * Sets what is behind the navigation bar while the shade of the scene container covers it.
+     *
+     * @param isLight whether the shade is light, null while it does not cover the navigation bar.
+     */
+    fun setShadeAppearance(isLight: Boolean?)
 }

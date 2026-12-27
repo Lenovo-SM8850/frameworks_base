@@ -79,6 +79,7 @@ import com.android.systemui.scene.ui.viewmodel.SceneContainerSwipeDetector
 import com.android.systemui.scene.ui.viewmodel.SceneContainerViewModel
 import com.android.systemui.shade.shared.model.ShadeMode
 import com.android.systemui.shade.ui.composable.CosShadeGlass
+import com.android.systemui.shade.ui.composable.ShadeNavigationBarAppearance
 import com.android.systemui.statusbar.notification.stack.ui.viewbinder.SharedNotificationContainerBinderNotifier
 import kotlinx.coroutines.CoroutineScope
 
@@ -383,6 +384,11 @@ private fun InternalSceneContainer(
         CosShadeGlass(
             state = state,
             isSplitShade = viewModel.preloadedResourcesViewModel.shadeMode == ShadeMode.Split,
+        )
+        ShadeNavigationBarAppearance(
+            state = state,
+            isDualShade = viewModel.preloadedResourcesViewModel.shadeMode == ShadeMode.Dual,
+            onChanged = viewModel::onShadeAppearanceChanged,
         )
 
         SceneTransitionLayout(

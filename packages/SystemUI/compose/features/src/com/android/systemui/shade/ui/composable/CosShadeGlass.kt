@@ -11,11 +11,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.graphics.ColorUtils
 import com.android.compose.animation.scene.ContentKey
 import com.android.compose.animation.scene.SceneTransitionLayoutState
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
@@ -23,10 +30,13 @@ import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.qs.shared.style.LocalGlassBlurAlpha
 import com.android.systemui.qs.shared.style.ShadeLaunchFade
 import com.android.systemui.qs.shared.style.glassBlurRegion
+import com.android.systemui.qs.shared.style.liquidGlassEnabled
 import com.android.systemui.qs.shared.style.rememberColorOsShade
 import com.android.systemui.qs.shared.style.rememberCosShadeGlass
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.shade.rememberShadeBlur
+import com.android.systemui.shade.ui.ShadeColors
 
 private val Shades =
     setOf<ContentKey>(
@@ -77,6 +87,45 @@ fun CosShadeGlass(state: SceneTransitionLayoutState, isSplitShade: Boolean) {
     }
 }
 
+/**
+ * Reports whether the background that the shade puts behind the navigation bar is light, so that the
+ * buttons stay visible on it, or null while the shade is closed. Beside the panels of Dual Shade the
+ * screen is still there: only the full screen glass or a dark scrim changes what is behind the bar.
+ */
+@Composable
+fun ShadeNavigationBarAppearance(
+    state: SceneTransitionLayoutState,
+    isDualShade: Boolean,
+    onChanged: (Boolean?) -> Unit,
+) {
+    val isColorOs = rememberColorOsShade()
+    val isGlass = rememberCosShadeGlass()
+    val isLiquidGlass = liquidGlassEnabled()
+    val isBlurred = rememberShadeBlur()
+    val isDarkTheme = isSystemInDarkTheme()
+    val isFlat = ShadeColors.isNothingFlatPanel(LocalContext.current)
+    val isCovered = !isDualShade || isGlass
+    // The same colors as the text of the shade: Liquid Glass is dark in both themes, without blur
+    // the shade has its solid panel.
+    val isLight = !isDarkTheme && (isFlat || isColorOs || !isLiquidGlass || !isBlurred)
+    val isShown by remember(state) { derivedStateOf { shadeVisibility(state) { it } > 0.5f } }
+    val scrim = ShadeColors.shadePanelScrimBehind(LocalContext.current)
+    val isScrimDark =
+        ColorUtils.calculateLuminance(ColorUtils.compositeColors(scrim, android.graphics.Color.WHITE)) <
+            DARK_SCRIM_LUMINANCE
+    val appearance =
+        when {
+            !isShown -> null
+            isCovered -> isLight
+            // Without blur there is no scrim.
+            isBlurred && isScrimDark -> false
+            else -> null
+        }
+    val currentOnChanged by rememberUpdatedState(onChanged)
+    LaunchedEffect(appearance) { currentOnChanged(appearance) }
+    DisposableEffect(Unit) { onDispose { currentOnChanged(null) } }
+}
+
 private fun shadeVisibility(
     state: SceneTransitionLayoutState,
     blurAt: (Float) -> Float,
@@ -102,6 +151,9 @@ private fun leadingBlur(shown: Float): Float =
     LinearOutSlowInEasing.transform((shown / BLUR_LEAD).coerceIn(0f, 1f))
 
 private const val BLUR_LEAD = 0.35f
+
+/** Below this a white app under the scrim is too dark for the dark buttons that it asks for. */
+private const val DARK_SCRIM_LUMINANCE = 0.25
 
 /** Lifts the light glass, so that dark text reads over a dark wallpaper too. */
 private val LightVeil = Color(0x59F0F2F7)

@@ -56,6 +56,7 @@ import com.android.systemui.statusbar.core.StatusBarForDesktop
 import com.android.systemui.statusbar.domain.interactor.RemoteInputInteractor
 import com.android.systemui.statusbar.notification.domain.interactor.NotificationContainerInteractor
 import com.android.systemui.statusbar.notification.stack.ui.view.SharedNotificationContainer
+import com.android.systemui.statusbar.phone.LightBarController
 import com.android.systemui.statusbar.ui.SystemBarUtilsState
 import com.android.systemui.wallpapers.ui.viewmodel.WallpaperViewModel
 import dagger.Lazy
@@ -98,6 +99,7 @@ constructor(
     lockscreenNotificationsShadeViewModelFactory: LockscreenNotificationsShadeViewModel.Factory,
     navigationInteractor: NavigationInteractor,
     private val bouncerInteractor: Lazy<BouncerInteractor>,
+    private val lightBarController: Lazy<LightBarController>,
 ) : HydratedActivatable() {
 
     /** The scene that should be rendered. */
@@ -122,6 +124,14 @@ constructor(
 
     val isDeviceUnlocked: Boolean
         get() = deviceUnlockedInteractor.isUnlocked
+
+    /**
+     * Notifies that the shade covers the navigation bar, with a light or a dark background, or that
+     * it no longer does, with null.
+     */
+    fun onShadeAppearanceChanged(isLight: Boolean?) {
+        lightBarController.get().setShadeAppearance(isLight)
+    }
 
     /** Whether the primary bouncer overlay is showing or transitioning to/from showing. */
     val isBouncerShowing: Boolean

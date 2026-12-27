@@ -218,18 +218,22 @@ public class LightBarControllerImpl implements
             updateStatus(mAppearanceRegions);
             mIsCustomizingForBackNav = false;
         }
-        mNavbarColorManagedByIme = navbarColorManagedByIme;
+        if (mNavbarColorManagedByIme != navbarColorManagedByIme) {
+            onNavigationBarAppearanceChanged(mAppearance, false /* nbModeChanged */,
+                    mNavigationBarMode, navbarColorManagedByIme);
+        }
     }
 
     @Override
     public void onNavigationBarAppearanceChanged(@Appearance int appearance, boolean nbModeChanged,
             int navigationBarMode, boolean navbarColorManagedByIme) {
         int diff = appearance ^ mAppearance;
-        if ((diff & APPEARANCE_LIGHT_NAVIGATION_BARS) != 0 || nbModeChanged) {
+        if ((diff & APPEARANCE_LIGHT_NAVIGATION_BARS) != 0 || nbModeChanged
+                || navbarColorManagedByIme != mNavbarColorManagedByIme) {
             final boolean last = mNavigationLight;
             mHasLightNavigationBar = isLight(appearance, navigationBarMode,
                     APPEARANCE_LIGHT_NAVIGATION_BARS);
-            final boolean ignoreScrimForce = mDirectReplying && mNavbarColorManagedByIme;
+            final boolean ignoreScrimForce = mDirectReplying && navbarColorManagedByIme;
             final boolean darkForScrim = mForceDarkForScrim && !ignoreScrimForce;
             final boolean lightForScrim = mForceLightForScrim && !ignoreScrimForce;
             final boolean darkForQs = (mQsCustomizing || mQsExpanded) && !mBouncerVisible;
@@ -291,6 +295,17 @@ public class LightBarControllerImpl implements
     public void setQsExpanded(boolean expanded) {
         if (mQsExpanded == expanded) return;
         mQsExpanded = expanded;
+        reevaluate();
+    }
+
+    @Override
+    public void setShadeAppearance(@Nullable Boolean isLight) {
+        // Nothing calls setScrimState() with the scene container, so these are free to use.
+        final boolean forceDark = Boolean.FALSE.equals(isLight);
+        final boolean forceLight = Boolean.TRUE.equals(isLight);
+        if (mForceDarkForScrim == forceDark && mForceLightForScrim == forceLight) return;
+        mForceDarkForScrim = forceDark;
+        mForceLightForScrim = forceLight;
         reevaluate();
     }
 

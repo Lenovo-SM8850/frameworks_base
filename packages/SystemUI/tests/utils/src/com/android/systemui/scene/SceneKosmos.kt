@@ -56,6 +56,7 @@ import com.android.systemui.shade.domain.interactor.shadeModeInteractor
 import com.android.systemui.shade.ui.composable.shadeScene
 import com.android.systemui.statusbar.domain.interactor.remoteInputInteractor
 import com.android.systemui.statusbar.notification.stack.domain.interactor.notificationContainerInteractor
+import com.android.systemui.statusbar.phone.fakeLightBarController
 import com.android.systemui.statusbar.ui.systemBarUtilsState
 import com.android.systemui.supervision.ui.composable.supervisionScene
 import com.android.systemui.util.compose.state.snapshotFlowBuilder
@@ -216,6 +217,7 @@ val Kosmos.sceneContainerViewModelFactory by Fixture {
                     lockscreenNotificationsShadeViewModelFactory,
                 navigationInteractor = navigationInteractor,
                 bouncerInteractor = { bouncerInteractor },
+                lightBarController = { fakeLightBarController },
             )
     }
 }
