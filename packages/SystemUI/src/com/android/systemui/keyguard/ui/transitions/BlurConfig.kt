@@ -59,12 +59,13 @@ class BlurConfig(
         get() = resources?.let { AxBlurConfig.getMaxBlurRadiusPx(it) } ?: defaultMaxBlurRadiusPx
 
     val maxBlurRadiusPx: Float
+        get() = baseMaxRadius * strength
+
+    /** The user's blur strength, from 0 to 1. */
+    val strength: Float
         get() {
-            val base = baseMaxRadius
-            val percent = readBlurPercent() ?: return base
-            if (!percent.isFinite()) return base
-            val factor = percent.coerceIn(MIN_BLUR_RADIUS_PCT, MAX_BLUR_RADIUS_PCT) / MAX_BLUR_RADIUS_PCT
-            return base * factor
+            val percent = readBlurPercent()?.takeIf { it.isFinite() } ?: return 1f
+            return percent.coerceIn(MIN_BLUR_RADIUS_PCT, MAX_BLUR_RADIUS_PCT) / MAX_BLUR_RADIUS_PCT
         }
 
     private fun readBlurPercent(): Float? =

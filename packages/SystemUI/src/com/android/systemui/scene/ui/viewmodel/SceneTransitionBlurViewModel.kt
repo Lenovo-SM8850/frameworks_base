@@ -207,12 +207,14 @@ constructor(
 
     /**
      * Calculates the combined transition and AOD doze blur effect. [colorOsShadeMaxRadiusPx] is the
-     * window blur maximum of the ColorOS shade, or null without it.
+     * window blur maximum of the ColorOS shade, or null without it, and [glassShadeMaxRadiusPx] the
+     * one of the shade on Liquid Glass.
      */
     fun calculateBackgroundBlur(
         transitionState: TransitionState,
         aodBlurRadius: Float,
         colorOsShadeMaxRadiusPx: Float? = null,
+        glassShadeMaxRadiusPx: Float? = null,
     ): BlurEffect? {
         DepthControllerCleanupFlag.isUnexpectedlyInLegacyMode()
 
@@ -220,9 +222,14 @@ constructor(
             return BlurEffect(0f, 1f)
         }
 
-        val blurRadius = computeBlurRadius(transitionState, colorOsShadeMaxRadiusPx)
+        val glassRadius = glassShadeMaxRadiusPx?.let { it * blurConfig.strength }
+        val blurRadius = computeBlurRadius(transitionState, colorOsShadeMaxRadiusPx, glassRadius)
         return blurRadius?.let {
-            val scale = transitionState.computeBackgroundBlurScale(blurRadius = it)
+            val scale =
+                transitionState.computeBackgroundBlurScale(
+                    blurRadius = it,
+                    shadeRadius = glassRadius,
+                )
 
             // blur from transition state can be zero while transitioning from lockscreen -> aod,
             // aodBlurRadius accounts for the blur radius based on doze amount.
@@ -328,6 +335,7 @@ constructor(
     private fun computeBlurRadius(
         transitionState: TransitionState,
         colorOsShadeMaxRadiusPx: Float? = null,
+        glassRadius: Float? = null,
     ): Float? {
         if (transitionState.shouldBeIgnoredForBlur()) {
             return null
@@ -339,8 +347,12 @@ constructor(
                 ?.takeIf { isBlurredWallpaperOnShadeSupported }
                 ?.let { it * (blurConfig.maxBlurRadiusPx / BlurConfig.MAX_BLUR_RADIUS_PX) }
         fun radiusOf(content: ContentKey): Float =
-            if (colorOsRadius != null && content in ColorOsShadeContents) {
+            if (colorOsRadius != null && content in ShadeContents) {
                 colorOsRadius
+            } else if (
+                glassRadius != null && isBlurredWallpaperOnShadeSupported && content in ShadeContents
+            ) {
+                glassRadius
             } else {
                 content.blurRadius()
             }
@@ -364,8 +376,8 @@ constructor(
 
     /** The ColorOS shade comes and goes by the same blur fraction as its glass. */
     private fun Transition.colorOsFraction(): Float {
-        val fromShade = fromContent in ColorOsShadeContents
-        val toShade = toContent in ColorOsShadeContents
+        val fromShade = fromContent in ShadeContents
+        val toShade = toContent in ShadeContents
         val isSplitShade = shadeModeInteractor.isSplitShade
         return when {
             toShade && !fromShade -> LiquidGlassShade.colorOsBlurFraction(progress, isSplitShade)
@@ -414,7 +426,11 @@ constructor(
         }
     }
 
-    private fun TransitionState.computeBackgroundBlurScale(blurRadius: Float? = null): Float {
+    /** [shadeRadius] is the blur radius of the open shade, or null for the default maximum. */
+    private fun TransitionState.computeBackgroundBlurScale(
+        blurRadius: Float? = null,
+        shadeRadius: Float? = null,
+    ): Float {
         if (!wallpaperInteractor.isWallpaperZoomEnabled) {
             return 1f
         }
@@ -452,6 +468,9 @@ constructor(
             if (DepthControllerCleanupFlag.isEnabled && isShadeOrQuickSettingsActive()) {
                 if (disableZoomForMode || blurRadius == null) {
                     0f
+                } else if (shadeRadius != null) {
+                    val ratio = if (shadeRadius > 0f) blurRadius / shadeRadius else 0f
+                    ratio.coerceAtMost(1f) * getPushbackScale()
                 } else {
                     blurConfig.ratioOfBlurRadius(blurRadius) * getPushbackScale()
                 }
@@ -497,7 +516,7 @@ constructor(
         private const val BLUR_SCALE_SHADE_LAUNCHER = 0.05f
         private const val BLUR_SCALE_SHADE_APP = 0.025f
         private const val TAG = "SceneTransitionBlur"
-        private val ColorOsShadeContents =
+        private val ShadeContents =
             setOf<ContentKey>(
                 Scenes.Shade,
                 Scenes.QuickSettings,
