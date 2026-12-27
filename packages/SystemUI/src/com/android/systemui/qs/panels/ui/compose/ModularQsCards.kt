@@ -110,7 +110,7 @@ internal fun ModularDevicesPill(
                 painter = painterResource(R.drawable.ic_coloros_my_devices),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(AxTileDefaults.LargeIconSize),
+                modifier = Modifier.fillMaxSize(look.tileIconFraction),
             )
         }
         return

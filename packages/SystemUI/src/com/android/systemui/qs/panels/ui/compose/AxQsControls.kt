@@ -82,7 +82,7 @@ internal fun AxQsBrightnessButton(
                 ),
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(AxButtonControlIconSize),
+            modifier = Modifier.size(LocalModularQsLook.current.buttonIcon),
         )
     }
 }
@@ -103,7 +103,7 @@ internal fun AxQsVolumeMuteButton(
         modifier = modifier,
     ) { tint ->
         state.icon?.let { icon ->
-            Icon(icon = icon, tint = tint, modifier = Modifier.size(AxButtonControlIconSize))
+            Icon(icon = icon, tint = tint, modifier = Modifier.size(LocalModularQsLook.current.buttonIcon))
         }
     }
 }
@@ -171,7 +171,7 @@ internal fun AxQsDarkModeButton(interactive: Boolean = true, modifier: Modifier 
             imageVector = Icons.Rounded.DarkMode,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(AxButtonControlIconSize),
+            modifier = Modifier.size(LocalModularQsLook.current.darkModeIcon),
         )
     }
 }
@@ -197,7 +197,7 @@ internal fun AxQsSoundModeButton(interactive: Boolean = true, modifier: Modifier
             imageVector = viewModel.availableModes[index].icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(AxButtonControlIconSize),
+            modifier = Modifier.size(LocalModularQsLook.current.buttonIcon),
         )
     }
 }
@@ -211,8 +211,6 @@ internal fun AxQsRingerButton(interactive: Boolean = true, modifier: Modifier = 
         modifier = modifier.graphicsLayer { alpha = if (zenMuted) 0.5f else 1f },
     )
 }
-
-private val AxButtonControlIconSize = 24.dp
 
 @Composable
 fun AxQsControlPreview(

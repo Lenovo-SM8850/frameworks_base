@@ -104,6 +104,7 @@ import com.android.systemui.qs.panels.ui.compose.axQsResizeHandle
 import com.android.systemui.qs.panels.ui.compose.axQsSliderTrackHeight
 import com.android.systemui.qs.panels.ui.compose.canFitAxQsGridItems
 import com.android.systemui.qs.panels.ui.compose.fitAxQsGridItems
+import com.android.systemui.qs.panels.ui.compose.inQsCell
 import com.android.systemui.qs.panels.ui.compose.isLandscapeQsPanel
 import com.android.systemui.qs.panels.ui.compose.selection.TileState
 import com.android.systemui.qs.panels.ui.compose.useAxQsCircleCells
@@ -787,7 +788,10 @@ private fun AxEditableGridSection(
                 val currentSelectedId by rememberUpdatedState(selectedId)
                 Box(
                     modifier =
-                        Modifier.fillMaxSize()
+                        // The handle counts cells, not the smaller items in them.
+                        Modifier.onSizeChanged { itemSize = it }
+                            .inQsCell(item.span, (value as? AxEditGridValue.Control)?.control)
+                            .fillMaxSize()
                             .pointerInput(item.id) {
                                 awaitEachGesture {
                                     awaitFirstDown(
@@ -799,7 +803,6 @@ private fun AxEditableGridSection(
                                     }
                                 }
                             }
-                            .onSizeChanged { itemSize = it }
                 ) {
                     if (listState.draggedId == item.id) {
                         Box(

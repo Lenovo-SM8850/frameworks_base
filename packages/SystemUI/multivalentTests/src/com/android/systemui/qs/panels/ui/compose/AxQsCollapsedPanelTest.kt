@@ -64,12 +64,12 @@ class AxQsCollapsedPanelTest : SysuiTestCase() {
 
     @Test
     fun columns_asManyAsFitWithRoomBetween() {
-        assertThat(axQsCollapsedColumns(width = 378.dp, tileSize = 58.dp)).isEqualTo(6)
-        assertThat(axQsCollapsedColumns(width = 377.dp, tileSize = 58.dp)).isEqualTo(5)
+        assertThat(axQsCollapsedColumns(width = 378.dp, tileSize = 58.dp, gap = 6.dp)).isEqualTo(6)
+        assertThat(axQsCollapsedColumns(width = 377.dp, tileSize = 58.dp, gap = 6.dp)).isEqualTo(5)
     }
 
     @Test
     fun columns_atLeastOne() {
-        assertThat(axQsCollapsedColumns(width = 0.dp, tileSize = 58.dp)).isEqualTo(1)
+        assertThat(axQsCollapsedColumns(width = 0.dp, tileSize = 58.dp, gap = 6.dp)).isEqualTo(1)
     }
 }

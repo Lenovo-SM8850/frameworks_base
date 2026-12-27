@@ -23,6 +23,7 @@ class TileAreaTest : SysuiTestCase() {
             count = count,
             columns = 4,
             tileSize = 58.dp,
+            tileGap = 12.dp,
             density = Density(1f),
         )
 

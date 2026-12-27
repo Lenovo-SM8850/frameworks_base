@@ -81,6 +81,7 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileColors
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileLabelLineBreak
+import com.android.systemui.qs.panels.ui.compose.tileIconSize
 import com.android.systemui.qs.panels.ui.compose.useAxQsCircleCells
 import com.android.systemui.qs.panels.ui.viewmodel.EditTileViewModel
 import com.android.systemui.qs.shared.model.CategoryAndName
@@ -590,7 +591,8 @@ fun AxQsEditTile(
         modifier = modifier.clip(shape).background(colors.background),
         contentAlignment = Alignment.Center,
     ) {
-        val compactIconSize = AxTileDefaults.IconSize * LocalTileScale.current
+        val look = LocalModularQsLook.current
+        val compactIconSize = look.tileIconSize(minOf(maxWidth, maxHeight))
         AnimatedContent(
             targetState = span.columns == 1,
             label = "AxQsEditTileLayout",

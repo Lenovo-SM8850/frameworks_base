@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.compose.animation.scene.BaseContentScope
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.modifiers.thenIf
@@ -487,7 +488,10 @@ internal fun ContentScope.AxQsMixedGrid(
                             AxTileGridLabel(it.viewModel, item.span, listening)
                         }
                     },
-                    content = { ItemContent(it, areaMetrics) },
+                    content = {
+                        val control = (it.value as? AxQsGridValue.Control)?.control
+                        Box(Modifier.inQsCell(it.span, control)) { ItemContent(it, areaMetrics) }
+                    },
                 )
             }
             if (tileItems.isNotEmpty() && !hasTilesCard) {
@@ -505,7 +509,7 @@ internal fun ContentScope.AxQsMixedGrid(
                     fit = LocalQsGridFit.current.takeUnless { compact },
                     storedRows = axQsViewModel.storedRows,
                     onRowsFit = recordFitRows,
-                    content = { ItemContent(it, null) },
+                    content = { Box(Modifier.inQsCell(it.span)) { ItemContent(it, null) } },
                     label = { item ->
                         (item.value as? AxQsGridValue.Tile)?.let {
                             AxTileGridLabel(it.viewModel, item.span, listening)
@@ -811,7 +815,7 @@ private fun ContentScope.AxLiveTile(
             iconOnly = span.columns == 1,
             span = span,
             fillHeight = true,
-            compactIconSize = axQsTileIconSize(minOf(maxWidth, maxHeight)),
+            compactIconSize = LocalModularQsLook.current.tileIconSize(minOf(maxWidth, maxHeight)),
             tileShapeOverride = shapeOverride,
             squishiness = { 1f },
             coroutineScope = coroutineScope,

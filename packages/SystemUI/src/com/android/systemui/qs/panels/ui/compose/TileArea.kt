@@ -71,9 +71,10 @@ internal class TileAreaMetrics(
     val count: Int,
     val columns: Int,
     tileSize: Dp,
+    tileGap: Dp,
     density: Density,
 ) {
-    private val gap = with(density) { TileAreaGap.toPx() }
+    private val gap = with(density) { tileGap.toPx() }
     private val side = with(density) { TileAreaSide.toPx() }
     private val span = (width - side * 2).coerceAtLeast(0f)
     val labelWidth = span / columns
@@ -167,6 +168,7 @@ internal fun rememberTileAreaMetrics(
                 // A card wider than four cells has room for more of them.
                 columns = look.cardTileColumns * maxOf(span.columns, 4) / 4,
                 tileSize = look.cardTileSize,
+                tileGap = look.cardTileGap,
                 density = density,
             )
         }
@@ -415,7 +417,6 @@ private fun TileAreaLabel(tile: TileViewModel, topPadding: Dp) {
     )
 }
 
-private val TileAreaGap = 12.dp
 private val TileAreaSide = 8.dp
 /** The least room above and below the tiles, without the bar and with it. */
 private val TileAreaEdge = 8.dp

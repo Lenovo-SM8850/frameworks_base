@@ -76,12 +76,13 @@ internal fun ContentScope.AxQsCollapsedPanel(
                 tileSpecs,
             )
             .mapNotNull(tilesBySpec::get)
-    val tileSize = LocalModularQsLook.current.cardTileSize
+    val look = LocalModularQsLook.current
+    val tileSize = look.cardTileSize
 
     // As far under the header above as the open panel is.
     BoxWithConstraints(modifier.fillMaxWidth().padding(top = CollapsedTopPadding)) {
         val widths = axQsGridWidths(axQsViewModel, inset, controlColumns, tileColumns)
-        val columns = axQsCollapsedColumns(widths.control, tileSize)
+        val columns = axQsCollapsedColumns(widths.control, tileSize, look.collapsedTileGap)
         val shownTiles = orderedTiles.take(columns)
         TileListener(shownTiles, listening)
         Column(
@@ -150,10 +151,8 @@ internal fun axQsCollapsedOrder(
         .distinct()
 }
 
-/** How many tiles of [tileSize] fit in a row that is [width] wide. */
-internal fun axQsCollapsedColumns(width: Dp, tileSize: Dp): Int =
-    ((width + CollapsedTileGap) / (tileSize + CollapsedTileGap)).toInt().coerceAtLeast(1)
+/** How many tiles of [tileSize] with at least [gap] between them fit in a row of [width]. */
+internal fun axQsCollapsedColumns(width: Dp, tileSize: Dp, gap: Dp): Int =
+    ((width + gap) / (tileSize + gap)).toInt().coerceAtLeast(1)
 
-/** The least room between two tiles of the collapsed panel. */
-private val CollapsedTileGap = 6.dp
 private val CollapsedTopPadding = 16.dp

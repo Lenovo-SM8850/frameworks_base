@@ -679,9 +679,6 @@ fun useAxQsCircleCells(
     allowCircles &&
         axQsGridCellWidth(gridWidth, tileColumns, spacing) <= AX_TILE_MAX_SIZE
 
-fun axQsTileIconSize(tileSize: Dp): Dp =
-    AxTileDefaults.IconSize * (tileSize / AxTileDefaults.TileHeight).coerceAtLeast(1f)
-
 val AX_TILE_MAX_SIZE = 100.dp
 
 private val DotsTopPadding = 12.dp
