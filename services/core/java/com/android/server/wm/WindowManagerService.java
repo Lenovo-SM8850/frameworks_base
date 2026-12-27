@@ -921,6 +921,8 @@ public class WindowManagerService extends IWindowManager.Stub
                 Settings.Secure.getUriFor(LIQUID_GLASS_TINT_SETTING);
         private final Uri mLiquidGlassHighlightUri =
                 Settings.Secure.getUriFor(LIQUID_GLASS_HIGHLIGHT_SETTING);
+        private final Uri mLiquidGlassDispersionUri =
+                Settings.Secure.getUriFor(LIQUID_GLASS_DISPERSION_SETTING);
         private AxBlurCustomization mGlassCustomization;
 
         public SettingsObserver() {
@@ -983,6 +985,8 @@ public class WindowManagerService extends IWindowManager.Stub
                     UserHandle.USER_ALL);
             resolver.registerContentObserver(mLiquidGlassHighlightUri, false, this,
                     UserHandle.USER_ALL);
+            resolver.registerContentObserver(mLiquidGlassDispersionUri, false, this,
+                    UserHandle.USER_ALL);
         }
 
         @Override
@@ -994,7 +998,8 @@ public class WindowManagerService extends IWindowManager.Stub
             if (mLiquidGlassUri.equals(uri) || mLiquidGlassStyleUri.equals(uri)
                     || mLiquidGlassRefractionUri.equals(uri)
                     || mLiquidGlassTintUri.equals(uri)
-                    || mLiquidGlassHighlightUri.equals(uri)) {
+                    || mLiquidGlassHighlightUri.equals(uri)
+                    || mLiquidGlassDispersionUri.equals(uri)) {
                 syncLiquidGlass(mContext.getContentResolver(), UserHandle.USER_CURRENT);
                 return;
             }
@@ -8242,6 +8247,11 @@ public class WindowManagerService extends IWindowManager.Stub
     private static final String LIQUID_GLASS_HIGHLIGHT_PROPERTY =
             "persist.sys.synkaeon.liquid_glass_highlight";
 
+    // How far the colors split along the edge of the glass, 0-100% of the widest split.
+    private static final String LIQUID_GLASS_DISPERSION_SETTING = "liquid_glass_dispersion";
+    private static final String LIQUID_GLASS_DISPERSION_PROPERTY =
+            "persist.sys.synkaeon.liquid_glass_dispersion";
+
     private static void syncLiquidGlass(ContentResolver resolver, @UserIdInt int userId) {
         final boolean on = Settings.Secure.getIntForUser(resolver, LIQUID_GLASS_SETTING, 0,
                 userId) != 0;
@@ -8262,6 +8272,10 @@ public class WindowManagerService extends IWindowManager.Stub
                 LIQUID_GLASS_HIGHLIGHT_SETTING, 100, userId);
         SystemProperties.set(LIQUID_GLASS_HIGHLIGHT_PROPERTY,
                 Integer.toString(Math.max(0, Math.min(200, highlight))));
+        final int dispersion = Settings.Secure.getIntForUser(resolver,
+                LIQUID_GLASS_DISPERSION_SETTING, 0, userId);
+        SystemProperties.set(LIQUID_GLASS_DISPERSION_PROPERTY,
+                Integer.toString(Math.max(0, Math.min(100, dispersion))));
     }
 
     // AeonLab's edge highlight and blur tint (Settings.Global ax_blur_*), which
