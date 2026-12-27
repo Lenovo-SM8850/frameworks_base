@@ -31,7 +31,7 @@ enum class SystemEventFeature(
     val notificationType: String? = null,
     val defaultEnabled: Boolean = false,
 ) {
-    BATTERY(DynamicIslandFeatureSettings.CHARGING, defaultEnabled = true),
+    BATTERY(DynamicIslandFeatureSettings.CHARGING),
     UNLOCK(DynamicIslandFeatureSettings.UNLOCK),
     BLUETOOTH(DynamicIslandFeatureSettings.BLUETOOTH, defaultEnabled = true),
     HOTSPOT(DynamicIslandFeatureSettings.HOTSPOT, defaultEnabled = true),
