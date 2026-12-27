@@ -325,9 +325,9 @@ fun ContentScope.Tile(
                             }
                         ),
             ) { expandable ->
-                // Use main click on long press for small, available dual target tiles.
-                // Open settings otherwise.
-                val useLongClickToSettings = !(iconOnly && isDualTarget && isClickable)
+                // Use main click on long press for available dual target tiles, which shows their
+                // details. Open settings otherwise.
+                val useLongClickToSettings = !(isDualTarget && isClickable)
                 val longClick: (() -> Unit)? =
                     {
                             hapticsViewModel?.setTileInteractionState(
@@ -604,7 +604,7 @@ fun Modifier.tileCombinedClickable(
     val currentOnLongClick by rememberUpdatedState(onLongClick)
     val currentEnabled by rememberUpdatedState(enabled)
     val longPressLabel =
-        if (iconOnly && isDualTarget) longPressLabelMoreDetails() else longPressLabelSettings()
+        if (isDualTarget) longPressLabelMoreDetails() else longPressLabelSettings()
 
     return this.combinedClickable(
             onClick = onClick,

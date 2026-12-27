@@ -57,7 +57,7 @@ import com.android.systemui.Flags
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.longPressLabelSettings
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.longPressLabelMoreDetails
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileColors
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileLabelLineBreak
 import com.android.systemui.qs.panels.ui.viewmodel.AccessibilityUiState
@@ -156,7 +156,7 @@ fun AxLargeTileContent(
 ) {
     val scale = LocalTileScale.current
     val focusBorderColor = MaterialTheme.colorScheme.secondary
-    val longPressLabel = longPressLabelSettings().takeIf { onLongClick != null }
+    val longPressLabel = longPressLabelMoreDetails().takeIf { onLongClick != null }
     val chipColor by
         animateColorAsState(
             targetValue = colors.iconBackground,
@@ -293,7 +293,7 @@ private fun AxLargeTileIcon(
     tileState: Int = STATE_INACTIVE,
     modifier: Modifier = Modifier,
 ) {
-    val longPressLabel = longPressLabelSettings().takeIf { onLongClick != null }
+    val longPressLabel = longPressLabelMoreDetails().takeIf { onLongClick != null }
     val focusBorderColor = MaterialTheme.colorScheme.secondary
     val chipColor by
         animateColorAsState(

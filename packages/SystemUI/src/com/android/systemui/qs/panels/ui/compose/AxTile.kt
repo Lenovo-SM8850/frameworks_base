@@ -244,7 +244,8 @@ fun ContentScope.AxTile(
                     }
                     .borderOnFocus(color = MaterialTheme.colorScheme.secondary, tileShape.topEnd),
         ) { expandable ->
-            val useLongClickToSettings = !(compact && isDualTarget && isClickable)
+            // A tile with an icon to toggle it shows its details, which lead on to the settings.
+            val useLongClickToSettings = !(isDualTarget && isClickable)
             val longClick: (() -> Unit)? =
                 {
                     hapticsViewModel?.setTileInteractionState(
@@ -487,7 +488,7 @@ private fun Modifier.axTileCombinedClickable(
     isDualTarget: Boolean,
 ): Modifier {
     val longPressLabel =
-        if (iconOnly && isDualTarget) longPressLabelMoreDetails() else longPressLabelSettings()
+        if (isDualTarget) longPressLabelMoreDetails() else longPressLabelSettings()
     return combinedClickable(
             onClick = onClick,
             onLongClick = onLongClick,
