@@ -18,6 +18,7 @@ package com.android.systemui.qs.tiles.dialog
 import android.os.Bundle
 import android.util.Log
 import android.view.LayoutInflater
+import android.view.View
 import android.view.WindowManager
 import com.android.internal.jank.InteractionJankMonitor
 import com.android.systemui.Flags
@@ -79,6 +80,8 @@ constructor(
             val view =
                 LayoutInflater.from(dialog.context)
                     .inflate(R.layout.internet_connectivity_dialog, null)
+            // The progress bar stays and is the divider while idle.
+            view.requireViewById<View>(R.id.divider).visibility = View.GONE
             dialog.window?.setContentView(view)
             dialog.window?.setWindowAnimations(R.style.Animation_InternetDialog)
             contentManager.bind(view, dialog, coroutineScope)
