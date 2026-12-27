@@ -149,7 +149,16 @@ constructor(
                 // A screen recording also counts as sharing to an app. The screen record chip
                 // normally takes precedence over this chip, but it is hidden while the island
                 // shows the recording, so hide this chip too.
-                if (islandShowsRecording && recordState is ScreenRecordChipModel.Recording) {
+                // The projection ends a moment after the recording. Its receiver, which is System UI
+                // itself, still tells what it was.
+                val receiverIsSystemUi =
+                    (projectionModel as? ProjectionChipModel.Projecting)
+                        ?.projectionState
+                        ?.hostPackage == context.packageName
+                if (
+                    islandShowsRecording &&
+                        (recordState is ScreenRecordChipModel.Recording || receiverIsSystemUi)
+                ) {
                     return@combine OngoingActivityChipModel.Inactive()
                 }
                 when (projectionModel) {
