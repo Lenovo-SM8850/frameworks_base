@@ -99,6 +99,10 @@ public class AxSpoofManager implements IAxSpoofManager {
     private static final String PIF_DEFAULT_PROP = "ro.synkaeon.spoof.pif";
     private static final String TRICKYSTORE_DEFAULT_PROP = "ro.synkaeon.spoof.trickystore";
     private static final String AUTO_TARGET_KEY = "spoof_trickystore_auto_target";
+    // Switches TrickyStore off for a live canary fingerprint and on for any other.
+    private static final String TRICKYSTORE_AUTO_KEY = "spoof_trickystore_auto";
+    // The fingerprint TRICKYSTORE_AUTO_KEY was last applied for, and whether it was live.
+    private static final String TRICKYSTORE_AUTO_APPLIED_KEY = "spoof_trickystore_auto_applied";
     private static final String LAST_AUTO_FETCH_KEY = "spoof_pif_last_auto_fetch";
     private static final long AUTO_FETCH_COOLDOWN_MS = TimeUnit.DAYS.toMillis(1);
     private static final Pattern PLAIN_DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
@@ -253,6 +257,11 @@ public class AxSpoofManager implements IAxSpoofManager {
                     }
                     PlayIntegritySpoofService.getInstance().loadConfig();
                     killGmsFamily();
+                    syncAutoTrickyStore(false);
+                    return;
+                }
+                if (TRICKYSTORE_AUTO_KEY.equals(last)) {
+                    syncAutoTrickyStore(true);
                     return;
                 }
                 final boolean keyboxChanged =
@@ -283,6 +292,8 @@ public class AxSpoofManager implements IAxSpoofManager {
                 false, mObserver, UserHandle.USER_SYSTEM);
         mResolver.registerContentObserver(Settings.System.getUriFor(PIF_ENABLED_KEY),
                 false, mObserver, UserHandle.USER_SYSTEM);
+        mResolver.registerContentObserver(Settings.System.getUriFor(TRICKYSTORE_AUTO_KEY),
+                false, mObserver, UserHandle.USER_SYSTEM);
         mResolver.registerContentObserver(Settings.Secure.getUriFor(KeyboxAlerts.ENABLED_KEY),
                 false, mObserver, UserHandle.USER_SYSTEM);
         mTrickyStoreOn = readTrickyStoreOn();
@@ -302,6 +313,11 @@ public class AxSpoofManager implements IAxSpoofManager {
             } else {
                 clearPifPropOverrides();
             }
+            mHandler.post(() -> {
+                // The first refresh comes sooner when this turns TrickyStore on without a keybox.
+                syncAutoTrickyStore(false);
+                scheduleFirstRefresh();
+            });
         } else {
             Log.i(TAG, "Spoofing off until Settings is opened for the first time");
             registerSettingsWatcher();
@@ -324,7 +340,6 @@ public class AxSpoofManager implements IAxSpoofManager {
         filter.addDataScheme("package");
         mContext.registerReceiverAsUser(mPackageAddedReceiver, UserHandle.ALL, filter, null, mHandler);
 
-        if (mActivated) scheduleFirstRefresh();
         syncKeyboxAlerts();
 
         // Re-arm a timed Tensor session that survived a reboot or a system_server restart.
@@ -396,6 +411,7 @@ public class AxSpoofManager implements IAxSpoofManager {
         } else {
             clearPifPropOverrides();
         }
+        syncAutoTrickyStore(false);
         scheduleFirstRefresh();
         killGmsFamily();
     }
@@ -499,15 +515,53 @@ public class AxSpoofManager implements IAxSpoofManager {
         final String config = getCached(Settings.Secure.SPOOF_PIF_CONFIG);
         if (config != null && !config.trim().isEmpty()) {
             if (mActivated && mPifOn) stagePifPropOverrides(config);
+            syncAutoTrickyStore(false);
             return;
         }
 
         clearPifPropOverrides();
+        // Whatever is fetched next is a replacement, even if it is the same fingerprint.
+        Settings.Secure.putStringForUser(
+                mResolver, TRICKYSTORE_AUTO_APPLIED_KEY, null, UserHandle.USER_SYSTEM);
         killGmsFamily();
         Log.i(TAG, "PIF config cleared, dropped staged PIF props");
 
         mHandler.removeCallbacks(mRefreshAfterClear);
         mHandler.postDelayed(mRefreshAfterClear, REFRESH_AFTER_CLEAR_DELAY_MS);
+    }
+
+    /**
+     * Matches the TrickyStore switch to the PIF fingerprint: off for a live canary
+     * one, which passes with the device's own keys, on for any other. Applied once
+     * per fingerprint and once more when a canary expires, so a manual change of the
+     * switch holds until then; [force] applies it regardless. Without a valid fingerprint
+     * there is nothing to go by yet and the switch is left alone. Run on mHandler.
+     */
+    private void syncAutoTrickyStore(boolean force) {
+        if (!mActivated || !readPifOn()) return;
+        if (Settings.System.getIntForUser(
+                mResolver, TRICKYSTORE_AUTO_KEY, 1, UserHandle.USER_SYSTEM) == 0) return;
+
+        // Not the cache, which is still stale right after a refresh.
+        final JSONObject config = new JSONObject(parsePifConfig(Settings.Secure.getStringForUser(
+                mResolver, Settings.Secure.SPOOF_PIF_CONFIG, UserHandle.USER_SYSTEM)));
+        final String fingerprint = config.optString("FINGERPRINT", "");
+        if (!PixelDeviceRepository.isValidFingerprint(fingerprint)) return;
+
+        final boolean liveCanary = PixelDeviceRepository.isLiveCanary(config);
+        final String state = (liveCanary ? "live:" : "other:") + fingerprint;
+        if (!force && state.equals(Settings.Secure.getStringForUser(
+                mResolver, TRICKYSTORE_AUTO_APPLIED_KEY, UserHandle.USER_SYSTEM))) {
+            return;
+        }
+        if (readTrickyStoreOn() == liveCanary) {
+            Settings.System.putIntForUser(mResolver, TRICKYSTORE_ENABLED_KEY,
+                    liveCanary ? 0 : 1, UserHandle.USER_SYSTEM);
+            Log.i(TAG, "Switched TrickyStore " + (liveCanary ? "off" : "on")
+                    + " for the current fingerprint");
+        }
+        Settings.Secure.putStringForUser(
+                mResolver, TRICKYSTORE_AUTO_APPLIED_KEY, state, UserHandle.USER_SYSTEM);
     }
 
     /**
@@ -638,8 +692,16 @@ public class AxSpoofManager implements IAxSpoofManager {
     /** One fingerprint + keybox pass, without touching the hourly schedule. */
     private void refreshNow() {
         if (!mActivated) return;
-        // Keybox first: it is one small request, while the fingerprint crawl is
-        // the slow one and shouldn't be able to starve it.
+        // Fingerprint first: it decides whether TrickyStore, and so a keybox, is
+        // needed. The crawl has its own executor and deadline, so it can't starve
+        // the keybox fetch.
+        try {
+            refreshPixelFingerprintIfStale();
+        } catch (Exception e) {
+            Log.e(TAG, "Fingerprint refresh failed", e);
+        }
+        // Also catches a canary that expired without a replacement.
+        syncAutoTrickyStore(false);
         try {
             refreshKeyboxIfStale();
         } catch (Exception e) {
@@ -647,11 +709,6 @@ public class AxSpoofManager implements IAxSpoofManager {
         }
         if (mResolver != null && readTrickyStoreOn()) {
             TrickyStoreService.getInstance().checkRevocationIfDue();
-        }
-        try {
-            refreshPixelFingerprintIfStale();
-        } catch (Exception e) {
-            Log.e(TAG, "Fingerprint refresh failed", e);
         }
         syncKeyboxAlerts();
     }

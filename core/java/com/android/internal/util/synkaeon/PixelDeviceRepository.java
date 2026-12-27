@@ -857,6 +857,21 @@ public final class PixelDeviceRepository {
     }
 
     /**
+     * Whether a PIF [config] carries a canary fingerprint that is not past its
+     * expiry. Goes by the fingerprint, as a hand-edited config can keep the channel
+     * of the previous one. An imported or edited config may lack the canary month,
+     * its security patch then stands in for it.
+     */
+    public static boolean isLiveCanary(JSONObject config) {
+        final String fingerprint = config.optString("FINGERPRINT", "");
+        if (!isValidFingerprint(fingerprint) || !fingerprint.contains(":CANARY/")) return false;
+        String month = config.optString("_canary_month", "");
+        if (month.isEmpty()) month = config.optString("SECURITY_PATCH", "");
+        final Long daysLeft = getDaysUntilExpiry(month, config.optString("_canary_release_date"));
+        return daysLeft != null && daysLeft >= 0L;
+    }
+
+    /**
      * Beta profile the Canary channel falls back to when it has no live canary
      * build: the default PIF device on Beta, per {@link #profileOrder}. Saving
      * it moves the config to the Beta channel, so later refreshes follow that
