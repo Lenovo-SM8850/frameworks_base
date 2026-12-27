@@ -186,6 +186,7 @@ fun ContentScope.RemixTile(
                 .let {
                     if (active && paint == QsStyle.ORIGIN) it else it.glassy(glass, active, tune)
                 }
+                .let { if (paint == QsStyle.SOFT) it else it.readableOnGlass(glass) }
         val hapticsViewModel: TileHapticsViewModel? =
             if (rememberTileHaptic()) {
                 rememberViewModel(traceName = "TileHapticsViewModel") {
@@ -648,7 +649,9 @@ internal fun chipColors(uiState: TileUiState, tone: Color?, ownColor: Boolean): 
             .withFills(tweaks, uiState.visualState, tone, ownColor, true)
             .withBacking(tweaks.iconBacking, active, tone)
     return if (active && paint == QsStyle.ORIGIN) colors
-    else colors.glassy(LocalQsGlass.current, active, LocalQsGlassTune.current)
+    else colors
+            .glassy(LocalQsGlass.current, active, LocalQsGlassTune.current)
+            .let { if (paint == QsStyle.SOFT) it else it.readableOnGlass(LocalQsGlass.current) }
 }
 
 /** How much of its content a tile that cannot be used keeps on Liquid Glass. */

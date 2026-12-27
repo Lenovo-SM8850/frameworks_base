@@ -216,7 +216,7 @@ internal fun themeTileLook(style: QsStyle): TileLook {
         QsStyle.DUO -> look(60, 20, 60, 22, 22, type.titleSmall, type.labelMedium)
         QsStyle.SOFT -> look(64, 22, 40, 22, 22, type.titleSmall, type.labelMedium)
         QsStyle.ORIGIN ->
-            look(74, 18, 42, 24, 30, type.titleSmall, type.labelMedium).copy(spacing = 20.dp)
+            look(78, 18, 42, 24, 30, type.titleSmall, type.labelMedium).copy(spacing = 20.dp)
     }
 }
 
@@ -233,9 +233,18 @@ private val BlueprintLabel =
 private val BlueprintSecondary = BlueprintLabel.copy(fontWeight = FontWeight.Normal, fontSize = 10.5.sp)
 
 /** Soft: tiles share the panel's color and stand out by their shadows. */
-internal val SoftSurface = Color(0xFF1C1716)
-private val SoftDark = Color(0xFF0B0908)
-private val SoftLight = Color(0xFF2E2725)
+internal val SoftSurface: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = colorResource(android.R.color.system_neutral1_900)
+private val SoftDark: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = lerpColor(SoftSurface, Color.Black, .6f)
+private val SoftLight: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = colorResource(android.R.color.system_neutral1_800)
 private val DuoSegment = Color.White.copy(alpha = .07f)
 
 private val RemixOff = Color(0xFF1E2024)
@@ -248,7 +257,8 @@ internal val OriginVeil = Color(0x40EBEBEB)
 private val OriginGlassVeil = Color(0x8CEBEBEB)
 internal val OriginChip = 56.dp
 private val OriginGap = 4.dp
-private val OriginLine = 14.sp
+// As high as the glyphs of the scripts that are taller than Latin.
+private val OriginLine = 18.sp
 private val OriginLabelSizes =
     TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp, stepSize = .5.sp)
 
@@ -820,13 +830,32 @@ internal fun Modifier.glassBorder(active: Boolean, shape: Shape, tone: Color? = 
 }
 
 /** Liquid Glass: lets the blurred shade show through the tile. */
+@Composable
+@ReadOnlyComposable
 internal fun TileColors.glassy(glass: QsGlass, active: Boolean, tune: QsGlassTune): TileColors {
     val (on, off) = glassAlphas(glass, tune) ?: return this
     val alpha = if (active) on else off
+    // A tile that is on in its icon only has the surface of one that is off.
+    val isPlain = background == LocalAndroidColorScheme.current.surfaceEffect1
     return copy(
-        background = background.copy(alpha = background.alpha * alpha),
+        background = background.copy(alpha = background.alpha * if (isPlain) off else alpha),
         iconBackground = iconBackground.copy(alpha = iconBackground.alpha * alpha),
     )
+}
+
+/**
+ * Liquid Glass can be of a medium brightness, where the accent and the muted color of the theme
+ * are hard to read as text. A tile without a fill of its own has both lines in the plain color.
+ */
+@Composable
+@ReadOnlyComposable
+internal fun TileColors.readableOnGlass(glass: QsGlass): TileColors {
+    val scheme = MaterialTheme.colorScheme
+    if (glass != QsGlass.LIQUID) return this
+    // The dark tiles of Remix have a color of their own.
+    if (label == RemixOffText) return copy(secondaryLabel = label)
+    if (label != scheme.onSurface && label != scheme.onSurfaceVariant) return this
+    return copy(label = scheme.onSurface, secondaryLabel = scheme.onSurface)
 }
 
 internal fun glassAlphas(glass: QsGlass, tune: QsGlassTune): Pair<Float, Float>? =
@@ -1111,6 +1140,8 @@ internal fun Modifier.styleOutline(
 @Composable
 internal fun Modifier.softRaise(pressed: Boolean, shape: Shape): Modifier {
     val raise by animateFloatAsState(if (pressed) 0f else 1f, label = "QSTileSoftRaise")
+    val dark = SoftDark
+    val light = SoftLight
     return drawWithCache {
         val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
             .asAndroidPath()
@@ -1125,12 +1156,12 @@ internal fun Modifier.softRaise(pressed: Boolean, shape: Shape): Modifier {
                 val native = canvas.nativeCanvas
                 native.save()
                 native.clipOutPath(path)
-                paint.color = SoftDark.copy(alpha = .9f * raise).toArgb()
+                paint.color = dark.copy(alpha = .9f * raise).toArgb()
                 native.save()
                 native.translate(offset, offset)
                 native.drawPath(path, paint)
                 native.restore()
-                paint.color = SoftLight.copy(alpha = raise).toArgb()
+                paint.color = light.copy(alpha = raise).toArgb()
                 native.save()
                 native.translate(-offset * .8f, -offset * .8f)
                 native.drawPath(path, paint)
@@ -1145,6 +1176,8 @@ internal fun Modifier.softRaise(pressed: Boolean, shape: Shape): Modifier {
 @Composable
 internal fun Modifier.softInset(pressed: Boolean, shape: Shape): Modifier {
     val press by animateFloatAsState(if (pressed) 1f else 0f, label = "QSTileSoftInset")
+    val dark = SoftDark
+    val light = SoftLight
     return drawWithCache {
         val tile = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
             .asAndroidPath()
@@ -1167,12 +1200,12 @@ internal fun Modifier.softInset(pressed: Boolean, shape: Shape): Modifier {
                     val native = canvas.nativeCanvas
                     native.save()
                     native.clipPath(tile)
-                    paint.color = SoftDark.copy(alpha = press).toArgb()
+                    paint.color = dark.copy(alpha = press).toArgb()
                     native.save()
                     native.translate(offset, offset)
                     native.drawPath(frame, paint)
                     native.restore()
-                    paint.color = SoftLight.copy(alpha = .8f * press).toArgb()
+                    paint.color = light.copy(alpha = .8f * press).toArgb()
                     native.translate(-offset * .8f, -offset * .8f)
                     native.drawPath(frame, paint)
                     native.restore()
@@ -1315,6 +1348,7 @@ internal fun DuoTileContent(
             secondaryLabelStyle = look.secondaryLabelStyle,
             modifier =
                 Modifier.weight(1f)
+                    .fillMaxHeight()
                     .clip(RoundedCornerShape(6.dp, r, r, 6.dp))
                     .background(DuoSegment)
                     .padding(horizontal = 12.dp),

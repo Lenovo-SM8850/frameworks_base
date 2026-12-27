@@ -119,6 +119,7 @@ import com.android.systemui.qs.panels.ui.compose.glassAlpha
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.OriginOn
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.OriginVeil
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.GlassButtonOnAlpha
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.SoftSurface
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.glassButton
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.hasGlassButtons
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.inkOn
@@ -806,7 +807,7 @@ private fun styledButtonColors(footerAction: FooterActionsButtonViewModel): Butt
             val base =
                 when (style) {
                     QsStyle.NEON -> panelVeil(.04f)
-                    QsStyle.SOFT -> Color(0xFF1C1716)
+                    QsStyle.SOFT -> SoftSurface
                     else -> Color.Transparent
                 }
             if (power) {
