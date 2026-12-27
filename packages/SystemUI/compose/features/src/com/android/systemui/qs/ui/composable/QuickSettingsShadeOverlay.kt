@@ -498,9 +498,10 @@ private fun ContentScope.QuickSettingsContainer(
                                     Modifier.qsGridViewport(gridFit)
                                         .verticalScroll(rememberScrollState())
                                         .qsGridContent(gridFit)
-                                        .padding(vertical = QuickSettingsShade.Dimensions.VerticalPadding)
+                                        .padding(top = QuickSettingsShade.Dimensions.VerticalPadding)
                                         .navigationBarsPadding()
                                         .sysuiResTag("quick_settings_panel"),
+                                bottomPadding = QuickSettingsShade.Dimensions.VerticalPadding,
                             )
                         } else {
                             QuickSettingsLayout(

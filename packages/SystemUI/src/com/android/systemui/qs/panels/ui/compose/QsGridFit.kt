@@ -20,6 +20,17 @@ class QsGridFit {
     var viewportHeightPx by mutableIntStateOf(0)
     var contentHeightPx by mutableIntStateOf(0)
     var gridHeightPx by mutableIntStateOf(0)
+    /** What of the content is scrolled to where the grid would have no row next to it. */
+    var optionalHeightPx by mutableIntStateOf(0)
+
+    /** Whether the host is measured for its size at rest too, ahead of the one of an animation. */
+    private var hasLookahead = false
+
+    /** Takes the height of the host at rest, not the ones that it has while it opens or closes. */
+    fun onViewportMeasured(heightPx: Int, isLookingAhead: Boolean) {
+        if (isLookingAhead) hasLookahead = true
+        if (isLookingAhead || !hasLookahead) viewportHeightPx = heightPx
+    }
 
     /** Height in pixels for the grid with its pager footer or dots, 0 until it is measured. */
     val availableHeightPx: Int
@@ -40,7 +51,9 @@ fun Modifier.qsGridViewport(fit: QsGridFit?): Modifier =
         this
     } else {
         layout { measurable, constraints ->
-            if (constraints.hasBoundedHeight) fit.viewportHeightPx = constraints.maxHeight
+            if (constraints.hasBoundedHeight) {
+                fit.onViewportMeasured(constraints.maxHeight, isLookingAhead)
+            }
             val placeable = measurable.measure(constraints)
             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
         }

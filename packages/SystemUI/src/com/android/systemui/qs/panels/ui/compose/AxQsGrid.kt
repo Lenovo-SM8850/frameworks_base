@@ -22,16 +22,21 @@ import androidx.compose.animation.animateBounds
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -43,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -53,6 +60,7 @@ import com.android.systemui.common.ui.compose.PagerDots
 import com.android.systemui.qs.panels.shared.model.AxQsGridItem
 import com.android.systemui.qs.panels.shared.model.AxQsGridPosition
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
+import com.android.systemui.qs.shared.style.LocalGlassClipWindow
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -453,7 +461,14 @@ fun <T> axQsItemsInDisplayOrder(
         .sortedWith(compareBy({ it.row }, { it.column }))
         .map { it.item.copy(position = null) }
 
-/** The tiles that are not controls, in pages of [rows] rows, or all at once without it. */
+/**
+ * The tiles that are not controls below the [lead], in pages of [rows] rows, or all at once without
+ * it. The lead is a part of the first page, and the other pages are as high as that one.
+ *
+ * @param width the width of the tiles
+ * @param pageWidth the width of a page. The grid itself is as wide as its space, which the pages
+ *   move through.
+ */
 @Composable
 fun <T> AxQsTileGrid(
     items: List<AxQsGridItem<T>>,
@@ -466,30 +481,63 @@ fun <T> AxQsTileGrid(
     fit: QsGridFit? = null,
     storedRows: Int? = null,
     onRowsFit: suspend (rows: Int, isLandscape: Boolean) -> Unit = { _, _ -> },
+    width: Dp,
+    pageWidth: Dp = width,
+    listening: Boolean = true,
+    lead: (@Composable () -> Unit)? = null,
     content: @Composable (AxQsGridItem<T>) -> Unit,
     label: @Composable (AxQsGridItem<T>) -> Unit = {},
 ) {
     val look = LocalModularQsLook.current
     var dotsHeightPx by remember { mutableIntStateOf(0) }
+    var leadHeightPx by remember { mutableIntStateOf(0) }
     BoxWithConstraints(
-        modifier.fillMaxWidth().onSizeChanged { fit?.gridHeightPx = it.height }
+        modifier.fillMaxWidth().onSizeChanged { fit?.gridHeightPx = it.height },
+        contentAlignment = Alignment.TopCenter,
     ) {
         val tileHeight =
-            if (circleCells) axQsGridCellWidth(maxWidth, columns, spacing) / look.cellAspect
+            if (circleCells) axQsGridCellWidth(width, columns, spacing) / look.cellAspect
             else AxTileDefaults.TileHeight * LocalTileScale.current
         val rowSpacing = look.labelRowGap?.takeIf { showLabels } ?: spacing
         val labelHeight = look.localTileLabelHeight()
         val rowHeight = tileHeight + if (showLabels) labelHeight else 0.dp
+        val density = LocalDensity.current
+        // What the lead takes of the first page, null until it is measured.
+        val leadPx =
+            when {
+                lead == null -> 0
+                leadHeightPx > 0 -> leadHeightPx + with(density) { spacing.roundToPx() }
+                else -> null
+            }
+        // Below a lead there can be no space for a row. The next pages have all tiles then.
+        val minimumRows = if (lead == null) 1 else 0
+        val isMeasured = leadPx != null && (fit?.availableHeightPx ?: 0) > 0
         val fittedRows =
-            with(LocalDensity.current) {
-                val available = fit?.availableHeightPx ?: 0
+            with(density) {
+                val available =
+                    if (leadPx == null) 0
+                    else ((fit?.availableHeightPx ?: 0) - leadPx).coerceAtLeast(0)
                 val height = rowHeight.roundToPx()
                 val gap = rowSpacing.roundToPx()
-                val unpaged = fitGridRows(available, height, gap)
-                if (unpaged > 0 && items.size > columns * unpaged) {
-                    fitGridRows(available - dotsHeightPx, height, gap).coerceAtLeast(1)
+                fun rowsIn(space: Int): Int {
+                    val unpaged = fitGridRows(space, height, gap)
+                    return if (unpaged > 0 && items.size > columns * unpaged) {
+                        // The dots are only measured once there is a second page.
+                        val dots =
+                            if (dotsHeightPx > 0) dotsHeightPx
+                            else DotsTopPadding.roundToPx() + DotSize.roundToPx()
+                        fitGridRows(space - dots, height, gap).coerceAtLeast(minimumRows)
+                    } else if (isMeasured) {
+                        unpaged.coerceAtLeast(minimumRows)
+                    } else {
+                        unpaged
+                    }
+                }
+                val fitted = rowsIn(available)
+                if (fitted == 0 && isMeasured) {
+                    rowsIn(available + (fit?.optionalHeightPx ?: 0)).coerceAtMost(1)
                 } else {
-                    unpaged
+                    fitted
                 }
             }
         val isLandscape =
@@ -501,23 +549,40 @@ fun <T> AxQsTileGrid(
         // its height, and one that shows all tiles at once keeps doing so.
         val pageRows =
             when {
-                fittedRows == 0 -> storedRows ?: rows
+                !isMeasured -> storedRows ?: rows
                 storedRows != null && storedRows < fittedRows -> storedRows
                 rows != null -> fittedRows
                 else -> null
             }
-        val pages =
-            remember(items, columns, pageRows) {
-                if (pageRows == null) listOf(items) else items.chunked(columns * pageRows)
+        val pageHeightPx =
+            with(density) {
+                pageRows?.let {
+                    (leadPx ?: 0) + it * rowHeight.roundToPx() + (it - 1) * rowSpacing.roundToPx()
+                }
             }
-        val page: @Composable (List<AxQsGridItem<T>>) -> Unit = { pageItems ->
+        val laterRows =
+            with(density) {
+                pageHeightPx?.let {
+                    fitGridRows(it, rowHeight.roundToPx(), rowSpacing.roundToPx()).coerceAtLeast(1)
+                }
+            }
+        val pages =
+            remember(items, columns, pageRows, laterRows) {
+                if (pageRows == null || laterRows == null) {
+                    listOf(items)
+                } else {
+                    val first = columns * pageRows
+                    listOf(items.take(first)) + items.drop(first).chunked(columns * laterRows)
+                }
+            }
+        val tiles: @Composable (List<AxQsGridItem<T>>) -> Unit = { pageItems ->
             AxQsGrid(
                 items = pageItems,
                 columns = columns,
                 rowHeight = rowHeight,
                 spacing = spacing,
                 rowSpacing = rowSpacing,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.width(width),
             ) { item ->
                 Column(
                     modifier = Modifier.fillMaxSize(),
@@ -540,27 +605,61 @@ fun <T> AxQsTileGrid(
                 }
             }
         }
-        if (pages.size <= 1) {
-            page(items)
+        val page: @Composable (Int) -> Unit = { index ->
+            Column(
+                verticalArrangement = Arrangement.spacedBy(spacing),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.width(pageWidth),
+            ) {
+                if (index == 0 && lead != null) {
+                    Box(Modifier.onSizeChanged { leadHeightPx = it.height }) { lead() }
+                }
+                pages.getOrNull(index)?.let { tiles(it) }
+            }
+        }
+        // A style with pages keeps its pager for a single one, so that the lead stays composed.
+        if (rows == null && storedRows == null) {
+            page(0)
         } else {
             val pagerState = rememberPagerState { pages.size }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                HorizontalPager(
-                    state = pagerState,
-                    pageSpacing = spacing,
-                    beyondViewportPageCount = 1,
-                    verticalAlignment = Alignment.Top,
-                ) { index ->
-                    pages.getOrNull(index)?.let { page(it) }
+            LaunchedEffect(listening) { if (!listening) pagerState.scrollToPage(0) }
+            // Glass is cut to the bounds of its layouts at the top and bottom only.
+            val pagerBounds = remember { arrayOfNulls<Rect>(1) }
+            val glassClip: () -> Rect? =
+                remember(pagerState) {
+                    { pagerBounds[0].takeIf { pagerState.currentPageOffsetFraction != 0f } }
                 }
-                PagerDots(
+            val sidePadding = ((maxWidth - pageWidth) / 2).coerceAtLeast(0.dp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CompositionLocalProvider(LocalGlassClipWindow provides glassClip) {
+                    HorizontalPager(
+                        state = pagerState,
+                        contentPadding = PaddingValues(horizontal = sidePadding),
+                        pageSpacing = maxOf(spacing, sidePadding * 2),
+                        beyondViewportPageCount = 1,
+                        userScrollEnabled = pages.size > 1,
+                        verticalAlignment = Alignment.Top,
+                        modifier =
+                            Modifier.heightIn(min = with(density) { (pageHeightPx ?: 0).toDp() })
+                                .onPlaced { pagerBounds[0] = it.boundsInWindow() },
+                    ) { index ->
+                        CompositionLocalProvider(
+                            LocalQsPageShown provides { pagerState.settledPage == index }
+                        ) {
+                            page(index)
+                        }
+                    }
+                }
+                if (pages.size > 1) PagerDots(
                     pagerState = pagerState,
                     activeColor = ModularQsColors.onPanel(),
                     nonActiveColor = ModularQsColors.onPanel().copy(alpha = 0.3f),
                     showArrows = false,
                     roundDots = look.roundPageDots,
+                    dotSize = DotSize,
                     modifier =
-                        Modifier.onSizeChanged { dotsHeightPx = it.height }.padding(top = 12.dp),
+                        Modifier.onSizeChanged { dotsHeightPx = it.height }
+                            .padding(top = DotsTopPadding),
                 )
             }
         }
@@ -580,3 +679,6 @@ fun axQsTileIconSize(tileSize: Dp): Dp =
     AxTileDefaults.IconSize * (tileSize / AxTileDefaults.TileHeight).coerceAtLeast(1f)
 
 val AX_TILE_MAX_SIZE = 100.dp
+
+private val DotsTopPadding = 12.dp
+private val DotSize = 6.dp

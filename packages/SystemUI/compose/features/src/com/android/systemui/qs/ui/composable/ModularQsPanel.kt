@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ import com.android.systemui.qs.panels.ui.compose.AxQsMixedGrid
 import com.android.systemui.qs.panels.ui.compose.ColorOSTileStatus
 import com.android.systemui.qs.panels.ui.compose.LocalColorOSTileStatus
 import com.android.systemui.qs.panels.ui.compose.LocalConnectedBluetoothDevices
+import com.android.systemui.qs.panels.ui.compose.LocalQsGridFit
 import com.android.systemui.qs.panels.ui.compose.LocalQsSidePanel
 import com.android.systemui.qs.panels.ui.compose.LocalStyledPanelDetails
 import com.android.systemui.qs.panels.ui.compose.ModularQsClock
@@ -239,6 +241,7 @@ fun ContentScope.ModularQsGrid(
     compact: Boolean = false,
     inset: Dp = 0.dp,
     showClock: Boolean = false,
+    bottomPadding: Dp = 0.dp,
 ) {
     // The scenes are always composed, so the tiles have to be told when they are visible.
     var listening by remember { mutableStateOf(false) }
@@ -309,10 +312,15 @@ fun ContentScope.ModularQsGrid(
                         )
                     }
                     if (!compact) {
-                        ModularQsNote(
-                            viewModel = panel.footerActionsViewModel,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
+                        val gridFit = LocalQsGridFit.current
+                        Box(Modifier.onSizeChanged { gridFit?.optionalHeightPx = it.height }) {
+                            // The note has room of its own below it.
+                            ModularQsNote(
+                                viewModel = panel.footerActionsViewModel,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                emptyHeight = bottomPadding,
+                            )
+                        }
                     }
                 }
             }

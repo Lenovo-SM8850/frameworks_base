@@ -351,7 +351,7 @@ internal fun ContentScope.AxQsMixedGrid(
         // A style with the label inside the tile needs no room under it.
         val labelControlTiles = showTileLabels && !compact && !look.labelInTile
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = widths.sidePadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(spacing),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -376,7 +376,7 @@ internal fun ContentScope.AxQsMixedGrid(
                     )
                 }
             }
-            if (controlItems.isNotEmpty()) {
+            val controls: @Composable () -> Unit = {
                 AxQsGrid(
                     items = controlItems,
                     columns = controlColumns,
@@ -405,7 +405,10 @@ internal fun ContentScope.AxQsMixedGrid(
                     spacing = spacing,
                     showLabels = showTileLabels,
                     circleCells = circleCells,
-                    modifier = Modifier.width(tileWidth),
+                    width = tileWidth,
+                    pageWidth = max(controlWidth, tileWidth),
+                    listening = listening(),
+                    lead = controls.takeIf { controlItems.isNotEmpty() },
                     fit = LocalQsGridFit.current.takeUnless { compact },
                     storedRows = axQsViewModel.storedRows,
                     onRowsFit = recordFitRows,
@@ -416,6 +419,8 @@ internal fun ContentScope.AxQsMixedGrid(
                         }
                     },
                 )
+            } else if (controlItems.isNotEmpty()) {
+                controls()
             }
         }
     }
@@ -550,6 +555,8 @@ private fun AxQsWideGrid(
             spacing = spacing,
         )
     val rowHeight = cellWidth / LocalModularQsLook.current.cellAspect
+    val columnsWidth = cellWidth * columns + spacing * (columns - 1)
+    val otherWidth = cellWidth * otherColumns + spacing * (otherColumns - 1)
     val areaMetrics = cardItems.tileAreaMetrics(tileCount, cellWidth, rowHeight, spacing)
     val controls: @Composable (List<AxQsGridItem<AxQsGridValue>>) -> Unit = { items ->
         AxQsGrid(
@@ -564,7 +571,7 @@ private fun AxQsWideGrid(
             content = { content(it, areaMetrics) },
         )
     }
-    val tiles: @Composable (Int) -> Unit = { columnCount ->
+    val tiles: @Composable (Int, (@Composable () -> Unit)?) -> Unit = { columnCount, lead ->
         AxQsTileGrid(
             items = tileItems,
             columns = columnCount,
@@ -572,7 +579,9 @@ private fun AxQsWideGrid(
             spacing = spacing,
             showLabels = showTileLabels,
             circleCells = true,
-            modifier = Modifier.fillMaxWidth(),
+            width = if (sideBySide) otherWidth else columnsWidth,
+            listening = listening(),
+            lead = lead,
             content = { content(it, null) },
             label = { item ->
                 (item.value as? AxQsGridValue.Tile)?.let {
@@ -589,20 +598,23 @@ private fun AxQsWideGrid(
         ) {
             if (header == null) toolbar()
             Column(
-                modifier = Modifier.width(cellWidth * columns + spacing * (columns - 1)),
+                modifier = Modifier.width(columnsWidth),
                 verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
                 media()
                 if (sideBySide) {
                     controls(sideControls)
-                } else {
+                } else if (tileItems.isEmpty()) {
                     if (orderedItems.isNotEmpty()) controls(orderedItems)
-                    if (tileItems.isNotEmpty()) tiles(tileColumns * 2)
+                } else {
+                    // The controls are a part of the first page here too.
+                    val lead: @Composable () -> Unit = { controls(orderedItems) }
+                    tiles(tileColumns * 2, lead.takeIf { orderedItems.isNotEmpty() })
                 }
             }
             if (sideBySide) {
-                Box(Modifier.width(cellWidth * otherColumns + spacing * (otherColumns - 1))) {
-                    if (cardItems.isNotEmpty()) controls(cardItems) else tiles(tileColumns)
+                Box(Modifier.width(otherWidth)) {
+                    if (cardItems.isNotEmpty()) controls(cardItems) else tiles(tileColumns, null)
                 }
             }
         }
