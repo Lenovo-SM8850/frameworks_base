@@ -371,6 +371,11 @@ constructor(
 
         iconManager = tintedIconManagerFactory.create(iconContainer, StatusBarLocation.QS)
         iconManager.setTint(fgColor, bgColor)
+        mShadeCarrierGroup.updateTextAppearanceAndTint(
+            R.style.TextAppearance_QS_Status,
+            fgColor,
+            bgColor,
+        )
         iconContainer.setIsUsingQs(true)
         iconContainer.setNetworkTrafficColor(fgColor)
 
