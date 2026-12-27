@@ -16,7 +16,6 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
-import android.content.res.Configuration
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,7 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -116,15 +114,9 @@ internal fun ContentScope.AxQsMixedGrid(
     tiles.forEach { tile -> values[tile.spec.spec] = AxQsGridValue.Tile(tile) }
     AxQsControl.entries.forEach { control -> values[control.id] = AxQsGridValue.Control(control) }
     val layout = if (compact) AxQsLayout.QQS else AxQsLayout.QS
-    val isLandscape =
-        LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val controlColumns =
-        axQsViewModel.columns(
-            AxQsGridLayout.from(layout, AxQsGridSection.CONTROLS),
-            isLandscape,
-        )
-    val tileColumns =
-        axQsViewModel.columns(AxQsGridLayout.from(layout, AxQsGridSection.TILES), isLandscape)
+        axQsViewModel.columns(AxQsGridLayout.from(layout, AxQsGridSection.CONTROLS))
+    val tileColumns = axQsViewModel.columns(AxQsGridLayout.from(layout, AxQsGridSection.TILES))
     val showTileLabels = axQsViewModel.showTileLabels()
     val tileSpecs = tiles.map { it.spec.spec }
     val tileArea = rememberTileAreaState(controlColumns, listening())
@@ -459,21 +451,7 @@ internal fun BoxWithConstraintsScope.axQsGridWidths(
     val gridWidth = (maxWidth - sidePadding * 2).coerceAtLeast(0.dp)
     val spacing = AxTileDefaults.TileSpacing * LocalTileScale.current
     val tileSize = AxTileDefaults.TileHeight * LocalTileScale.current
-    val largeScreen = axQsViewModel.isLargeScreen
-    // Large screens keep the tile size: a grid is as wide as its columns, and centred.
-    fun widthOf(columns: Int): Dp =
-        if (largeScreen) {
-            (tileSize * columns + spacing * (columns - 1)).coerceAtMost(gridWidth)
-        } else {
-            gridWidth
-        }
-    return AxQsGridWidths(
-        sidePadding,
-        spacing,
-        tileSize,
-        widthOf(controlColumns),
-        widthOf(tileColumns),
-    )
+    return AxQsGridWidths(sidePadding, spacing, tileSize, control = gridWidth, tile = gridWidth)
 }
 
 /** A part of the panel that is the same element in both panels of the combined shade. */

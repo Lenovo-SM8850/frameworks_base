@@ -116,6 +116,7 @@ import com.android.systemui.qs.panels.shared.flags.QsLayoutMode
 import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
 import com.android.systemui.qs.panels.ui.compose.LocalQsGridFit
+import com.android.systemui.qs.panels.ui.compose.LocalQsSidePanel
 import com.android.systemui.qs.panels.ui.compose.LocalRemixQsPanel
 import com.android.systemui.qs.panels.ui.compose.QsGridFit
 import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
@@ -294,11 +295,15 @@ constructor(
                     },
                 ) {
                     RemixQsTheme(modularQsPanelFactory.remixQsInteractor) {
-                        QuickSettingsContainer(
-                            contentViewModel = contentViewModel,
-                            containerViewModel = quickSettingsContainerViewModel,
-                            modularPanel = modularPanel,
-                        )
+                        CompositionLocalProvider(
+                            LocalQsSidePanel provides !ShadeDimens.IsFullWidth
+                        ) {
+                            QuickSettingsContainer(
+                                contentViewModel = contentViewModel,
+                                containerViewModel = quickSettingsContainerViewModel,
+                                modularPanel = modularPanel,
+                            )
+                        }
                     }
                 }
             }

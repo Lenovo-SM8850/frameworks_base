@@ -159,6 +159,8 @@ import com.android.systemui.qs.ui.composable.QuickSettingsShade.systemGestureExc
 import com.android.systemui.qs.ui.composable.StopEditingWhenShadeCloses
 import com.android.systemui.qs.ui.composable.TileRevealFlag
 import com.android.systemui.qs.ui.composable.rememberModularQsPanel
+import com.android.systemui.qs.ui.composable.singleShadeNotificationWidth
+import com.android.systemui.qs.ui.composable.singleShadeQsWidth
 import com.android.systemui.res.R
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.shared.model.Scenes
@@ -527,53 +529,63 @@ private fun ContentScope.SingleShade(
                         viewModel.quickQuickSettingsViewModel.create()
                     }
                 val playerInGrid = remixPlayerInQqs(qqsViewModel)
-                MediaAndQqsLayout(
-                    modifier =
-                        Modifier.element(QuickSettings.Elements.QuickQuickSettingsAndMedia)
-                            .offset {
-                                // Centering offset when the shade is being dragged down.
-                                val down = visualOffsetProvider().fastCoerceAtLeast(0)
-                                IntOffset(x = 0, y = down / 2)
-                            }
-                            .padding(bottom = qqsLayoutPaddingBottom)
-                            .padding(horizontal = qqsHorizontalMargin),
-                    tiles =
-                        @Composable {
-                            // Because the ShadeScene is always composed, we need to manually tell
-                            // the tiles when they're actually visible and should be listening, just
-                            // like in the [QuickSettingsContent] Composable.
-                            var listening by remember { mutableStateOf(false) }
-                            LifecycleStartEffect(Unit) {
-                                listening = true
+                // The glass ignores the fade of the element, and would show without its content.
+                GlassFade({ glassAlpha(QuickSettings.Elements.QuickQuickSettingsAndMedia) }) {
+                    MediaAndQqsLayout(
+                        modifier =
+                            Modifier.element(QuickSettings.Elements.QuickQuickSettingsAndMedia)
+                                .offset {
+                                    // Centering offset when the shade is being dragged down.
+                                    val down = visualOffsetProvider().fastCoerceAtLeast(0)
+                                    IntOffset(x = 0, y = down / 2)
+                                }
+                                .padding(bottom = qqsLayoutPaddingBottom)
+                                .padding(horizontal = qqsHorizontalMargin),
+                        tiles =
+                            @Composable {
+                                // Because the ShadeScene is always composed, we need to manually tell
+                                // the tiles when they're actually visible and should be listening, just
+                                // like in the [QuickSettingsContent] Composable.
+                                var listening by remember { mutableStateOf(false) }
+                                LifecycleStartEffect(Unit) {
+                                    listening = true
 
-                                onStopOrDispose { listening = false }
-                            }
-                            Box(
-                                Modifier.drawPunchHole {
-                                        notificationsPlaceholderViewModel.singleShadeRoundedRect(
-                                            with(density) { animatedScrimCornerRadius.toPx() }
-                                        )
-                                    }
-                                    // This no-op scrollable is added here for an odd reason. It's
-                                    // here plainly to "mark" this compose node as a "scrollable
-                                    // container" such that child elements within its subtree delay
-                                    // the appearance of their pressed visual indication. This is
-                                    // the background highlight and/or "ripple" effect that shows up
-                                    // when certain elements like buttons or QS tiles are pressed
-                                    // on. The delay is just long enough to make sure that the user
-                                    // has enough time to drag down on the shade scene but not so
-                                    // long that it makes the pressed elements feel unresponsive.
-                                    .noOpScrollable(orientation = Orientation.Vertical)
-                            ) {
-                                if (viewModel.isQsEnabled) {
-                                    val enableRevealEffect = TileRevealFlag.isEnabledInSingleShade
-                                    val revealModifier =
-                                        if (enableRevealEffect) {
-                                            val marginBottom =
-                                                with(LocalDensity.current) {
-                                                    QuickSettingsShade.Dimensions.VerticalPadding
-                                                        .toPx()
-                                                }
+                                    onStopOrDispose { listening = false }
+                                }
+                                // The glass ignores the hole that the notification scrim cuts in the tiles.
+                                GlassClip({
+                                    notificationsPlaceholderViewModel.singleShadeRoundedRect(0f)?.top
+                                        ?: Float.POSITIVE_INFINITY
+                                }) {
+                                    Box(
+                                        // The modular panel has its own width.
+                                        (if (modularPanel == null) Modifier.singleShadeQsWidth()
+                                            else Modifier)
+                                            .drawPunchHole {
+                                                notificationsPlaceholderViewModel.singleShadeRoundedRect(
+                                                    with(density) { animatedScrimCornerRadius.toPx() }
+                                                )
+                                            }
+                                            // This no-op scrollable is added here for an odd reason. It's
+                                            // here plainly to "mark" this compose node as a "scrollable
+                                            // container" such that child elements within its subtree delay
+                                            // the appearance of their pressed visual indication. This is
+                                            // the background highlight and/or "ripple" effect that shows up
+                                            // when certain elements like buttons or QS tiles are pressed
+                                            // on. The delay is just long enough to make sure that the user
+                                            // has enough time to drag down on the shade scene but not so
+                                            // long that it makes the pressed elements feel unresponsive.
+                                            .noOpScrollable(orientation = Orientation.Vertical)
+                                    ) {
+                                        if (viewModel.isQsEnabled) {
+                                            val enableRevealEffect = TileRevealFlag.isEnabledInSingleShade
+                                            val revealModifier =
+                                                if (enableRevealEffect) {
+                                                    val marginBottom =
+                                                        with(LocalDensity.current) {
+                                                            QuickSettingsShade.Dimensions.VerticalPadding
+                                                                .toPx()
+                                                        }
 
                                                     Modifier.motionDriverOnCoordinates("QQSArea") {
                                                         val scrimOffset =
@@ -644,19 +656,20 @@ private fun ContentScope.SingleShade(
                                             0f
                                         }
                                     }
-                                }
-                                val mediaModifier =
-                                    Modifier.thenIf(
-                                            Flags.mediaComposeCompressedDefaultTransition() &&
-                                                mediaInRow
-                                        ) {
-                                            Modifier.height {
-                                                lerp(
-                                                        Media.COMPRESSED_HEIGHT,
-                                                        Media.DEFAULT_HEIGHT,
-                                                        expansion(),
-                                                    )
-                                                    .roundToPx()
+                                    val mediaModifier =
+                                        Modifier.singleShadeNotificationWidth()
+                                            .thenIf(
+                                                Flags.mediaComposeCompressedDefaultTransition() &&
+                                                    mediaInRow
+                                            ) {
+                                                Modifier.height {
+                                                    lerp(
+                                                            Media.COMPRESSED_HEIGHT,
+                                                            Media.DEFAULT_HEIGHT,
+                                                            expansion(),
+                                                        )
+                                                        .roundToPx()
+                                                }
                                             }
                                             .drawInContainer(
                                                 state = shadeContainerState,
@@ -771,12 +784,19 @@ private fun ContentScope.SingleShade(
                                         viewModel.isQsEnabled &&
                                         qqsViewModel.isBrightnessSliderVisible
                                 ) {
-                                    Box(
-                                        Modifier.systemGestureExclusionInShade(
-                                            enabled = {
-                                                layoutState.transitionState is TransitionState.Idle
-                                            }
-                                        )
+                                    // Shared with the QS slider so that it morphs with the shade.
+                                    Element(
+                                        key = QuickSettings.Elements.BrightnessSlider,
+                                        // Like the tiles, not visible behind the notifications.
+                                        modifier =
+                                            Modifier.singleShadeQsWidth().drawPunchHole {
+                                                notificationsPlaceholderViewModel
+                                                    .singleShadeRoundedRect(
+                                                        with(density) {
+                                                            animatedScrimCornerRadius.toPx()
+                                                        }
+                                                    )
+                                            },
                                     ) {
                                         Box(
                                             Modifier.systemGestureExclusionInShade(

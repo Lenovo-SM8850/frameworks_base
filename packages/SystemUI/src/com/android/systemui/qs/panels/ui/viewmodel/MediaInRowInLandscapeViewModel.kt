@@ -118,5 +118,7 @@ constructor(
 private val Configuration.isLandscapeAndLong: Boolean
     get() =
         orientation == Configuration.ORIENTATION_LANDSCAPE &&
+            // The panel has the width of a phone in portrait there.
+            smallestScreenWidthDp < 600 &&
             (screenLayout and Configuration.SCREENLAYOUT_LONG_MASK) ==
                 Configuration.SCREENLAYOUT_LONG_YES

@@ -5,6 +5,7 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import android.content.res.Configuration
 import androidx.annotation.DrawableRes
 import androidx.annotation.ColorRes
 import androidx.compose.foundation.border
@@ -22,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -208,6 +210,18 @@ private val OneUiLook =
 private val LocalModularQsPalette = staticCompositionLocalOf<ModularQsPalette?> { null }
 private val LocalOnPanelColor = staticCompositionLocalOf { Color.Unspecified }
 val LocalModularQsLook = staticCompositionLocalOf { NothingLook }
+
+/** Whether the panel only has a side of the screen, as in Dual Shade on a wide one. */
+val LocalQsSidePanel = staticCompositionLocalOf { false }
+
+/** Whether the panel is as wide as a screen in landscape. */
+@Composable
+@ReadOnlyComposable
+internal fun isLandscapeQsPanel(): Boolean {
+    val isSidePanel = LocalQsSidePanel.current
+    val orientation = LocalConfiguration.current.orientation
+    return orientation == Configuration.ORIENTATION_LANDSCAPE && !isSidePanel
+}
 
 object ModularQsColors {
     /** The colors of the style. Only for what is drawn in [ModularQsTheme]. */

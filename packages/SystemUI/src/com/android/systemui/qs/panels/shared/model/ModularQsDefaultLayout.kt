@@ -6,16 +6,8 @@ package com.android.systemui.qs.panels.shared.model
 private val NetworkSpecs = listOf("wifi", "internet")
 private const val BLUETOOTH_SPEC = "bt"
 
-/** The columns from which One UI has its sliders beside the media card and not over it. */
-private const val ONE_UI_WIDE_COLUMNS = 8
-
-/** The columns of a grid of this style before the user picks a number. */
-fun ModularQsStyle.defaultColumns(isLargeScreen: Boolean, isLandscape: Boolean): Int =
-    when {
-        this != ModularQsStyle.ONE_UI || !isLargeScreen -> 4
-        isLandscape -> ONE_UI_WIDE_COLUMNS
-        else -> 6
-    }
+/** The columns of a grid before the user picks a number. */
+const val MODULAR_QS_DEFAULT_COLUMNS = 4
 
 /** The ones of [ids] that are in [available], with only the first of the network tiles. */
 fun modularQsAvailable(ids: List<String>, available: Set<String>): List<String> {
@@ -49,11 +41,10 @@ fun modularQsDefaultLayout(
     val spare =
         tiles.filterNot { it in controls || it in NetworkSpecs || it in onCard }.iterator()
     val grid = DefaultGrid(columns)
-    when {
-        style == ModularQsStyle.ONE_UI && columns >= 4 -> grid.oneUi(controls, spare)
-        style == ModularQsStyle.HARMONY && columns >= 6 -> grid.harmony(controls, spare)
-        style == ModularQsStyle.MY_UI && columns > 4 -> grid.myUi(spare)
-        else -> controls.forEach { grid.add(it, style.defaultSpan(it, columns)) }
+    if (style == ModularQsStyle.ONE_UI && columns >= MODULAR_QS_DEFAULT_COLUMNS) {
+        grid.oneUi(controls, spare)
+    } else {
+        controls.forEach { grid.add(it, style.defaultSpan(it, columns)) }
     }
     grid.fill(spare, rows = 1)
     return grid.arrangement()
@@ -68,10 +59,9 @@ private fun ModularQsStyle.defaultSpan(id: String, columns: Int): AxQsSpan {
 
 /**
  * One UI: the connection tiles, the area, the two sliders with a button at their end and the media
- * card. On a wide grid the sliders are beside the media card and the area takes one row.
+ * card.
  */
 private fun DefaultGrid.oneUi(controls: List<String>, spare: Iterator<String>) {
-    val wide = columns >= ONE_UI_WIDE_COLUMNS
     val pill = AxQsSpan.TileWideDefault
     var column = 0
     controls
@@ -80,62 +70,16 @@ private fun DefaultGrid.oneUi(controls: List<String>, spare: Iterator<String>) {
             put(it, pill, column, 0)
             column += pill.columns
         }
-    // A wide grid has pills all the way across.
-    if (wide) {
-        while (column + pill.columns <= columns && spare.hasNext()) {
-            put(spare.next(), pill, column, 0)
-            column += pill.columns
-        }
-    }
     fill(spare, rows = 1)
-    add(AxQsControl.TILES.id, AxQsSpan(columns, if (wide) 1 else 2))
+    add(AxQsControl.TILES.id, AxQsSpan(columns, 2))
 
     val top = rows
-    val bar = if (wide) columns / 2 else columns
-    val slider = AxQsSpan(bar - 1, 1)
+    val slider = AxQsSpan(columns - 1, 1)
     put(AxQsControl.BRIGHTNESS_HORIZONTAL.id, slider, 0, top)
-    put(AxQsControl.DARK_MODE.id, AxQsSpan.TileDefault, bar - 1, top)
+    put(AxQsControl.DARK_MODE.id, AxQsSpan.TileDefault, columns - 1, top)
     put(AxQsControl.VOLUME_HORIZONTAL.id, slider, 0, top + 1)
-    put(AxQsControl.SOUND_MODE.id, AxQsSpan.TileDefault, bar - 1, top + 1)
-    if (wide) {
-        put(AxQsControl.MEDIA.id, AxQsSpan(columns - bar, 2), bar, top)
-    } else {
-        put(AxQsControl.MEDIA.id, AxQsSpan(columns, 2), 0, top + 2)
-    }
-}
-
-/**
- * Harmony: the media card beside the connection tiles, which keep two columns each, the two
- * sliders, the other wide tiles beside them where there is room, and the area.
- */
-private fun DefaultGrid.harmony(controls: List<String>, spare: Iterator<String>) {
-    val pill = AxQsSpan.TileWideDefault
-    put(AxQsControl.MEDIA.id, AxQsSpan.MediaDefault, 0, 0)
-    controls
-        .filter { it in NetworkSpecs || it == BLUETOOTH_SPEC }
-        .forEachIndexed { row, id -> put(id, pill, 2, row) }
-    put(AxQsControl.BRIGHTNESS.id, AxQsControl.BRIGHTNESS.defaultSpan, 4, 0)
-    put(AxQsControl.VOLUME.id, AxQsControl.VOLUME.defaultSpan, 5, 0)
-    controls
-        .filter { it == "dnd" || it == "flashlight" }
-        .forEachIndexed { row, id ->
-            if (columns >= 8) put(id, pill, 6, row) else add(id, pill)
-        }
-    fill(spare, rows)
-    add(AxQsControl.TILES.id, AxQsSpan(columns, 2))
-}
-
-/**
- * MyUI: the connectivity card, tiles beside it, the two sliders at the end and the media card under
- * them.
- */
-private fun DefaultGrid.myUi(spare: Iterator<String>) {
-    put(AxQsControl.CONNECTIVITY.id, AxQsControl.CONNECTIVITY.defaultSpan, 0, 0)
-    put(AxQsControl.VOLUME.id, AxQsControl.VOLUME.defaultSpan, columns - 2, 0)
-    put(AxQsControl.BRIGHTNESS.id, AxQsControl.BRIGHTNESS.defaultSpan, columns - 1, 0)
-    fill(spare, rows = 2)
-    val media = if (columns >= 8) columns / 2 else columns
-    put(AxQsControl.MEDIA.id, AxQsSpan(media, 1), 0, 2)
+    put(AxQsControl.SOUND_MODE.id, AxQsSpan.TileDefault, columns - 1, top + 1)
+    put(AxQsControl.MEDIA.id, AxQsSpan(columns, 2), 0, top + 2)
 }
 
 /** A grid of [columns] that a default layout is put on. */

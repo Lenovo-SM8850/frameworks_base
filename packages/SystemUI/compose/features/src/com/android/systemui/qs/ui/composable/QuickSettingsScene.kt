@@ -573,7 +573,11 @@ private fun ContentScope.QuickSettingsContent(
                     modifier =
                         Modifier.align(Alignment.CenterHorizontally)
                             .sysuiResTag("qs_footer_actions")
-                            .padding(horizontal = shadeHorizontalPadding),
+                            .padding(horizontal = shadeHorizontalPadding)
+                            .singleShadeQsWidth(
+                                contentPadding =
+                                    dimensionResource(R.dimen.qs_content_horizontal_padding)
+                            ),
                 )
             }
         }

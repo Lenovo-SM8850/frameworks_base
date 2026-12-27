@@ -24,11 +24,11 @@ import com.android.systemui.qs.panels.shared.model.AxQsLayout
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.shared.model.AxQsVerticalSliderStyle
 import com.android.systemui.qs.panels.shared.model.CONNECTIVITY_TILE_SPECS
+import com.android.systemui.qs.panels.shared.model.MODULAR_QS_DEFAULT_COLUMNS
 import com.android.systemui.qs.panels.shared.model.ModularQsArrangement
 import com.android.systemui.qs.panels.shared.model.ModularQsConfig
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
-import com.android.systemui.qs.panels.shared.model.defaultColumns
 import com.android.systemui.qs.panels.shared.model.modularQsAvailable
 import com.android.systemui.qs.panels.shared.model.modularQsDefaultLayout
 import com.android.systemui.qs.panels.shared.model.savedControls
@@ -116,25 +116,23 @@ constructor(
     suspend fun recordFitRows(rows: Int, isLandscape: Boolean) =
         rowsInteractor.recordFitRows(rows, isLandscape)
 
-    /** Large screens keep the tile size, and have more columns to choose from. */
+    /** Large screens have the panel at a width of its own, and keep the tile size in it. */
     val isLargeScreen: Boolean
         get() = context.resources.configuration.smallestScreenWidthDp >= 600
 
     fun columns(
         layout: AxQsGridLayout,
-        isLandscape: Boolean,
         config: ModularQsConfig = this.config,
     ): Int {
         val saved =
             if (layout.section == AxQsGridSection.CONTROLS) config.controlColumns
             else config.tileColumns
-        return (saved ?: style.defaultColumns(isLargeScreen, isLandscape))
+        return (saved ?: MODULAR_QS_DEFAULT_COLUMNS)
             .coerceIn(columnRange(layout))
     }
 
     fun columnRange(layout: AxQsGridLayout): IntRange =
         when {
-            isLargeScreen -> LARGE_SCREEN_COLUMNS
             layout.section == AxQsGridSection.CONTROLS -> 2..4
             else -> 3..5
         }
@@ -303,9 +301,5 @@ constructor(
     @AssistedFactory
     interface Factory {
         fun create(style: ModularQsStyle): AxQsViewModel
-    }
-
-    private companion object {
-        val LARGE_SCREEN_COLUMNS = 4..8
     }
 }

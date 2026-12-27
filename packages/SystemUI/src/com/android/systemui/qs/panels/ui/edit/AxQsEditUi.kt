@@ -18,7 +18,6 @@
 
 package com.android.systemui.qs.panels.ui.edit
 
-import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.border
@@ -34,11 +33,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -72,7 +69,6 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -106,6 +102,7 @@ import com.android.systemui.qs.panels.ui.compose.axQsResizeHandle
 import com.android.systemui.qs.panels.ui.compose.axQsSliderTrackHeight
 import com.android.systemui.qs.panels.ui.compose.canFitAxQsGridItems
 import com.android.systemui.qs.panels.ui.compose.fitAxQsGridItems
+import com.android.systemui.qs.panels.ui.compose.isLandscapeQsPanel
 import com.android.systemui.qs.panels.ui.compose.selection.TileState
 import com.android.systemui.qs.panels.ui.compose.useAxQsCircleCells
 import com.android.systemui.qs.panels.ui.viewmodel.AxQsViewModel
@@ -142,7 +139,7 @@ fun AxQsEditUi(
     val allTiles by editModeViewModel.tiles.collectAsStateWithLifecycle(initialValue = null)
     val scrollState = rememberScrollState()
     var viewportBounds by remember { mutableStateOf(Rect.Zero) }
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val landscape = isLandscapeQsPanel()
     var resetEpoch by remember { mutableStateOf(0) }
     var showResetDialog by remember { mutableStateOf(false) }
 
@@ -258,12 +255,12 @@ private fun AxEditableGrid(
         axQsViewModel
             .draftTiles(allTiles.filter(EditTileViewModel::isCurrent).map { it.tileSpec.spec })
             .mapNotNull { tilesBySpec[it] }
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val landscape = isLandscapeQsPanel()
     val controlGridLayout = AxQsGridLayout.from(layout, AxQsGridSection.CONTROLS)
     val tileGridLayout = AxQsGridLayout.from(layout, AxQsGridSection.TILES)
     val config = axQsViewModel.editConfig
-    val controlColumns = axQsViewModel.columns(controlGridLayout, landscape, config)
-    val tileColumns = axQsViewModel.columns(tileGridLayout, landscape, config)
+    val controlColumns = axQsViewModel.columns(controlGridLayout, config)
+    val tileColumns = axQsViewModel.columns(tileGridLayout, config)
     val pickerControlColumns = controlColumns
     val pickerTileColumns = tileColumns
     val verticalSliderStyle: (AxQsControl) -> AxQsVerticalSliderStyle = { control ->
@@ -397,7 +394,6 @@ private fun AxEditableGrid(
                     columns = controlColumns,
                     maxRows = null,
                     rowHeight = rowHeight,
-                    fixedTileSize = axQsViewModel.isLargeScreen,
                     spacing = spacing,
                     animateItemBounds = animateItemBounds && listState.dragInProgress,
                     selectedId = selectedId,
@@ -426,7 +422,6 @@ private fun AxEditableGrid(
                     columns = tileColumns,
                     maxRows = null,
                     rowHeight = rowHeight,
-                    fixedTileSize = axQsViewModel.isLargeScreen,
                     spacing = spacing,
                     animateItemBounds = animateItemBounds && listState.dragInProgress,
                     selectedId = selectedId,
@@ -501,7 +496,6 @@ private fun AxEditableGrid(
                 AxQsGridSettingsInline(
                     controlLayout = controlGridLayout,
                     tileLayout = tileGridLayout,
-                    isLandscape = landscape,
                     viewModel = axQsViewModel,
                 )
             },
@@ -516,7 +510,6 @@ private fun AxEditableGridSection(
     columns: Int,
     maxRows: Int?,
     rowHeight: Dp,
-    fixedTileSize: Boolean,
     spacing: Dp,
     animateItemBounds: Boolean,
     selectedId: String?,
@@ -533,13 +526,7 @@ private fun AxEditableGridSection(
 ) {
     val items = listState.items.filter { it.section == section }
     val gridPadding = if (section == AxQsGridSection.CONTROLS) EditGridPadding else 0.dp
-    // Large screens keep the tile size of the panel, so the grid is as wide as its columns.
-    val maxSectionWidth =
-        if (fixedTileSize) rowHeight * columns + spacing * (columns - 1) + gridPadding * 2
-        else Dp.Unspecified
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = maxSectionWidth).fillMaxWidth()
-    ) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         val availableWidth = (maxWidth - gridPadding * 2).coerceAtLeast(0.dp)
         val cellWidth = axQsGridCellWidth(availableWidth, columns, spacing)
         val measuredRowHeight = rowHeight
@@ -922,7 +909,6 @@ private fun AxEditableGridSection(
 private fun AxQsGridSettingsInline(
     controlLayout: AxQsGridLayout,
     tileLayout: AxQsGridLayout,
-    isLandscape: Boolean,
     viewModel: AxQsViewModel,
 ) {
     val colorScheme = MaterialTheme.colorScheme.copy(surfaceBright = Color.Transparent)
@@ -935,8 +921,8 @@ private fun AxQsGridSettingsInline(
                     onCheckedChange = { viewModel.setTileLabels(it) },
                 )
             }
-            item { GridColumnSliderInline(controlLayout, isLandscape, viewModel) }
-            item { GridColumnSliderInline(tileLayout, isLandscape, viewModel) }
+            item { GridColumnSliderInline(controlLayout, viewModel) }
+            item { GridColumnSliderInline(tileLayout, viewModel) }
         }
     }
 }
@@ -944,7 +930,6 @@ private fun AxQsGridSettingsInline(
 @Composable
 private fun GridColumnSliderInline(
     layout: AxQsGridLayout,
-    isLandscape: Boolean,
     viewModel: AxQsViewModel,
 ) {
     val label =
@@ -954,7 +939,7 @@ private fun GridColumnSliderInline(
         }
     GridSizeSliderInline(
         label = label,
-        savedValue = viewModel.columns(layout, isLandscape, viewModel.editConfig),
+        savedValue = viewModel.columns(layout, viewModel.editConfig),
         range = viewModel.columnRange(layout),
         onValueChangeFinished = { viewModel.setColumns(layout, it) },
     )

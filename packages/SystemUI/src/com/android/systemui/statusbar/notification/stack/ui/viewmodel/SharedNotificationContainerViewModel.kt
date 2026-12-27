@@ -301,7 +301,11 @@ constructor(
                     },
                     shadeModeInteractor.shadeModeFlow,
                     configurationInteractor.onAnyConfigurationChange,
-                ) { horizontalAlignment, shadeMode, _ ->
+                    // The lock screen has its clock in the other half.
+                    sceneInteractor.currentScene
+                        .map { it != Scenes.Lockscreen }
+                        .distinctUntilChanged(),
+                ) { horizontalAlignment, shadeMode, _, isOffLockscreen ->
                     with(context.resources) {
                         val (marginStart, marginEnd) =
                             calculateNotificationContainerMargins(shadeMode, horizontalAlignment)
@@ -313,10 +317,13 @@ constructor(
                                 Int.MAX_VALUE
                             }
 
+                        val canPassMiddle = shadeMode is Dual && isOffLockscreen
                         val horizontalPosition =
                             when (horizontalAlignment) {
-                                Alignment.Start -> HorizontalPosition.EdgeToMiddle(maxWidth)
-                                Alignment.End -> HorizontalPosition.MiddleToEdge(maxWidth)
+                                Alignment.Start ->
+                                    HorizontalPosition.EdgeToMiddle(maxWidth, canPassMiddle)
+                                Alignment.End ->
+                                    HorizontalPosition.MiddleToEdge(maxWidth, canPassMiddle)
                                 else -> HorizontalPosition.EdgeToEdge
                             }
 
@@ -1275,15 +1282,21 @@ constructor(
 
         /**
          * The container is laid out from the start edge to the middle of the screen width, or to
-         * [maxWidth], whichever dimension is smaller.
+         * [maxWidth], whichever dimension is smaller. With [canPassMiddle] only [maxWidth] counts.
          */
-        data class EdgeToMiddle(val maxWidth: Int = Int.MAX_VALUE) : HorizontalPosition
+        data class EdgeToMiddle(
+            val maxWidth: Int = Int.MAX_VALUE,
+            val canPassMiddle: Boolean = false,
+        ) : HorizontalPosition
 
         /**
          * The container is laid out from the middle of the screen width to the end edge, or to
-         * [maxWidth], whichever dimension is smaller.
+         * [maxWidth], whichever dimension is smaller. With [canPassMiddle] only [maxWidth] counts.
          */
-        data class MiddleToEdge(val maxWidth: Int = Int.MAX_VALUE) : HorizontalPosition
+        data class MiddleToEdge(
+            val maxWidth: Int = Int.MAX_VALUE,
+            val canPassMiddle: Boolean = false,
+        ) : HorizontalPosition
     }
 
     companion object {

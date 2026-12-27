@@ -74,6 +74,7 @@ import com.android.systemui.qs.shared.style.rememberCosShadeGlass
 import com.android.systemui.res.R
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.shared.model.Overlays
+import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.scene.ui.composable.Overlay
 import com.android.systemui.scene.ui.composable.OverlayPanel
 import com.android.systemui.scene.ui.composable.ShadeDimens
@@ -192,6 +193,8 @@ constructor(
                         .container(shadeContainerState),
                 onScrimClicked = viewModel::onScrimClicked,
                 fillSideHeight = fillHeight,
+                // The lock screen has its clock in the other half.
+                limitedToHalf = layoutState.transitionState.currentScene == Scenes.Lockscreen,
                 onBackgroundPlaced = { bounds, _, _ -> viewModel.onShadeOverlayBoundsChanged(bounds) },
                 backdrop = { QsHeaderImagePanelLayer(qsHeaderImageInteractor) },
                 header = {

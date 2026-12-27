@@ -89,6 +89,8 @@ fun ContentScope.OverlayPanel(
     onBackgroundPlaced: (bounds: Rect, topRadius: Float, bottomRadius: Float) -> Unit = { _, _, _ ->
     },
     glassAlpha: () -> Float = { 1f },
+    /** Whether the panel stays in its half of the screen, for what is in the other one. */
+    limitedToHalf: Boolean = false,
     fillHeight: Boolean = false,
     /** Whether a panel without a visible surface takes the height next to other content too. */
     fillSideHeight: Boolean = false,
@@ -112,6 +114,7 @@ fun ContentScope.OverlayPanel(
                 isFullWidth,
                 alignmentOnWideScreens,
                 statusBarHeightPx,
+                limitedToHalf,
             )
 
     val panelBottom = remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
@@ -292,6 +295,7 @@ private fun Modifier.panelContainerPadding(
     isFullWidthPanel: Boolean,
     alignment: Alignment.Horizontal,
     statusBarHeightPx: Int,
+    limitedToHalf: Boolean,
 ): Modifier {
     if (isFullWidthPanel) {
         return this
@@ -300,11 +304,12 @@ private fun Modifier.panelContainerPadding(
     val panelMarginFromMiddle = dimensionResource(R.dimen.overlay_panel_margin_from_middle)
     val halfScreenWidth = LocalConfiguration.current.screenWidthDp.dp / 2
     val (startPadding, endPadding) =
-        when (alignment) {
-            // On wide screens, the overlay panel width is limited to half the screen width (minus
-            // margins).
-            Alignment.Start -> panelMarginHorizontal to halfScreenWidth + panelMarginFromMiddle
-            Alignment.End -> halfScreenWidth + panelMarginFromMiddle to panelMarginHorizontal
+        when {
+            !limitedToHalf -> panelMarginHorizontal to panelMarginHorizontal
+            alignment == Alignment.Start ->
+                panelMarginHorizontal to halfScreenWidth + panelMarginFromMiddle
+            alignment == Alignment.End ->
+                halfScreenWidth + panelMarginFromMiddle to panelMarginHorizontal
             else -> panelMarginHorizontal to panelMarginHorizontal
         }
     val paddings = PaddingValues(start = startPadding, end = endPadding)

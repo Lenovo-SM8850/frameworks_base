@@ -64,15 +64,9 @@ internal fun ContentScope.AxQsCollapsedPanel(
 ) {
     // The open panel, so that an edited layout is followed.
     val layout = AxQsLayout.QS
-    val isLandscape =
-        LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val controlColumns =
-        axQsViewModel.columns(
-            AxQsGridLayout.from(layout, AxQsGridSection.CONTROLS),
-            isLandscape,
-        )
-    val tileColumns =
-        axQsViewModel.columns(AxQsGridLayout.from(layout, AxQsGridSection.TILES), isLandscape)
+        axQsViewModel.columns(AxQsGridLayout.from(layout, AxQsGridSection.CONTROLS))
+    val tileColumns = axQsViewModel.columns(AxQsGridLayout.from(layout, AxQsGridSection.TILES))
     val tilesBySpec = tiles.associateBy { it.spec.spec }
     val tileSpecs = tiles.map { it.spec.spec }
     val defaultLayout =
