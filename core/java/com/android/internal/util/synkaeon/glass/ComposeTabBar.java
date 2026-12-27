@@ -74,7 +74,7 @@ final class ComposeTabBar {
     private int mBaseHeight;
     private Runnable mPoll;
     private final Runnable mRecheck = this::recheck;
-    private final LiquidMotion mMotion = new LiquidMotion(78f / 56f, () -> mMask.invalidateSelf());
+    private final LiquidMotion mMotion = new LiquidMotion(() -> mMask.invalidateSelf());
 
     private ComposeTabBar(View view, int barId, Rect bar, int[] tabIds, ViewGroup host,
             boolean floatOver) {
@@ -487,13 +487,17 @@ final class ComposeTabBar {
             canvas.restore();
 
             drawRim(canvas, r, dark);
+            // Over the rim and out of the bar, as the lens bends both.
+            mHeld.draw(canvas, mPill, mMotion.press(), mDensity);
         }
 
+        private final HeldLens mHeld = new HeldLens();
         private final RectF mPill = new RectF();
         private final Paint mPillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         private void drawPill(Canvas canvas, boolean dark) {
             float v = mMotion.value();
+            mPill.setEmpty();
             if (mSelected < 0 || Float.isNaN(v) || mTabIds.length == 0) return;
             if (mView.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) {
                 v = mTabIds.length - 1 - v;
@@ -501,13 +505,13 @@ final class ComposeTabBar {
             float inner = dp(4f);
             float tab = (mCapsule.width() - 2f * inner) / mTabIds.length;
             float speed = Math.max(-0.2f, Math.min(0.2f, mMotion.velocity() / 10f));
-            float w = tab * mMotion.scaleX() / (1f - speed * 0.75f);
+            float w = mMotion.width(tab, mDensity) / (1f - speed * 0.75f);
             float h = (mCapsule.height() - 2f * inner) * mMotion.scaleY() * (1f - speed * 0.25f);
             float cx = mCapsule.left + inner + (v + 0.5f) * tab;
             mPill.set(cx - w / 2f, mCapsule.centerY() - h / 2f, cx + w / 2f,
                     mCapsule.centerY() + h / 2f);
             float press = mMotion.press();
-            int alpha = Math.round(255 * (0.10f + 0.06f * press));
+            int alpha = Math.round(255 * 0.10f * (1f - Math.min(press, 1f)));
             mPillPaint.setColor((alpha << 24) | (dark ? 0xFFFFFF : 0x000000));
             canvas.drawRoundRect(mPill, h / 2f, h / 2f, mPillPaint);
         }
