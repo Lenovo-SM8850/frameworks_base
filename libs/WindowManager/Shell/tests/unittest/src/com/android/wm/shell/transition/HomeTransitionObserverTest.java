@@ -19,6 +19,8 @@ package com.android.wm.shell.transition;
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_HOME;
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD;
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_UNDEFINED;
+import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
+import static android.view.Display.DEFAULT_DISPLAY;
 import static android.view.WindowManager.TRANSIT_CHANGE;
 import static android.view.WindowManager.TRANSIT_FLAG_KEYGUARD_GOING_AWAY;
 import static android.view.WindowManager.TRANSIT_OPEN;
@@ -41,6 +43,7 @@ import static com.android.wm.shell.transition.Transitions.TRANSIT_MINIMIZE;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -54,6 +57,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.RemoteException;
 import android.platform.test.annotations.EnableFlags;
+import android.view.InsetsState;
 import android.view.SurfaceControl;
 import android.window.TransitionInfo;
 import android.window.WindowContainerToken;
@@ -82,7 +86,9 @@ import com.google.testing.junit.testparameterinjector.TestParameterInjector;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -175,6 +181,33 @@ public class HomeTransitionObserverTest extends ShellTestCase {
         verify(mListener, times(1))
                 .onHomeVisibilityChanged(/* isVisible= */ false, /* keyguardGoingAway= */ false,
                         /* behindDesktop= */ false, /* skipHomeRevealAnimation= */ false);
+    }
+
+    @Test
+    public void testVisibleHomeIsKnownWithoutTransition() throws RemoteException {
+        ActivityManager.RunningTaskInfo taskInfo = createTaskInfo(1, ACTIVITY_TYPE_HOME);
+        taskInfo.isVisible = true;
+
+        mHomeTransitionObserver.updateHomeVisibility(List.of(taskInfo), taskInfo.userId);
+        clearInvocations(mListener);
+        mHomeTransitionObserver.setHomeTransitionListener(mTransition, mListener, taskInfo.userId);
+
+        verify(mListener).onHomeVisibilityChanged(true, false, false, false);
+    }
+
+    @Test
+    public void testHomeBehindAppIsNotVisibleWithoutTransition() throws RemoteException {
+        ActivityManager.RunningTaskInfo home = createTaskInfo(1, ACTIVITY_TYPE_HOME);
+        home.isVisible = true;
+        ActivityManager.RunningTaskInfo app = createTaskInfo(2, ACTIVITY_TYPE_STANDARD);
+        app.isVisible = true;
+        app.configuration.windowConfiguration.setWindowingMode(WINDOWING_MODE_FULLSCREEN);
+
+        mHomeTransitionObserver.updateHomeVisibility(List.of(home, app), home.userId);
+        clearInvocations(mListener);
+        mHomeTransitionObserver.setHomeTransitionListener(mTransition, mListener, home.userId);
+
+        verify(mListener).onHomeVisibilityChanged(false, false, false, false);
     }
 
     @Test
@@ -926,6 +959,25 @@ public class HomeTransitionObserverTest extends ShellTestCase {
                         /* skipHomeRevealAnimation= */ anyBoolean());
     }
 
+
+    @Test
+    public void testInsetsAreSentToListenerThatRegistersLater() throws RemoteException {
+        final ShellInit shellInit = new ShellInit(mMainExecutor);
+        final HomeTransitionObserver observer = new HomeTransitionObserver(mContext, mMainExecutor,
+                mDisplayInsetsController, mShellController, shellInit,
+                new FakeDesktopState(), Optional.of(mDesksOrganizer));
+        shellInit.init();
+        final ArgumentCaptor<DisplayInsetsController.OnInsetsChangedListener> insetsListener =
+                ArgumentCaptor.forClass(DisplayInsetsController.OnInsetsChangedListener.class);
+        verify(mDisplayInsetsController).addInsetsChangedListener(eq(DEFAULT_DISPLAY),
+                insetsListener.capture());
+        final InsetsState insetsState = new InsetsState();
+        insetsListener.getValue().insetsChanged(insetsState);
+
+        observer.setHomeTransitionListener(mTransition, mListener2, TEST_USER);
+
+        verify(mListener2).onDisplayInsetsChanged(insetsState);
+    }
 
     private void setTaskIdForMockedDeskChanges(int taskId) {
         when(mDesksOrganizer.isDeskChange(any())).thenAnswer(invocation -> {

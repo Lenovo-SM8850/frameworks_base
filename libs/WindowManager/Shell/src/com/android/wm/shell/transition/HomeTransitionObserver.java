@@ -17,6 +17,7 @@
 package com.android.wm.shell.transition;
 
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_HOME;
+import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
 import static android.os.UserHandle.USER_NULL;
 import static android.view.Display.DEFAULT_DISPLAY;
 import static android.view.WindowManager.TRANSIT_CHANGE;
@@ -53,6 +54,7 @@ import com.android.wm.shell.sysui.ShellController;
 import com.android.wm.shell.sysui.ShellInit;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -75,6 +77,8 @@ public class HomeTransitionObserver implements TransitionObserver,
 
     private final boolean mTrackDesktopVisibility;
 
+    // The last insets of the display, or null before the first ones.
+    private @Nullable InsetsState mInsetsState;
     private int mListenerUserId = USER_NULL; // UserId associated with the registered listener.
     private final Map<Integer, UpdateParameters> mHomeUpdateForUser = new HashMap<>();
     private final Map<Integer, Boolean> mDesktopVisibilityForUser = new HashMap<>();
@@ -104,6 +108,7 @@ public class HomeTransitionObserver implements TransitionObserver,
                 new DisplayInsetsController.OnInsetsChangedListener() {
                     @Override
                     public void insetsChanged(InsetsState insetsState) {
+                        mInsetsState = insetsState;
                         if (mListener == null) return;
                         mListener.call(l -> l.onDisplayInsetsChanged(insetsState));
                     }
@@ -320,6 +325,36 @@ public class HomeTransitionObserver implements TransitionObserver,
     }
 
     /**
+     * Updates the visibility of home to the one it has in {@code tasks}, while no transition runs.
+     * No transition is observed without a listener, so what is known could be missing after a
+     * restart of the Shell, or be from before the last listener went away.
+     */
+    void updateHomeVisibility(List<ActivityManager.RunningTaskInfo> tasks, int userId) {
+        boolean isVisible = false;
+        boolean isCovered = false;
+        for (ActivityManager.RunningTaskInfo task : tasks) {
+            if (!task.isVisible) continue;
+            if (task.getActivityType() == ACTIVITY_TYPE_HOME) {
+                isVisible |= task.userId == userId;
+            } else {
+                // Home that was started again behind an app counts as visible before it is shown.
+                isCovered |= task.getWindowingMode() == WINDOWING_MODE_FULLSCREEN
+                        && !task.isActivityStackTransparent;
+            }
+        }
+        isVisible &= !isCovered;
+        final UpdateParameters known = mHomeUpdateForUser.get(userId);
+        final UpdateParameters update = new UpdateParameters(isVisible,
+                false /* keyguardGoingAway */, false /* waking */);
+        mHomeUpdateForUser.put(userId, update);
+        if (userId == mListenerUserId && (known == null || known.mIsVisible != isVisible)) {
+            notifyHomeVisibilityChangedForUpdates(update,
+                    mTrackDesktopVisibility ? mDesktopVisibilityForUser.get(userId) : null,
+                    false /* skipHomeRevealAnimation */);
+        }
+    }
+
+    /**
      * Sets the home transition listener that receives any transitions resulting in a change of
      *
      */
@@ -334,6 +369,11 @@ public class HomeTransitionObserver implements TransitionObserver,
         if (listener != null) {
             mListenerUserId = userId;
             mListener.register(listener);
+            final InsetsState insetsState = mInsetsState;
+            if (insetsState != null) {
+                // They may not change again for a long time.
+                mListener.call(l -> l.onDisplayInsetsChanged(insetsState));
+            }
             UpdateParameters pendingHomeState = mHomeUpdateForUser.get(userId);
             Boolean pendingDesktopVisibility =
                     mTrackDesktopVisibility ? mDesktopVisibilityForUser.get(userId) : null;

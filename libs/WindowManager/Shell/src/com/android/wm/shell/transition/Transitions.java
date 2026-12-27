@@ -19,6 +19,7 @@ package com.android.wm.shell.transition;
 import static android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM;
 import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
 import static android.os.Trace.TRACE_TAG_WINDOW_MANAGER;
+import static android.view.Display.DEFAULT_DISPLAY;
 import static android.view.WindowManager.TRANSIT_CHANGE;
 import static android.view.WindowManager.TRANSIT_CLOSE;
 import static android.view.WindowManager.TRANSIT_FIRST_CUSTOM;
@@ -2626,8 +2627,19 @@ public class Transitions implements RemoteCallable<Transitions>,
         public void setHomeTransitionListener(IHomeTransitionListener listener, int userId) {
             executeRemoteCallWithTaskPermission(mTransitions, "setHomeTransitionListener",
                     (transitions) -> {
-                        transitions.mHomeTransitionObserver.setHomeTransitionListener(transitions,
-                                listener, userId);
+                        // At once if nothing runs, else when the visible tasks are final. Both
+                        // ways, so that a listener is not removed before it is added.
+                        transitions.runOnIdle(() -> {
+                            // The caller is gone, and its listener with it.
+                            if (mTransitions != transitions) return;
+                            if (listener != null) {
+                                transitions.mHomeTransitionObserver.updateHomeVisibility(
+                                        transitions.mOrganizer.getRunningTasks(DEFAULT_DISPLAY),
+                                        userId);
+                            }
+                            transitions.mHomeTransitionObserver.setHomeTransitionListener(
+                                    transitions, listener, userId);
+                        });
                     });
         }
 
