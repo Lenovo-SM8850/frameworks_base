@@ -47,9 +47,11 @@ class AODStyle @JvmOverloads constructor(
     private var aodImageView: ImageView? = null
     private var imagePath: String? = null
     private var currImagePath: String? = null
-    private var aodImageEnabled = false
+    private var aodImageSetting = false
     private var imageLoaded = false
     private var customClockEnabled = false
+    private val aodImageEnabled
+        get() = aodImageSetting && customClockEnabled
     private var isDozing = false
 
     private var currentShiftX = 0
@@ -99,6 +101,7 @@ class AODStyle @JvmOverloads constructor(
         super.onFinishInflate()
         aodImageView = findViewById(R.id.custom_aod_image_view)
         loadAodImage()
+        updateVisibilityWhileDozing()
     }
 
     override fun onDetachedFromWindow() {
@@ -128,10 +131,16 @@ class AODStyle @JvmOverloads constructor(
                 }
             }
             CUSTOM_AOD_IMAGE_ENABLED_KEY -> {
-                aodImageEnabled = TunerService.parseIntegerSwitch(newValue, false)
-                        && customClockEnabled
+                aodImageSetting = TunerService.parseIntegerSwitch(newValue, false)
             }
         }
+        updateVisibilityWhileDozing()
+    }
+
+    private fun updateVisibilityWhileDozing() {
+        val imageView = aodImageView ?: return
+        val show = aodImageEnabled && imageLoaded
+        if (isDozing && show != (imageView.visibility == View.VISIBLE)) updateAodImageView()
     }
 
     private fun startBurnInProtection() {
