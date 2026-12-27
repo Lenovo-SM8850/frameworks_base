@@ -80,6 +80,7 @@ import com.android.internal.graphics.ColorUtils
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.keyboard.shortcut.ui.composable.hasCompactWindowSize
 import com.android.systemui.qs.shared.style.GlassDialogs
+import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.qs.shared.style.LiquidGlassTune
 import com.android.systemui.qs.shared.style.liquidGlassOn
 import com.android.systemui.res.R
@@ -222,6 +223,7 @@ fun SystemUIDialogFactory.createBottomSheet(
                         if (isBlurSupported) {
                             Modifier.drawBehind {
                                 drawable.apply {
+                                    setMaterial(LiquidGlassShade.tintedBlurMaterial(dialog.context))
                                     setBlurRadius(bottomsheetBlurRadius.roundToPx())
                                     setCornerRadius(cornerRadius.toPx())
                                 }

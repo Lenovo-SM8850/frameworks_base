@@ -3724,6 +3724,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                     return;
                 }
                 mBlurDrawable = root.createBackgroundBlurDrawable();
+                mBlurDrawable.setMaterial(LiquidGlassShade.tintedBlurMaterial(mContext));
                 mBlurDrawable.setBlurRadius(mBlurRadius);
                 View blurView = new View(container.getContext());
                 mDimDrawable = new ColorDrawable(Color.BLACK);

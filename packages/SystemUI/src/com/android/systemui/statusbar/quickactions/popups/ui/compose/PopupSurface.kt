@@ -113,7 +113,7 @@ private fun Modifier.plainBlurBehind(
                 else -> 0f
             }
         blur.setVisible(true, false)
-        blur.setMaterial(PLAIN_BLUR)
+        blur.setMaterial(BackgroundBlurDrawable.MATERIAL_PLAIN)
         blur.setColor(overlayColor)
         blur.alpha = (glassAlpha().coerceIn(0f, 1f) * 255).roundToInt()
         blur.setBlurRadius(radius.toPx().toInt())
@@ -181,8 +181,6 @@ fun PopupSurface(
         CompositionLocalProvider(LocalContentColor provides Color.White) { body() }
     }
 }
-
-private const val PLAIN_BLUR = -1
 
 private fun atLeastAlpha(color: Int, alpha: Int): Int =
     if ((color ushr 24) >= alpha) color else (color and 0x00FFFFFF) or (alpha shl 24)

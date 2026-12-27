@@ -59,7 +59,9 @@ public final class BackgroundBlurDrawable extends Drawable {
     private static final String TAG = BackgroundBlurDrawable.class.getSimpleName();
     private static final boolean DEBUG = Log.isLoggable(TAG, Log.DEBUG);
 
-    /** The region is blurred and nothing else. */
+    /** The region is blurred and nothing else, also while Liquid Glass is on. */
+    public static final int MATERIAL_PLAIN = -1;
+    /** The region is blurred, or glass of the style that is set while Liquid Glass is on. */
     public static final int MATERIAL_NONE = 0;
     /** ColorOS glass of a tile that is off, in the dark theme. */
     public static final int MATERIAL_TILE_DARK = 1;
@@ -205,7 +207,7 @@ public final class BackgroundBlurDrawable extends Drawable {
 
     /**
      * Sets the glass the region is drawn with by SurfaceFlinger, one of the {@code MATERIAL_*}
-     * values. {@link #MATERIAL_NONE} is the plain blur, which is what a region has by default.
+     * values. {@link #MATERIAL_NONE} is what a region has by default.
      */
     public void setMaterial(int material) {
         if (mMaterial != material) {
