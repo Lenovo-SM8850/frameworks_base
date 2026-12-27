@@ -205,7 +205,7 @@ fun StatusBarPopup(
     val cardLayout = rememberIslandCardLayout()
     // Room in the window for a card to move aside in before it is cut off.
     val swipeRoom =
-        if (stacked || sideEdge != null) {
+        if (sideEdge != null) {
             0.dp
         } else {
             val screen = LocalConfiguration.current.screenWidthDp.dp
@@ -777,6 +777,7 @@ fun StatusBarPopup(
                         IslandCardStack(
                             chips = stackedChips,
                             isVisible = isVisible,
+                            swipeRoom = swipeRoom,
                             onTopCardHeight = { stackTopCardHeight = it },
                             onCardUsed = onCardUsed,
                         )

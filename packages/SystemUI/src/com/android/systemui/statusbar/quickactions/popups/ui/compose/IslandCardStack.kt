@@ -6,8 +6,10 @@
 package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -16,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -42,25 +45,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.zIndex
 import com.android.systemui.statusbar.quickactions.popups.shared.model.PopupContentModel
 import com.android.systemui.statusbar.quickactions.popups.shared.model.QuickActionChipId
 import com.android.systemui.statusbar.quickactions.popups.shared.model.QuickActionChipModel
 import kotlin.math.abs
 import kotlin.math.sign
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -94,6 +106,7 @@ internal fun islandCardStack(
 internal fun IslandCardStack(
     chips: List<QuickActionChipModel.PopupChip>,
     isVisible: Boolean,
+    swipeRoom: Dp,
     onTopCardHeight: (Float) -> Unit,
     onCardUsed: (QuickActionChipModel.PopupChip) -> Unit,
 ) {
@@ -126,7 +139,10 @@ internal fun IslandCardStack(
         modifier =
             Modifier.width(cardWidth)
                 .heightIn(max = maxHeight)
+                // The scroll clips its content, so it takes in the room the cards are swiped into.
+                .overhang(swipeRoom)
                 .verticalScroll(scroll)
+                .padding(horizontal = swipeRoom)
     ) {
         rendered.forEachIndexed { index, id ->
             key(id) {
@@ -138,6 +154,7 @@ internal fun IslandCardStack(
                         entering = id !in openedWith,
                         present = id in liveIds,
                         stackVisible = isVisible,
+                        scroll = scroll,
                         onTopCardHeight = if (index == 0) onTopCardHeight else null,
                         onRemoved = { rendered.remove(id) },
                         onUsed = { onCardUsed(chip) },
@@ -156,6 +173,30 @@ internal fun IslandCardStack(
     }
 }
 
+/** Lays out the content [room] wider on both sides without taking more space for it. */
+private fun Modifier.overhang(room: Dp): Modifier = layout { measurable, constraints ->
+    val extra = room.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = extra * 2))
+    layout(placeable.width - extra * 2, placeable.height) { placeable.place(-extra, 0) }
+}
+
+/** Rounds the edge at which the stack cuts a card off, like the glass behind it. */
+private fun Modifier.roundCut(part: () -> Offset?): Modifier = drawWithCache {
+    val path = Path()
+    val corner = CornerRadius(StackCutCorner.toPx())
+    onDrawWithContent {
+        val top = part()?.x?.coerceAtLeast(0f) ?: 0f
+        val bottom = part()?.y?.coerceAtMost(size.height) ?: size.height
+        if (top <= 0f && bottom >= size.height) {
+            drawContent()
+        } else if (bottom - top >= 1f) {
+            path.reset()
+            path.addRoundRect(RoundRect(0f, top, size.width, bottom, corner))
+            clipPath(path) { this@onDrawWithContent.drawContent() }
+        }
+    }
+}
+
 @Composable
 private fun StackedCard(
     chip: QuickActionChipModel.PopupChip,
@@ -163,6 +204,7 @@ private fun StackedCard(
     entering: Boolean,
     present: Boolean,
     stackVisible: Boolean,
+    scroll: ScrollState,
     onTopCardHeight: ((Float) -> Unit)?,
     onRemoved: () -> Unit,
     onDismiss: () -> Unit,
@@ -192,6 +234,16 @@ private fun StackedCard(
     val interactive by rememberUpdatedState(stackVisible && present)
     val cardAlpha = remember { { (open.value * 1.6f).coerceAtMost(1f) * swipe.alpha } }
     val parentGlassAlpha = LocalIslandGlassAlpha.current
+    // The part of the card inside the stack, in the pixels of the card.
+    val visiblePart = remember(scroll) {
+        {
+            val f = open.value
+            val scale = StackTuckedScale + (1f - StackTuckedScale) * f
+            val top = topInStack * f - scroll.value
+            if (scroll.viewportSize <= 0) null
+            else Offset(-top / scale, (scroll.viewportSize - top) / scale)
+        }
+    }
 
     AnimatedVisibility(
         visibleState = visibleState,
@@ -206,6 +258,17 @@ private fun StackedCard(
                 fadeOut(tween(160)) +
                 scaleOut(tween(260, easing = CosCardEase), targetScale = 0.92f),
     ) {
+        // The window blur does not fade with the content of a card that comes or goes.
+        val presence by
+            transition.animateFloat(
+                transitionSpec = {
+                    if (targetState == EnterExitState.Visible) tween(220, delayMillis = 80)
+                    else tween(160)
+                },
+                label = "island card presence",
+            ) {
+                if (it == EnterExitState.Visible) 1f else 0f
+            }
         Box(
             modifier =
                 Modifier.fillMaxWidth()
@@ -220,6 +283,7 @@ private fun StackedCard(
                         transformOrigin = TransformOrigin(0.5f, 0f)
                         alpha = (f * 1.6f).coerceAtMost(1f)
                     }
+                    .roundCut(visiblePart)
                     .then(
                         if (onTopCardHeight != null) {
                             Modifier.onSizeChanged { onTopCardHeight(it.height.toFloat()) }
@@ -230,7 +294,8 @@ private fun StackedCard(
             propagateMinConstraints = true,
         ) {
             CompositionLocalProvider(
-                LocalIslandGlassAlpha provides { parentGlassAlpha() * cardAlpha() }
+                LocalIslandGlassAlpha provides { parentGlassAlpha() * cardAlpha() * presence },
+                LocalIslandCardVisible provides visiblePart,
             ) {
                 Box(Modifier.pointerInput(Unit) {
                     awaitEachGesture {
@@ -253,7 +318,8 @@ private fun StackedCard(
 private val StackSideMargin = 16.dp
 internal val StackMaxWidth = 420.dp
 private val StackGap = 8.dp
-private val StackVerticalClearance = 96.dp
+private val StackVerticalClearance = 72.dp
+private val StackCutCorner = 28.dp
 private val StackMinHeight = 160.dp
 private const val StackTuckedScale = 0.9f
 private const val StackStaggerBaseMs = 90L

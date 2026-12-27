@@ -33,6 +33,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
@@ -59,6 +60,12 @@ import kotlin.math.roundToInt
  */
 internal val LocalIslandGlassAlpha = compositionLocalOf<() -> Float> { { 1f } }
 
+/**
+ * The top and bottom of the part of a card that its stack shows, or null for all of it. The blur
+ * is not clipped with the content, so a card that is scrolled out of the stack ends it by this.
+ */
+internal val LocalIslandCardVisible = compositionLocalOf<() -> Offset?> { { null } }
+
 @Composable
 private fun Modifier.plainBlurBehind(
     shape: Shape,
@@ -69,6 +76,7 @@ private fun Modifier.plainBlurBehind(
     val context = LocalContext.current
     val holder = remember(view) { arrayOfNulls<BackgroundBlurDrawable>(1) }
     val glassAlpha = LocalIslandGlassAlpha.current
+    val visiblePart = LocalIslandCardVisible.current
     // The themed tint must hide what is behind: its text follows the theme, not the app behind.
     val themedTint = MaterialTheme.colorScheme.surfaceContainerHigh.toArgb()
     val themedOverlay = remember(themedTint) { atLeastAlpha(themedTint, 0xCC) }
@@ -112,13 +120,20 @@ private fun Modifier.plainBlurBehind(
                 is Outline.Rounded -> outline.roundRect.topLeftCornerRadius.x
                 else -> 0f
             }
+        val part = visiblePart()
+        val top = part?.x?.coerceAtLeast(0f) ?: 0f
+        val bottom = part?.y?.coerceAtMost(size.height) ?: size.height
+        if (bottom - top < 1f) {
+            blur.setVisible(false, false)
+            return@drawBehind
+        }
         blur.setVisible(true, false)
         blur.setMaterial(PLAIN_BLUR)
         blur.setColor(overlayColor)
         blur.alpha = (glassAlpha().coerceIn(0f, 1f) * 255).roundToInt()
         blur.setBlurRadius(radius.toPx().toInt())
-        blur.setCornerRadius(corner)
-        blur.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+        blur.setCornerRadius(minOf(corner, (bottom - top) / 2f))
+        blur.setBounds(0, top.toInt(), size.width.toInt(), bottom.toInt())
         drawIntoCanvas { blur.draw(it.nativeCanvas) }
     }
 }
