@@ -157,8 +157,10 @@ constructor(
         mWarningTextView = mDialogView.requireViewById(R.id.warning_text)
         mWarningFixButton = mDialogView.requireViewById(R.id.warning_fix_button)
         if (LiquidGlass.isEnabled(mContext)) {
-            // The dialog sits on dark glass: dark system colors, and no opaque footer over it.
+            // The dialog sits on dark glass: dark system colors, and no opaque footer over it. Its
+            // own card has smaller corners than the glass, which would stick out of those.
             mMediaSwitchingController.useSystemColorScheme(mContext)
+            mDialogView.background = null
             mDialogFooter.background = null
         }
 
