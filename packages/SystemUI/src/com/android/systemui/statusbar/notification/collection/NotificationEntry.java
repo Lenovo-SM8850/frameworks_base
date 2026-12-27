@@ -170,6 +170,7 @@ public final class NotificationEntry extends ListEntry {
 
     private int mCachedContrastColor = COLOR_INVALID;
     private int mCachedContrastColorIsFor = COLOR_INVALID;
+    private int mCachedContrastColorIsOn = COLOR_INVALID;
     private InflationTask mRunningTask = null;
     public CharSequence remoteInputTextWhenReset;
     public long lastRemoteInputSent = NOT_LAUNCHED_YET;
@@ -642,12 +643,14 @@ public final class NotificationEntry extends ListEntry {
             int backgroundColor) {
         int rawColor = isLowPriority ? Notification.COLOR_DEFAULT :
                 mSbn.getNotification().color;
-        if (mCachedContrastColorIsFor == rawColor && mCachedContrastColor != COLOR_INVALID) {
+        if (mCachedContrastColorIsFor == rawColor && mCachedContrastColorIsOn == backgroundColor
+                && mCachedContrastColor != COLOR_INVALID) {
             return mCachedContrastColor;
         }
         final int contrasted = ContrastColorUtil.resolveContrastColor(context, rawColor,
                 backgroundColor);
         mCachedContrastColorIsFor = rawColor;
+        mCachedContrastColorIsOn = backgroundColor;
         mCachedContrastColor = contrasted;
         return mCachedContrastColor;
     }

@@ -35,6 +35,8 @@ import com.android.systemui.axion.volume.ui.composable.moto.MotoPanelWidth
 import com.android.systemui.axion.volume.ui.composable.moto.MotoVolumeDialogContent
 import com.android.systemui.axion.volume.ui.viewmodel.*
 import com.android.systemui.dagger.qualifiers.*
+import com.android.systemui.qs.shared.style.GlassTheme
+import com.android.systemui.qs.shared.style.liquidGlassEnabled
 import com.android.systemui.res.R
 import com.android.systemui.volume.Events
 import com.android.systemui.volume.VolumePanelStyle
@@ -134,16 +136,22 @@ class AxionVolumeDialog @Inject constructor(
 
             setContent {
                 val blur by viewModel.isBlurSupported.collectAsStateWithLifecycle()
+                val liquidGlass = liquidGlassEnabled()
                 PlatformTheme {
-                    CompositionLocalProvider(LocalVolumeBlur provides blur) {
-                        Box(
-                            modifier = Modifier.wrapContentSize().padding(12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (isMoto) {
-                                MotoVolumeDialogContent(viewModel, ::onMotoExpandedLayoutChanged)
-                            } else {
-                                AxionVolumeDialogContent(viewModel)
+                    GlassTheme(onGlass = blur && liquidGlass) {
+                        CompositionLocalProvider(LocalVolumeBlur provides blur) {
+                            Box(
+                                modifier = Modifier.wrapContentSize().padding(12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (isMoto) {
+                                    MotoVolumeDialogContent(
+                                        viewModel,
+                                        ::onMotoExpandedLayoutChanged,
+                                    )
+                                } else {
+                                    AxionVolumeDialogContent(viewModel)
+                                }
                             }
                         }
                     }

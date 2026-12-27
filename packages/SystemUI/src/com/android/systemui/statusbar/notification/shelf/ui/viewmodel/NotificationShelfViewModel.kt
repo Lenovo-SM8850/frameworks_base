@@ -55,6 +55,10 @@ constructor(
 
     val isBlurSupported: Flow<Boolean> = windowRootViewBlurInteractor.isTranslucentSupported
 
+    /** Does the shade blur what is behind it? */
+    val isShadeBlurSupported: Flow<Boolean> =
+        windowRootViewBlurInteractor.isShadeBlurCurrentlySupported
+
     /** Can the window blur behind the glass pill? */
     val isGlassBlurAvailable: Flow<Boolean> = windowRootViewBlurInteractor.isBlurCurrentlySupported
 

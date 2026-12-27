@@ -20,6 +20,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.theme.PlatformTheme
+import com.android.systemui.qs.shared.style.GlassTheme
+import com.android.systemui.qs.shared.style.liquidGlassEnabled
 import com.android.systemui.shade.ui.ShadeColors
 import kotlinx.coroutines.flow.StateFlow
 
@@ -44,13 +46,16 @@ internal fun ProvideIslandCardStyle(
     CompositionLocalProvider(LocalIslandCardStyle provides style, content = content)
 }
 
-// Solid black cards always carry light content, whatever the system theme.
+// Solid black cards always carry light content, whatever the system theme, and so do those in the
+// color of the shade while its glass is dark.
 @Composable
 internal fun IslandCardTheme(content: @Composable () -> Unit) {
-    if (LocalIslandCardStyle.current.mode == CARD_STYLE_SOLID_BLACK) {
+    val mode = LocalIslandCardStyle.current.mode
+    val liquidGlass = liquidGlassEnabled()
+    if (mode == CARD_STYLE_SOLID_BLACK) {
         PlatformTheme(isDarkTheme = true, content = content)
     } else {
-        content()
+        GlassTheme(onGlass = liquidGlass && mode == CARD_STYLE_SHADE, content = content)
     }
 }
 

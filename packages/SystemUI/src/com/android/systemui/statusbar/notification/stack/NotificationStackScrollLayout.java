@@ -5682,9 +5682,11 @@ public class NotificationStackScrollLayout
      * Update colors of section headers, shade footer, and empty shade views.
      */
     void updateDecorViews() {
-        final @ColorInt int onSurface = mContext.getColor(
+        // Section headers and the empty shade lie on the glass of the shade, not on a card.
+        final Context colors = NotificationGlass.cardContext(mContext);
+        final @ColorInt int onSurface = colors.getColor(
                 com.android.internal.R.color.materialColorOnSurface);
-        final @ColorInt int onSurfaceVariant = mContext.getColor(
+        final @ColorInt int onSurfaceVariant = colors.getColor(
                 com.android.internal.R.color.materialColorOnSurfaceVariant);
 
         ColorUpdateLogger colorUpdateLogger = ColorUpdateLogger.getInstance();
@@ -5708,6 +5710,11 @@ public class NotificationStackScrollLayout
             }
         }
         post(this::updateDismissBehavior);
+    }
+
+    /** New views come with the colors of the theme, which dark glass does not follow. */
+    private void updateDecorViewsOnDarkGlass() {
+        if (NotificationGlass.cardContext(mContext) != mContext) updateDecorViews();
     }
 
     /**
@@ -5950,6 +5957,7 @@ public class NotificationStackScrollLayout
         }
         mEmptyShadeView = emptyShadeView;
         addView(mEmptyShadeView, index);
+        updateDecorViewsOnDarkGlass();
     }
 
     public boolean isEmptyShadeViewVisible() {
@@ -7497,6 +7505,7 @@ public class NotificationStackScrollLayout
         NotificationGlass.addListener(mContext, mGlassLookListener);
         updateHeaderBlurEnabled();
         updateFooterStyle();
+        updateDecorViewsOnDarkGlass();
     }
 
     @Override

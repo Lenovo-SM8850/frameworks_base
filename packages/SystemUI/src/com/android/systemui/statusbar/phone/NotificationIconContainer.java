@@ -136,12 +136,17 @@ public class NotificationIconContainer extends ViewGroup {
         setWillNotDraw(!(DEBUG || DEBUG_OVERFLOW));
     }
 
-    private void initResources() {
+    /** The context to resolve the colors of the icons from. */
+    protected Context getColorContext() {
+        return getContext();
+    }
+
+    protected void initResources() {
         mDotPadding = getResources().getDimensionPixelSize(R.dimen.overflow_icon_dot_padding);
         int staticDotRadius = getResources().getDimensionPixelSize(R.dimen.overflow_dot_radius);
         mStaticDotDiameter = 2 * staticDotRadius;
 
-        final Context themedContext = new ContextThemeWrapper(getContext(),
+        final Context themedContext = new ContextThemeWrapper(getColorContext(),
                 com.android.internal.R.style.Theme_DeviceDefault_DayNight);
         mThemedTextColorPrimary = Utils.getColorAttr(themedContext,
                 com.android.internal.R.attr.textColorPrimary).getDefaultColor();

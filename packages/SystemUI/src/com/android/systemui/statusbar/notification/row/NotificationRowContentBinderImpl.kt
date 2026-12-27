@@ -44,6 +44,8 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.NotifInflation
 import com.android.systemui.notifications.visualalerts.briefs.domain.NotificationBriefContentExtractor
 import com.android.systemui.notifications.visualalerts.briefs.shared.NotificationBriefs
+import com.android.systemui.qs.shared.style.LiquidGlassShade
+import com.android.systemui.qs.shared.style.NotificationGlass
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.InflationTask
 import com.android.systemui.statusbar.NotificationLockscreenUserManager.REDACTION_TYPE_OTP
@@ -172,7 +174,7 @@ constructor(
         promotedNotificationContentExtractor: PromotedNotificationContentExtractor,
         notificationBriefContentExtractor: NotificationBriefContentExtractor,
     ): InflationProgress {
-        val systemUIContext = row.context
+        val systemUIContext = NotificationGlass.cardContext(row.context)
         val result =
             beginInflationAsync(
                 reInflateFlags = reInflateFlags,
@@ -427,12 +429,24 @@ constructor(
             val sbn: StatusBarNotification = entry.sbn
             // Ensure the ApplicationInfo is updated before a builder is recovered.
             updateApplicationInfo(sbn)
-            val recoveredBuilder = Notification.Builder.recoverBuilder(context, sbn.notification)
+            // The content takes its colors from these contexts, not from the row it goes into.
+            val rowContext = context
+            val contentContext = NotificationGlass.cardContext(rowContext)
+            val isDarkGlass = contentContext !== rowContext
+            val recoveredBuilder =
+                Notification.Builder.recoverBuilder(
+                    if (isDarkGlass) DarkAppsContext(contentContext) else contentContext,
+                    sbn.notification,
+                )
             // In some tests, we want to replace the static badge logic with a fake.
             if (userProfileBadgeProvider != null) {
                 recoveredBuilder.setUserProfileBadgeProvider(userProfileBadgeProvider)
             }
-            var packageContext: Context = sbn.getPackageContext(context)
+            // It is cached with the theme of the system.
+            var packageContext: Context = sbn.getPackageContext(rowContext)
+            if (isDarkGlass) {
+                packageContext = LiquidGlassShade.darkContext(packageContext)
+            }
             if (recoveredBuilder.usesTemplate()) {
                 // For all of our templates, we want it to be RTL
                 packageContext = RtlEnabledContext(packageContext)
@@ -443,7 +457,7 @@ constructor(
                     entry = entry,
                     builder = recoveredBuilder,
                     bindParams = bindParams,
-                    systemUiContext = context,
+                    systemUiContext = contentContext,
                     packageContext = packageContext,
                     row = row,
                     notifLayoutInflaterFactoryProvider = notifLayoutInflaterFactoryProvider,
@@ -463,7 +477,7 @@ constructor(
                 /* result = */ inflationProgress,
                 reInflateFlags,
                 entry,
-                context,
+                contentContext,
                 packageContext,
                 previousSmartReplyState,
                 smartRepliesInflater,
@@ -476,7 +490,7 @@ constructor(
                         payload = it.payload,
                         reinflateFlags = reInflateFlags,
                         entry = entry,
-                        context = context,
+                        context = contentContext,
                         logger = logger,
                     )
                 }
@@ -488,7 +502,7 @@ constructor(
                         payload = viewModel.payload,
                         reinflateFlags = reInflateFlags,
                         entry = entry,
-                        context = context,
+                        context = contentContext,
                         logger = logger,
                     )
                 }
@@ -584,6 +598,18 @@ constructor(
                 applicationInfo.flags = applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
                 return applicationInfo
             }
+        }
+
+        /** The context of an app made from another one does not keep its dark theme. */
+        private class DarkAppsContext(darkContext: Context) : ContextWrapper(darkContext) {
+            override fun createApplicationContext(
+                application: ApplicationInfo,
+                flags: Int,
+            ): Context =
+                // Again one of these, as a public version is recovered from it once more.
+                DarkAppsContext(
+                    LiquidGlassShade.darkContext(super.createApplicationContext(application, flags))
+                )
         }
 
         companion object {

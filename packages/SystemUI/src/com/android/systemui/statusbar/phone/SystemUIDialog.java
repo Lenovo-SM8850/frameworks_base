@@ -57,6 +57,7 @@ import com.android.systemui.animation.DialogTransitionAnimator;
 import com.android.systemui.broadcast.BroadcastDispatcher;
 import com.android.systemui.dagger.qualifiers.Application;
 import com.android.systemui.qs.shared.style.GlassDialogs;
+import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.res.R;
 import com.android.systemui.util.DialogKt;
 import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor;
@@ -262,7 +263,7 @@ public final class SystemUIDialog extends AlertDialog {
             boolean shouldAcsdDismissDialog,
             boolean isTransient,
             boolean isComposable) {
-        super(context, theme);
+        super(LiquidGlassShade.dialogContext(context), theme);
         mContext = context;
         mDialogTransitionAnimator = dialogTransitionAnimator;
         mBlurInteractor = blurInteractor;
@@ -274,7 +275,7 @@ public final class SystemUIDialog extends AlertDialog {
         WindowManager.LayoutParams attrs = getWindow().getAttributes();
         attrs.setTitle(getClass().getSimpleName());
         getWindow().setAttributes(attrs);
-        mLastNightMode = context.getResources().getConfiguration().uiMode
+        mLastNightMode = getContext().getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK;
 
         boolean dismissOnAcsd = shouldAcsdDismissDialog

@@ -34,6 +34,7 @@ import com.android.systemui.common.ui.view.SeekBarWithIconButtonsView.OnSeekBarW
 import com.android.systemui.common.ui.view.SeekBarWithIconButtonsView.OnSeekBarWithIconButtonsChangeListener.ControlUnitType
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.dagger.qualifiers.Main
+import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.res.R
 import com.android.systemui.settings.UserTracker
 import com.android.systemui.shade.ShadeDisplayAware
@@ -88,7 +89,10 @@ constructor(
 
     override fun beforeCreate(dialog: SystemUIDialog, savedInstanceState: Bundle?) {
         dialog.setTitle(R.string.font_scaling_dialog_title)
-        dialog.setView(layoutInflater.inflate(R.layout.font_scaling_dialog, null))
+        val context = LiquidGlassShade.dialogContext(layoutInflater.context)
+        dialog.setView(
+            layoutInflater.cloneInContext(context).inflate(R.layout.font_scaling_dialog, null)
+        )
         dialog.setPositiveButton(
             R.string.quick_settings_done,
             /* onClick = */ null,

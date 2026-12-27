@@ -135,6 +135,7 @@ internal constructor(
 
     private fun applyChangesOnUserSwitched() {
         colorUpdateLogger.logEvent("VCC.applyChangesOnUserSwitched()")
+        NotificationGlass.onUserSwitched()
         if (mReinflateNotificationsOnUserSwitched) {
             updateNotificationsOnDensityOrFontScaleChanged()
             mReinflateNotificationsOnUserSwitched = false

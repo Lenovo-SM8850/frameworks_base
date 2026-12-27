@@ -18,8 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -29,11 +27,11 @@ import com.android.compose.animation.scene.SceneTransitionLayoutState
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.qs.shared.style.LocalGlassBlurAlpha
-import com.android.systemui.qs.shared.style.ShadeLaunchFade
 import com.android.systemui.qs.shared.style.glassBlurRegion
 import com.android.systemui.qs.shared.style.liquidGlassEnabled
 import com.android.systemui.qs.shared.style.rememberColorOsShade
 import com.android.systemui.qs.shared.style.rememberCosShadeGlass
+import com.android.systemui.qs.shared.style.rememberDarkGlass
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shade.rememberShadeBlur
@@ -56,23 +54,21 @@ private val Shades =
 fun CosShadeGlass(state: SceneTransitionLayoutState, isSplitShade: Boolean) {
     if (!rememberCosShadeGlass()) return
     val isColorOs = rememberColorOsShade()
-    val isLight = !isSystemInDarkTheme()
     val visibility = rememberGlassVisibility(state, isColorOs, isSplitShade)
+    val material =
+        if (isSystemInDarkTheme()) BackgroundBlurDrawable.MATERIAL_PANEL_DARK
+        else BackgroundBlurDrawable.MATERIAL_PANEL_LIGHT
     CompositionLocalProvider(LocalGlassBlurAlpha provides visibility) {
         Spacer(
             Modifier.fillMaxSize()
                 .glassBlurRegion(
                     RectangleShape,
-                    material =
-                        if (isLight) BackgroundBlurDrawable.MATERIAL_PANEL_LIGHT
-                        else BackgroundBlurDrawable.MATERIAL_PANEL_DARK,
+                    // Both are dark, the one of the light theme lets a little more through.
+                    material = material,
                     // A full radius at a low alpha leaves a blurred ghost over the app.
                     fadeRadius = true,
                     keepWhenFaded = isColorOs,
                 )
-                .drawBehind {
-                    if (isLight) drawRect(LightVeil, alpha = visibility() * ShadeLaunchFade.alpha)
-                }
         )
     }
 }
@@ -120,7 +116,9 @@ fun ShadeNavigationBarAppearance(
     val isLiquidGlass = liquidGlassEnabled()
     val isBlurred = rememberShadeBlur()
     val isDarkTheme = isSystemInDarkTheme()
+    val isDarkGlass = rememberDarkGlass()
     val isFlat = ShadeColors.isNothingFlatPanel(LocalContext.current)
+    val isLight = !isDarkTheme && !(isDarkGlass && isBlurred && !isFlat)
     val isCovered = !isDualShade || isGlass
     val isShown by remember(state) { derivedStateOf { shadeVisibility(state) { it } > 0.5f } }
     val scrim = ShadeColors.shadePanelScrimBehind(LocalContext.current)
@@ -130,9 +128,9 @@ fun ShadeNavigationBarAppearance(
     val appearance =
         when {
             !isShown -> null
-            isCovered -> !isDarkTheme
-            // The scrim of Liquid Glass has the color of the theme.
-            isBlurred && isLiquidGlass && !isFlat -> !isDarkTheme
+            isCovered -> isLight
+            // The scrim of Liquid Glass has the color of the glass.
+            isBlurred && isLiquidGlass && !isFlat -> isLight
             // Without blur there is no scrim.
             isBlurred && isScrimDark -> false
             else -> null
@@ -170,6 +168,3 @@ private const val BLUR_LEAD = 0.35f
 
 /** Below this a white app under the scrim is too dark for the dark buttons that it asks for. */
 private const val DARK_SCRIM_LUMINANCE = 0.25
-
-/** Lifts the light glass, so that dark text reads over a dark wallpaper too. */
-private val LightVeil = Color(0x59F0F2F7)

@@ -22,6 +22,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.systemui.common.shared.colors.SystemUISliderColors
+import com.android.systemui.cos.CosFeature
+import com.android.systemui.cos.CosFeatures
 import com.android.systemui.gradient.GradientColors
 import com.android.systemui.qs.panels.shared.model.LocalQsGlass
 import com.android.systemui.qs.panels.shared.model.LocalQsGlassTune
@@ -31,7 +33,7 @@ import com.android.systemui.qs.panels.ui.compose.qsStyleSliderColors
 import com.android.systemui.res.R
 import com.android.systemui.shade.ui.ShadeColors
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 
 private val LocalShadeGlass = compositionLocalOf { false }
 
@@ -44,15 +46,22 @@ object ShadeGlassState {
     @JvmStatic
     fun changes(context: Context): Flow<Boolean> {
         val enabled = LiquidGlass.enabled(context)
+        val cosStyle = LiquidGlass.cosStyle(context)
         // The look of the glass counts as a change too.
-        return snapshotFlow { enabled.value to LiquidGlassTune.generation.value }.map { it.first }
+        val looks = snapshotFlow {
+            Triple(enabled.value, LiquidGlassTune.generation.value, cosStyle.value)
+        }
+        return combine(looks, CosFeatures.state(context, CosFeature.Shade)) { look, _ ->
+            look.first
+        }
     }
 }
 
 /**
- * Puts [content] on the Liquid Glass shade while it is on and the shade can blur. The glass follows
- * the theme, see [shadeGlassSurface]. The glass of the tiles is a blur region of the window, which
- * follows neither the alpha nor the clip of the content: [alpha] and [clipBottom] hand it both.
+ * Puts [content] on the glass of the shade while the shade can blur. The glass of ColorOS is dark
+ * in both themes, see [GlassTheme], and the one of iOS follows the theme, see [shadeGlassSurface].
+ * The glass of the tiles is a blur region of the window, which follows neither the alpha nor the
+ * clip of the content: [alpha] and [clipBottom] hand it both.
  */
 @Composable
 fun ShadeGlass(
@@ -64,16 +73,19 @@ fun ShadeGlass(
     val isFlat = ShadeColors.isNothingFlatPanel(LocalContext.current)
     val liquidGlass = liquidGlassEnabled()
     val colorOsShade = rememberColorOsShade()
-    // The ColorOS shade has its own glass.
-    if (!blurSupported || isFlat || !liquidGlass || colorOsShade) {
-        content()
-        return
-    }
-    CompositionLocalProvider(
-        LocalShadeGlass provides true,
-        LocalGlassClipBottom provides clipBottom,
-    ) {
-        GlassFade(alpha, content)
+    val onGlass = blurSupported && !isFlat
+    GlassTheme(onGlass) {
+        // The ColorOS shade has its own glass.
+        if (!onGlass || !liquidGlass || colorOsShade) {
+            content()
+        } else {
+            CompositionLocalProvider(
+                LocalShadeGlass provides true,
+                LocalGlassClipBottom provides clipBottom,
+            ) {
+                GlassFade(alpha, content)
+            }
+        }
     }
 }
 

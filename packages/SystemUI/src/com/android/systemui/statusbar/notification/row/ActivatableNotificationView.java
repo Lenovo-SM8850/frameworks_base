@@ -44,6 +44,7 @@ import com.android.internal.jank.InteractionJankMonitor.Configuration;
 import com.android.systemui.Gefingerpoken;
 import com.android.systemui.common.shared.colors.SurfaceEffectColors;
 import com.android.systemui.dump.util.DumpUtilsKt;
+import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.shade.TouchLogger;
 import com.android.systemui.statusbar.NotificationShelf;
@@ -102,6 +103,8 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
     private float mAppearAnimationFraction = -1.0f;
     private long mAppearAnimationTimeMs = 0L;
     private float mAppearAnimationTranslation;
+    /** The context the colors of the card come from, see {@link NotificationGlass#cardContext}. */
+    protected Context mCardContext;
     protected int mNormalColor;
     protected int mOpaqueColor;
     private long mLastActionUpTimeNs;
@@ -165,19 +168,22 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
     }
 
     protected void updateColors() {
+        // An opaque card, such as on the lock screen without blur, has the same content.
+        mCardContext = NotificationGlass.cardContext(getContext());
+        if (mBackgroundNormal != null) mBackgroundNormal.setCardContext(mCardContext);
         if (usesTransparentBackground()) {
-            mNormalColor = SurfaceEffectColors.surfaceEffect1(getContext());
-            mOpaqueColor = mContext.getColor(
+            mNormalColor = SurfaceEffectColors.surfaceEffect1(mCardContext);
+            mOpaqueColor = mCardContext.getColor(
                     com.android.internal.R.color.materialColorSurfaceContainer);
         } else {
-            mNormalColor = mContext.getColor(
+            mNormalColor = mCardContext.getColor(
                     com.android.internal.R.color.materialColorSurfaceContainerHigh);
-            mOpaqueColor = mContext.getColor(
+            mOpaqueColor = mCardContext.getColor(
                     com.android.internal.R.color.materialColorSurfaceContainer);
         }
-        mTintedRippleColor = mContext.getColor(
+        mTintedRippleColor = mCardContext.getColor(
                 R.color.notification_ripple_tinted_color);
-        mNormalRippleColor = mContext.getColor(
+        mNormalRippleColor = mCardContext.getColor(
                 R.color.notification_ripple_untinted_color);
     }
 
@@ -213,6 +219,7 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
     protected void onFinishInflate() {
         super.onFinishInflate();
         mBackgroundNormal = findViewById(R.id.backgroundNormal);
+        mBackgroundNormal.setCardContext(mCardContext);
         mFakeShadow = findViewById(R.id.fake_shadow);
         mShadowHidden = mFakeShadow.getVisibility() != VISIBLE;
         initBackground();
@@ -400,7 +407,12 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
 
     /** Draws the background anew after the look of Liquid Glass has changed. */
     public void updateGlass() {
-        if (mBackgroundNormal != null) mBackgroundNormal.updateGlass();
+        if (mBackgroundNormal == null) return;
+        // The glass can have become dark in the light theme, or follow the theme again.
+        updateColors();
+        initBackground();
+        updateBackgroundTint();
+        mBackgroundNormal.updateGlass();
     }
 
     protected void setShouldBlurBehind() {

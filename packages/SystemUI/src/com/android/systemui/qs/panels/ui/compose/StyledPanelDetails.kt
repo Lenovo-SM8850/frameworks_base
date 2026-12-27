@@ -15,7 +15,6 @@ import android.hardware.display.NightDisplayListener
 import android.os.PowerManager
 import android.os.UserHandle
 import android.provider.Settings
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +45,7 @@ import com.android.compose.dialog.AlertDialogContent
 import com.android.systemui.animation.Expandable
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.plugins.ActivityStarter
+import com.android.systemui.qs.shared.style.rememberSystemDarkTheme
 import com.android.systemui.res.R
 import com.android.systemui.shade.domain.interactor.ShadeDialogContextInteractor
 import com.android.systemui.statusbar.phone.SystemUIDialog
@@ -208,7 +208,7 @@ private fun BrightnessDetails() {
         }
         DetailToggle(
             label = stringResource(R.string.quick_settings_ui_mode_night_label),
-            checked = isSystemInDarkTheme(),
+            checked = rememberSystemDarkTheme(),
             enabled = !powerSave,
             onChange = { uiModeManager?.setNightModeActivated(it) },
         )

@@ -86,6 +86,7 @@ import com.android.systemui.dagger.qualifiers.Background;
 import com.android.systemui.dagger.qualifiers.Main;
 import com.android.systemui.plugins.ActivityStarter;
 import com.android.systemui.qs.footer.domain.model.SecurityButtonConfig;
+import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.res.R;
 import com.android.systemui.security.data.model.SecurityModel;
 import com.android.systemui.settings.UserTracker;
@@ -489,9 +490,9 @@ public class QSSecurityFooterUtils implements DialogInterface.OnClickListener {
             } else {
                 themedContext = null;
             }
-            final View dialogView = createDialogView(
+            final View dialogView = createDialogView(LiquidGlassShade.dialogContext(
                     Flags.qsSecurityDialogUseThemedContext() ? themedContext : quickSettingsContext
-            );
+            ));
             mMainHandler.post(() -> {
                 mDialog = mSystemUIDialogFactory.create(
                     new DialogDelegate<>() {

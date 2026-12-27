@@ -5,16 +5,29 @@
 
 package com.android.systemui.qs.shared.style
 
+import android.app.ActivityManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
+import android.view.ContextThemeWrapper
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import com.android.compose.theme.PlatformTheme
 import com.android.systemui.cos.CosFeature
 import com.android.systemui.cos.CosFeatures
 import com.android.systemui.cos.rememberCosFeature
@@ -104,12 +117,125 @@ object LiquidGlassShade {
         isColorOsShade(context) ||
             (LiquidGlass.isEnabled(context) && CosFeatures.isOn(context, CosFeature.Shade))
 
+    /**
+     * Whether the glass is dark in the light theme too, with light content on it. The glass of
+     * ColorOS is, the one of iOS follows the theme.
+     */
+    @JvmStatic
+    fun isDarkGlass(context: Context): Boolean =
+        isCosStyle(context) ||
+            (LiquidGlass.isEnabled(context) && LiquidGlass.cosStyle(context).value)
+
+    /**
+     * The context to resolve the colors of what lies on glass from: [context] itself, or one with
+     * the dark theme for [isDarkGlass]. It keeps the theme and the window of [context].
+     */
+    @JvmStatic
+    fun glassContext(context: Context): Context =
+        if (isDarkGlass(context)) darkContext(context) else context
+
+    /** [context] with the dark theme. */
+    @JvmStatic
+    fun darkContext(context: Context): Context {
+        val isNight = context.resources.configuration.isNightModeActive
+        return if (isNight) context else keptDarkContext(context)
+    }
+
+    /**
+     * [context] with the dark theme, also when the theme changes later: for what holds on to its
+     * context, as views and dialogs do.
+     */
+    @JvmStatic
+    fun keptDarkContext(context: Context): Context {
+        val uiMode = context.resources.configuration.uiMode
+        // Only the theme, so that every other change of the configuration still gets through.
+        val override = Configuration()
+        override.uiMode =
+            (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+        return ContextThemeWrapper(context, context.themeResId).apply {
+            applyOverrideConfiguration(override)
+        }
+    }
+
+    /** The context for the content of a dialog, whose card is glass while Liquid Glass is on. */
+    @JvmStatic
+    fun dialogContext(context: Context): Context =
+        if (LiquidGlass.isEnabled(context) && isDarkGlass(context)) keptDarkContext(context)
+        else context
+
     /** Dual tone shade: Liquid Glass, the switch on, off under the ColorOS panel. */
     @JvmStatic
     fun isDualToneShade(context: Context): Boolean =
         LiquidGlass.isEnabled(context) &&
             LiquidGlass.dualTone(context).value &&
             !colorOsPanel(context).value
+}
+
+/** [LiquidGlassShade.isDarkGlass] for composables. */
+@Composable
+fun rememberDarkGlass(): Boolean {
+    // Read them all on every composition: skipping one behind && or || moves the slots of the rest.
+    val cosShade = rememberCosFeature(CosFeature.Shade)
+    val colorOsShade = rememberColorOsShade()
+    val liquidGlass = liquidGlassEnabled()
+    val cosStyle = liquidGlassCosStyle()
+    return colorOsShade || (liquidGlass && (cosShade || cosStyle))
+}
+
+/** Gives [content] the dark theme while it lies on glass that is dark in both themes. */
+@Composable
+fun GlassTheme(onGlass: Boolean = true, content: @Composable () -> Unit) {
+    val isDarkGlass = rememberDarkGlass()
+    if (!onGlass || !isDarkGlass) {
+        content()
+        return
+    }
+    // In the dark theme as well: a change of the theme would recreate the content otherwise.
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val dark = remember(context, configuration) { LiquidGlassShade.keptDarkContext(context) }
+    val darkConfiguration =
+        remember(configuration) {
+            Configuration(configuration).apply {
+                uiMode =
+                    (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                        Configuration.UI_MODE_NIGHT_YES
+            }
+        }
+    CompositionLocalProvider(
+        LocalContext provides dark,
+        LocalConfiguration provides darkConfiguration,
+    ) {
+        PlatformTheme(isDarkTheme = true, content = content)
+    }
+}
+
+/**
+ * Whether the dark theme is on, for the controls that show or switch it. isSystemInDarkTheme() is
+ * about the content around, which [GlassTheme] keeps dark.
+ */
+@Composable
+fun rememberSystemDarkTheme(): Boolean {
+    val context = LocalContext.current.applicationContext
+    var isDark by
+        remember(context) { mutableStateOf(context.resources.configuration.isNightModeActive) }
+    DisposableEffect(context) {
+        val receiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(receiverContext: Context, intent: Intent) {
+                    // The resources of the app can still have the last theme here.
+                    isDark = ActivityManager.getService().configuration.isNightModeActive
+                }
+            }
+        context.registerReceiver(
+            receiver,
+            IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED),
+            Context.RECEIVER_NOT_EXPORTED,
+        )
+        isDark = context.resources.configuration.isNightModeActive
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    return isDark
 }
 
 /** [LiquidGlassShade.isColorOsShade] for composables. */

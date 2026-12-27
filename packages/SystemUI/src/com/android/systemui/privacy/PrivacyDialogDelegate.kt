@@ -29,6 +29,7 @@ import android.view.WindowInsets
 import android.widget.ImageView
 import android.widget.TextView
 import com.android.settingslib.Utils
+import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.phone.SystemUIDialog
 import dagger.assisted.Assisted
@@ -49,12 +50,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 class PrivacyDialogDelegate
 @AssistedInject
 constructor(
-    @Assisted private val context: Context,
+    @Assisted context: Context,
     @Assisted private val list: List<PrivacyElement>,
     @Assisted activityStarter: (String, Int, CharSequence?, Intent?) -> Unit,
     private val systemUIDialogFactory: SystemUIDialog.Factory,
 ) : SystemUIDialog.Delegate {
 
+    private val context: Context = LiquidGlassShade.dialogContext(context)
     private val dismissListeners = mutableListOf<WeakReference<OnDialogDismissed>>()
     private val dismissed = AtomicBoolean(false)
 

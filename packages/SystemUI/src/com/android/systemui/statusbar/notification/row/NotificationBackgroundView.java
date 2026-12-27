@@ -23,7 +23,6 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
@@ -133,6 +132,10 @@ public class NotificationBackgroundView extends View implements Dumpable,
     // Liquid Glass
     private boolean mHeadsUpGlass;
     private boolean mGlassCard;
+    // The context that the colors of the card come from.
+    private Context mCardContext;
+    // Whether the tint is the plain see-through color of a card.
+    private boolean mSeeThroughTint;
     private boolean mGlassBlurAvailable = true;
     private int mHeadsUpMaterial = BackgroundBlurDrawable.MATERIAL_NONE;
     private final RectF mGlassBounds = new RectF();
@@ -266,15 +269,14 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private boolean isGlassCard() {
         return mIsBlurSupported
                 && mGlassBlurAvailable
-                && mTintColor == SurfaceEffectColors.surfaceEffect1(getContext())
+                && mSeeThroughTint
                 && (mHeadsUpGlass || LiquidGlassShade.ownsShade(getContext()));
     }
 
     /** Whether the card is a plain see-through card resting in the shade, over its blur. */
     boolean hasShadeGlass() {
         return mIsBlurSupported && mGlassBlurAvailable && !mHeadsUpGlass && !mBlurHiddenInShelf
-                && !mExpandAnimationRunning
-                && mTintColor == SurfaceEffectColors.surfaceEffect1(getContext());
+                && !mExpandAnimationRunning && mSeeThroughTint;
     }
 
     /** Without window blur the card keeps its own color, as there is nothing to frost. */
@@ -690,19 +692,25 @@ public class NotificationBackgroundView extends View implements Dumpable,
         return layer;
     }
 
+    /** Sets the context that the colors of the card come from. */
+    void setCardContext(Context cardContext) {
+        mCardContext = cardContext;
+    }
+
     public void setTint(int tintColor) {
+        if (mCardContext == null) mCardContext = NotificationGlass.cardContext(getContext());
         Drawable baseLayer = getBaseBackgroundLayer();
         mTintColor = tintColor;
+        mSeeThroughTint = tintColor == SurfaceEffectColors.surfaceEffect1(mCardContext);
         mGlassCard = isGlassCard();
         if (mIsBlurSupported) {
             final int color;
             if (!mGlassCard) {
                 color = tintColor;
             } else if (mHeadsUpMaterial != BackgroundBlurDrawable.MATERIAL_NONE) {
-                // The material frosts the card itself.
-                color = Color.TRANSPARENT;
+                color = NotificationGlass.headsUpFill(getContext());
             } else {
-                color = NotificationGlass.surface(getContext(),
+                color = NotificationGlass.surface(getContext(), mCardContext,
                         mHeadsUpGlass || mShouldBlurBehind);
             }
             ((GradientDrawable) baseLayer.mutate()).setColor(color);

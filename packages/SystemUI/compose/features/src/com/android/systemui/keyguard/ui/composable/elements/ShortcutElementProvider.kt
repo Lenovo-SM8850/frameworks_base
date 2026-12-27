@@ -96,6 +96,7 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenEl
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys.Shortcuts
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementProvider
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope
+import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.qs.shared.style.LockscreenGlass
 import com.android.systemui.qs.shared.style.liquidGlassEnabled
 import com.android.systemui.qs.shared.style.liquidGlassRim
@@ -403,8 +404,9 @@ constructor(
             val isBlurSupported by
                 windowRootViewBlurInteractor.isBlurCurrentlySupported.collectAsStateWithLifecycle()
             if (showsGlass(viewModel)) {
+                val glassContext = LiquidGlassShade.glassContext(LocalContext.current)
                 return this.background(
-                        color = Color(LockscreenGlass.surface(LocalContext.current)),
+                        color = Color(LockscreenGlass.surface(glassContext)),
                         shape = CircleShape,
                     )
                     .liquidGlassRim(CircleShape)

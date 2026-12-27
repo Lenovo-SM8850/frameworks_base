@@ -44,7 +44,6 @@ import com.android.systemui.animation.ShadeInterpolation;
 import com.android.systemui.dump.util.DumpUtilsKt;
 import com.android.systemui.qs.shared.style.LiquidGlass;
 import com.android.systemui.qs.shared.style.LiquidGlassShade;
-import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.notification.shared.DualShadePinnedHunFix;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
@@ -151,7 +150,13 @@ public class NotificationShelf extends ActivatableNotificationView {
     @Override
     public void setIsBlurSupported(boolean isBlurSupported) {
         super.setIsBlurSupported(isBlurSupported);
-        NotificationGlass.setBlurSupported(isBlurSupported);
+    }
+
+    @Override
+    protected void updateColors() {
+        super.updateColors();
+        // Not there yet in the constructor.
+        if (mShelfIcons != null) mShelfIcons.updateColors();
     }
 
     @Override

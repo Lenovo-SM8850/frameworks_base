@@ -26,6 +26,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.ImageView
 import com.android.internal.widget.DialogTitle
+import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.phone.SystemUIDialog
 import dagger.assisted.Assisted
@@ -58,7 +59,11 @@ constructor(
             WindowManager.LayoutParams.SYSTEM_FLAG_HIDE_NON_SYSTEM_OVERLAY_WINDOWS
         )
 
-        val customTitleView = layoutInflater.inflate(R.layout.sensor_use_started_title, null)
+        val titleContext = LiquidGlassShade.dialogContext(layoutInflater.context)
+        val customTitleView =
+            layoutInflater
+                .cloneInContext(titleContext)
+                .inflate(R.layout.sensor_use_started_title, null)
         customTitleView
             .requireViewById<DialogTitle>(R.id.sensor_use_started_title_message)
             .setText(
