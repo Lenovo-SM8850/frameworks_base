@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.android.compose.animation.Expandable
 import com.android.compose.animation.scene.ContentScope
@@ -145,6 +147,12 @@ private fun ModularQsToolbar(
                     color = ModularQsColors.onPanel(),
                     style = MaterialTheme.typography.headlineSmall,
                     maxLines = 1,
+                    // Narrow panels leave little room beside the buttons.
+                    autoSize =
+                        TextAutoSize.StepBased(
+                            minFontSize = 14.sp,
+                            maxFontSize = MaterialTheme.typography.headlineSmall.fontSize,
+                        ),
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
