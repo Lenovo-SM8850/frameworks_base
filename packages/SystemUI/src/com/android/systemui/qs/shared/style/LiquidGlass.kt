@@ -5,6 +5,8 @@
 
 package com.android.systemui.qs.shared.style
 
+import android.app.ActivityManager
+import android.app.UserSwitchObserver
 import android.content.Context
 import android.content.res.Resources
 import android.graphics.BlurMaskFilter
@@ -93,6 +95,31 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Rereads the settings of Liquid Glass, which every user has their own of. */
+internal object LiquidGlassUser {
+    private val handler = Handler(Looper.getMainLooper())
+    private val readers = mutableListOf<() -> Unit>()
+
+    /** Runs [read] on the main thread after each switch to another user. */
+    @Synchronized
+    fun onSwitch(read: () -> Unit) {
+        if (readers.isEmpty()) {
+            ActivityManager.getService()
+                .registerUserSwitchObserver(
+                    object : UserSwitchObserver() {
+                        override fun onUserSwitchComplete(newUserId: Int) {
+                            handler.post { rereadAll() }
+                        }
+                    },
+                    "LiquidGlass",
+                )
+        }
+        readers += read
+    }
+
+    @Synchronized private fun rereadAll() = readers.forEach { it() }
+}
+
 object LiquidGlass {
     private const val SETTING = "liquid_glass"
     private const val STYLE_SETTING = "liquid_glass_style"
@@ -117,7 +144,9 @@ object LiquidGlass {
                                 UserHandle.USER_CURRENT,
                             ) == 1
                         }
-                        val value = mutableStateOf(read())
+                        val value = mutableStateOf(false)
+                        LiquidGlassUser.onSwitch { value.value = read() }
+                        value.value = read()
                         resolver.registerContentObserver(
                             Settings.Secure.getUriFor(DUAL_TONE_SETTING),
                             false,
@@ -146,7 +175,9 @@ object LiquidGlass {
                                 UserHandle.USER_CURRENT,
                             ) == 1
                         }
-                        val value = mutableStateOf(read())
+                        val value = mutableStateOf(false)
+                        LiquidGlassUser.onSwitch { value.value = read() }
+                        value.value = read()
                         resolver.registerContentObserver(
                             Settings.Secure.getUriFor(STYLE_SETTING),
                             false,
@@ -176,7 +207,9 @@ object LiquidGlass {
                                     context.applicationContext
                                 )
                         }
-                        val value = mutableStateOf(read())
+                        val value = mutableStateOf(false)
+                        LiquidGlassUser.onSwitch { value.value = read() }
+                        value.value = read()
                         LiquidGlassTune.start(context.applicationContext)
                         val observer =
                             object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -552,6 +585,10 @@ object LiquidGlassTune {
         if (userResolver != null) return
         val resolver = context.contentResolver
         userResolver = resolver
+        LiquidGlassUser.onSwitch {
+            readUser(resolver)
+            generation.value++
+        }
         readUser(resolver)
         val observer =
             object : ContentObserver(handler) {

@@ -62,6 +62,7 @@ object LiquidGlassShade {
                             },
                             UserHandle.USER_ALL,
                         )
+                        LiquidGlassUser.onSwitch { value.value = read() }
                         value.also { colorOsPanelState = it }
                     }
             }
