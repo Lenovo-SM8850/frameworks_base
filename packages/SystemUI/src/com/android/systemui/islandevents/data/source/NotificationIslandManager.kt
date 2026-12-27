@@ -226,7 +226,9 @@ constructor(
                     val isCountDown = extras.getBoolean("android.chronometerCountDown", false)
 
                     val isStopwatch = hasStopwatchIntent || channelId.contains("stopwatch") || hasLap
-                    val isTimer = !isStopwatch && (
+                    // Ringing alarms and expired timers share the "Firing" channel.
+                    val isAlarm = DeskClockActions.SET_ALARM_STATE in actionIntents
+                    val isTimer = !isStopwatch && !isAlarm && (
                         hasTimerIntent ||
                             channelId.contains("timer") ||
                             channelId.contains("firing") ||
@@ -984,6 +986,7 @@ constructor(
         const val RESET_STOPWATCH = PREFIX + "RESET_STOPWATCH"
         const val LAP_STOPWATCH = PREFIX + "LAP_STOPWATCH"
         const val SHOW_STOPWATCH = PREFIX + "SHOW_STOPWATCH"
+        const val SET_ALARM_STATE = PREFIX + "SET_INSTANCE_STATE"
         const val ALARM_SNOOZE = "com.android.deskclock.ALARM_SNOOZE"
         const val ALARM_DISMISS = "com.android.deskclock.ALARM_DISMISS"
     }

@@ -103,9 +103,18 @@ object DeskClockActions {
     const val RESET_STOPWATCH = PREFIX + "RESET_STOPWATCH"
     const val LAP_STOPWATCH = PREFIX + "LAP_STOPWATCH"
     const val SHOW_STOPWATCH = PREFIX + "SHOW_STOPWATCH"
+    /** Moves an alarm from one state to another; the states are in the category. */
+    const val SET_ALARM_STATE = PREFIX + "SET_INSTANCE_STATE"
     const val ALARM_SNOOZE = "com.android.deskclock.ALARM_SNOOZE"
     const val ALARM_DISMISS = "com.android.deskclock.ALARM_DISMISS"
 }
+
+private val ALARM_ACTIONS =
+    setOf(
+        DeskClockActions.SET_ALARM_STATE,
+        DeskClockActions.ALARM_SNOOZE,
+        DeskClockActions.ALARM_DISMISS,
+    )
 
 private val STOPWATCH_ACTIONS =
     setOf(
@@ -185,13 +194,11 @@ fun NotificationEntry.parseClockNotification(context: Context): ClockNotificatio
 
     val kind =
         when {
+            // Ringing alarms and expired timers share the "Firing" channel.
+            actionIntents.any { it in ALARM_ACTIONS } -> ClockNotificationKind.ALARM
             isStopwatch -> ClockNotificationKind.STOPWATCH
             isTimer -> ClockNotificationKind.TIMER
-            isAlarmCategory ||
-                actionIntents.any {
-                    it == DeskClockActions.ALARM_SNOOZE || it == DeskClockActions.ALARM_DISMISS
-                } ||
-                channelId.contains("alarm") -> ClockNotificationKind.ALARM
+            isAlarmCategory || channelId.contains("alarm") -> ClockNotificationKind.ALARM
             else -> return null
         }
 

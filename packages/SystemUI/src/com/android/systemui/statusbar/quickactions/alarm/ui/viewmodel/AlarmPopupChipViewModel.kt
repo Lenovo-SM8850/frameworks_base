@@ -41,6 +41,7 @@ import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.android.systemui.statusbar.policy.NextAlarmController
 import com.android.systemui.statusbar.quickactions.alarm.shared.model.AlarmPopupModel
 import com.android.systemui.statusbar.quickactions.popups.shared.ClockNotificationKind
+import com.android.systemui.statusbar.quickactions.popups.shared.DeskClockActions
 import com.android.systemui.statusbar.quickactions.popups.shared.parseClockNotification
 import com.android.systemui.statusbar.quickactions.popups.shared.toActivityLaunchAction
 import com.android.systemui.statusbar.quickactions.popups.ui.viewmodel.StatusBarPopupChipViewModel
@@ -80,14 +81,19 @@ constructor(
         callbackFlow<AlarmPopupState> {
                 var nextAlarm: AlarmManager.AlarmClockInfo? = null
                 fun emitState() {
+                    val candidates =
+                        notifCollection.allNotifs.filter {
+                            lockscreenUserManager.isCurrentProfile(it.sbn.userId) &&
+                                it.isAlarmCandidate(context)
+                        }
                     trySend(
                         AlarmPopupState(
                             nextAlarm = nextAlarm,
+                            // A ringing alarm goes before one that is only coming up.
                             activeNotification =
-                                notifCollection.allNotifs.firstOrNull {
-                                    lockscreenUserManager.isCurrentProfile(it.sbn.userId) &&
-                                        it.isAlarmCandidate(context)
-                                },
+                                candidates.firstOrNull {
+                                    it.sbn.notification.alarmPopupActions().snooze != null
+                                } ?: candidates.firstOrNull(),
                         )
                     )
                 }
@@ -148,17 +154,27 @@ constructor(
         if (alarm == null && activeNotification == null) {
             return QuickActionChipModel.Hidden(QuickActionChipId.Alarm)
         }
+        val alarmActions = activeNotification?.sbn?.notification?.alarmPopupActions()
+        val isRinging = alarmActions?.snooze != null
+        // The next alarm is already a later one while an alarm rings.
+        val alarmTimeMs =
+            if (isRinging) {
+                activeNotification?.sbn?.run {
+                    notification.getWhen().takeIf { it > 0L } ?: postTime
+                }
+            } else {
+                alarm?.triggerTime
+            }
 
         val chipTimeText =
-            alarm?.let { formatAlarmTime(it.triggerTime, skeleton = chipSkeleton()) }
+            alarmTimeMs?.let { formatAlarmTime(it, skeleton = chipSkeleton()) }
                 ?: activeNotification?.notificationText().orEmpty().ifBlank {
                     context.getString(R.string.dynamic_island_alarm_active_title)
                 }
         val fullTimeText =
-            alarm?.let { formatAlarmTime(it.triggerTime, skeleton = chipSkeleton()) }
-                ?: chipTimeText
+            alarmTimeMs?.let { formatAlarmTime(it, skeleton = chipSkeleton()) } ?: chipTimeText
         val dayText =
-            alarm?.let { formatAlarmTime(it.triggerTime, skeleton = daySkeleton()) }
+            alarmTimeMs?.let { formatAlarmTime(it, skeleton = daySkeleton()) }
                 ?: activeNotification?.notificationTitle().orEmpty().ifBlank {
                     context.getString(R.string.dynamic_island_alarm_active_title)
                 }
@@ -176,16 +192,15 @@ constructor(
                     keyguardStateController = keyguardStateController,
                 )
 
-        val alarmActions = activeNotification?.sbn?.notification?.alarmPopupActions()
         val model =
             AlarmPopupModel(
                 title =
-                    if (alarmActions?.snooze != null) {
+                    if (isRinging) {
                         context.getString(R.string.dynamic_island_alarm_active_title)
                     } else {
                         context.getString(R.string.dynamic_island_alarm_title)
                     },
-                triggerTimeMs = alarm?.triggerTime ?: 0L,
+                triggerTimeMs = alarmTimeMs ?: 0L,
                 chipTimeText = chipTimeText,
                 fullTimeText = fullTimeText,
                 dayText = dayText,
@@ -206,7 +221,7 @@ constructor(
                     },
             )
         val contentDescription =
-            alarm?.let {
+            alarm?.takeUnless { isRinging }?.let {
                 ContentDescription.Loaded(
                     context.getString(
                         R.string.accessibility_quick_settings_alarm,
@@ -288,6 +303,10 @@ private fun NotificationEntry.notificationText(): String? {
     return sbn.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
 }
 
+/** Whether [this] moves a ringing alarm of the Clock app to [state]. */
+private fun Intent.changesAlarmTo(state: String): Boolean =
+    categories.orEmpty().any { it.endsWith(".from.FIRING.to.$state") }
+
 data class AlarmPopupActions(val snooze: PendingIntent?, val dismiss: Notification.Action?)
 
 @VisibleForTesting
@@ -299,6 +318,12 @@ fun Notification.alarmPopupActions(
     for (action in actions.orEmpty()) {
         val pending = action.actionIntent ?: continue
         val intent = intentFor(pending)
+        if (intent?.action == DeskClockActions.SET_ALARM_STATE) {
+            // Only a ringing alarm gets buttons; one that is coming up must not be ended here.
+            if (intent.changesAlarmTo("SNOOZED")) snoozes.add(pending)
+            if (intent.changesAlarmTo("DISMISSED")) dismissals.add(action)
+            continue
+        }
         val name = intent?.action?.substringAfterLast('.')?.lowercase(Locale.ROOT)
         // DeskClock sends the same change-state action with different categories.
         val snooze =

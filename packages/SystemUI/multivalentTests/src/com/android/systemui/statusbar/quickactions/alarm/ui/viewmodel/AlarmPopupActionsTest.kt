@@ -55,6 +55,35 @@ class AlarmPopupActionsTest : SysuiTestCase() {
     }
 
     @Test
+    fun deskClockStateChanges_identifyBothActionsOfARingingAlarm() {
+        val snooze = Notification.Action.Builder(null, "A", pending(1)).build()
+        val dismiss = Notification.Action.Builder(null, "B", pending(2)).build()
+        val notification = Notification().apply { actions = arrayOf(snooze, dismiss) }
+
+        val result = notification.alarmPopupActions {
+            val state = if (it == snooze.actionIntent) "SNOOZED" else "DISMISSED"
+            Intent("com.android.deskclock.action.SET_INSTANCE_STATE")
+                .addCategory("com.android.deskclock.category.from.FIRING.to.$state")
+        }
+        assertThat(result.snooze).isEqualTo(snooze.actionIntent)
+        assertThat(result.dismiss).isSameInstanceAs(dismiss)
+    }
+
+    @Test
+    fun comingUpAlarm_hasNoDismissAction() {
+        val notification = Notification().apply {
+            actions = arrayOf(Notification.Action.Builder(null, "Dismiss", pending(1)).build())
+        }
+
+        val result = notification.alarmPopupActions {
+            Intent("com.android.deskclock.action.SET_INSTANCE_STATE")
+                .addCategory("com.android.deskclock.category.from.HIGH_NOTIFICATION.to.PREDISMISSED")
+        }
+        assertThat(result.snooze).isNull()
+        assertThat(result.dismiss).isNull()
+    }
+
+    @Test
     fun unrelatedAction_doesNotBecomeDismiss() {
         val notification = Notification().apply {
             actions = arrayOf(Notification.Action.Builder(null, "A", pending(1)).build())
