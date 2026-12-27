@@ -30,6 +30,8 @@ import android.view.ViewGroup;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.systemui.HardwareBgDrawable;
 import com.android.systemui.MultiListLayout;
+import com.android.systemui.qs.shared.style.GlassDialogs;
+import com.android.systemui.qs.shared.style.LiquidGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.util.leak.RotationUtils;
 
@@ -84,7 +86,10 @@ public abstract class GlobalActionsLayout extends MultiListLayout {
 
     private void updateIsBlurSupported() {
         if (isVolumeAndPowerBlurEnabled() && mBackgroundsSet && mIsBlurSupported != null) {
-            updateBackground(panelWithSE0(mContext, mIsBlurSupported && mTranslucentPowerMenu));
+            final boolean isTranslucent = mIsBlurSupported && mTranslucentPowerMenu;
+            updateBackground(isTranslucent && LiquidGlass.isEnabled(mContext)
+                    ? GlassDialogs.powerMenuCard(mContext)
+                    : panelWithSE0(mContext, isTranslucent));
         }
     }
 
@@ -116,6 +121,9 @@ public abstract class GlobalActionsLayout extends MultiListLayout {
     }
 
     protected void addToListView(View v, boolean reverse) {
+        if (mTranslucentPowerMenu) {
+            GlassDialogs.stylePowerMenuButton(v);
+        }
         if (reverse) {
             getListView().addView(v, 0);
         } else {
