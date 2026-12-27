@@ -40,15 +40,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -56,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
@@ -68,6 +76,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
@@ -138,7 +147,19 @@ fun SystemUIDialogFactory.create(
     )
 }
 
-/** Same as [create] but creates a bottom sheet dialog. */
+/** An entry of the menu that opens from the handle of a bottom sheet. */
+data class BottomSheetHandleAction(
+    val label: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+)
+
+/**
+ * Same as [create] but creates a bottom sheet dialog.
+ *
+ * @param handleActions what the menu of the handle offers. Without any, a tap on the handle closes
+ *   the sheet.
+ */
 fun SystemUIDialogFactory.createBottomSheet(
     context: Context = this.applicationContext,
     theme: Int = R.style.Theme_SystemUI_BottomSheet,
@@ -149,6 +170,7 @@ fun SystemUIDialogFactory.createBottomSheet(
     // TODO(b/337205027): remove maxWidth parameter when aligned to M3 spec
     maxWidth: Dp = Dp.Unspecified,
     containerColorProvider: @Composable () -> Color = { MaterialTheme.colorScheme.surfaceContainer },
+    handleActions: List<BottomSheetHandleAction> = emptyList(),
 ): SystemUIDialog {
     return create(
         context = context,
@@ -218,7 +240,8 @@ fun SystemUIDialogFactory.createBottomSheet(
                             Modifier.drawBehind {
                                 drawable.apply {
                                     setBlurRadius(bottomsheetBlurRadius.roundToPx())
-                                    setCornerRadius(cornerRadius.toPx())
+                                    // Like the shape of the surface, square at the screen edge.
+                                    setCornerRadius(cornerRadius.toPx(), cornerRadius.toPx(), 0f, 0f)
                                 }
                                 drawIntoCanvas { canvas ->
                                     drawable.setBounds(
@@ -284,7 +307,7 @@ fun SystemUIDialogFactory.createBottomSheet(
                                 Modifier.wrapContentWidth(Alignment.CenterHorizontally),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                DragHandle(dialog)
+                                DragHandle(dialog, handleActions)
                                 content(dialog)
                             }
                         } else {
@@ -376,24 +399,63 @@ private fun Modifier.bottomSheetClickable(onClick: () -> Unit) =
     pointerInput(onClick) { detectTapGestures { onClick() } }
 
 @Composable
-private fun DragHandle(dialog: Dialog) {
+private fun DragHandle(dialog: Dialog, actions: List<BottomSheetHandleAction>) {
     // TODO(b/373340318): Rename drag handle string resource.
     val dragHandleContentDescription =
         stringResource(id = R.string.shortcut_helper_content_description_drag_handle)
-    Surface(
-        modifier =
-            Modifier.padding(top = 16.dp, bottom = 6.dp)
-                .semantics {
-                    contentDescription = dragHandleContentDescription
-                    hideFromAccessibility()
-                }
-                .clickable { dialog.dismiss() },
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        shape = MaterialTheme.shapes.extraLarge,
-    ) {
-        Box(Modifier.size(width = 32.dp, height = 4.dp))
+    var isMenuOpen by remember { mutableStateOf(false) }
+    Box(Modifier.padding(top = 16.dp, bottom = 6.dp)) {
+        Surface(
+            modifier =
+                Modifier.semantics {
+                        contentDescription = dragHandleContentDescription
+                        if (actions.isEmpty()) hideFromAccessibility()
+                    }
+                    .clickable { if (actions.isEmpty()) dialog.dismiss() else isMenuOpen = true },
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            shape = MaterialTheme.shapes.extraLarge,
+        ) {
+            Box(Modifier.size(DragHandleWidth, 4.dp))
+        }
+        if (actions.isNotEmpty()) {
+            DragHandleMenu(isMenuOpen, actions) { isMenuOpen = false }
+        }
     }
 }
+
+@Composable
+private fun DragHandleMenu(
+    isOpen: Boolean,
+    actions: List<BottomSheetHandleAction>,
+    onDismiss: () -> Unit,
+) {
+    var menuWidth by remember { mutableIntStateOf(0) }
+    DropdownMenu(
+        expanded = isOpen,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.onSizeChanged { menuWidth = it.width },
+        // Centered below the handle.
+        offset =
+            DpOffset(
+                x = (DragHandleWidth - with(LocalDensity.current) { menuWidth.toDp() }) / 2,
+                y = 8.dp,
+            ),
+        shape = MaterialTheme.shapes.large,
+    ) {
+        actions.forEach { action ->
+            DropdownMenuItem(
+                text = { Text(action.label) },
+                leadingIcon = { Icon(action.icon, contentDescription = null) },
+                onClick = {
+                    onDismiss()
+                    action.onClick()
+                },
+            )
+        }
+    }
+}
+
+private val DragHandleWidth = 32.dp
 
 @Composable
 private fun draggableTopPadding(): Dp {

@@ -139,6 +139,8 @@
 
     <!-- USB Mode Picker -->
     <string name="usb_mode_picker_title">Select USB mode</string>
+    <string name="usb_mode_picker_turn_off">Don\'t show again</string>
+    <string name="usb_mode_picker_turned_off">Turn this back on in Aeon Lab &gt; Miscellaneous</string>
     <string name="usb_mode_file_transfer">File transfer</string>
     <string name="usb_mode_tethering">USB tethering</string>
     <string name="usb_mode_midi">MIDI</string>

@@ -29,10 +29,12 @@ import android.os.HandlerExecutor
 import android.os.UserHandle
 import android.os.UserManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Usb
@@ -48,6 +50,7 @@ import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.res.R
 import com.android.systemui.shade.domain.interactor.ShadeDialogContextInteractor
+import com.android.systemui.statusbar.phone.BottomSheetHandleAction
 import com.android.systemui.statusbar.phone.SystemUIDialog
 import com.android.systemui.statusbar.phone.SystemUIDialogFactory
 import com.android.systemui.statusbar.phone.createBottomSheet
@@ -166,6 +169,17 @@ class UsbModePickerDialogDelegate @Inject constructor(
             UserHandle.USER_CURRENT,
         ) != 0
 
+    private fun turnOff() {
+        Settings.Secure.putIntForUser(
+            context.contentResolver,
+            SETTING_ENABLED,
+            0,
+            UserHandle.USER_CURRENT,
+        )
+        dismissDialog()
+        Toast.makeText(context, R.string.usb_mode_picker_turned_off, Toast.LENGTH_LONG).show()
+    }
+
     fun showDialog() {
         showDialog(usbManager.currentFunctions)
     }
@@ -186,6 +200,13 @@ class UsbModePickerDialogDelegate @Inject constructor(
             containerColorProvider = {
                 com.android.axion.blur.AxBlurSurfaceDefaults.surfaceColor()
             },
+            handleActions = listOf(
+                BottomSheetHandleAction(
+                    label = context.getString(R.string.usb_mode_picker_turn_off),
+                    icon = Icons.Outlined.Close,
+                    onClick = ::turnOff,
+                ),
+            ),
         )
 
         currentDialog?.show()
