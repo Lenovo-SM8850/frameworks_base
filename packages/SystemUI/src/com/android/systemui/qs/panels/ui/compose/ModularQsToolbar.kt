@@ -5,6 +5,7 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,9 +76,9 @@ internal fun ModularQsToolbar(viewModel: ToolbarViewModel, modifier: Modifier = 
                 onEdit?.let { EditAction(it, isRound = false) }
             }
             viewModel.settingsButtonViewModel?.let {
-                ToolbarAction(it, isRound, Modifier.sysuiResTag("settings_button_container"))
+                ToolbarAction(it, isRound, "settings_button_container")
             }
-            ToolbarAction(viewModel.powerButtonViewModel, isRound, Modifier.sysuiResTag("pm_lite"))
+            ToolbarAction(viewModel.powerButtonViewModel, isRound, "pm_lite")
         }
     }
 }
@@ -99,9 +100,9 @@ internal fun ModularQsSideToolbar(viewModel: ToolbarViewModel, modifier: Modifie
             EditAction({ editViewModel.onButtonClick() }, isRound)
         }
         viewModel.settingsButtonViewModel?.let {
-            ToolbarAction(it, isRound, Modifier.sysuiResTag("settings_button_container"))
+            ToolbarAction(it, isRound, "settings_button_container")
         }
-        ToolbarAction(viewModel.powerButtonViewModel, isRound, Modifier.sysuiResTag("pm_lite"))
+        ToolbarAction(viewModel.powerButtonViewModel, isRound, "pm_lite")
     }
 }
 
@@ -138,7 +139,7 @@ private fun EditIcon(size: Dp) {
 
 @Composable
 private fun EditAction(onClick: () -> Unit, isRound: Boolean) {
-    ActionButton({ onClick() }, null, isRound, Modifier.sysuiResTag("qs_edit_mode_button")) {
+    ActionButton({ onClick() }, null, isRound, "qs_edit_mode_button") {
         EditIcon(22.dp)
     }
 }
@@ -147,9 +148,9 @@ private fun EditAction(onClick: () -> Unit, isRound: Boolean) {
 private fun ToolbarAction(
     model: FooterActionsButtonViewModel,
     isRound: Boolean,
-    modifier: Modifier = Modifier,
+    tag: String,
 ) {
-    ActionButton(model.onClick, model.onLongClick, isRound, modifier) {
+    ActionButton(model.onClick, model.onLongClick, isRound, tag) {
         SystemUiIcon(
             icon = model.icon,
             tint = ModularQsColors.onPanel(),
@@ -163,26 +164,38 @@ private fun ActionButton(
     onClick: (SystemUiExpandable) -> Unit,
     onLongClick: ((SystemUiExpandable) -> Unit)?,
     isRound: Boolean,
-    modifier: Modifier = Modifier,
+    tag: String,
     icon: @Composable () -> Unit,
 ) {
     val light =
         if (isRound && LocalModularQsLook.current.cosTouch) Modifier.cosSpotLight(CircleShape)
         else Modifier
-    Expandable(
-        color = if (isRound) ModularQsColors.surface() else Color.Transparent,
-        shape = CircleShape,
-        onClick = onClick,
-        onLongClick = onLongClick,
-        modifier = if (isRound) modifier.modularSurface(CircleShape).then(light) else modifier,
-        useModifierBasedImplementation = true,
-        defaultMinSize = !isRound,
-    ) {
-        Box(
-            Modifier.size(if (isRound) RoundButtonSize else ActionButtonSize),
-            contentAlignment = Alignment.Center,
+    val size = if (isRound) RoundButtonSize else ActionButtonSize
+    val button: @Composable () -> Unit = {
+        Expandable(
+            color = Color.Transparent,
+            shape = CircleShape,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            modifier = Modifier.sysuiResTag(tag),
+            useModifierBasedImplementation = true,
+            defaultMinSize = !isRound,
         ) {
-            icon()
+            Box(Modifier.size(size).then(light), contentAlignment = Alignment.Center) { icon() }
         }
+    }
+    if (!isRound) {
+        button()
+        return
+    }
+    // The surface is as large as the button, not its touch target. It is outside the expandable,
+    // which draws nothing while its dialog shows or closes.
+    Box(contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(size)
+                .modularSurface(CircleShape)
+                .background(ModularQsColors.surface(), CircleShape)
+        )
+        button()
     }
 }
