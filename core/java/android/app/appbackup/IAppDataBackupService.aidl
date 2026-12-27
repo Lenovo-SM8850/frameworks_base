@@ -42,6 +42,7 @@ interface IAppDataBackupService {
                           int keepVersions);
 
     String restorePackages(in List<String> backupIds,
+                           in int[] dataTypes,
                            String backupDir,
                            int userId,
                            IRestoreProgressCallback callback,

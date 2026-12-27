@@ -148,7 +148,7 @@ public class AppDataBackupService extends SystemService {
             try (ParcelFileDescriptor owned = source) {
                 if (!active) return BackupResult.failure(BackupResult.ERROR_IO,
                         "Another Swift transfer is in progress");
-                SystemDataSchema.requireType(dataType);
+                SystemDataSchema.requireSwiftType(dataType);
                 SwiftBackupArchive.require(owned != null, "Missing Swift backup file");
                 staging = SystemDataEngine.staging();
                 File input = new File(staging, "swift-input");
@@ -353,7 +353,19 @@ public class AppDataBackupService extends SystemService {
         }
 
         @Override
-        public String restorePackages(List<String> backupIds, String backupDir,
+        public String restorePackages(List<String> backupIds, int[] dataTypes, String backupDir,
+                int userId, IRestoreProgressCallback callback, String passphrase,
+                int components) {
+            enforceRestorePermission();
+            if (dataTypes == null || dataTypes.length != backupIds.size()) {
+                throw new IllegalArgumentException("A data type is required for each backup");
+            }
+            return startRestore(backupIds, dataTypes, backupDir, userId, callback, passphrase,
+                    components);
+        }
+
+        /** The shell names backups by id only and passes null for {@code dataTypes}. */
+        String startRestore(List<String> backupIds, int[] dataTypes, String backupDir,
                 int userId, IRestoreProgressCallback callback, String passphrase,
                 int components) {
             enforceRestorePermission();
@@ -369,7 +381,8 @@ public class AppDataBackupService extends SystemService {
             mActiveEngines.put(token, engine);
             mExecutor.submit(() -> {
                 try {
-                    runRestore(engine, backupIds, srcDir, comps, userId, token, callback, pass);
+                    runRestore(engine, backupIds, dataTypes, srcDir, comps, userId, token, callback,
+                            pass);
                 } finally {
                     wipe(pass);
                     mActiveEngines.remove(token);
@@ -574,6 +587,7 @@ public class AppDataBackupService extends SystemService {
 
     private void runRestore(@NonNull RestoreEngine engine,
             @NonNull List<String> backupIds,
+            int[] dataTypes,
             @NonNull File backupDir,
             int components,
             int userId,
@@ -604,6 +618,15 @@ public class AppDataBackupService extends SystemService {
             } catch (IOException e) {
                 final BackupResult r = BackupResult.failure(BackupResult.ERROR_IO,
                         "Cannot read manifest for " + backupId + ": " + e);
+                lastResult = r;
+                notifyPackageRestoreFinished(callback, token, backupId, r);
+                continue;
+            }
+            // The user confirmed, and unlocked if needed, the type that was listed. The engine
+            // checks the copy that it restores against this record.
+            if (dataTypes != null && record.getDataType() != dataTypes[i]) {
+                final BackupResult r = BackupResult.failure(BackupResult.ERROR_CHECKSUM_MISMATCH,
+                        "The backup was replaced with one of another type");
                 lastResult = r;
                 notifyPackageRestoreFinished(callback, token, backupId, r);
                 continue;

@@ -20,25 +20,30 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
+import java.io.IOException
 import java.text.Collator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class BackupUiState(
     val apps: List<AppBackupInfo> = emptyList(),
     val backups: List<BackupRecord> = emptyList(),
     val selected: Set<String> = emptySet(),
+    val systemTypes: Set<Int> = swiftDataTypes.toSet(),
     val loadingApps: Boolean = true,
     val loadingBackups: Boolean = true,
     val appsError: Boolean = false,
     val backupsError: Boolean = false,
     val operation: BackupOperation? = null,
     val message: String? = null,
+    val sandboxLockRequested: Boolean = false,
 ) {
     val busy: Boolean get() = operation != null
     val selectedBytes: Long get() = apps.filter { it.packageName in selected }
@@ -72,16 +77,38 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
     private var operationToken: String? = null
     private var operationReady = false
     private var cancellationSent = false
+    private var afterSandboxLock: (() -> Unit)? = null
 
     init {
+        loadSystemTypes()
         loadApps()
         loadBackups()
     }
 
     fun refresh() {
         if (state.value.busy) return
+        loadSystemTypes()
         if (!state.value.loadingApps) loadApps()
         if (!state.value.loadingBackups) loadBackups()
+    }
+
+    /** Asks each app on its own, so that one that is slow to start does not hold up the others. */
+    private fun loadSystemTypes() {
+        systemDataApps.forEach { (type, app) ->
+            viewModelScope.launch {
+                val available = withContext(Dispatchers.IO) {
+                    try {
+                        app.status(getApplication<Application>())?.getBoolean("available") == true
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Unable to query ${app.packageName}", e)
+                        false
+                    }
+                }
+                mutableState.update {
+                    it.copy(systemTypes = if (available) it.systemTypes + type else it.systemTypes - type)
+                }
+            }
+        }
     }
 
     private fun loadApps() {
@@ -187,6 +214,11 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
 
     fun restore(record: BackupRecord, passphrase: String?) {
         if (state.value.busy) return
+        whenUnlocked(record.dataType, R.string.system_restore_title) { startRestore(record, passphrase) }
+    }
+
+    private fun startRestore(record: BackupRecord, passphrase: String?) {
+        val ownedByApp = record.dataType in systemDataApps
         val id = begin(if (record.isSystemData) R.string.system_restore_title else R.string.progress_restore_title,
             R.string.progress_preparing, cancellable = true)
         val callback = object : IRestoreProgressCallback.Stub() {
@@ -213,8 +245,11 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
 
             override fun onRestoreFinished(token: String, result: BackupResult) {
                 complete(id, packageResult ?: result,
-                    if (record.isSystemData) R.string.system_restore_complete else R.string.restore_complete,
-                    reloadApps = !record.isSystemData)
+                    when {
+                        ownedByApp -> R.string.system_app_restore_complete
+                        record.isSystemData -> R.string.system_restore_complete
+                        else -> R.string.restore_complete
+                    }, reloadApps = !record.isSystemData, ignoreCancelling = ownedByApp)
             }
 
             override fun onRestoreCancelled(token: String) {
@@ -224,8 +259,8 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 val token = withContext(Dispatchers.IO) {
-                    manager.restorePackages(listOf(record.id), record.backupDir, callback,
-                        passphrase, record.components)
+                    manager.restorePackages(listOf(record.id), intArrayOf(record.dataType),
+                        record.backupDir, callback, passphrase, record.components)
                 }
                 acceptToken(id, token)
             } catch (e: Exception) {
@@ -236,6 +271,57 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
 
     fun backupSystemData(type: Int, options: BackupOptions) {
         if (state.value.busy || type !in systemDataTypes || options.keepVersions < 0) return
+        whenUnlocked(type, R.string.system_backup_title) { startSystemBackup(type, options) }
+    }
+
+    /**
+     * Runs [start] after the Sandbox lock if [type] is Sandbox data and a lock is set up: a backup
+     * lists the hidden apps, and restoring one without app locks would remove them.
+     */
+    private fun whenUnlocked(type: Int, title: Int, start: () -> Unit) {
+        val app = systemDataApps[type]
+        if (type != AppDataBackupRestoreManager.DATA_TYPE_SANDBOX || app == null) return start()
+        val id = begin(title, R.string.progress_preparing)
+        // Not a child of the coroutine that waits: a provider call cannot be cancelled.
+        val request = viewModelScope.async(Dispatchers.IO) { app.status(getApplication<Application>()) }
+        viewModelScope.launch {
+            try {
+                val status = withTimeoutOrNull(STATUS_TIMEOUT_MS) { request.await() }
+                when {
+                    status == null -> finish(id, text(R.string.operation_failed))
+                    status.getBoolean("authenticate", true) -> {
+                        afterSandboxLock = start
+                        mutableState.update { it.copy(sandboxLockRequested = true) }
+                    }
+                    else -> start()
+                }
+            } catch (e: Exception) { fail(id, e) }
+        }
+    }
+
+    fun onSandboxLockShown() {
+        mutableState.update { it.copy(sandboxLockRequested = false) }
+    }
+
+    fun onSandboxLockResult(unlocked: Boolean) {
+        val start = afterSandboxLock
+        afterSandboxLock = null
+        when {
+            // The process was restarted behind the lock, and the request is gone.
+            start == null -> mutableState.update {
+                it.copy(message = text(if (unlocked) R.string.operation_failed else R.string.operation_cancelled))
+            }
+            unlocked -> start()
+            else -> finish(generation, text(R.string.operation_cancelled))
+        }
+    }
+
+    fun onSandboxLockFailed(e: Exception) {
+        afterSandboxLock = null
+        fail(generation, e)
+    }
+
+    private fun startSystemBackup(type: Int, options: BackupOptions) {
         val id = begin(R.string.system_backup_title, R.string.progress_preparing, cancellable = true)
         val callback = object : IBackupProgressCallback.Stub() {
             override fun onBackupStarted(token: String, total: Int) = operationStarted(id, token) {
@@ -261,7 +347,7 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun importSwiftSystemData(type: Int, uri: Uri) {
-        if (state.value.busy || type !in systemDataTypes) return
+        if (state.value.busy || type !in swiftDataTypes) return
         val id = begin(R.string.swift_import, R.string.progress_preparing)
         viewModelScope.launch {
             try {
@@ -413,13 +499,15 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun complete(id: Int, result: BackupResult?, success: Int,
-        reloadBackups: Boolean = false, reloadApps: Boolean = false) {
+        reloadBackups: Boolean = false, reloadApps: Boolean = false,
+        ignoreCancelling: Boolean = false) {
         viewModelScope.launch {
             if (id != generation || !state.value.busy) return@launch
             val message = when {
                 result == null -> text(success)
                 result.isSuccess -> result.message?.takeIf { it != "OK" && it.isNotBlank() } ?: text(success)
-                state.value.operation?.cancelling == true || result.errorCode == BackupResult.ERROR_CANCELLED ->
+                !ignoreCancelling && state.value.operation?.cancelling == true ||
+                    result.errorCode == BackupResult.ERROR_CANCELLED ->
                     text(R.string.operation_cancelled)
                 result.status == BackupResult.STATUS_PARTIAL ->
                     text(R.string.operation_partial, result.message ?: text(R.string.operation_failed))
@@ -441,7 +529,7 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
     private fun fail(id: Int, e: Exception) {
         if (e is CancellationException) throw e
         Log.e(TAG, "Backup operation failed", e)
-        finish(id, if (e is java.io.IOException && !e.message.isNullOrBlank())
+        finish(id, if (e is IOException && !e.message.isNullOrBlank())
             text(R.string.operation_error, e.message!!) else text(R.string.operation_failed))
     }
 
@@ -449,5 +537,7 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
 
     companion object {
         private const val TAG = "AppDataBackupUI"
+        /** Longer than Android waits for a provider to start. */
+        private const val STATUS_TIMEOUT_MS = 30_000L
     }
 }

@@ -189,10 +189,8 @@ fun BackupActionDialog(record: BackupRecord, action: BackupAction, onDismiss: ()
             Column(Modifier.verticalScroll(rememberScrollState()).animateContentSize(),
                 verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 Text(when (action) {
-                    BackupAction.Restore -> stringResource(if (record.isSystemData) {
-                        if (record.dataType == AppDataBackupRestoreManager.DATA_TYPE_WIFI)
-                            R.string.system_wifi_restore_message else R.string.system_restore_message
-                    } else R.string.confirm_restore_message)
+                    BackupAction.Restore -> if (record.isSystemData) systemDataRestoreMessage(record.dataType)
+                        else stringResource(R.string.confirm_restore_message)
                     BackupAction.Verify -> stringResource(R.string.confirm_verify_message)
                     BackupAction.Delete -> stringResource(R.string.confirm_delete_message, record.label)
                 })

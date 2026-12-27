@@ -252,7 +252,7 @@ class AppDataBackupShellCommand extends ShellCommand {
         final CountDownLatch latch = new CountDownLatch(1);
         final int[] exitCode = {0};
 
-        mService.restorePackages(idList, dir, userId,
+        mService.startRestore(idList, null, dir, userId,
                 new IRestoreProgressCallback.Stub() {
                     @Override public void onRestoreStarted(String t, int total) {
                         pw.println("Restoring " + total + " package(s)...");

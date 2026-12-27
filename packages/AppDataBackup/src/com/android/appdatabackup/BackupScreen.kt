@@ -11,7 +11,9 @@
 
 package com.android.appdatabackup
 
+import android.app.Activity
 import android.app.appbackup.BackupRecord
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -67,6 +69,9 @@ fun BackupScreen(viewModel: BackupViewModel, onBack: () -> Unit) {
         if (it != null && selected != null) viewModel.exportSwift(selected, it)
         exportRecord = null
     }
+    val sandboxLock = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        viewModel.onSandboxLockResult(it.resultCode == Activity.RESULT_OK)
+    }
     val appList = rememberLazyListState()
     val backupList = rememberLazyListState()
     val snackbar = remember { SnackbarHostState() }
@@ -96,6 +101,15 @@ fun BackupScreen(viewModel: BackupViewModel, onBack: () -> Unit) {
         val message = state.message ?: return@LaunchedEffect
         snackbar.showSnackbar(message)
         viewModel.consumeMessage(message)
+    }
+    LaunchedEffect(state.sandboxLockRequested) {
+        if (!state.sandboxLockRequested) return@LaunchedEffect
+        viewModel.onSandboxLockShown()
+        try {
+            sandboxLock.launch(sandboxLockIntent())
+        } catch (e: ActivityNotFoundException) {
+            viewModel.onSandboxLockFailed(e)
+        }
     }
     Scaffold(
         modifier = Modifier.fillMaxSize().imePadding(),
@@ -193,7 +207,7 @@ fun BackupScreen(viewModel: BackupViewModel, onBack: () -> Unit) {
                             }
                         }
                         if (!library) item(key = "system_data") {
-                            SystemDataCards(enabled = !state.busy, onBackup = { systemType = it })
+                            SystemDataCards(state.systemTypes, enabled = !state.busy, onBackup = { systemType = it })
                         }
                         if (library) {
                             item(key = "swift_import") {
@@ -297,7 +311,7 @@ fun BackupScreen(viewModel: BackupViewModel, onBack: () -> Unit) {
                 Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(if (swiftType == 0) R.string.swift_import_help else R.string.swift_system_import_help))
-                    (listOf(0) + systemDataTypes).forEach { type ->
+                    (listOf(0) + swiftDataTypes).forEach { type ->
                         TextButton(onClick = { swiftType = type }) {
                             RadioButton(selected = swiftType == type, onClick = null)
                             Spacer(Modifier.width(8.dp))

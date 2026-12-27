@@ -51,6 +51,11 @@ public class AppDataBackupRestoreManager {
     public static final int DATA_TYPE_CALL_LOGS = 1;
     public static final int DATA_TYPE_MESSAGES = 2;
     public static final int DATA_TYPE_WIFI = 3;
+    public static final int DATA_TYPE_HOME_SCREEN = 4;
+    public static final int DATA_TYPE_SANDBOX = 5;
+    public static final int DATA_TYPE_GAME_SPACE = 6;
+    public static final int DATA_TYPE_GAME_TUNING = 7;
+    public static final int DATA_TYPE_DOLBY = 8;
 
     @RequiresPermission(android.Manifest.permission.APP_DATA_BACKUP)
     @NonNull
@@ -153,16 +158,21 @@ public class AppDataBackupRestoreManager {
         }
     }
 
+    /**
+     * Restores backups. {@code dataTypes} holds the data type the user confirmed for each backup;
+     * one that has another type by now is not restored.
+     */
     @RequiresPermission(android.Manifest.permission.APP_DATA_RESTORE)
     @NonNull
     public String restorePackages(@NonNull List<String> backupIds,
+            @NonNull int[] dataTypes,
             @NonNull String backupDir,
             @Nullable IRestoreProgressCallback callback,
             @Nullable String passphrase,
             int components) {
         try {
-            return mService.restorePackages(backupIds, backupDir, mUserId, callback, passphrase,
-                    components);
+            return mService.restorePackages(backupIds, dataTypes, backupDir, mUserId, callback,
+                    passphrase, components);
         } catch (RemoteException e) {
             Log.e(TAG, "restorePackages failed", e);
             return "";

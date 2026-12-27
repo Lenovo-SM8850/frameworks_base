@@ -69,7 +69,7 @@ final class SwiftSystemDataImport {
             "contentTypeType:ctt_t"};
 
     static Result convert(File source, int type, File staging, int userId) throws IOException {
-        SystemDataSchema.requireType(type);
+        SystemDataSchema.requireSwiftType(type);
         int[] skipped = {0};
         String[] firstSkipped = {null};
         int imported;

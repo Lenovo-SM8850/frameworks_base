@@ -6,6 +6,7 @@
 package com.android.server.appbackup;
 
 import static android.app.appbackup.AppDataBackupRestoreManager.DATA_TYPE_CALL_LOGS;
+import static android.app.appbackup.AppDataBackupRestoreManager.DATA_TYPE_DOLBY;
 import static android.app.appbackup.AppDataBackupRestoreManager.DATA_TYPE_MESSAGES;
 import static android.app.appbackup.AppDataBackupRestoreManager.DATA_TYPE_WIFI;
 import static com.android.server.appbackup.SwiftBackupArchive.require;
@@ -44,12 +45,21 @@ final class SystemDataSchema {
     }
 
     static void requireType(int type) {
-        if (type < DATA_TYPE_CALL_LOGS || type > DATA_TYPE_WIFI) {
+        if (type < DATA_TYPE_CALL_LOGS || type > DATA_TYPE_DOLBY) {
             throw new IllegalArgumentException("Unsupported system backup category");
         }
     }
 
+    /** Swift Backup has no counterpart for the data that apps save themselves. */
+    static void requireSwiftType(int type) {
+        if (type < DATA_TYPE_CALL_LOGS || type > DATA_TYPE_WIFI) {
+            throw new IllegalArgumentException("Unsupported Swift backup category");
+        }
+    }
+
     static String label(int type) {
+        SystemAppBackup.App app = SystemAppBackup.app(type);
+        if (app != null) return app.label();
         switch (type) {
             case DATA_TYPE_CALL_LOGS: return "Call logs";
             case DATA_TYPE_MESSAGES: return "Messages";
@@ -89,6 +99,10 @@ final class SystemDataSchema {
 
     static void validate(JSONObject row, int type, SystemDataArchive archive,
             SystemDataArchive.Check check) throws IOException, JSONException {
+        if (SystemAppBackup.app(type) != null) {
+            SystemAppBackup.validate(row, archive, check);
+            return;
+        }
         String kind = row.getString("kind");
         long slot = row.has("simSlot") ? row.getLong("simSlot") : -1;
         require(slot >= -1 && slot <= 15,

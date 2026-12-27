@@ -54,10 +54,12 @@ final class SystemDataEngine {
         File staging = null;
         try {
             check();
+            SystemAppBackup.App app = SystemAppBackup.app(type);
             staging = staging();
             File payload = new File(staging, SystemDataArchive.FILE_NAME);
             try (SystemDataArchive.Writer writer = new SystemDataArchive.Writer(payload, this::check)) {
-                if (type == DATA_TYPE_WIFI) SystemWifiBackup.backup(mContext, writer);
+                if (app != null) SystemAppBackup.backup(mContext, app, writer, this::check);
+                else if (type == DATA_TYPE_WIFI) SystemWifiBackup.backup(mContext, writer);
                 else new SystemProviderBackup(mContext, this::check).backup(type, writer);
                 writer.finish();
             }
@@ -94,6 +96,8 @@ final class SystemDataEngine {
             staging = staging();
             try (SystemDataArchive archive = open(record, passphrase, staging)) {
                 validate(archive, record.getDataType(), this::check);
+                SystemAppBackup.App app = SystemAppBackup.app(record.getDataType());
+                if (app != null) return SystemAppBackup.restore(mContext, app, archive, this::check);
                 SystemProviderBackup provider = new SystemProviderBackup(mContext, this::check);
                 archive.visit(row -> {
                     try {
@@ -152,6 +156,7 @@ final class SystemDataEngine {
         }, check);
         require(platformWifi[0] == 0 || platformWifi[0] == 1 && count == 1,
                 "Unexpected Wi-Fi backup records");
+        require(SystemAppBackup.app(type) == null || count == 1, "Unexpected app backup records");
     }
 
     private SystemDataArchive open(BackupRecord record, char[] passphrase, File staging)
@@ -226,6 +231,10 @@ final class SystemDataEngine {
     private void requireProviderUser(int type) throws IOException {
         require(type != DATA_TYPE_MESSAGES || mUserId == UserHandle.USER_SYSTEM,
                 "SMS and MMS backup and restore are available only for the device owner user");
+        SystemAppBackup.App app = SystemAppBackup.app(type);
+        require(app == null || !app.mainUserOnly() || mUserId == UserHandle.USER_SYSTEM,
+                SystemDataSchema.label(type)
+                        + " backup and restore are available only for the device owner user");
     }
 
     static File staging() throws IOException {
