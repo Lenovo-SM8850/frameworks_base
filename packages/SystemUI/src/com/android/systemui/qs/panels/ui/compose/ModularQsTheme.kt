@@ -72,6 +72,8 @@ data class ModularQsPalette(
     val sliderFill: Color,
     val sliderIconOnFill: Color,
     val volumeIconOnFill: Color = sliderIconOnFill,
+    /** The icon of the brightness slider while automatic brightness is on, null for no change. */
+    val autoBrightnessIcon: Color? = null,
     /** The icon of the sound mode that is picked in the ringer control. */
     val ringerIcon: Color = contentOnActive,
     /** Whether the surfaces are Liquid Glass while it is on. */
@@ -509,6 +511,7 @@ private fun colorOsPalette(isDualShade: Boolean): ModularQsPalette {
         sliderFill = Color.White.copy(alpha = .97f),
         sliderIconOnFill = Color.Black.copy(alpha = .7f),
         volumeIconOnFill = ColorOsBlue,
+        autoBrightnessIcon = ColorOsAmber,
         ringerIcon = if (whiteCircles) ColorOsRed else Color.White,
         glass = true,
         rim = if (dark) ColorOsRimDark else ColorOsRimLight,
@@ -611,6 +614,7 @@ private val OneUiActive = Color(0xFFFCFCFF)
 private val OneUiInk = Color(0xD9252528)
 private val HarmonyBlue = Color(0xFF0A59F7)
 private val ColorOsBlue = Color(0xFF0068FF)
+private val ColorOsAmber = Color(0xFFF2A900)
 private val ColorOsGreen = Color(0xFF00990F)
 private val ColorOsOrange = Color(0xFFEB6E00)
 private val ColorOsRed = Color(0xFFDB382C)

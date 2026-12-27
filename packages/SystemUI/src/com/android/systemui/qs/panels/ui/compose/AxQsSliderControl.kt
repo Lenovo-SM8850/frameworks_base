@@ -80,6 +80,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
@@ -328,6 +329,7 @@ private fun AxQsSlider(
     verticalStyle: AxQsVerticalSliderStyle,
     trackBackgroundColor: Color = Color.Transparent,
     iconOnFill: Color = ModularQsColors.palette.sliderIconOnFill,
+    iconOnTrack: Color = MaterialTheme.colorScheme.onSurface,
     /** The part of its height that the icon of a flat slider takes, null for a set size. */
     flatIconFraction: Float? = null,
     icon: @Composable (Modifier) -> Unit,
@@ -355,6 +357,7 @@ private fun AxQsSlider(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 iconOnFill = iconOnFill,
+                iconOnTrack = iconOnTrack,
                 icon = {
                     val size =
                         flatIconFraction?.let { Modifier.fillMaxHeight(it).aspectRatio(1f) }
@@ -527,6 +530,7 @@ private fun AxQsFlatSlider(
     enabled: Boolean,
     interactionSource: MutableInteractionSource,
     iconOnFill: Color,
+    iconOnTrack: Color,
     icon: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -540,7 +544,6 @@ private fun AxQsFlatSlider(
             (sliderShape == QsSliderShape.STYLE || sliderShape == QsSliderShape.CIRCLE)
     val light =
         if (look.cosTouch && enabled) Modifier.cosSpotLight(shape, CosSpotLightMedium) else Modifier
-    val iconOnTrack = MaterialTheme.colorScheme.onSurface
     val range = valueRange.endInclusive - valueRange.start
     val fraction =
         if (range > 0f) ((value - valueRange.start) / range).coerceIn(0f, 1f) else 0f
@@ -761,6 +764,9 @@ private fun AxBrightnessSlider(
             targetValue = if (viewModel.autoMode) 1f else 0f,
             label = "AxBrightnessSliderAuto",
         )
+    val palette = ModularQsColors.palette
+    fun iconColor(color: Color) =
+        palette.autoBrightnessIcon?.let { lerp(color, it, autoProgress.value) } ?: color
     val currentDragging by rememberUpdatedState(dragging)
     val currentOnDraggingChanged by rememberUpdatedState(onDraggingChanged)
     val inputModifier =
@@ -849,6 +855,8 @@ private fun AxBrightnessSlider(
         vertical = vertical,
         verticalStyle = verticalStyle,
         trackBackgroundColor = if (mirrorInOverlay) mirrorBackgroundColor else Color.Transparent,
+        iconOnFill = iconColor(palette.sliderIconOnFill),
+        iconOnTrack = iconColor(MaterialTheme.colorScheme.onSurface),
         icon = { iconModifier ->
             val lookIcon = LocalModularQsLook.current.brightnessIcon
             val switchModifier =
