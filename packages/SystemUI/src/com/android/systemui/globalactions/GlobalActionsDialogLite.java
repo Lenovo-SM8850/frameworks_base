@@ -62,6 +62,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.media.AudioManager;
 import android.os.Build;
@@ -82,6 +83,7 @@ import android.telephony.ServiceState;
 import android.telephony.TelephonyCallback;
 import android.telephony.TelephonyManager;
 import android.util.Log;
+import android.util.MathUtils;
 import android.util.ArraySet;
 import android.view.ContextThemeWrapper;
 import android.view.GestureDetector;
@@ -91,6 +93,7 @@ import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewRootImpl;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
@@ -116,6 +119,8 @@ import com.android.internal.R;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.colorextraction.ColorExtractor;
 import com.android.internal.colorextraction.ColorExtractor.GradientColors;
+import com.android.internal.graphics.drawable.AxBlurCustomization;
+import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
 import com.android.internal.jank.InteractionJankMonitor;
 import com.android.internal.logging.MetricsLogger;
 import com.android.internal.logging.UiEventLogger;
@@ -3143,6 +3148,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         @VisibleForTesting
         @Nullable
         SystemUIDialog mCurrentDialog;
+        /** The dim of what is behind the menu while that is blurred too. */
+        private static final float BLUR_DIM = 0.54f;
         private GlobalActionsLayoutLite mGlobalActionsLayout;
         @Nullable
         private ScrimDrawable mBackgroundDrawable;
@@ -3158,6 +3165,10 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         private final boolean mShowBlur;
         private boolean mBlurBehind;
         private final int mBlurRadius;
+        @Nullable
+        private BackgroundBlurDrawable mBlurDrawable;
+        private ColorDrawable mDimDrawable;
+        private boolean mBlursInTransition;
 
         private final OnBackInvokedCallback mOnBackInvokedCallback = () -> {
             logOnBackInvocation();
@@ -3432,15 +3443,27 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                     && Settings.System.getInt(mContext.getContentResolver(),
                             Settings.System.DIALOG_BLUR_ENABLED, 1) != 0;
             if (mBlurBehind && !mShowBlur) {
-                // With mShowBlur the blur is animated by setBlurRadius() instead
+                // With mShowBlur the blur is animated by setBlurAmount() instead
                 window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
                 // Set blur behind radius
                 int blurBehindRadius = mContext.getResources()
                         .getDimensionPixelSize(com.android.systemui.res.R.dimen.max_window_blur_radius);
                 window.getAttributes().setBlurBehindRadius(blurBehindRadius);
             }
-            // Always set the amount, a window that never did is dimmed to solid black
-            window.setDimAmount(mBlurBehind ? 0.54f : 0.88f);
+            if (mShowBlur && mBlurBehind) {
+                // Drawn with the blur by setBlurAmount(), the one of the window would start at once
+                window.setDimAmount(0f);
+                final AxBlurCustomization.State blur =
+                        AxBlurCustomization.getInstance(mContext).getState();
+                if (!blur.tintEnabled && !blur.rim.enabled) {
+                    // The menu is on that blur already and doesn't need one of its own
+                    window.getDecorView().setTagInternal(
+                            R.id.ax_dialog_blur_owned, true);
+                }
+            } else {
+                // Always set the amount, a window that never did is dimmed to solid black
+                window.setDimAmount(mBlurBehind ? BLUR_DIM : 0.88f);
+            }
             // If user entered from the lock screen and smart lock was enabled, disable it
             int user = mSelectedUserInteractor.getSelectedUserId();
             boolean userHasTrust = mKeyguardUpdateMonitor.getUserHasTrust(user);
@@ -3560,7 +3583,13 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
 
         private DialogTransitionAnimator.Controller wrapController(
                 DialogTransitionAnimator.Controller delegate) {
+            mBlursInTransition = true;
             return new DelegateDialogTransitionController(delegate) {
+                @Override
+                public boolean getHasOwnBlur() {
+                    return mBlurBehind;
+                }
+
                 @Override
                 @NonNull
                 public TransitionAnimator.Controller createTransitionController() {
@@ -3568,21 +3597,21 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                             getDelegate().createTransitionController()) {
                         @Override
                         public void onTransitionAnimationStart(boolean isExpandingFullyAbove) {
-                            setBlurRadius(0);
+                            setBlurAmount(0f);
                             getDelegate().onTransitionAnimationStart(isExpandingFullyAbove);
                         }
 
                         @Override
                         public void onTransitionAnimationProgress(TransitionAnimator.State state,
                                 float progress, float linearProgress) {
-                            setBlurRadius((int) (mBlurRadius * progress));
+                            setBlurAmount(progress);
                             getDelegate().onTransitionAnimationProgress(state, progress,
                                     linearProgress);
                         }
 
                         @Override
                         public void onTransitionAnimationEnd(boolean isExpandingFullyAbove) {
-                            setBlurRadius(mBlurRadius);
+                            setBlurAmount(1f);
                             getDelegate().onTransitionAnimationEnd(isExpandingFullyAbove);
                         }
                     };
@@ -3594,21 +3623,21 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                     return new DelegateTransitionController(getDelegate().createExitController()) {
                         @Override
                         public void onTransitionAnimationStart(boolean isExpandingFullyAbove) {
-                            setBlurRadius(mBlurRadius);
+                            setBlurAmount(1f);
                             getDelegate().onTransitionAnimationStart(isExpandingFullyAbove);
                         }
 
                         @Override
                         public void onTransitionAnimationProgress(TransitionAnimator.State state,
                                 float progress, float linearProgress) {
-                            setBlurRadius((int) (mBlurRadius * (1 - progress)));
+                            setBlurAmount(1 - progress);
                             getDelegate().onTransitionAnimationProgress(state, progress,
                                     linearProgress);
                         }
 
                         @Override
                         public void onTransitionAnimationEnd(boolean isExpandingFullyAbove) {
-                            setBlurRadius(0);
+                            setBlurAmount(0f);
                             getDelegate().onTransitionAnimationEnd(isExpandingFullyAbove);
                         }
                     };
@@ -3647,39 +3676,63 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             boolean shouldAnimateInWindow =
                     mCurrentDialog.getWindow().getAttributes().windowAnimations == 0;
             if (shouldAnimateInWindow) {
-                startAnimation(mCurrentDialog, true /* isEnter */, () -> setBlurRadius(0),
-                        () -> setBlurRadius(mBlurRadius),
-                        progress -> setBlurRadius((int) (mBlurRadius * progress)));
+                startAnimation(mCurrentDialog, true /* isEnter */, () -> setBlurAmount(0f),
+                        () -> setBlurAmount(1f),
+                        progress -> setBlurAmount(progress));
 
                 // Override the dialog dismiss so that we can animate in-window before dismissing
                 // the dialog.
                 mCurrentDialog.setDismissOverride(() -> {
                         dismissSubDialogs();
                         startAnimation(mCurrentDialog, false /* isEnter */,
-                                () -> setBlurRadius(mBlurRadius),
+                                () -> setBlurAmount(1f),
                                 () -> {
                                     if (mCurrentDialog != null) {
                                         mCurrentDialog.setDismissOverride(null);
                                     }
-                                    setBlurRadius(0);
+                                    setBlurAmount(0f);
 
                                     // Hide then dismiss to instantly dismiss.
                                     hide();
                                     dismiss();
-                                }, progress -> setBlurRadius((int) (mBlurRadius * (1 - progress))));
+                                }, progress -> setBlurAmount(1 - progress));
                 });
             }
         }
 
-        private void setBlurRadius(int blurRadius) {
-            if (mShowBlur && mBlurBehind && mCurrentDialog != null) {
-                mCurrentDialog.getWindow().setBackgroundBlurRadius(blurRadius);
+        /**
+         * Blurs and dims what is behind the menu, from 0 for not at all to 1. Only the opacity of
+         * the blur changes, as every other radius on the screen is one more blur for each frame.
+         */
+        private void setBlurAmount(float amount) {
+            if (!mShowBlur || !mBlurBehind || mCurrentDialog == null) {
+                return;
             }
+            if (mBlurDrawable == null) {
+                ViewGroup container = mCurrentDialog.findViewById(
+                        com.android.systemui.res.R.id.global_actions_container);
+                ViewRootImpl root = container != null ? container.getViewRootImpl() : null;
+                if (root == null) {
+                    return;
+                }
+                mBlurDrawable = root.createBackgroundBlurDrawable();
+                mBlurDrawable.setBlurRadius(mBlurRadius);
+                View blurView = new View(container.getContext());
+                mDimDrawable = new ColorDrawable(Color.BLACK);
+                blurView.setBackground(mBlurDrawable);
+                blurView.setForeground(mDimDrawable);
+                container.addView(blurView, 0, new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+            final float alpha = 255 * MathUtils.constrain(amount, 0f, 1f);
+            mBlurDrawable.setAlpha(Math.round(alpha));
+            mDimDrawable.setAlpha(Math.round(alpha * BLUR_DIM));
         }
 
         public void onShown() {
-            if (mCurrentDialog != null) {
-                setBlurRadius(mBlurRadius);
+            // The transition from the button blurs the background as it goes.
+            if (mCurrentDialog != null && !mBlursInTransition) {
+                setBlurAmount(1f);
             }
         }
 
@@ -3769,7 +3822,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             if (mCurrentDialog == null) {
                 return;
             }
-            setBlurRadius(0);
+            setBlurAmount(0f);
             mCurrentDialog.hide();
         }
 

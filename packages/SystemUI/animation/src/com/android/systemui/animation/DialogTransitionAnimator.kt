@@ -133,6 +133,10 @@ constructor(
         /** The CUJ associated to this controller. */
         val cuj: DialogCuj?
 
+        /** Whether the dialog blurs what is behind it itself, so that the animation must not. */
+        val hasOwnBlur: Boolean
+            get() = false
+
         /**
          * Create the [TransitionAnimator.Controller] that will be called to animate the source
          * controlled by this [Controller] during the dialog launch animation.
@@ -1048,6 +1052,7 @@ class AnimatedDialog(
         endController.transitionContainer = decorView
 
         val endState = endController.createAnimatorState()
+        val hasOwnBlur = controller.hasOwnBlur
         val controller =
             object : TransitionAnimator.Controller {
                 override var transitionContainer: ViewGroup
@@ -1128,13 +1133,15 @@ class AnimatedDialog(
                     }
 
                     // Blur the background
-                    blurUtils.applyBlur(
-                        viewRootImpl = decorView.viewRootImpl,
-                        radius = blurUtils.blurRadiusOfRatio(
-                            if (isLaunching) progress else 1f - progress
-                        ).toInt(),
-                        opaque = false
-                    )
+                    if (!hasOwnBlur) {
+                        blurUtils.applyBlur(
+                            viewRootImpl = decorView.viewRootImpl,
+                            radius = blurUtils.blurRadiusOfRatio(
+                                if (isLaunching) progress else 1f - progress
+                            ).toInt(),
+                            opaque = false
+                        )
+                    }
                 }
             }
 
