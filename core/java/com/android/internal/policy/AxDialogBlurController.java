@@ -9,6 +9,7 @@ import android.app.ActivityManager;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
+import android.content.res.ColorStateList;
 import android.database.ContentObserver;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -47,6 +48,8 @@ public final class AxDialogBlurController {
     private static final String BLUR_RADIUS_PCT = "system_blur_radius_pct";
     private static final float MAX_BLUR_RADIUS_DP = 34f;
     private static final int SURFACE_ALPHA = 0x8A;
+    // Dark text isn't readable on a light surface that lets more of a dark screen through.
+    private static final int LIGHT_SURFACE_ALPHA = 0xD9;
     private static final String[] BLUR_EXCLUDED_PACKAGES = {
             "com.google.android.projection.gearhead",
             "com.google.android.youtube",
@@ -348,6 +351,15 @@ public final class AxDialogBlurController {
         return null;
     }
 
+    private static boolean isLight(Drawable surface) {
+        if (surface instanceof ColorDrawable) {
+            return Color.luminance(((ColorDrawable) surface).getColor()) > 0.5f;
+        }
+        final ColorStateList color = surface instanceof GradientDrawable
+                ? ((GradientDrawable) surface).getColor() : null;
+        return color != null && Color.luminance(color.getDefaultColor()) > 0.5f;
+    }
+
     public final class BackgroundRenderer {
         private final View mView;
         private final Drawable mBackground;
@@ -430,7 +442,8 @@ public final class AxDialogBlurController {
                 if (!mCustomizationState.tintEnabled) {
                     final Rect bounds = background.getBounds();
                     final int save = canvas.saveLayerAlpha(bounds.left, bounds.top,
-                            bounds.right, bounds.bottom, SURFACE_ALPHA);
+                            bounds.right, bounds.bottom,
+                            isLight(surface) ? LIGHT_SURFACE_ALPHA : SURFACE_ALPHA);
                     try {
                         background.draw(canvas);
                     } finally {
