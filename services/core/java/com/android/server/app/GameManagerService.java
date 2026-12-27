@@ -2543,6 +2543,12 @@ public final class GameManagerService extends IGameManagerService.Stub {
         mGamePerfClient.reportScene(uid, pid, scene);
     }
 
+    @Override
+    public long[] getLastUserActivity() {
+        checkPermission(Manifest.permission.MANAGE_GAME_MODE);
+        return mPowerManagerInternal.getLastUserActivity();
+    }
+
     private io.github.miner7222.gameperf.GameSession resolveGamePerfSession(
             String packageName, int userId) {
         if (userId != ActivityManager.getCurrentUser() || !isPackageGame(packageName, userId)

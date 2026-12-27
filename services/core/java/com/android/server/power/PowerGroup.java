@@ -100,6 +100,9 @@ public class PowerGroup {
     private long mLastUserActivityTimeNoChangeLights;
     @PowerManager.UserActivityEvent
     private int mLastUserActivityEvent;
+    /** The event of the later one of the two user activity times. */
+    @PowerManager.UserActivityEvent
+    private int mNewestUserActivityEvent;
     /** Timestamp (milliseconds since boot) of the last time the power group was awoken.*/
     private long mLastWakeTime;
     /** Timestamp (milliseconds since boot) of the last time the power group was put to sleep. */
@@ -469,6 +472,11 @@ public class PowerGroup {
         return mLastUserActivityTime;
     }
 
+    @PowerManager.UserActivityEvent
+    int getNewestUserActivityEventLocked() {
+        return mNewestUserActivityEvent;
+    }
+
     void setButtonOnLocked(boolean on) {
         mButtonOn = on;
     }
@@ -483,6 +491,9 @@ public class PowerGroup {
 
     void setLastUserActivityTimeLocked(long lastUserActivityTime,
             @PowerManager.UserActivityEvent int event) {
+        if (lastUserActivityTime >= mLastUserActivityTimeNoChangeLights) {
+            mNewestUserActivityEvent = event;
+        }
         mLastUserActivityTime = lastUserActivityTime;
         mLastUserActivityEvent = event;
     }
@@ -493,6 +504,9 @@ public class PowerGroup {
 
     public void setLastUserActivityTimeNoChangeLightsLocked(long time,
             @PowerManager.UserActivityEvent int event) {
+        if (time >= mLastUserActivityTime) {
+            mNewestUserActivityEvent = event;
+        }
         mLastUserActivityTimeNoChangeLights = time;
         mLastUserActivityEvent = event;
     }

@@ -5352,6 +5352,16 @@ public final class PowerManagerService extends SystemService
         }
     }
 
+    private long[] getLastUserActivityInternal() {
+        synchronized (mLock) {
+            final PowerGroup group = mPowerGroups.get(Display.DEFAULT_DISPLAY_GROUP);
+            return new long[] {
+                    Math.max(group.getLastUserActivityTimeLocked(),
+                            group.getLastUserActivityTimeNoChangeLightsLocked()),
+                    group.getNewestUserActivityEventLocked()};
+        }
+    }
+
     @VisibleForTesting
     boolean wasPowerGroupIdleForInternal(int groupId, long ms) {
         synchronized (mLock) {
@@ -8495,6 +8505,11 @@ public final class PowerManagerService extends SystemService
         @Override
         public boolean wasDeviceIdleFor(long ms) {
             return wasDeviceIdleForInternal(ms);
+        }
+
+        @Override
+        public long[] getLastUserActivity() {
+            return getLastUserActivityInternal();
         }
 
         @Override

@@ -496,6 +496,12 @@ public abstract class PowerManagerInternal {
     /** Returns whether there hasn't been a user activity event for the given number of ms. */
     public abstract boolean wasDeviceIdleFor(long ms);
 
+    /**
+     * Returns the last user activity of the default power group as {uptime in milliseconds,
+     * {@link PowerManager.UserActivityEvent}}.
+     */
+    public abstract long[] getLastUserActivity();
+
     /** Returns information about the last wakeup event. */
     public abstract PowerManager.WakeData getLastWakeup();
 

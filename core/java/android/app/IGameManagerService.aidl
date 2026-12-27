@@ -61,4 +61,7 @@ interface IGameManagerService {
     /** Reports a scene on behalf of a verified active game process. */
     @JavaPassthrough(annotation="@android.annotation.RequiresPermission(android.Manifest.permission.MANAGE_GAME_ACTIVITY)")
     oneway void reportGameScene(int uid, int pid, int scene);
+    /** Returns the last user activity as {uptime in milliseconds, PowerManager.UserActivityEvent}. */
+    @JavaPassthrough(annotation="@android.annotation.RequiresPermission(android.Manifest.permission.MANAGE_GAME_MODE)")
+    long[] getLastUserActivity();
 }
