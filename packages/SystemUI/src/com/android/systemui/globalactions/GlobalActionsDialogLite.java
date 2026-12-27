@@ -3445,6 +3445,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             window.setTitle(""); // prevent Talkback from speaking first item name twice
             window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
             window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            // The blur and the dim are behind the navigation bar as well
+            window.setNavigationBarContrastEnforced(false);
             mBlurBehind = mBlurUtils.supportsBlursOnWindows()
                     && Settings.System.getInt(mContext.getContentResolver(),
                             Settings.System.DIALOG_BLUR_ENABLED, 1) != 0;
