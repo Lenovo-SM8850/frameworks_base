@@ -96,6 +96,7 @@ import com.android.systemui.deviceentry.data.repository.FakeDeviceEntryRepositor
 import com.android.systemui.deviceentry.shared.model.DeviceUnlockStatus;
 import com.android.systemui.controls.dagger.ControlsComponent;
 import com.android.systemui.display.data.repository.FakeDisplayWindowPropertiesRepository;
+import com.android.systemui.globalactions.compose.TileConfig;
 import com.android.systemui.globalactions.data.repository.FakeGlobalActionsRepository;
 import com.android.systemui.globalactions.domain.interactor.GlobalActionsInteractor;
 import com.android.systemui.globalactions.shared.model.GlobalActionType;
@@ -1645,6 +1646,26 @@ public class GlobalActionsDialogLiteTest extends SysuiTestCase {
                 GlobalActionsDialogLite.ShutDownAction.class);
         assertThat(globalActionsDialogLite.mOverflowItems).isEmpty();
         assertThat(globalActionsDialogLite.mPowerItems).isEmpty();
+    }
+
+    @Test
+    public void testCreateActionItems_anonymousActions_haveTheirOwnTileIds() {
+        setMaxShownPowerItems(4);
+        mRepository.setPossibleGlobalActions(List.of(
+                GlobalActionType.SETTINGS,
+                GlobalActionType.ASSIST,
+                GlobalActionType.VOICEASSIST,
+                GlobalActionType.POWER
+        ));
+        GlobalActionsDialogLite globalActionsDialogLite = createGlobalActionsDialogLite();
+        globalActionsDialogLite.createActionItems();
+
+        List<String> tileIds = new ArrayList<>();
+        for (GlobalActionsDialogLite.Action action : globalActionsDialogLite.mItems) {
+            tileIds.add(TileConfig.Companion.fromAction(action, 1, 1, 0).getId());
+        }
+        assertThat(tileIds)
+                .containsExactly("settings", "assist", "voiceassist", "shutdownaction").inOrder();
     }
 
     @Test

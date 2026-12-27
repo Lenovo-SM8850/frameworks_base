@@ -89,6 +89,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 data class TileConfig(
@@ -102,7 +103,7 @@ data class TileConfig(
     companion object {
         fun fromAction(action: GlobalActionsDialogLite.Action, defaultSpanX: Int = 1, defaultSpanY: Int = 1, position: Int = 0): TileConfig {
             val className = action.javaClass.simpleName
-            val id = className.lowercase()
+            val id = action.getLayoutKey() ?: className.lowercase()
             val category = when {
                 className.contains("Emergency") -> "system"
                 className.contains("Power") || className.contains("Restart") -> "system"
@@ -204,7 +205,8 @@ class GlobalActionsComposeDialog(
     private val onActionLongClick: ((GlobalActionsDialogLite.Action) -> Boolean)? = null,
     private val onUserInteraction: () -> Unit,
     private val onDismissed: () -> Unit,
-    private val blurUtils: BlurUtils
+    private val blurUtils: BlurUtils,
+    private val legacyItemLimit: Int
 ) : Dialog(context, com.android.systemui.res.R.style.Theme_SystemUI_Dialog_GlobalActionsLite),
     LifecycleOwner,
     SavedStateRegistryOwner {
@@ -255,6 +257,7 @@ class GlobalActionsComposeDialog(
                         actions = actions,
                         restartActions = restartActions,
                         prefs = prefs,
+                        legacyItemLimit = legacyItemLimit,
                         onActionClick = onActionClick,
                         onActionLongClick = onActionLongClick,
                         realDismiss = {
@@ -350,9 +353,65 @@ private fun MaterialExpressiveTheme(content: @Composable () -> Unit) {
     )
 }
 
-private fun loadLayout(prefs: SharedPreferences, allTiles: List<TileConfig>, isLandscape: Boolean): LayoutState {
-    val key = if (isLandscape) "active_tiles_land" else "active_tiles"
-    val activeJson = prefs.getString(key, null)
+private fun activeTilesKey(isLandscape: Boolean) =
+    if (isLandscape) "active_tiles_land" else "active_tiles"
+
+private fun removedTilesKey(isLandscape: Boolean) =
+    if (isLandscape) "removed_tiles_land" else "removed_tiles"
+
+private val POWER_TILE_IDS = setOf("shutdownaction", "restartaction")
+
+/** The tiles that older layouts all saved with an empty id. */
+private val FORMERLY_UNNAMED_TILE_IDS = setOf("settings", "assist", "voiceassist")
+
+/**
+ * Layouts saved before removals were recorded only list their active tiles. Takes the other actions
+ * the editor offered so far as removed, so that later ones can be told apart as new.
+ */
+private fun recordRemovedTiles(
+    prefs: SharedPreferences,
+    allTiles: List<TileConfig>,
+    legacyItemLimit: Int
+) {
+    for (isLandscape in listOf(false, true)) {
+        val activeJson = prefs.getString(activeTilesKey(isLandscape), null) ?: continue
+        if (prefs.contains(removedTilesKey(isLandscape))) continue
+        val activeIds = try {
+            val activeArray = JSONArray(activeJson)
+            (0 until activeArray.length()).map { activeArray.getJSONObject(it).getString("id") }
+        } catch (e: JSONException) {
+            continue
+        }
+        var removedIds = legacyOfferedIds(allTiles, legacyItemLimit) - activeIds.toSet()
+        if ("poweroptionsaction" in activeIds) removedIds -= POWER_TILE_IDS
+        if ("" in activeIds) removedIds -= FORMERLY_UNNAMED_TILE_IDS
+        prefs.edit().putStringSet(removedTilesKey(isLandscape), removedIds).apply()
+    }
+}
+
+/**
+ * The ids within the former item limit. Above it, power off and restart were replaced by one power
+ * options action.
+ */
+private fun legacyOfferedIds(allTiles: List<TileConfig>, itemLimit: Int): Set<String> {
+    val ids = allTiles.map { it.id }
+    if (ids.size <= itemLimit || !ids.containsAll(POWER_TILE_IDS)) {
+        return ids.take(itemLimit).toSet()
+    }
+    val hadPowerOptions = ids.indexOfFirst { it in POWER_TILE_IDS } < itemLimit
+    return ids.filter { it !in POWER_TILE_IDS }
+        .take(if (hadPowerOptions) itemLimit - 1 else itemLimit)
+        .toSet()
+}
+
+private fun loadLayout(
+    prefs: SharedPreferences,
+    allTiles: List<TileConfig>,
+    isLandscape: Boolean,
+    legacyItemLimit: Int
+): LayoutState {
+    recordRemovedTiles(prefs, allTiles, legacyItemLimit)
+    val activeJson = prefs.getString(activeTilesKey(isLandscape), null)
     
     return if (activeJson != null) {
         try {
@@ -366,14 +425,19 @@ private fun loadLayout(prefs: SharedPreferences, allTiles: List<TileConfig>, isL
                 val spanCols = obj.optInt("spanCols", 1)
                 val spanRows = obj.optInt("spanRows", 1)
                 val position = obj.getInt("position")
-                allTiles.find { it.id == id }?.let {
+                allTiles.find {
+                    if (id.isEmpty()) it.id in FORMERLY_UNNAMED_TILE_IDS && it.id !in activeIds
+                    else it.id == id
+                }?.let {
                     activeTiles.add(it.copy(spanCols = spanCols, spanRows = spanRows, position = position))
-                    activeIds.add(id)
+                    activeIds.add(it.id)
                 }
             }
             
-            val inactiveTiles = allTiles.filter { !activeIds.contains(it.id) }
-            LayoutState(activeTiles.sortedBy { it.position }, inactiveTiles)
+            val removedIds = prefs.getStringSet(removedTilesKey(isLandscape), null).orEmpty()
+            val (inactiveTiles, newTiles) = allTiles.filter { !activeIds.contains(it.id) }
+                .partition { it.id in removedIds }
+            LayoutState(activeTiles.sortedBy { it.position } + newTiles, inactiveTiles)
         } catch (e: Exception) {
             getDefaultLayout(allTiles)
         }
@@ -382,11 +446,8 @@ private fun loadLayout(prefs: SharedPreferences, allTiles: List<TileConfig>, isL
     }
 }
 
-private fun getDefaultLayout(allTiles: List<TileConfig>): LayoutState {
-    val active = allTiles.take(8).mapIndexed { i, t -> t.copy(position = i) }
-    val inactive = allTiles.drop(8)
-    return LayoutState(active, inactive)
-}
+private fun getDefaultLayout(allTiles: List<TileConfig>) =
+    LayoutState(allTiles.mapIndexed { i, t -> t.copy(position = i) }, emptyList())
 
 private fun saveLayout(prefs: SharedPreferences, layoutState: LayoutState, isLandscape: Boolean) {
     val activeArray = JSONArray()
@@ -399,8 +460,14 @@ private fun saveLayout(prefs: SharedPreferences, layoutState: LayoutState, isLan
         }
         activeArray.put(obj)
     }
-    val key = if (isLandscape) "active_tiles_land" else "active_tiles"
-    prefs.edit().putString(key, activeArray.toString()).apply()
+    // Removed actions that are not available right now stay removed.
+    val removedKey = removedTilesKey(isLandscape)
+    val removedIds = prefs.getStringSet(removedKey, null).orEmpty() -
+        layoutState.activeTiles.map { it.id }.toSet() + layoutState.inactiveTiles.map { it.id }
+    prefs.edit()
+        .putString(activeTilesKey(isLandscape), activeArray.toString())
+        .putStringSet(removedKey, removedIds)
+        .apply()
 }
 
 @Composable
@@ -408,6 +475,7 @@ fun GlobalActionsScreen(
     actions: List<GlobalActionsDialogLite.Action>,
     restartActions: List<GlobalActionsDialogLite.Action> = emptyList(),
     prefs: SharedPreferences,
+    legacyItemLimit: Int,
     onActionClick: (GlobalActionsDialogLite.Action) -> Unit,
     onActionLongClick: ((GlobalActionsDialogLite.Action) -> Boolean)?,
     realDismiss: () -> Unit
@@ -456,7 +524,7 @@ fun GlobalActionsScreen(
     }
 
     var layoutState by remember(isLandscape) {
-        mutableStateOf<LayoutState>(loadLayout(prefs, allTiles, isLandscape))
+        mutableStateOf<LayoutState>(loadLayout(prefs, allTiles, isLandscape, legacyItemLimit))
     }
 
     val applyLayout = { newState: LayoutState ->

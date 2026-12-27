@@ -743,7 +743,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                     onComposeDialogDismissed();
                     return kotlin.Unit.INSTANCE;
                 },
-                mBlurUtils);
+                mBlurUtils,
+                getMaxGridPowerItems());
         mComposeDialog.setOnShowListener(this);
         mUserTracker.addCallback(mOnUserSwitched, mBackgroundExecutor);
         mComposeDialog.show();
@@ -775,9 +776,13 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
 
     /**
      * Returns the maximum number of power menu items to show based on which GlobalActions
-     * layout is being used.
+     * layout is being used. The Compose menu grows with its items and has no overflow menu.
      */
     private int getMaxShownPowerItems() {
+        return mUsingComposeDialog ? Integer.MAX_VALUE : getMaxGridPowerItems();
+    }
+
+    private int getMaxGridPowerItems() {
         return mResources.getInteger(com.android.systemui.res.R.integer.power_menu_lite_max_columns)
                 * mResources.getInteger(
                     com.android.systemui.res.R.integer.power_menu_lite_max_rows);
@@ -1706,6 +1711,11 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                 R.string.global_action_settings) {
 
             @Override
+            public String getLayoutKey() {
+                return GlobalActionType.SETTINGS.getConfigKey();
+            }
+
+            @Override
             public void onPress() {
                 Intent intent = new Intent(Settings.ACTION_SETTINGS);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -1728,6 +1738,11 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         return new SinglePressAction(R.drawable.ic_action_assist_focused,
                 R.string.global_action_assist) {
             @Override
+            public String getLayoutKey() {
+                return GlobalActionType.ASSIST.getConfigKey();
+            }
+
+            @Override
             public void onPress() {
                 Intent intent = new Intent(Intent.ACTION_ASSIST);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -1749,6 +1764,11 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     private Action getVoiceAssistAction() {
         return new SinglePressAction(R.drawable.ic_voice_search,
                 R.string.global_action_voice_assist) {
+            @Override
+            public String getLayoutKey() {
+                return GlobalActionType.VOICEASSIST.getConfigKey();
+            }
+
             @Override
             public void onPress() {
                 Intent intent = new Intent(Intent.ACTION_VOICE_ASSIST);
@@ -2472,6 +2492,15 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
          * Return the message associated with this action, or null if it doesn't have one.
          */
         CharSequence getMessage();
+
+        /**
+         * @return the key that identifies this action in a saved layout, or null to use the name
+         * of its class. Actions of an anonymous class need one.
+         */
+        @Nullable
+        default String getLayoutKey() {
+            return null;
+        }
 
         /**
          * @return whether the action should be visible
