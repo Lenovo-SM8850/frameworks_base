@@ -96,8 +96,10 @@ import com.android.systemui.qs.footer.ui.compose.FooterActionsWithAnimatedVisibi
 import com.android.systemui.qs.panels.ui.compose.LocalQsGridFit
 import com.android.systemui.qs.panels.ui.compose.QsGridFit
 import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
+import com.android.systemui.qs.panels.ui.compose.glassAlpha
 import com.android.systemui.qs.panels.ui.compose.qsGridContent
 import com.android.systemui.qs.panels.ui.compose.qsGridViewport
+import com.android.systemui.qs.shared.style.GlassClip
 import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.style.ShadeGlass
 import com.android.systemui.qs.shared.ui.QuickSettings
@@ -242,185 +244,194 @@ private fun ContentScope.QuickSettingsScene(
 
     val density = LocalDensity.current
 
-    // The blur regions of the glass do not follow the blur the content gets under the
-    // bouncer.
+    // The blur regions of the glass do not follow the hole that the notification scrim cuts in the
+    // content.
+    val glassClipBottom = {
+        notificationsPlaceholderViewModel.singleShadeRoundedRect(0f)?.top ?: Float.POSITIVE_INFINITY
+    }
+    // Nor do they follow the blur the content gets under the bouncer.
     GlassFade({ if (targetBlur > 0f) 0f else 1f }) {
-        Box(modifier.fillMaxSize().blur("QS-scene") { animatedBlurRadiusPx }) {
-            // This is the background for the whole scene, as the elements don't necessarily provide
-            // a background that extends to the edges.
-            ShadePanelScrim(viewModel.isTransparencyEnabled)
-            QsHeaderImageLayer(headerViewModel.qsHeaderImageInteractor)
+        GlassClip(glassClipBottom) {
+            Box(modifier.fillMaxSize().blur("QS-scene") { animatedBlurRadiusPx }) {
+                // This is the background for the whole scene, as the elements don't necessarily provide
+                // a background that extends to the edges.
+                ShadePanelScrim(viewModel.isTransparencyEnabled)
+                QsHeaderImageLayer(headerViewModel.qsHeaderImageInteractor)
 
-            val sceneState =
-                rememberMutableSceneTransitionLayoutState(
-                    initialScene =
-                        remember { if (viewModel.qsContainerViewModel.isEditing) Edit else QS },
-                    transitions = QuickSettingsScene.Companion.InternalScenes.transitions,
-                )
+                val sceneState =
+                    rememberMutableSceneTransitionLayoutState(
+                        initialScene =
+                            remember { if (viewModel.qsContainerViewModel.isEditing) Edit else QS },
+                        transitions = QuickSettingsScene.Companion.InternalScenes.transitions,
+                    )
 
-            val coroutineScope = rememberCoroutineScope()
-            StopEditingWhenShadeCloses(viewModel.qsContainerViewModel.editModeViewModel) {
-                sceneState.snapTo(QS)
-            }
-
-            LaunchedEffectWithLifecycle(
-                key1 = sceneState,
-                key2 = viewModel.qsContainerViewModel.isEditing,
-                key3 = coroutineScope,
-            ) {
-                if (viewModel.qsContainerViewModel.isEditing) {
-                    sceneState.setTargetScene(Edit, coroutineScope)
-                } else {
-                    sceneState.setTargetScene(QS, coroutineScope)
+                val coroutineScope = rememberCoroutineScope()
+                StopEditingWhenShadeCloses(viewModel.qsContainerViewModel.editModeViewModel) {
+                    sceneState.snapTo(QS)
                 }
-            }
-            val scrimCornerRadiusPx =
-                with(density) { dimensionResource(R.dimen.notification_scrim_corner_radius).toPx() }
-            NestedSceneTransitionLayout(
-                state = sceneState,
-                debugName = "QuickSettingsScene",
-                modifier =
-                    Modifier.fillMaxSize().drawPunchHole {
-                        notificationsPlaceholderViewModel.singleShadeRoundedRect(scrimCornerRadiusPx)
-                    },
-            ) {
-                scene(QS) {
-                    Element(QS.rootElementKey, Modifier) {
-                        GlassFade({ QS.rootElementKey.currentAlpha() ?: 1f }) {
-                            QuickSettingsContent(
-                                Modifier,
-                                viewModel,
-                                headerViewModel,
-                                this@QuickSettingsScene.verticalOverscrollEffect,
-                                { isTransitioningFromQuickSettingsToShade },
-                                modularPanel,
-                            )
-                        }
+
+                LaunchedEffectWithLifecycle(
+                    key1 = sceneState,
+                    key2 = viewModel.qsContainerViewModel.isEditing,
+                    key3 = coroutineScope,
+                ) {
+                    if (viewModel.qsContainerViewModel.isEditing) {
+                        sceneState.setTargetScene(Edit, coroutineScope)
+                    } else {
+                        sceneState.setTargetScene(QS, coroutineScope)
                     }
                 }
-
-                scene(Edit) {
-                    Element(Edit.rootElementKey, Modifier) {
-                        if (modularPanel != null) {
-                            ModularQsEdit(
-                                panel = modularPanel,
-                                containerViewModel = viewModel.qsContainerViewModel,
-                                modifier =
-                                    Modifier.testTag("edit_mode_scene")
-                                        .windowInsetsPadding(
-                                            WindowInsets.displayCutout.only(
-                                                WindowInsetsSides.Horizontal
-                                            )
-                                        )
-                                        .padding(
-                                            top =
-                                                with(density) {
-                                                    headerViewModel.statusBarHeightPx.toDp()
-                                                }
-                                        ),
-                            )
-                        } else {
-                            GridAnchor()
-                            QsEditMode(
-                                viewModel.qsContainerViewModel,
-                                Modifier.testTag("edit_mode_scene")
-                                    // Apply horizontal display cutout padding to cover landscape mode.
-                                    .windowInsetsPadding(
-                                        WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
-                                    )
-                                    .padding(horizontal = QuickSettingsShade.Dimensions.HorizontalPadding)
-                                    .padding(
-                                        top = with(density) { headerViewModel.statusBarHeightPx.toDp() }
-                                    ),
-                            )
-                        }
-                    }
-                }
-            }
-
-            val shadeHorizontalPadding =
-                if (Flags.unifiedShadeDimensions()) {
-                    ShadeDimens.QuickSettings.contentPaddingHorizontal
-                } else {
-                    dimensionResource(id = R.dimen.notification_panel_margin_horizontal)
-                }
-
-            HeadsUpPlaceholder(
-                tag = "QSScene",
-                stackScrollView = notificationStackScrollView,
-                viewModel = notificationsPlaceholderViewModel,
-                modifier =
-                    Modifier.align(Alignment.BottomCenter)
-                        .then(
-                            if (Flags.unifiedShadeDimensions()) {
-                                Modifier.padding(
-                                    bottom = ShadeDimens.QuickSettings.contentPaddingBottom
+                val scrimCornerRadiusPx =
+                    with(density) { dimensionResource(R.dimen.notification_scrim_corner_radius).toPx() }
+                NestedSceneTransitionLayout(
+                    state = sceneState,
+                    debugName = "QuickSettingsScene",
+                    modifier =
+                        Modifier.fillMaxSize().drawPunchHole {
+                            notificationsPlaceholderViewModel.singleShadeRoundedRect(scrimCornerRadiusPx)
+                        },
+                ) {
+                    scene(QS) {
+                        Element(QS.rootElementKey, Modifier) {
+                            GlassFade({ glassAlpha(QS.rootElementKey) }) {
+                                QuickSettingsContent(
+                                    Modifier,
+                                    viewModel,
+                                    headerViewModel,
+                                    this@QuickSettingsScene.verticalOverscrollEffect,
+                                    { isTransitioningFromQuickSettingsToShade },
+                                    modularPanel,
                                 )
-                            } else {
-                                Modifier.navigationBarsPadding()
                             }
-                        )
-                        .padding(horizontal = shadeHorizontalPadding),
-            )
+                        }
+                    }
 
-            if (isAlwaysComposedContentVisible()) {
-                val windowInfo = LocalWindowInfo.current
-                val screenHeightDp = windowInfo.containerDpSize.height
-                val screenHeightPx = windowInfo.containerSize.height
+                    scene(Edit) {
+                        Element(Edit.rootElementKey, Modifier) {
+                            GlassFade({ glassAlpha(Edit.rootElementKey) }) {
+                                if (modularPanel != null) {
+                                    ModularQsEdit(
+                                        panel = modularPanel,
+                                        containerViewModel = viewModel.qsContainerViewModel,
+                                        modifier =
+                                            Modifier.testTag("edit_mode_scene")
+                                                .windowInsetsPadding(
+                                                    WindowInsets.displayCutout.only(
+                                                        WindowInsetsSides.Horizontal
+                                                    )
+                                                )
+                                                .padding(
+                                                    top =
+                                                        with(density) {
+                                                            headerViewModel.statusBarHeightPx.toDp()
+                                                        }
+                                                ),
+                                    )
+                                } else {
+                                    GridAnchor()
+                                    QsEditMode(
+                                        viewModel.qsContainerViewModel,
+                                        Modifier.testTag("edit_mode_scene")
+                                            // Apply horizontal display cutout padding to cover landscape mode.
+                                            .windowInsetsPadding(
+                                                WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                                            )
+                                            .padding(horizontal = QuickSettingsShade.Dimensions.HorizontalPadding)
+                                            .padding(
+                                                top = with(density) { headerViewModel.statusBarHeightPx.toDp() }
+                                            )
+                                            .singleShadeQsWidth(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
-                /**
-                 * The minimum possible value for the top of the notification stack. In other words: how
-                 * high is the notification stack allowed to get when the scene is at rest. It may still
-                 * be translated farther upwards by a transition animation but, at rest, the top edge of
-                 * its bounds must be limited to be at or below this value.
-                 *
-                 * A 1 pixel is added to compensate for any kind of rounding errors to make sure 100%
-                 * that the notification stack is entirely "below" the entire screen.
-                 */
-                val minNotificationStackTop = screenHeightPx + 1
-                val shadeDimensions =
+                val shadeHorizontalPadding =
                     if (Flags.unifiedShadeDimensions()) {
-                        ShadeDimens.QuickSettings
+                        ShadeDimens.QuickSettings.contentPaddingHorizontal
                     } else {
-                        null
-                    }
-                val paddingTop =
-                    shadeDimensions?.contentPaddingTop
-                        ?: dimensionResource(id = R.dimen.notification_side_paddings_single)
-                val navigationBarsPaddings = WindowInsets.navigationBars.asPaddingValues()
-                val paddingBottom: () -> Dp =
-                    if (shadeDimensions != null) {
-                        { shadeDimensions.contentPaddingBottom }
-                    } else {
-                        { navigationBarsPaddings.calculateBottomPadding() }
+                        dimensionResource(id = R.dimen.notification_panel_margin_horizontal)
                     }
 
-                ScrollingNotificationPanel(
+                HeadsUpPlaceholder(
                     tag = "QSScene",
-                    shadeSession = shadeSession,
                     stackScrollView = notificationStackScrollView,
                     viewModel = notificationsPlaceholderViewModel,
-                    jankMonitor = jankMonitor,
-                    shouldFillMaxHeight = true,
-                    stackTopPadding = { paddingTop.roundToPx() },
-                    stackBottomPadding = { paddingBottom().roundToPx() },
-                    isActivated = false,
                     modifier =
-                        Modifier.semantics { hideFromAccessibility() }
-                            .fillMaxWidth()
-                            // Match the screen height with the scrim, so it covers the whole screen,
-                            // when the stack "passes by" during the QS -> Gone transition.
-                            .height(screenHeightDp)
-                            .offset { IntOffset(x = 0, y = minNotificationStackTop) }
+                        Modifier.align(Alignment.BottomCenter)
+                            .then(
+                                if (Flags.unifiedShadeDimensions()) {
+                                    Modifier.padding(
+                                        bottom = ShadeDimens.QuickSettings.contentPaddingBottom
+                                    )
+                                } else {
+                                    Modifier.navigationBarsPadding()
+                                }
+                            )
                             .padding(horizontal = shadeHorizontalPadding),
-                    scrollableContent = {
-                        StackPlaceholder(
-                            tag = "QSScene",
-                            viewModel = notificationsPlaceholderViewModel,
-                            stackScrollView = notificationStackScrollView,
-                        )
-                    },
                 )
+
+                if (isAlwaysComposedContentVisible()) {
+                    val windowInfo = LocalWindowInfo.current
+                    val screenHeightDp = windowInfo.containerDpSize.height
+                    val screenHeightPx = windowInfo.containerSize.height
+
+                    /**
+                     * The minimum possible value for the top of the notification stack. In other words: how
+                     * high is the notification stack allowed to get when the scene is at rest. It may still
+                     * be translated farther upwards by a transition animation but, at rest, the top edge of
+                     * its bounds must be limited to be at or below this value.
+                     *
+                     * A 1 pixel is added to compensate for any kind of rounding errors to make sure 100%
+                     * that the notification stack is entirely "below" the entire screen.
+                     */
+                    val minNotificationStackTop = screenHeightPx + 1
+                    val shadeDimensions =
+                        if (Flags.unifiedShadeDimensions()) {
+                            ShadeDimens.QuickSettings
+                        } else {
+                            null
+                        }
+                    val paddingTop =
+                        shadeDimensions?.contentPaddingTop
+                            ?: dimensionResource(id = R.dimen.notification_side_paddings_single)
+                    val navigationBarsPaddings = WindowInsets.navigationBars.asPaddingValues()
+                    val paddingBottom: () -> Dp =
+                        if (shadeDimensions != null) {
+                            { shadeDimensions.contentPaddingBottom }
+                        } else {
+                            { navigationBarsPaddings.calculateBottomPadding() }
+                        }
+
+                    ScrollingNotificationPanel(
+                        tag = "QSScene",
+                        shadeSession = shadeSession,
+                        stackScrollView = notificationStackScrollView,
+                        viewModel = notificationsPlaceholderViewModel,
+                        jankMonitor = jankMonitor,
+                        shouldFillMaxHeight = true,
+                        stackTopPadding = { paddingTop.roundToPx() },
+                        stackBottomPadding = { paddingBottom().roundToPx() },
+                        isActivated = false,
+                        modifier =
+                            Modifier.semantics { hideFromAccessibility() }
+                                .fillMaxWidth()
+                                // Match the screen height with the scrim, so it covers the whole screen,
+                                // when the stack "passes by" during the QS -> Gone transition.
+                                .height(screenHeightDp)
+                                .offset { IntOffset(x = 0, y = minNotificationStackTop) }
+                                .padding(horizontal = shadeHorizontalPadding),
+                        scrollableContent = {
+                            StackPlaceholder(
+                                tag = "QSScene",
+                                viewModel = notificationsPlaceholderViewModel,
+                                stackScrollView = notificationStackScrollView,
+                            )
+                        },
+                    )
+                }
             }
         }
     }

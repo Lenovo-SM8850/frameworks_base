@@ -115,6 +115,7 @@ import com.android.systemui.qs.footer.ui.viewmodel.FooterTextButtonViewModel
 import com.android.systemui.qs.panels.shared.model.LocalQsStyle
 import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
 import com.android.systemui.qs.panels.shared.model.QsStyle
+import com.android.systemui.qs.panels.ui.compose.glassAlpha
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.OriginOn
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.OriginVeil
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.GlassButtonOnAlpha
@@ -160,7 +161,9 @@ fun ContentScope.FooterActionsWithAnimatedVisibility(
             // This view has its own horizontal padding
             // TODO(b/321716470) This should use a lifecycle tied to the scene.
             Element(QuickSettings.Elements.FooterActions, Modifier) {
-                FooterActions(viewModel = viewModel)
+                GlassFade({ glassAlpha(QuickSettings.Elements.FooterActions) }) {
+                    FooterActions(viewModel = viewModel)
+                }
             }
         }
     }

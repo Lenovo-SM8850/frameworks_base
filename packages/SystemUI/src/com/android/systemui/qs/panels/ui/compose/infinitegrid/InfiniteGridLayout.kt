@@ -84,6 +84,7 @@ import com.android.systemui.qs.panels.ui.compose.QsPreviewGrid
 import com.android.systemui.qs.panels.ui.compose.QsPreviewTile
 import com.android.systemui.qs.panels.ui.compose.TileListener
 import com.android.systemui.qs.panels.ui.compose.bounceableInfo
+import com.android.systemui.qs.panels.ui.compose.glassAlpha
 import com.android.systemui.qs.panels.ui.compose.remixFreePlacement
 import com.android.systemui.qs.panels.ui.viewmodel.BounceableTileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
@@ -176,7 +177,7 @@ constructor(
             // The glass is a blur region of the window, which ignores the fade of the element.
             val key = it.tile.spec.toElementKey(enableRevealEffect)
             Element(key, Modifier) {
-                GlassFade({ key.currentAlpha() ?: 1f }) {
+                GlassFade({ glassAlpha(key) }) {
                     Tile(
                         tile = it.tile,
                         iconOnly = iconTilesViewModel.isIconTile(it.tile.spec),
@@ -432,7 +433,7 @@ constructor(
             } else {
                 // The glass is a blur region of the window, which ignores the fade of the element.
                 val key = tile.spec.toElementKey(enableRevealEffect)
-                Element(key, Modifier) { GlassFade({ key.currentAlpha() ?: 1f }) { content() } }
+                Element(key, Modifier) { GlassFade({ glassAlpha(key) }) { content() } }
             }
         }
 

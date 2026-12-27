@@ -429,69 +429,75 @@ private fun ContentScope.QuickSettingsContainer(
                 fadeOut(tween(fadeOutDuration))
         },
     ) { state ->
-        when (state) {
-            ShadeBodyState.Editing -> {
-                if (modularPanel != null) {
-                    ModularQsEdit(
-                        panel = modularPanel,
-                        containerViewModel = containerViewModel,
-                        modifier =
-                            Modifier.padding(
-                                vertical = QuickSettingsShade.Dimensions.VerticalPadding
-                            ),
-                    )
-                } else {
-                    val showScrollbar =
-                        booleanResource(R.bool.config_enableScrollbarInDualShadeQSEditMode)
-                    val horizontalPadding = QuickSettingsShade.Dimensions.HorizontalPadding
-                    // If the scrollbar is enabled, the horizontal padding will be
-                    // set in the scrollable content instead of in the container so
-                    // that to position the scrollbar at the edge.
-                    QsEditMode(
-                        containerViewModel = containerViewModel,
-                        isDualShade = true,
-                        modifier =
-                            Modifier.fillMaxWidth()
-                                .padding(vertical = QuickSettingsShade.Dimensions.VerticalPadding)
-                                .thenIf(!showScrollbar) {
-                                    Modifier.padding(horizontal = horizontalPadding)
-                                },
-                    )
-                }
+        val fade by
+            transition.animateFloat(
+                transitionSpec = {
+                    if (targetState == EnterExitState.Visible) {
+                        tween(fadeInDuration, delayMillis = fadeInDelay)
+                    } else {
+                        tween(fadeOutDuration)
+                    }
+                },
+                label = "QuickSettingsGlassFade",
+            ) {
+                if (it == EnterExitState.Visible) 1f else 0f
             }
-
-            ShadeBodyState.TileDetails -> {
-                TileDetails(
-                    modifier = Modifier,
-                    containerViewModel.detailsViewModel,
-                    initialHeight = { currentHeight },
-                )
-            }
-
-            ShadeBodyState.Default -> {
-                val gridFit = remember { QsGridFit() }
-                CompositionLocalProvider(LocalQsGridFit provides gridFit) {
+        GlassFade({ fade }) {
+            when (state) {
+                ShadeBodyState.Editing -> {
                     if (modularPanel != null) {
-                        ModularQsGrid(
+                        ModularQsEdit(
                             panel = modularPanel,
                             containerViewModel = containerViewModel,
                             modifier =
-                                Modifier.qsGridViewport(gridFit)
-                                    .verticalScroll(rememberScrollState())
-                                    .qsGridContent(gridFit)
-                                    .padding(vertical = QuickSettingsShade.Dimensions.VerticalPadding)
-                                    .navigationBarsPadding()
-                                    .sysuiResTag("quick_settings_panel"),
+                                Modifier.padding(
+                                    vertical = QuickSettingsShade.Dimensions.VerticalPadding
+                                ),
                         )
                     } else {
-                        val fade by
-                            transition.animateFloat(
-                                transitionSpec = { tween(fadeOutDuration) },
-                                label = "QuickSettingsGlassFade",
-                            ) {
-                                if (it == EnterExitState.Visible) 1f else 0f
-                            }
-                        GlassFade({ fade }) {
+                        val showScrollbar =
+                            booleanResource(R.bool.config_enableScrollbarInDualShadeQSEditMode)
+                        val horizontalPadding = QuickSettingsShade.Dimensions.HorizontalPadding
+                        // If the scrollbar is enabled, the horizontal padding will be
+                        // set in the scrollable content instead of in the container so
+                        // that to position the scrollbar at the edge.
+                        QsEditMode(
+                            containerViewModel = containerViewModel,
+                            isDualShade = true,
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .padding(vertical = QuickSettingsShade.Dimensions.VerticalPadding)
+                                    .thenIf(!showScrollbar) {
+                                        Modifier.padding(horizontal = horizontalPadding)
+                                    },
+                        )
+                    }
+                }
+
+                ShadeBodyState.TileDetails -> {
+                    TileDetails(
+                        modifier = Modifier,
+                        containerViewModel.detailsViewModel,
+                        initialHeight = { currentHeight },
+                    )
+                }
+
+                ShadeBodyState.Default -> {
+                    val gridFit = remember { QsGridFit() }
+                    CompositionLocalProvider(LocalQsGridFit provides gridFit) {
+                        if (modularPanel != null) {
+                            ModularQsGrid(
+                                panel = modularPanel,
+                                containerViewModel = containerViewModel,
+                                modifier =
+                                    Modifier.qsGridViewport(gridFit)
+                                        .verticalScroll(rememberScrollState())
+                                        .qsGridContent(gridFit)
+                                        .padding(vertical = QuickSettingsShade.Dimensions.VerticalPadding)
+                                        .navigationBarsPadding()
+                                        .sysuiResTag("quick_settings_panel"),
+                            )
+                        } else {
                             QuickSettingsLayout(
                                 qsContainerViewModel = containerViewModel,
                                 contentViewModel = contentViewModel,

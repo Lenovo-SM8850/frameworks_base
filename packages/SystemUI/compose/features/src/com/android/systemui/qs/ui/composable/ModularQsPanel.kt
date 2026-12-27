@@ -69,6 +69,7 @@ import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.AxQsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
+import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.tiles.ringer.LocalRingerSliderViewModel
 import com.android.systemui.qs.tiles.ringer.RingerSliderViewModel
@@ -272,26 +273,40 @@ fun ContentScope.ModularQsGrid(
                     openProgress = openProgress,
                 )
             } else {
+                // The glass of the open panel does not follow the fade of the element by itself, and
+                // would show around what is not there yet.
+                val glassAlpha: () -> Float = {
+                    if (compact) {
+                        1f
+                    } else {
+                        Elements.QuickSettingsContent.currentAlpha()
+                            ?: if (layoutState.currentTransition == null) 1f else 0f
+                    }
+                }
                 // One element, so that the note moves with the tiles.
                 Column(
                     if (compact) Modifier else Modifier.element(Elements.QuickSettingsContent)
                 ) {
-                    AxQsMixedGrid(
-                        tiles = containerViewModel.tileGridViewModel.tileViewModels,
-                        toolbarViewModel = panel.toolbarViewModel,
-                        axQsViewModel = panel.axQsViewModel,
-                        mediaViewModel = panel.axMediaViewModel,
-                        mediaViewModelFactory = containerViewModel.mediaViewModelFactory,
-                        tileHapticsViewModelFactory = panel.tileHapticsViewModelFactory,
-                        detailsViewModel = containerViewModel.detailsViewModel,
-                        brightnessSliderViewModel = containerViewModel.brightnessSliderViewModel,
-                        volumeSliderViewModel = panel.volumeSliderViewModel,
-                        compact = compact,
-                        listening = { listening },
-                        inset = inset,
-                        clock = clock.takeIf { showClock },
-                        headerButtons = openProgress,
-                    )
+                    GlassFade(glassAlpha) {
+                        AxQsMixedGrid(
+                            tiles = tiles,
+                            toolbarViewModel = panel.toolbarViewModel,
+                            axQsViewModel = panel.axQsViewModel,
+                            mediaViewModel = panel.axMediaViewModel,
+                            mediaViewModelFactory = containerViewModel.mediaViewModelFactory,
+                            tileHapticsViewModelFactory = panel.tileHapticsViewModelFactory,
+                            detailsViewModel = containerViewModel.detailsViewModel,
+                            brightnessSliderViewModel = containerViewModel.brightnessSliderViewModel,
+                            volumeSliderViewModel = panel.volumeSliderViewModel,
+                            compact = compact,
+                            listening = { listening },
+                            inset = gridInset,
+                            clock = clock.takeIf { showClock },
+                            // Of the header that both panels share, the collapsed one shows the
+                            // settings button only.
+                            headerButtons = if (hasCollapsedPanel) openProgress else { { 1f } },
+                        )
+                    }
                     if (!compact) {
                         ModularQsNote(
                             viewModel = panel.footerActionsViewModel,

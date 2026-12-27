@@ -98,6 +98,15 @@ fun GlassFade(alpha: () -> Float, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalGlassBlurAlpha provides fade, content = content)
 }
 
+/** Ends the glass in [content] at [bottom] in the window, which is read while drawing. */
+@Composable
+fun GlassClip(bottom: () -> Float, content: @Composable () -> Unit) {
+    val outer = LocalGlassClipBottom.current
+    val current by rememberUpdatedState(bottom)
+    val clip = remember(outer) { { minOf(outer(), current()) } }
+    CompositionLocalProvider(LocalGlassClipBottom provides clip, content = content)
+}
+
 /** The tint behind the notifications on the glass: none, or a faint one with the dual tone shade. */
 @Composable
 fun shadeNotificationTint(): Color {

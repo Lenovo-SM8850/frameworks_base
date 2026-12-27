@@ -483,12 +483,18 @@ internal fun ContentScope.AxQsElement(
     modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
-    // An element that is not placed yet in a transition is not drawn, and neither is its glass.
-    fun glassAlpha(): Float =
-        key.currentAlpha() ?: if (layoutState.currentTransition == null) 1f else 0f
-
-    Element(key, modifier) { GlassFade({ glassAlpha() }) { content() } }
+    Element(key, modifier) { GlassFade({ glassAlpha(key) }) { content() } }
 }
+
+/**
+ * The alpha of the glass of the element [key]. An element that is not placed yet in the content that
+ * a transition shows is not drawn, and neither is its glass. One in the content that the transition
+ * leaves is still on screen in the first frame, before it has an alpha.
+ */
+fun BaseContentScope.glassAlpha(key: ElementKey): Float =
+    key.currentAlpha()
+        ?: if (layoutState.currentTransition.let { it == null || it.fromContent == contentKey }) 1f
+        else 0f
 
 /** A tile, which moves from its place in one panel to its place in the other. */
 @Composable

@@ -138,10 +138,12 @@ import com.android.systemui.qs.panels.ui.compose.LocalRemixQsPanel
 import com.android.systemui.qs.panels.ui.compose.QsGridFit
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
+import com.android.systemui.qs.panels.ui.compose.glassAlpha
 import com.android.systemui.qs.panels.ui.compose.qsGridContent
 import com.android.systemui.qs.panels.ui.compose.qsGridViewport
 import com.android.systemui.qs.panels.ui.compose.remixPlayerInQqs
 import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
+import com.android.systemui.qs.shared.style.GlassClip
 import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.style.ShadeGlass
 import com.android.systemui.qs.shared.ui.QuickSettings
@@ -573,72 +575,74 @@ private fun ContentScope.SingleShade(
                                                         .toPx()
                                                 }
 
-                                            Modifier.motionDriverOnCoordinates("QQSArea") {
-                                                val scrimOffset =
-                                                    viewModel.scrimViewModel.scrimOffset(it)?.y
-                                                        ?: return@motionDriverOnCoordinates it
-                                                            .findRootCoordinates()
-                                                            .size
-                                                            .height
-                                                            .toFloat()
+                                                    Modifier.motionDriverOnCoordinates("QQSArea") {
+                                                        val scrimOffset =
+                                                            viewModel.scrimViewModel.scrimOffset(it)?.y
+                                                                ?: return@motionDriverOnCoordinates it
+                                                                    .findRootCoordinates()
+                                                                    .size
+                                                                    .height
+                                                                    .toFloat()
 
-                                                scrimOffset - marginBottom
+                                                        scrimOffset - marginBottom
+                                                    }
+                                                } else {
+                                                    Modifier
+                                                }
+
+                                            if (modularPanel != null) {
+                                                ModularQsGrid(
+                                                    panel = modularPanel,
+                                                    containerViewModel =
+                                                        rememberViewModel("ShadeScene-modularQs") {
+                                                            viewModel.qsContainerViewModelFactory.create(
+                                                                supportsBrightnessMirroring = false
+                                                            )
+                                                        },
+                                                    compact = true,
+                                                    inset = qqsHorizontalMargin,
+                                                    modifier =
+                                                        Modifier.sysuiResTag("quick_qs_panel")
+                                                            .then(revealModifier),
+                                                )
+                                            } else {
+                                                QuickQuickSettings(
+                                                    qqsViewModel,
+                                                    listening = { listening },
+                                                    modifier =
+                                                        Modifier.sysuiResTag("quick_qs_panel")
+                                                            .then(revealModifier),
+                                                    enableRevealEffect = enableRevealEffect,
+                                                )
                                             }
-                                        } else {
-                                            Modifier
                                         }
-
-                                    if (modularPanel != null) {
-                                        ModularQsGrid(
-                                            panel = modularPanel,
-                                            containerViewModel =
-                                                rememberViewModel("ShadeScene-modularQs") {
-                                                    viewModel.qsContainerViewModelFactory.create(
-                                                        supportsBrightnessMirroring = false
-                                                    )
-                                                },
-                                            compact = true,
-                                            inset = qqsHorizontalMargin,
-                                            modifier =
-                                                Modifier.sysuiResTag("quick_qs_panel")
-                                                    .then(revealModifier),
-                                        )
-                                    } else {
-                                        QuickQuickSettings(
-                                            qqsViewModel,
-                                            listening = { listening },
-                                            modifier =
-                                                Modifier.sysuiResTag("quick_qs_panel")
-                                                    .then(revealModifier),
-                                            enableRevealEffect = enableRevealEffect,
-                                        )
                                     }
                                 }
-                            }
-                        },
-                    media = {
-                        if (isAlwaysComposedContentVisible()) {
-                            if (viewModel.isQsEnabled && viewModel.showMedia && !playerInGrid) {
-                                val expansion = {
-                                    if (Flags.mediaComposeCompressedDefaultTransition()) {
-                                        val state = layoutState.transitionState
-                                        if (state !is TransitionState.Transition.ChangeScene) {
-                                            0f
-                                        } else {
-                                            when {
-                                                state.toScene == Scenes.Shade &&
-                                                    state.fromScene == Scenes.QuickSettings ->
-                                                    1f - state.progress
+                            },
+                        media = {
+                            if (isAlwaysComposedContentVisible()) {
+                                if (viewModel.isQsEnabled && viewModel.showMedia && !playerInGrid) {
+                                    val expansion = {
+                                        if (Flags.mediaComposeCompressedDefaultTransition()) {
+                                            val state = layoutState.transitionState
+                                            if (state !is TransitionState.Transition.ChangeScene) {
+                                                0f
+                                            } else {
+                                                when {
+                                                    state.toScene == Scenes.Shade &&
+                                                        state.fromScene == Scenes.QuickSettings ->
+                                                        1f - state.progress
 
-                                                state.fromScene == Scenes.Shade &&
-                                                    state.toScene == Scenes.QuickSettings ->
-                                                    state.progress
+                                                    state.fromScene == Scenes.Shade &&
+                                                        state.toScene == Scenes.QuickSettings ->
+                                                        state.progress
 
-                                                else -> 0f
+                                                    else -> 0f
+                                                }
                                             }
+                                        } else {
+                                            0f
                                         }
-                                    } else {
-                                        0f
                                     }
                                 }
                                 val mediaModifier =
@@ -654,88 +658,64 @@ private fun ContentScope.SingleShade(
                                                     )
                                                     .roundToPx()
                                             }
-                                        }
-                                        .drawInContainer(
-                                            state = shadeContainerState,
-                                            enabled = { drawMediaInContainer },
-                                        )
-                                        .drawPunchHole {
-                                            if (drawMediaInContainer) {
-                                                null
-                                            } else {
-                                                notificationsPlaceholderViewModel
-                                                    .singleShadeRoundedRect(
-                                                        with(density) {
-                                                            animatedScrimCornerRadius.toPx()
-                                                        }
-                                                    )
-                                            }
-                                        }
-                                        .thenIf(StatusBarHeadline.isEnabled) {
-                                            Modifier.onPlaced { coordinates ->
-                                                    if (
-                                                        notificationsPlaceholderViewModel
-                                                            .headsUpMediaAlertViewModel != null
-                                                    ) {
-                                                        notificationsPlaceholderViewModel
-                                                            .setShadeMediaBounds(
-                                                                coordinates.rawYSpaceInWindow()
-                                                            )
-                                                    }
-                                                }
-                                                .onUnplaced {
+                                            .drawInContainer(
+                                                state = shadeContainerState,
+                                                enabled = { drawMediaInContainer },
+                                            )
+                                            .drawPunchHole {
+                                                if (drawMediaInContainer) {
+                                                    null
+                                                } else {
                                                     notificationsPlaceholderViewModel
-                                                        .resetShadeMediaBounds()
+                                                        .singleShadeRoundedRect(
+                                                            with(density) {
+                                                                animatedScrimCornerRadius.toPx()
+                                                            }
+                                                        )
                                                 }
-                                        }
-
-                                if (StatusBarHeadline.isEnabled) {
-                                    val isMediaHunActive by
-                                        remember(notificationsPlaceholderViewModel) {
-                                            derivedStateOf {
-                                                notificationsPlaceholderViewModel
-                                                    .headsUpMediaAlertViewModel != null
                                             }
-                                        }
-                                    // Separate width animation from vertical swipe progress.
-                                    val carouselExpansionTarget by
-                                        remember(layoutState) {
-                                            derivedStateOf {
-                                                viewModel.carouselExpansionTarget(
-                                                    transitionState = layoutState.transitionState,
-                                                    isMediaHunActive = isMediaHunActive,
-                                                )
+                                            .thenIf(StatusBarHeadline.isEnabled) {
+                                                Modifier.onPlaced { coordinates ->
+                                                        if (
+                                                            notificationsPlaceholderViewModel
+                                                                .headsUpMediaAlertViewModel != null
+                                                        ) {
+                                                            notificationsPlaceholderViewModel
+                                                                .setShadeMediaBounds(
+                                                                    coordinates.rawYSpaceInWindow()
+                                                                )
+                                                        }
+                                                    }
+                                                    .onUnplaced {
+                                                        notificationsPlaceholderViewModel
+                                                            .resetShadeMediaBounds()
+                                                    }
                                             }
-                                        }
 
-                                    val carouselExpansionAmount by
-                                        animateFloatAsState(
-                                            targetValue = carouselExpansionTarget,
-                                            label = "MediaCarouselWidthAnimation",
-                                        )
-                                    Media(
-                                        viewModelFactory = viewModel.mediaViewModelFactory,
-                                        presentationStyle =
-                                            if (mediaInRow) {
-                                                MediaPresentationStyle.Compressed
-                                            } else {
-                                                MediaPresentationStyle.Default
-                                            },
-                                        behavior = ShadeSceneContentViewModel.qqsMediaUiBehavior,
-                                        onDismissed = viewModel::onMediaSwipeToDismiss,
-                                        modifier = mediaModifier,
-                                        location = Media.Location.SHADE,
-                                        expansion = expansion,
-                                        carouselExpansion = {
-                                            if (isMediaHunActive) carouselExpansionAmount else 1f
-                                        },
-                                        canShowMediaSettings = { false },
-                                    )
-                                } else { // StatusBarHeadline.isEnabled is false
-                                    Element(
-                                        key = Media.Elements.MediaCarousel,
-                                        modifier = mediaModifier,
-                                    ) {
+                                    if (StatusBarHeadline.isEnabled) {
+                                        val isMediaHunActive by
+                                            remember(notificationsPlaceholderViewModel) {
+                                                derivedStateOf {
+                                                    notificationsPlaceholderViewModel
+                                                        .headsUpMediaAlertViewModel != null
+                                                }
+                                            }
+                                        // Separate width animation from vertical swipe progress.
+                                        val carouselExpansionTarget by
+                                            remember(layoutState) {
+                                                derivedStateOf {
+                                                    viewModel.carouselExpansionTarget(
+                                                        transitionState = layoutState.transitionState,
+                                                        isMediaHunActive = isMediaHunActive,
+                                                    )
+                                                }
+                                            }
+
+                                        val carouselExpansionAmount by
+                                            animateFloatAsState(
+                                                targetValue = carouselExpansionTarget,
+                                                label = "MediaCarouselWidthAnimation",
+                                            )
                                         Media(
                                             viewModelFactory = viewModel.mediaViewModelFactory,
                                             presentationStyle =
@@ -744,43 +724,52 @@ private fun ContentScope.SingleShade(
                                                 } else {
                                                     MediaPresentationStyle.Default
                                                 },
-                                            behavior =
-                                                ShadeSceneContentViewModel.qqsMediaUiBehavior,
+                                            behavior = ShadeSceneContentViewModel.qqsMediaUiBehavior,
                                             onDismissed = viewModel::onMediaSwipeToDismiss,
+                                            modifier = mediaModifier,
                                             location = Media.Location.SHADE,
                                             expansion = expansion,
+                                            carouselExpansion = {
+                                                if (isMediaHunActive) carouselExpansionAmount else 1f
+                                            },
                                             canShowMediaSettings = { false },
                                         )
+                                    } else { // StatusBarHeadline.isEnabled is false
+                                        Element(
+                                            key = Media.Elements.MediaCarousel,
+                                            modifier = mediaModifier,
+                                        ) {
+                                            Media(
+                                                viewModelFactory = viewModel.mediaViewModelFactory,
+                                                presentationStyle =
+                                                    if (mediaInRow) {
+                                                        MediaPresentationStyle.Compressed
+                                                    } else {
+                                                        MediaPresentationStyle.Default
+                                                    },
+                                                behavior =
+                                                    ShadeSceneContentViewModel.qqsMediaUiBehavior,
+                                                onDismissed = viewModel::onMediaSwipeToDismiss,
+                                                location = Media.Location.SHADE,
+                                                expansion = expansion,
+                                                canShowMediaSettings = { false },
+                                            )
+                                        }
                                     }
                                 }
+                            } else { // isAlwaysComposedContentVisible() is false
+                                // Add an empty box when QQS content is not visible to keep the same
+                                // number of elements.
+                                Box(modifier = Modifier)
                             }
-                        } else { // isAlwaysComposedContentVisible() is false
-                            // Add an empty box when QQS content is not visible to keep the same
-                            // number of elements.
-                            Box(modifier = Modifier)
-                        }
-                    },
-                    brightness =
-                        @Composable {
-                            if (
-                                modularPanel == null &&
-                                    LocalRemixQsPanel.current?.brightnessInGrid != true &&
-                                    viewModel.isQsEnabled &&
-                                    qqsViewModel.isBrightnessSliderVisible
-                            ) {
-                                // Shared with the QS slider so that it morphs with the shade.
-                                Element(
-                                    key = QuickSettings.Elements.BrightnessSlider,
-                                    // Like the tiles, not visible behind the notifications.
-                                    modifier =
-                                        Modifier.drawPunchHole {
-                                            notificationsPlaceholderViewModel
-                                                .singleShadeRoundedRect(
-                                                    with(density) {
-                                                        animatedScrimCornerRadius.toPx()
-                                                    }
-                                                )
-                                        },
+                        },
+                        brightness =
+                            @Composable {
+                                if (
+                                    modularPanel == null &&
+                                        LocalRemixQsPanel.current?.brightnessInGrid != true &&
+                                        viewModel.isQsEnabled &&
+                                        qqsViewModel.isBrightnessSliderVisible
                                 ) {
                                     Box(
                                         Modifier.systemGestureExclusionInShade(
@@ -789,24 +778,32 @@ private fun ContentScope.SingleShade(
                                             }
                                         )
                                     ) {
-                                        BrightnessSliderContainer(
-                                            viewModel = qqsViewModel.brightnessSliderViewModel,
-                                            containerColors =
-                                                ContainerColors(
-                                                    Color.Transparent,
-                                                    ContainerColors.defaultContainerColor,
-                                                ),
-                                            modifier = Modifier.fillMaxWidth(),
-                                            allowVolumeSlider = true,
-                                        )
+                                        Box(
+                                            Modifier.systemGestureExclusionInShade(
+                                                enabled = {
+                                                    layoutState.transitionState is TransitionState.Idle
+                                                }
+                                            )
+                                        ) {
+                                            BrightnessSliderContainer(
+                                                viewModel = qqsViewModel.brightnessSliderViewModel,
+                                                containerColors =
+                                                    ContainerColors(
+                                                        Color.Transparent,
+                                                        ContainerColors.defaultContainerColor,
+                                                    ),
+                                                modifier = Modifier.fillMaxWidth(),
+                                                allowVolumeSlider = true,
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                        },
-                    ordering = shadeComponentsViewModel?.qsShadeComponents,
-                    mediaInRow = mediaInRow && !playerInGrid,
-                    isBrightnessAtBottom = qqsViewModel.isBrightnessSliderAtBottom,
-                )
+                            },
+                        ordering = shadeComponentsViewModel?.qsShadeComponents,
+                        mediaInRow = mediaInRow && !playerInGrid,
+                        isBrightnessAtBottom = qqsViewModel.isBrightnessSliderAtBottom,
+                    )
+                }
             },
             scrollableScrim = { onContentHeightChanged, isScrimAtRest ->
                 NestedScrollingNotificationPanel(
@@ -1060,103 +1057,109 @@ private fun ContentScope.SplitShade(
                             }
                         }
 
-                        NestedSceneTransitionLayout(
-                            state = sceneState,
-                            debugName = "SplitShade",
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            scene(QS) {
-                                val tileSquishiness by
-                                    with(this@SplitShade) {
-                                        animateContentFloatAsState(
-                                            value = 1f,
-                                            key = QuickSettings.SharedValues.TilesSquishiness,
-                                            canOverflow = false,
-                                        )
+                        GlassFade({ contentAlpha * glassAlpha(SplitShadeQuickSettings) }) {
+                            NestedSceneTransitionLayout(
+                                state = sceneState,
+                                debugName = "SplitShade",
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                scene(QS) {
+                                    val tileSquishiness by
+                                        with(this@SplitShade) {
+                                            animateContentFloatAsState(
+                                                value = 1f,
+                                                key = QuickSettings.SharedValues.TilesSquishiness,
+                                                canOverflow = false,
+                                            )
+                                        }
+
+                                    if (!TileRevealFlag.isEnabledInSingleShade) {
+                                        LaunchedEffectWithLifecycle(Unit) {
+                                            snapshotFlow { tileSquishiness }
+                                                .collect { viewModel.setTileSquishiness(it) }
+                                        }
                                     }
 
-                                if (!TileRevealFlag.isEnabledInSingleShade) {
-                                    LaunchedEffectWithLifecycle(Unit) {
-                                        snapshotFlow { tileSquishiness }
-                                            .collect { viewModel.setTileSquishiness(it) }
-                                    }
-                                }
-
-                                Element(QS.rootElementKey, Modifier) {
-                                    Column {
-                                        val gridFit = remember { QsGridFit() }
-                                        Box(
-                                            Modifier.weight(1f)
-                                                .qsGridViewport(gridFit)
-                                                .sysuiResTag("expanded_qs_scroll_view")
-                                                .verticalScroll(rememberScrollState())
-                                                .wrapContentHeight(
-                                                    align = Alignment.Top,
-                                                    unbounded = true,
-                                                )
-                                                .qsGridContent(gridFit)
-                                        ) {
-                                            CompositionLocalProvider(LocalQsGridFit provides gridFit) {
-                                                if (modularPanel != null) {
-                                                    ModularQsGrid(
-                                                        panel = modularPanel,
-                                                        containerViewModel = qsContainerViewModel,
-                                                        showClock = true,
-                                                    )
-                                                } else {
-                                                    QuickSettingsContent(
-                                                        qsContainerViewModel,
-                                                        mediaInRow = false,
-                                                        mediaSquishiness =
-                                                            if (TileRevealFlag.isEnabledInSingleShade) {
-                                                                { 1f }
-                                                            } else {
-                                                                { tileSquishiness }
-                                                            },
-                                                        // In Split Shade, the notification scrim does not
-                                                        // slide down from the top of the screen.
-                                                        enableRevealEffect = false,
+                                    Element(QS.rootElementKey, Modifier) {
+                                        GlassFade({ glassAlpha(QS.rootElementKey) }) {
+                                            Column {
+                                                val gridFit = remember { QsGridFit() }
+                                                Box(
+                                                    Modifier.weight(1f)
+                                                        .qsGridViewport(gridFit)
+                                                        .sysuiResTag("expanded_qs_scroll_view")
+                                                        .verticalScroll(rememberScrollState())
+                                                        .wrapContentHeight(
+                                                            align = Alignment.Top,
+                                                            unbounded = true,
+                                                        )
+                                                        .qsGridContent(gridFit)
+                                                ) {
+                                                    CompositionLocalProvider(LocalQsGridFit provides gridFit) {
+                                                        if (modularPanel != null) {
+                                                            ModularQsGrid(
+                                                                panel = modularPanel,
+                                                                containerViewModel = qsContainerViewModel,
+                                                                showClock = true,
+                                                            )
+                                                        } else {
+                                                            QuickSettingsContent(
+                                                                qsContainerViewModel,
+                                                                mediaInRow = false,
+                                                                mediaSquishiness =
+                                                                    if (TileRevealFlag.isEnabledInSingleShade) {
+                                                                        { 1f }
+                                                                    } else {
+                                                                        { tileSquishiness }
+                                                                    },
+                                                                // In Split Shade, the notification scrim does not
+                                                                // slide down from the top of the screen.
+                                                                enableRevealEffect = false,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                if (modularPanel == null) {
+                                                    FooterActionsWithAnimatedVisibility(
+                                                        viewModel = footerActionsViewModel,
+                                                        isCustomizing = false,
+                                                        customizingAnimationDuration = 0,
+                                                        modifier =
+                                                            Modifier.align(Alignment.CenterHorizontally)
+                                                                .sysuiResTag("qs_footer_actions"),
                                                     )
                                                 }
                                             }
                                         }
-                                        if (modularPanel == null) {
-                                            FooterActionsWithAnimatedVisibility(
-                                                viewModel = footerActionsViewModel,
-                                                isCustomizing = false,
-                                                customizingAnimationDuration = 0,
-                                                modifier =
-                                                    Modifier.align(Alignment.CenterHorizontally)
-                                                        .sysuiResTag("qs_footer_actions"),
-                                            )
-                                        }
                                     }
                                 }
-                            }
 
-                            scene(Edit) {
-                                Element(Edit.rootElementKey, Modifier) {
-                                    if (modularPanel != null) {
-                                        ModularQsEdit(
-                                            panel = modularPanel,
-                                            containerViewModel = qsContainerViewModel,
-                                            modifier = Modifier.testTag("edit_mode_scene"),
-                                        )
-                                    } else {
-                                        GridAnchor()
-                                        QsEditMode(
-                                            qsContainerViewModel,
-                                            Modifier.testTag("edit_mode_scene")
-                                                .padding(
-                                                    horizontal =
-                                                        qsDimensions?.contentPaddingHorizontal
-                                                            ?: dimensionResource(
-                                                                id =
-                                                                    R.dimen
-                                                                        .overlay_qs_layout_horizontal_padding
-                                                            )
-                                                ),
-                                        )
+                                scene(Edit) {
+                                    Element(Edit.rootElementKey, Modifier) {
+                                        GlassFade({ glassAlpha(Edit.rootElementKey) }) {
+                                            if (modularPanel != null) {
+                                                ModularQsEdit(
+                                                    panel = modularPanel,
+                                                    containerViewModel = qsContainerViewModel,
+                                                    modifier = Modifier.testTag("edit_mode_scene"),
+                                                )
+                                            } else {
+                                                GridAnchor()
+                                                QsEditMode(
+                                                    qsContainerViewModel,
+                                                    Modifier.testTag("edit_mode_scene")
+                                                        .padding(
+                                                            horizontal =
+                                                                qsDimensions?.contentPaddingHorizontal
+                                                                    ?: dimensionResource(
+                                                                        id =
+                                                                            R.dimen
+                                                                                .overlay_qs_layout_horizontal_padding
+                                                                    )
+                                                        ),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

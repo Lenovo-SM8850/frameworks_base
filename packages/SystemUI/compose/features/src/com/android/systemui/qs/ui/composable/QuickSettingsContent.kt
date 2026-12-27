@@ -61,9 +61,11 @@ import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
 import com.android.systemui.qs.panels.ui.compose.LocalRemixQsPanel
 import com.android.systemui.qs.panels.ui.compose.TileGrid
+import com.android.systemui.qs.panels.ui.compose.glassAlpha
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsBrightness
 import com.android.systemui.qs.panels.ui.compose.remixSliderPlace
 import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
+import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
 import com.android.systemui.res.R
@@ -154,57 +156,51 @@ fun ContentScope.QuickSettingsContent(
                             .filterNotNull()
                             .collect { isBrightnessSliderInteractable = it >= .5f }
                     }
-                    Element(modifier = Modifier, key = Elements.BrightnessSlider) {
-                        BrightnessSliderContainer(
-                            viewModel.brightnessSliderViewModel,
-                            containerColors =
-                                ContainerColors(
-                                    Color.Transparent,
-                                    ContainerColors.defaultContainerColor,
-                                ),
-                            modifier =
-                                Modifier.padding(
-                                        vertical =
-                                            dimensionResource(id = R.dimen.qs_brightness_margin_top)
-                                    )
-                                    .thenIf(!isBrightnessSliderInteractable) {
-                                        Modifier.gesturesDisabled()
-                                    },
-                            allowVolumeSlider = true,
-                        )
+                },
+            tiles =
+                @Composable {
+                    var listening by remember { mutableStateOf(false) }
+                    LifecycleStartEffect(Unit) {
+                        listening = true
+
+                        onStopOrDispose { listening = false }
                     }
-                }
-            },
-        tiles =
-            @Composable {
-                var listening by remember { mutableStateOf(false) }
-                LifecycleStartEffect(Unit) {
-                    listening = true
 
-                    onStopOrDispose { listening = false }
-                }
+                    Box {
+                        GridAnchor()
+                        val revealModifier =
+                            if (enableRevealEffect) {
+                                val marginBottom =
+                                    with(LocalDensity.current) {
+                                        QuickSettingsShade.Dimensions.VerticalPadding.toPx()
+                                    }
 
-                Box {
-                    GridAnchor()
-                    val revealModifier =
-                        if (enableRevealEffect) {
-                            val marginBottom =
-                                with(LocalDensity.current) {
-                                    QuickSettingsShade.Dimensions.VerticalPadding.toPx()
+                                Modifier.motionDriverOnCoordinates("QSArea") {
+                                    val scrimOffset =
+                                        viewModel.scrimViewModel.scrimOffset(it)?.y
+                                            ?: return@motionDriverOnCoordinates it.findRootCoordinates()
+                                                .size
+                                                .height
+                                                .toFloat()
+
+                                    scrimOffset - marginBottom
                                 }
-
-                            Modifier.motionDriverOnCoordinates("QSArea") {
-                                val scrimOffset =
-                                    viewModel.scrimViewModel.scrimOffset(it)?.y
-                                        ?: return@motionDriverOnCoordinates it.findRootCoordinates()
-                                            .size
-                                            .height
-                                            .toFloat()
-
-                                scrimOffset - marginBottom
+                            } else {
+                                Modifier
                             }
-                        } else {
-                            Modifier
+
+                        CompositionLocalProvider(
+                            LocalQsBrightness provides viewModel.brightnessSliderViewModel
+                        ) {
+                            GlassFade({ glassAlpha(Elements.QuickSettingsTiles) }) {
+                                TileGrid(
+                                    viewModel.tileGridViewModel,
+                                    listening = { listening },
+                                    modifier =
+                                        Modifier.element(Elements.QuickSettingsTiles).then(revealModifier),
+                                    enableRevealEffect = enableRevealEffect,
+                                )
+                            }
                         }
 
                     CompositionLocalProvider(
@@ -217,6 +213,8 @@ fun ContentScope.QuickSettingsContent(
                                 Modifier.element(Elements.QuickSettingsTiles).then(revealModifier),
                             enableRevealEffect = enableRevealEffect,
                         )
+                    } else {
+                        mediaCard()
                     }
                 }
             },
