@@ -128,7 +128,7 @@ enum class ModularQsStyle(
                 "flashlight",
                 AxQsControl.TILES.id,
             ),
-        compactControls = listOf(AxQsControl.MEDIA.id, "wifi", "internet", "bt"),
+        compactControls = listOf("wifi", "internet", "bt", "dnd", "flashlight"),
         spans =
             mapOf(
                 "wifi" to AxQsSpan(2, 1),

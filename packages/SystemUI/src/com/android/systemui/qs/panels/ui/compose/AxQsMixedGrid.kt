@@ -171,14 +171,25 @@ internal fun ContentScope.AxQsMixedGrid(
             }
         }
 
-    val hiddenIds = placement.hiddenControls(sliderSettings.ringer)
+    val savedItems =
+        fitAxQsGridItems(
+            savedControlIds.map { controlItem(it, controlPositions[it]) },
+            controlColumns,
+            maxRows,
+        )
+    val hiddenByPlacement = placement.hiddenControls(sliderSettings.ringer)
+    // The combined shade has a media card of its own below the collapsed panel, so the media goes
+    // from its rows, and does not move up into them either.
+    val hidesMedia =
+        compact &&
+            AxQsControl.MEDIA.id in savedControlIds &&
+            (savedItems.any { it.id == AxQsControl.MEDIA.id } ||
+                savedControlIds.any(hiddenByPlacement::contains))
+    val hiddenIds =
+        if (hidesMedia) hiddenByPlacement + AxQsControl.MEDIA.id else hiddenByPlacement
     val controlItems: List<AxQsGridItem<AxQsGridValue>> =
         if (savedControlIds.none(hiddenIds::contains)) {
-            fitAxQsGridItems(
-                savedControlIds.map { controlItem(it, controlPositions[it]) },
-                controlColumns,
-                maxRows,
-            )
+            savedItems
         } else {
             // The others move up in reading order, and tiles take the cells that stay free.
             val kept =
@@ -194,8 +205,15 @@ internal fun ContentScope.AxQsMixedGrid(
                     maxRows,
                 )
             val keptIds = kept.map { it.id }
+            val keptRows = axQsGridRowCount(kept, controlColumns, maxRows)
+            val rows =
+                if (hidesMedia) {
+                    maxOf(keptRows, axQsGridRowCount(savedItems, controlColumns, maxRows))
+                } else {
+                    keptRows
+                }
             val free =
-                axQsGridRowCount(kept, controlColumns, maxRows) * controlColumns -
+                rows * controlColumns -
                     kept.sumOf { it.span.columns * it.span.rows }
             val fill =
                 axQsViewModel
