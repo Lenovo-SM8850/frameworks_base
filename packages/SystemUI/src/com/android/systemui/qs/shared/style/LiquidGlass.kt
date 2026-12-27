@@ -1245,6 +1245,16 @@ fun Modifier.glassBlurRegion(
         // SurfaceFlinger instead of blurring the screen a second time.
         else if (cosShade) panelBlur.toInt()
         else LiquidGlassTune.f("tile_blur", shadeRadius).toInt()
+    // The shade is dimmed over its blur under light content, but a region is not. The glass of
+    // ColorOS brings a dark tint of its own.
+    val cosStyle = liquidGlassCosStyle()
+    val isDimmed = shadeGlassOn && !cosStyle && !isLightGlass
+    val drawnMaterial =
+        if (material == BackgroundBlurDrawable.MATERIAL_NONE && isDimmed) {
+            BackgroundBlurDrawable.MATERIAL_SHADE_TILE
+        } else {
+            glassMaterial
+        }
     // The blur slider at 0 keeps a region, so the tile shows what is behind the shade clearly
     // instead of the shade's own blur.
     val tileRadius = glassRadius.coerceAtLeast(1)
@@ -1444,7 +1454,7 @@ fun Modifier.glassBlurRegion(
                     blur.setVisible(false, false)
                 }
                 if (blur.setVisible(true, false) || isNew) order.onShown()
-                blur.setMaterial(glassMaterial)
+                blur.setMaterial(drawnMaterial)
                 blur.setColor(0)
                 blur.setBlurRadius(radiusAt(alpha))
                 blur.setCornerRadius(

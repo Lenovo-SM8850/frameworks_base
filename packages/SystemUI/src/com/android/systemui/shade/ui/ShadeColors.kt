@@ -49,7 +49,10 @@ import lineageos.providers.LineageSettings
 
 object ShadeColors {
 
-    private val LIQUID_GLASS_DIM get() = LiquidGlassTune.color("dim", 0x52000000)
+    // White text has to stay readable on it over a white app.
+    private val LIQUID_GLASS_DIM get() = LiquidGlassTune.color("dim", 0x99000000.toInt())
+    // The glass of ColorOS brings a dark tint of its own.
+    private val LIQUID_GLASS_DIM_COS get() = LiquidGlassTune.color("dim", 0x52000000)
     private val LIQUID_GLASS_SCRIM get() = LiquidGlassTune.color("scrim", 0x8C000000.toInt())
     private val LIQUID_GLASS_PANEL get() = LiquidGlassTune.color("panel", 0x14000000)
     // Opaque enough for dark text over a dark wallpaper, whatever the dim is set to.
@@ -109,7 +112,12 @@ object ShadeColors {
         if (isNothingFlatPanel(context)) return context.getColor(R.color.nothing_os_panel)
         if (glassShade(context, blurSupported)) {
             return when {
-                isGlassNight(context) -> if (withScrim) LIQUID_GLASS_DIM else LIQUID_GLASS_PANEL
+                isGlassNight(context) ->
+                    when {
+                        !withScrim -> LIQUID_GLASS_PANEL
+                        LiquidGlass.cosStyle(context).value -> LIQUID_GLASS_DIM_COS
+                        else -> LIQUID_GLASS_DIM
+                    }
                 withScrim -> LIQUID_GLASS_VEIL_LIGHT
                 else -> LIQUID_GLASS_PANEL_LIGHT
             }

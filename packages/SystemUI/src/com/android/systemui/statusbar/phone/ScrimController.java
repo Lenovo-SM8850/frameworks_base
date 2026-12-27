@@ -591,11 +591,8 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
     }
 
     private void updateShadeScrimColors() {
-        for (ScrimState state : ScrimState.values()) {
-            state.setNotificationScrimColor(getNotificationsScrimColor());
-            state.setShadePanelColor(getShadePanelColor());
-        }
-        mNeedsDrawableColorUpdate = true;
+        // The bouncer has the color of the shade as well.
+        updateThemeColors();
         applyAndDispatchState();
     }
 
