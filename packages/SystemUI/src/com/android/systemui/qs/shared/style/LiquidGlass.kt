@@ -41,6 +41,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,6 +54,7 @@ import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1067,14 +1069,18 @@ fun Modifier.glassRim(
     shape: Shape,
     strength: Float = 1f,
     clipSideways: Boolean = false,
+    clipContent: Boolean = false,
 ): Modifier {
     // Read both every time, a composable call behind a condition moves the slots of the rest.
     val enabled = liquidGlassEnabled()
     val cosStyle = liquidGlassCosStyle()
     return when {
         !enabled -> this
-        cosStyle -> glassBlurRegion(shape, clipSideways = clipSideways)
-        else -> glassBlurRegion(shape, clipSideways = clipSideways).liquidGlassRim(shape, strength)
+        cosStyle ->
+            glassBlurRegion(shape, clipSideways = clipSideways, clipContent = clipContent)
+        else ->
+            glassBlurRegion(shape, clipSideways = clipSideways, clipContent = clipContent)
+                .liquidGlassRim(shape, strength)
     }
 }
 
@@ -1101,6 +1107,10 @@ val LocalGlassClipTop = compositionLocalOf { true }
 val LocalGlassClipWindow =
     compositionLocalOf<() -> androidx.compose.ui.geometry.Rect?> { { null } }
 
+/**
+ * @param clipContent Whether the content is cut to the shape of the glass where the glass is cut
+ *   off above or below, or its fill stays visible outside the shorter corners.
+ */
 @Composable
 fun Modifier.glassBlurRegion(
     shape: Shape,
@@ -1109,6 +1119,7 @@ fun Modifier.glassBlurRegion(
     fadeRadius: Boolean = false,
     blurRadius: Int? = null,
     keepWhenFaded: Boolean = false,
+    clipContent: Boolean = false,
 ): Modifier {
     val view = LocalView.current
     val drawable = remember(view) { arrayOfNulls<BackgroundBlurDrawable>(1) }
@@ -1166,6 +1177,8 @@ fun Modifier.glassBlurRegion(
     val rimRect = remember { RectF() }
     val rimRadii = remember { FloatArray(8) }
     val overArtPath = remember { Path() }
+    // The shape of glass that is cut off, empty while all of it is shown.
+    val cutPath = remember { Path() }
     // A kept region stays at the lowest alpha and radius a region is reported with. It tells
     // SurfaceFlinger that this window draws its own glass, so the window blur under it takes no
     // tint of its own while the glass is away.
@@ -1284,6 +1297,7 @@ fun Modifier.glassBlurRegion(
             onDrawBehind {
                 // Observe pre-draw invalidation and read animated clip limits in the draw phase.
                 visible.value
+                cutPath.reset()
                 var shown = currentBounds()
                 // Window blur ignores view alpha: it follows the launch fade by hand.
                 val alpha =
@@ -1295,19 +1309,13 @@ fun Modifier.glassBlurRegion(
                     }
                     return@onDrawBehind
                 }
+                val cut = shown.top > 0f || shown.bottom < size.height
                 shown = clippedCorners(corner, shown, size, rimRadii)
+                if (clipContent && cut) cutPath.addGlassShape(shown, rimRadii)
                 if (overArt) {
                     drawable[0]?.setVisible(false, false)
                     overArtPath.reset()
-                    overArtPath.addRoundRect(
-                        androidx.compose.ui.geometry.RoundRect(
-                            shown,
-                            CornerRadius(rimRadii[0], rimRadii[1]),
-                            CornerRadius(rimRadii[2], rimRadii[3]),
-                            CornerRadius(rimRadii[4], rimRadii[5]),
-                            CornerRadius(rimRadii[6], rimRadii[7]),
-                        )
-                    )
+                    overArtPath.addGlassShape(shown, rimRadii)
                     drawPath(overArtPath, Color.White.copy(alpha = OVER_ART_FILL * alpha))
                     rimRect.set(shown.left, shown.top, shown.right, shown.bottom)
                     drawIntoCanvas {
@@ -1349,6 +1357,27 @@ fun Modifier.glassBlurRegion(
                 drawIntoCanvas { blur.draw(it.nativeCanvas) }
             }
         }
+        .then(
+            if (clipContent) {
+                Modifier.drawWithContent {
+                    if (cutPath.isEmpty) drawContent() else clipPath(cutPath) { this@drawWithContent.drawContent() }
+                }
+            } else {
+                Modifier
+            }
+        )
+}
+
+private fun Path.addGlassShape(bounds: androidx.compose.ui.geometry.Rect, radii: FloatArray) {
+    addRoundRect(
+        androidx.compose.ui.geometry.RoundRect(
+            bounds,
+            CornerRadius(radii[0], radii[1]),
+            CornerRadius(radii[2], radii[3]),
+            CornerRadius(radii[4], radii[5]),
+            CornerRadius(radii[6], radii[7]),
+        )
+    )
 }
 
 private const val GLASS_BLUR_MIN_ALPHA = 0.01f
