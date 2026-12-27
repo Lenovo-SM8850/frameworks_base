@@ -12,6 +12,7 @@ import android.graphics.ColorFilter
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
+import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import kotlin.math.roundToInt
 
 /** Glass right over the wallpaper or an app, with its own window blur behind it. */
@@ -27,6 +28,37 @@ object LockscreenGlass {
                 Configuration.UI_MODE_NIGHT_YES
         return if (night) LiquidGlass.lockscreenSurface() else LIGHT_FROST
     }
+
+    /**
+     * The material of glass right over an app or the wallpaper, which goes with [faceSurface]. The
+     * style of ColorOS has none, as it keeps its glass dark in both themes.
+     */
+    @JvmStatic
+    fun faceMaterial(context: Context): Int =
+        when {
+            !LiquidGlass.isEnabled(context) || LiquidGlassShade.isDarkGlass(context) ->
+                BackgroundBlurDrawable.MATERIAL_NONE
+            context.resources.configuration.isNightModeActive ->
+                BackgroundBlurDrawable.MATERIAL_FACE_DARK
+            else -> BackgroundBlurDrawable.MATERIAL_FACE_LIGHT
+        }
+
+    /**
+     * The fill over [faceMaterial], or [surface] without one. Light glass that [hasText] gets more
+     * of it, as the grey of secondary text fades sooner than an icon does.
+     */
+    @JvmStatic
+    fun faceSurface(context: Context, hasText: Boolean): Int =
+        when (faceMaterial(context)) {
+            BackgroundBlurDrawable.MATERIAL_FACE_DARK ->
+                LiquidGlassTune.axTinted(LiquidGlassTune.color("face_dark", 0))
+            BackgroundBlurDrawable.MATERIAL_FACE_LIGHT ->
+                LiquidGlassTune.axTinted(
+                    if (hasText) LiquidGlassTune.color("face_light_text", 0x66FFFFFF)
+                    else LiquidGlassTune.color("face_light", 0x33FFFFFF)
+                )
+            else -> surface(context)
+        }
 
     /** The blur radius at the strength set for the lock screen, never 0 as that drops the blur. */
     @JvmStatic

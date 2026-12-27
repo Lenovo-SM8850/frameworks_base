@@ -81,6 +81,7 @@ import com.android.compose.animation.scene.ElementContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.compose.ui.graphics.painter.rememberDrawablePainter
+import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.keyguard.logging.KeyguardQuickAffordancesLogger
 import com.android.systemui.Flags.composeFocusRingsOnLockScreen
 import com.android.systemui.animation.Expandable
@@ -353,6 +354,14 @@ constructor(
             val cornerRadius = dimensionResource(R.dimen.keyguard_affordance_fixed_height)
             val blurRadius = dimensionResource(R.dimen.keyguard_shortcuts_blur_radius)
             val glass = liquidGlassEnabled()
+            val material =
+                if (showsGlass(viewModel)) {
+                    LockscreenGlass.faceMaterial(
+                        LiquidGlassShade.glassContext(LocalContext.current)
+                    )
+                } else {
+                    BackgroundBlurDrawable.MATERIAL_NONE
+                }
             val isBlurSupported by
                 windowRootViewBlurInteractor.isBlurCurrentlySupported.collectAsStateWithLifecycle()
 
@@ -367,6 +376,7 @@ constructor(
                     drawable.apply {
                         val radius = blurRadius.roundToPx()
                         setBlurRadius(if (glass) LockscreenGlass.blurRadius(radius) else radius)
+                        setMaterial(material)
                         setCornerRadius(cornerRadius.toPx())
                         val alpha = latestAlpha()
                         val backgroundAlpha =
@@ -412,7 +422,7 @@ constructor(
             if (showsGlass(viewModel)) {
                 val glassContext = LiquidGlassShade.glassContext(LocalContext.current)
                 return this.background(
-                        color = Color(LockscreenGlass.surface(glassContext)),
+                        color = Color(LockscreenGlass.faceSurface(glassContext, hasText = false)),
                         shape = CircleShape,
                     )
                     .liquidGlassRim(CircleShape)

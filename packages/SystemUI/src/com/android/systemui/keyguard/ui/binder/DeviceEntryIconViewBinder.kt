@@ -426,6 +426,8 @@ object DeviceEntryIconViewBinder {
                 }
             }
 
+        // The glass behind the icon, set together with its fill.
+        var bgMaterial = BackgroundBlurDrawable.MATERIAL_NONE
         disposables +=
             bgView.repeatWhenAttached(mainImmediateDispatcher) {
                 repeatOnLifecycle(Lifecycle.State.CREATED) {
@@ -447,11 +449,18 @@ object DeviceEntryIconViewBinder {
                                 // A new one each time, as the look of the rim may have changed.
                                 bgView.foreground =
                                     if (onGlass) GlassRimDrawable(bgView.context) else null
+                                bgMaterial =
+                                    if (onGlass && color != 0) {
+                                        LockscreenGlass.faceMaterial(bgView.context)
+                                    } else {
+                                        BackgroundBlurDrawable.MATERIAL_NONE
+                                    }
                                 when {
                                     onCosGlass -> Color.Transparent.toArgb()
                                     onGlass && color != 0 ->
-                                        LockscreenGlass.surface(
-                                            LiquidGlassShade.glassContext(bgView.context)
+                                        LockscreenGlass.faceSurface(
+                                            LiquidGlassShade.glassContext(bgView.context),
+                                            hasText = false,
                                         )
                                     else -> color
                                 }
@@ -492,6 +501,7 @@ object DeviceEntryIconViewBinder {
                             BackgroundBlurAlphaSync(
                                     bgView,
                                     followAlpha = !SceneContainerFlag.isEnabled,
+                                    material = { bgMaterial },
                                 ) {
                                     bgView.background as? BackgroundBlurDrawable
                                 }

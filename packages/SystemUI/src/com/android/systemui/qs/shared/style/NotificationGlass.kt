@@ -184,7 +184,8 @@ object NotificationGlass {
     fun surface(context: Context, card: Context, ownBlur: Boolean): Int {
         val fill =
             when {
-                ownBlur || !isNight(card) -> LockscreenGlass.surface(card)
+                ownBlur -> LockscreenGlass.faceSurface(card, hasText = true)
+                !isNight(card) -> LockscreenGlass.surface(card)
                 LiquidGlassShade.isCosStyle(context) -> LiquidGlass.cosCardSurface()
                 else -> LiquidGlass.viewSurface()
             }
