@@ -70,4 +70,7 @@
     <dimen name="lockscreen_shade_keyguard_transition_vertical_offset">83dp</dimen>
 
     <dimen name="notification_panel_margin_horizontal">24dp</dimen>
+
+    <!-- The screen is high enough for the whole slider, unlike that of a phone in landscape. -->
+    <dimen name="volume_dialog_slider_height">254dp</dimen>
 </resources>
