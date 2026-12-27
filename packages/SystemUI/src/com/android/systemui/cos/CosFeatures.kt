@@ -5,6 +5,7 @@
 
 package com.android.systemui.cos
 
+import android.app.ActivityManager
 import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
@@ -15,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -38,15 +40,20 @@ enum class CosFeature(val key: String, val defaultOn: Boolean = false) {
 object CosFeatures {
     private val states = HashMap<CosFeature, MutableStateFlow<Boolean>>()
 
+    /** Cheap, as it reads the kept state. */
     @JvmStatic
-    fun isOn(context: Context, feature: CosFeature): Boolean {
+    fun isOn(context: Context, feature: CosFeature): Boolean = state(context, feature).value
+
+    private fun read(context: Context, feature: CosFeature): Boolean {
         if (feature == CosFeature.Shade) migrateShadeDefault(context)
         val resolver = context.contentResolver
-        val all = Settings.Secure.getInt(resolver, CosFeature.ALL, if (feature.defaultOn) 1 else 0)
-        return Settings.Secure.getInt(resolver, feature.key, all) == 1
+        val user = UserHandle.USER_CURRENT
+        val default = if (feature.defaultOn) 1 else 0
+        val all = Settings.Secure.getIntForUser(resolver, CosFeature.ALL, default, user)
+        return Settings.Secure.getIntForUser(resolver, feature.key, all, user) == 1
     }
 
-    @Volatile private var shadeDefaultMigrated = false
+    @Volatile private var shadeDefaultMigratedUser = UserHandle.USER_NULL
 
     /**
      * The Shade part used to turn itself on while neither it nor the master switch was set, when
@@ -55,29 +62,30 @@ object CosFeatures {
      * whom that old default had it on, so their shade stays as it is.
      */
     private fun migrateShadeDefault(context: Context) {
-        if (shadeDefaultMigrated) return
-        shadeDefaultMigrated = true
+        val user = ActivityManager.getCurrentUser()
+        if (shadeDefaultMigratedUser == user) return
+        shadeDefaultMigratedUser = user
         val resolver = context.contentResolver
-        if (Settings.Secure.getInt(resolver, SHADE_DEFAULT_MIGRATED, 0) == 1) return
+        if (Settings.Secure.getIntForUser(resolver, SHADE_DEFAULT_MIGRATED, 0, user) == 1) return
         if (
-            Settings.Secure.getString(resolver, CosFeature.ALL) == null &&
-                Settings.Secure.getString(resolver, CosFeature.Shade.key) == null &&
+            Settings.Secure.getStringForUser(resolver, CosFeature.ALL, user) == null &&
+                Settings.Secure.getStringForUser(resolver, CosFeature.Shade.key, user) == null &&
                 (Settings.Secure.getIntForUser(
                     resolver,
                     LIQUID_GLASS_STYLE,
                     0,
-                    UserHandle.USER_CURRENT,
+                    user,
                 ) == LIQUID_GLASS_STYLE_COLOROS ||
                     Settings.System.getIntForUser(
                         resolver,
                         QS_PANEL_STYLE,
                         0,
-                        UserHandle.USER_CURRENT,
+                        user,
                     ) == QS_PANEL_STYLE_COLOROS)
         ) {
-            Settings.Secure.putInt(resolver, CosFeature.Shade.key, 1)
+            Settings.Secure.putIntForUser(resolver, CosFeature.Shade.key, 1, user)
         }
-        Settings.Secure.putInt(resolver, SHADE_DEFAULT_MIGRATED, 1)
+        Settings.Secure.putIntForUser(resolver, SHADE_DEFAULT_MIGRATED, 1, user)
     }
 
     private const val SHADE_DEFAULT_MIGRATED = "cos_shade_default_migrated"
@@ -91,11 +99,11 @@ object CosFeatures {
         synchronized(states) {
             states.getOrPut(feature) {
                 val app = context.applicationContext
-                MutableStateFlow(isOn(app, feature)).also { flow ->
+                MutableStateFlow(read(app, feature)).also { flow ->
                     val observer =
                         object : ContentObserver(Handler(Looper.getMainLooper())) {
                             override fun onChange(selfChange: Boolean) {
-                                flow.value = isOn(app, feature)
+                                flow.value = read(app, feature)
                             }
                         }
                     val resolver = app.contentResolver
@@ -103,12 +111,17 @@ object CosFeatures {
                         Settings.Secure.getUriFor(CosFeature.ALL),
                         false,
                         observer,
+                        UserHandle.USER_ALL,
                     )
                     resolver.registerContentObserver(
                         Settings.Secure.getUriFor(feature.key),
                         false,
                         observer,
+                        UserHandle.USER_ALL,
                     )
+                    LiquidGlassUser.onSwitch { flow.value = read(app, feature) }
+                    // It may have changed before the observers were there.
+                    flow.value = read(app, feature)
                 }
             }
         }

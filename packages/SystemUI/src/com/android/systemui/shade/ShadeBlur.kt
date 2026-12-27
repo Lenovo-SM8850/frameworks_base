@@ -9,11 +9,13 @@ import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
+import android.os.UserHandle
 import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -28,7 +30,12 @@ object ShadeBlur {
 
     @JvmStatic
     fun isOn(context: Context): Boolean =
-        Settings.Secure.getInt(context.contentResolver, KEY, 1) != 0
+        Settings.Secure.getIntForUser(
+            context.contentResolver,
+            KEY,
+            1,
+            UserHandle.USER_CURRENT,
+        ) != 0
 
     @JvmStatic
     fun state(context: Context): StateFlow<Boolean> =
@@ -45,7 +52,9 @@ object ShadeBlur {
                                     flow.value = isOn(app)
                                 }
                             },
+                            UserHandle.USER_ALL,
                         )
+                        LiquidGlassUser.onSwitch { flow.value = isOn(app) }
                         state = flow
                     }
                 }

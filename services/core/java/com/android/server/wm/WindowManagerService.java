@@ -988,7 +988,7 @@ public class WindowManagerService extends IWindowManager.Stub
                     || mLiquidGlassRefractionUri.equals(uri)
                     || mLiquidGlassTintUri.equals(uri)
                     || mLiquidGlassHighlightUri.equals(uri)) {
-                syncLiquidGlass(mContext.getContentResolver());
+                syncLiquidGlass(mContext.getContentResolver(), UserHandle.USER_CURRENT);
                 return;
             }
 
@@ -1077,7 +1077,7 @@ public class WindowManagerService extends IWindowManager.Stub
             updateMagnifyIme();
             updateSynkaeonBlockScreenCaptureDetection();
             updateWallpaperZoomEnabled();
-            syncLiquidGlass(mContext.getContentResolver());
+            syncLiquidGlass(mContext.getContentResolver(), UserHandle.USER_CURRENT);
             if (mGlassCustomization == null) {
                 mGlassCustomization = AxBlurCustomization.getInstance(mContext);
                 mGlassCustomization.addListener(() -> syncGlassCustomization(mGlassCustomization));
@@ -4356,6 +4356,7 @@ public class WindowManagerService extends IWindowManager.Stub
             mSettingsObserver.updateMagnifyIme();
             mSettingsObserver.updateWallpaperZoomEnabled();
         }
+        syncLiquidGlass(mContext.getContentResolver(), newUserId);
     }
 
     /**
@@ -8223,24 +8224,24 @@ public class WindowManagerService extends IWindowManager.Stub
     private static final String LIQUID_GLASS_HIGHLIGHT_PROPERTY =
             "persist.sys.synkaeon.liquid_glass_highlight";
 
-    private static void syncLiquidGlass(ContentResolver resolver) {
+    private static void syncLiquidGlass(ContentResolver resolver, @UserIdInt int userId) {
         final boolean on = Settings.Secure.getIntForUser(resolver, LIQUID_GLASS_SETTING, 0,
-                UserHandle.USER_CURRENT) != 0;
+                userId) != 0;
         SystemProperties.set(LIQUID_GLASS_PROPERTY, on ? "1" : "0");
         final int style = Settings.Secure.getIntForUser(resolver, LIQUID_GLASS_STYLE_SETTING, 0,
-                UserHandle.USER_CURRENT);
+                userId);
         SystemProperties.set(LIQUID_GLASS_STYLE_PROPERTY, style == 1 ? "cos" : "ios");
         final int refraction = Settings.Secure.getIntForUser(resolver,
                 LIQUID_GLASS_REFRACTION_SETTING, LIQUID_GLASS_REFRACTION_DEFAULT,
-                UserHandle.USER_CURRENT);
+                userId);
         SystemProperties.set(LIQUID_GLASS_REFRACTION_PROPERTY,
                 Integer.toString(Math.max(0, Math.min(100, refraction))));
         final int tint = Settings.Secure.getIntForUser(resolver, LIQUID_GLASS_TINT_SETTING, 0,
-                UserHandle.USER_CURRENT);
+                userId);
         SystemProperties.set(LIQUID_GLASS_TINT_PROPERTY,
                 Integer.toString(Math.max(-100, Math.min(100, tint))));
         final int highlight = Settings.Secure.getIntForUser(resolver,
-                LIQUID_GLASS_HIGHLIGHT_SETTING, 100, UserHandle.USER_CURRENT);
+                LIQUID_GLASS_HIGHLIGHT_SETTING, 100, userId);
         SystemProperties.set(LIQUID_GLASS_HIGHLIGHT_PROPERTY,
                 Integer.toString(Math.max(0, Math.min(200, highlight))));
     }
