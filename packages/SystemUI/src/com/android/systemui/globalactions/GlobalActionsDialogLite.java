@@ -159,6 +159,7 @@ import com.android.systemui.globalactions.shared.model.GlobalActionsEvent;
 import com.android.systemui.plugins.ActivityStarter;
 import com.android.systemui.plugins.GlobalActions.GlobalActionsManager;
 import com.android.systemui.plugins.GlobalActionsPanelPlugin;
+import com.android.systemui.qs.shared.style.GlassDialogs;
 import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.scrim.ScrimDrawable;
@@ -3343,6 +3344,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                             dialog.getContext(),
                             com.android.systemui.res.R.style.Control_ListPopupWindow
                     ), false /* isDropDownMode */);
+            GlassDialogs.stylePowerMenuPopup(dialog.getContext(), popup.getBackground());
             popup.setOnItemClickListener(
                     (parent, view, position, id) -> mOverflowAdapter.onClickItem(position));
             popup.setOnItemLongClickListener(

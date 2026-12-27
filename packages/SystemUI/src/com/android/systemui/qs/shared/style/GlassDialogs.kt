@@ -6,6 +6,7 @@
 package com.android.systemui.qs.shared.style
 
 import android.app.Dialog
+import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
@@ -24,8 +25,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.widget.Button
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
+import com.android.compose.PlatformButtonTint
 import com.android.internal.R as InternalR
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.animation.GhostedViewTransitionAnimatorController
@@ -41,6 +44,7 @@ import java.util.WeakHashMap
 object GlassDialogs {
     private const val DEFAULT_CORNER_DP = 28f
     private const val LIGHT_CONTROL = 0x14000000
+    private val FOCUSED_BUTTON = R.color.global_actions_lite_button_background_focused
     /** Whether the glass of a dialog is the dark one, by the decor view of its window. */
     private val nightOf = WeakHashMap<View, Boolean>()
 
@@ -85,7 +89,45 @@ object GlassDialogs {
     fun lightCard(): Int =
         LiquidGlassTune.axTinted(LiquidGlassTune.color("dialog_light", 0xD9F5F5F8.toInt()))
 
-    private fun tile(night: Boolean): Int =
+    /** The card of the power menu, which lies on the blurred and dimmed screen already. */
+    @JvmStatic
+    fun powerMenuCard(context: Context): Int =
+        if (isNight(context)) LiquidGlassTune.color("power_card", 0xCC2C2C30.toInt())
+        else lightCard()
+
+    /** Makes the circle of a power menu button glass, unless it has a color of its own. */
+    @JvmStatic
+    fun stylePowerMenuButton(item: View) {
+        val icon = item.findViewById<View>(android.R.id.icon) ?: return
+        if (!LiquidGlass.isEnabled(icon.context) || icon.backgroundTintList != null) return
+        val color = if (isNight(icon.context)) LiquidGlassControl.toArgb() else LIGHT_CONTROL
+        // A focused button keeps the color that shows it.
+        icon.backgroundTintList =
+            ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
+                intArrayOf(icon.context.getColor(FOCUSED_BUTTON), color),
+            )
+    }
+
+    /** Colors the list of more actions like the power menu, over which it opens without a blur. */
+    @JvmStatic
+    fun stylePowerMenuPopup(context: Context, background: Drawable?) {
+        if (background == null || !LiquidGlass.isEnabled(context)) return
+        background.mutate().setTint(powerMenuCard(context) or 0xFF000000.toInt())
+    }
+
+    /** The colors of [restyleButton] for composables. */
+    fun buttonTint(night: Boolean) =
+        PlatformButtonTint(
+            primary = LiquidGlassAccent,
+            onPrimary = ComposeColor.White,
+            secondary = if (night) LiquidGlassControl else ComposeColor(LIGHT_CONTROL),
+        )
+
+    private fun isNight(context: Context) = context.resources.configuration.isNightModeActive
+
+    /** The color of the tiles in a dialog. */
+    fun tile(night: Boolean): Int =
         if (night) LiquidGlassTune.color("surface", 0x3AFFFFFF)
         else LiquidGlassTune.color("dialog_light_tile", 0x8CFFFFFF.toInt())
 

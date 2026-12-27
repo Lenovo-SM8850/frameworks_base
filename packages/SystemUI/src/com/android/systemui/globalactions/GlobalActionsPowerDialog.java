@@ -31,6 +31,8 @@ import android.widget.ListAdapter;
 import androidx.constraintlayout.helper.widget.Flow;
 import androidx.constraintlayout.widget.ConstraintLayout;
 
+import com.android.systemui.qs.shared.style.GlassDialogs;
+
 /**
  * Creates a customized Dialog for displaying the Shut Down and Restart actions.
  */
@@ -58,14 +60,19 @@ public class GlobalActionsPowerDialog {
 
         Flow flow = listView.findViewById(com.android.systemui.res.R.id.power_flow);
 
+        Resources res = context.getResources();
+        boolean isTranslucent = res.getBoolean(
+                com.android.systemui.res.R.bool.config_translucentStandalonePowerMenu);
+
         for (int i = 0; i < adapter.getCount(); i++) {
             View action = adapter.getView(i, null, listView);
             action.setId(View.generateViewId());
+            if (isTranslucent) {
+                GlassDialogs.stylePowerMenuButton(action);
+            }
             listView.addView(action);
             flow.addView(action);
         }
-
-        Resources res = context.getResources();
 
         int nElementsWrap = res.getInteger(
                 com.android.systemui.res.R.integer.power_menu_lite_max_columns);
