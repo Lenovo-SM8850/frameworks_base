@@ -29,6 +29,7 @@ import com.android.compose.animation.scene.SceneTransitionLayoutState
 import com.android.compose.snapshot.ObserveReads
 import com.android.systemui.Flags.lockscreenBlurThrottling
 import com.android.systemui.qs.shared.style.rememberColorOsShade
+import com.android.systemui.qs.shared.style.rememberGlassShadeBlurRadius
 import com.android.systemui.res.R
 import com.android.systemui.scene.ui.viewmodel.SceneTransitionBlurViewModel
 import com.android.systemui.shared.system.BlurUtils.isLockscreenBlurEnabled
@@ -55,6 +56,7 @@ fun WindowBackgroundBlur(
         } else {
             null
         }
+    val glassShadeMaxRadiusPx = rememberGlassShadeBlurRadius()
 
     ObserveReads {
         val transitionState = layoutState.transitionState
@@ -64,6 +66,7 @@ fun WindowBackgroundBlur(
                 transitionState = transitionState,
                 aodBlurRadius = viewModel.aodBlurRadius,
                 colorOsShadeMaxRadiusPx = colorOsShadeMaxRadiusPx,
+                glassShadeMaxRadiusPx = glassShadeMaxRadiusPx,
             ) ?: BlurEffect(0f, 1f)
 
         // animate blur radius from max -> 0 and scale from zoomed out for shade expansion -> 1

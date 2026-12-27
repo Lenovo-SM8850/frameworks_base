@@ -776,4 +776,23 @@ class SceneTransitionBlurViewModelTest : SysuiTestCase() {
                 )
             assertThat(result?.radius).isEqualTo(blurConfig.maxBlurRadiusPx)
         }
+
+    @Test
+    @EnableFlags(FLAG_DEPTH_CONTROLLER_CLEANUP)
+    fun calculateBlur_glassShade_usesItsOwnRadiusForShadeOnly() =
+        kosmos.runTest {
+            enableSingleShade()
+            runCurrent()
+
+            fun radiusOf(state: Idle): Float? =
+                underTest
+                    .calculateBackgroundBlur(state, aodBlurRadius = 0f, glassShadeMaxRadiusPx = 5f)
+                    ?.radius
+
+            assertThat(radiusOf(Idle(Scenes.Shade))).isEqualTo(5f)
+            assertThat(radiusOf(Idle(Scenes.QuickSettings))).isEqualTo(5f)
+            assertThat(radiusOf(Idle(Scenes.Lockscreen))).isEqualTo(blurConfig.minBlurRadiusPx)
+            assertThat(radiusOf(Idle(Scenes.Shade, currentOverlays = setOf(Overlays.Bouncer))))
+                .isEqualTo(blurConfig.maxBlurRadiusPx)
+        }
 }

@@ -1229,7 +1229,13 @@ fun Modifier.glassBlurRegion(
     val cosShade = rememberCosFeature(CosFeature.Shade)
     // The glass follows the user's blur strength like the shade behind it, so a tile and the
     // panel around it show the same blurred backdrop instead of sharper shapes moving in the tile.
-    val shadeRadius = com.android.systemui.statusbar.BlurUtils.shadeBlurRadius ?: 90.0f
+    val glassShadeRadius = rememberGlassShadeBlurRadius()
+    val shadeRadius =
+        if (shadeGlassOn && glassShadeRadius != null) {
+            glassShadeRadius * com.android.systemui.statusbar.BlurUtils.blurStrength
+        } else {
+            com.android.systemui.statusbar.BlurUtils.shadeBlurRadius ?: 90.0f
+        }
     val panelBlur = LiquidGlassTune.f("cos_panel_blur", 250.0f)
     val glassRadius =
         if (blurRadius != null) blurRadius

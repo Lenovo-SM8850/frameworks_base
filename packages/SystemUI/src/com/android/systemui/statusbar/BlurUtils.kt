@@ -346,6 +346,10 @@ constructor(
         /** The full blur radius of the shade in pixels, at the user's blur strength. */
         val shadeBlurRadius: Float?
             get() = instance?.maxBlurRadius
+
+        /** The user's blur strength, from 0 to 1. */
+        val blurStrength: Float
+            get() = instance?.blurConfig?.strength ?: 1f
         private val PREPARE_BLUR_TRACE_NAME = BlurUtils::class.java.name + "::prepareBlur"
         private val APPLY_BLUR_TRACE_NAME = BlurUtils::class.java.name + "::applyBlur"
         private val SET_PERSISTENT_EARLY_WAKEUP_TRACE_NAME =

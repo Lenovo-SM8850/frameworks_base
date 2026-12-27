@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import com.android.compose.theme.PlatformTheme
 import com.android.systemui.cos.CosFeature
 import com.android.systemui.cos.CosFeatures
@@ -180,6 +181,21 @@ fun rememberDarkGlass(): Boolean {
     val liquidGlass = liquidGlassEnabled()
     val cosStyle = liquidGlassCosStyle()
     return colorOsShade || (liquidGlass && (cosShade || cosStyle))
+}
+
+/**
+ * The full blur radius in pixels of the shade behind Liquid Glass that follows the theme, before
+ * the user's blur strength, or null for any other shade. It is well below the radius of other
+ * windows, or nothing would be left of what the glass bends.
+ */
+@Composable
+fun rememberGlassShadeBlurRadius(): Float? {
+    // Read them all on every composition: skipping one behind && or || moves the slots of the rest.
+    val isDarkGlass = rememberDarkGlass()
+    val liquidGlass = liquidGlassEnabled()
+    LiquidGlassTune.generation.value
+    val radius = LiquidGlassTune.f("shade_blur_dp", 13.3f) * LocalDensity.current.density
+    return radius.takeIf { liquidGlass && !isDarkGlass }
 }
 
 /** Gives [content] the dark theme while it lies on glass that is dark in both themes. */
