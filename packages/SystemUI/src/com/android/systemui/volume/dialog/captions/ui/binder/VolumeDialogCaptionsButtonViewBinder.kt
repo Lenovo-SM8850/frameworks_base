@@ -69,7 +69,7 @@ constructor(
             dialogViewModel.addTouchableBounds(captionsButton)
         }
 
-        val transition = captionsButton.prepareTransitionBackground()
+        val transition = captionsButton.prepareTransitionBackground(keepOffShape = look != null)
         val selectionShape = transition?.selectionShape()
         val originalSelectionFill = selectionShape?.let { SelectionFill.capture(it) }
 
@@ -181,10 +181,14 @@ constructor(
     }
 }
 
-private fun CaptionsToggleImageButton.prepareTransitionBackground(): TransitionDrawable? {
+private fun CaptionsToggleImageButton.prepareTransitionBackground(
+    keepOffShape: Boolean
+): TransitionDrawable? {
     val transition = background?.mutate() as? TransitionDrawable ?: return null
     background = transition
     transition.isCrossFadeEnabled = true
+    // The panel styles have a background of their own for the button while it is off.
+    if (keepOffShape) return transition
 
     val offShape = unwrapShape(transition.getDrawable(0))
     if (offShape != null) {
