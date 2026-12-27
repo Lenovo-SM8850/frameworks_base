@@ -73,7 +73,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -116,13 +115,6 @@ import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.qs.ui.composable.QuickSettingsShade
 import com.android.systemui.res.R
 import kotlin.math.roundToInt
-
-@Composable
-private fun axString(resName: String, fallback: String): String {
-    val context = LocalContext.current
-    val id = remember(resName) { context.resources.getIdentifier(resName, "string", context.packageName) }
-    return if (id != 0) stringResource(id) else fallback
-}
 
 private sealed interface AxEditGridValue {
     val section: AxQsGridSection
@@ -171,7 +163,7 @@ fun AxQsEditUi(
         AlertDialog(
             onDismissRequest = { showResetDialog = false },
             title = { Text(stringResource(com.android.internal.R.string.reset)) },
-            text = { Text("Reset all Quick Settings tiles to default layout?") },
+            text = { Text(stringResource(R.string.modular_qs_reset_message)) },
             confirmButton = {
                 TextButton(onClick = {
                     axQsViewModel.resetLayout()
@@ -221,7 +213,7 @@ fun AxQsEditUi(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = axString("ax_qs_reorder_education", "Hold and drag to reorder controls and tiles"),
+                    text = stringResource(R.string.modular_qs_rearrange),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -394,7 +386,7 @@ private fun AxEditableGrid(
         val controlSection: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(
-                    text = axString("ax_qs_controls", "Controls"),
+                    text = stringResource(R.string.controls_favorite_default_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.fillMaxWidth(),
@@ -423,7 +415,7 @@ private fun AxEditableGrid(
         val tileSection: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(
-                    text = axString("qs_edit_tiles", "Tiles"),
+                    text = stringResource(R.string.modular_qs_tiles),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.fillMaxWidth(),
@@ -639,8 +631,8 @@ private fun AxEditableGridSection(
             ) { item ->
                 val isSelected = selectedId == item.id
                 var itemSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
-                val moveEarlierLabel = axString("ax_qs_move_earlier", "Move earlier")
-                val moveLaterLabel = axString("ax_qs_move_later", "Move later")
+                val moveEarlierLabel = stringResource(R.string.modular_qs_move_earlier)
+                val moveLaterLabel = stringResource(R.string.modular_qs_move_later)
                 val moveItem: (Int) -> Boolean = { delta ->
                     listState
                         .moveBy(item.id, delta, columns) { it.section }
@@ -938,7 +930,7 @@ private fun AxQsGridSettingsInline(
         PreferenceGroup {
             item {
                 SwitchPreference(
-                    title = axString("ax_qs_show_tile_labels", "Show tile labels"),
+                    title = stringResource(R.string.modular_qs_show_tile_labels),
                     checked = viewModel.showTileLabels(viewModel.editConfig),
                     onCheckedChange = { viewModel.setTileLabels(it) },
                 )
@@ -957,8 +949,8 @@ private fun GridColumnSliderInline(
 ) {
     val label =
         when (layout.section) {
-            AxQsGridSection.CONTROLS -> axString("ax_qs_control_grid_columns", "Control columns")
-            AxQsGridSection.TILES -> axString("ax_qs_tile_grid_columns", "Tile columns")
+            AxQsGridSection.CONTROLS -> stringResource(R.string.modular_qs_control_columns)
+            AxQsGridSection.TILES -> stringResource(R.string.modular_qs_tile_columns)
         }
     GridSizeSliderInline(
         label = label,

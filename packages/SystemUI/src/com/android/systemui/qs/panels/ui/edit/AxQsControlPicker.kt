@@ -54,7 +54,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -90,13 +89,6 @@ import com.android.systemui.qs.shared.model.groupAndSort
 import com.android.systemui.res.R
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-
-@Composable
-private fun axString(resName: String, fallback: String): String {
-    val context = LocalContext.current
-    val id = remember(resName) { context.resources.getIdentifier(resName, "string", context.packageName) }
-    return if (id != 0) stringResource(id) else fallback
-}
 
 internal sealed interface AxAddItem : CategoryAndName {
     val id: String
@@ -139,21 +131,21 @@ internal fun AxAvailableControls(
     val controls: List<AxAddItem> =
         listOf(
                 AxQsControl.BRIGHTNESS_HORIZONTAL to
-                    axString("ax_qs_brightness_horizontal", "Brightness (Horizontal)"),
+                    stringResource(R.string.modular_qs_brightness_horizontal),
                 AxQsControl.VOLUME_HORIZONTAL to
-                    axString("ax_qs_volume_horizontal", "Volume (Horizontal)"),
+                    stringResource(R.string.modular_qs_volume_horizontal),
                 AxQsControl.AUTO_BRIGHTNESS to
-                    axString("ax_qs_auto_brightness", "Auto brightness"),
+                    stringResource(R.string.quick_settings_autobrightness_label),
                 AxQsControl.VOLUME_MUTE to
-                    axString("ax_qs_volume_mute", "Mute volume"),
+                    stringResource(R.string.quick_settings_sound_mute),
                 AxQsControl.RINGER to
                     stringResource(R.string.volume_ringer_mode),
                 AxQsControl.BRIGHTNESS to
-                    axString("ax_qs_brightness_vertical", "Brightness"),
+                    stringResource(R.string.qs_brightness_tile_label),
                 AxQsControl.VOLUME to
-                    axString("ax_qs_volume_vertical", "Volume"),
+                    stringResource(R.string.qs_volume_tile_label),
                 AxQsControl.MEDIA to
-                    axString("ax_qs_media", "Media player"),
+                    stringResource(R.string.qs_layout_media_player),
                 AxQsControl.DARK_MODE to
                     stringResource(R.string.quick_settings_ui_mode_night_label),
                 AxQsControl.SOUND_MODE to stringResource(R.string.volume_ringer_mode),
@@ -171,7 +163,7 @@ internal fun AxAvailableControls(
         }
         item {
             AxAvailableItemGroup(
-                title = axString("ax_qs_controls", "Controls"),
+                title = stringResource(R.string.controls_favorite_default_title),
                 iconId = TileCategory.UTILITIES.iconId,
                 items = controls,
                 columns = controlColumns,
@@ -209,7 +201,7 @@ private fun AxPickerSettingsCard(settings: @Composable () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         AvailableItemHeader(
-            title = axString("qs_edit_settings", "Settings"),
+            title = stringResource(R.string.qs_edit_settings),
             iconId = R.drawable.ic_settings,
         )
         settings()
@@ -452,9 +444,9 @@ private fun AxAddItemCell(
     val fullDescription =
         if (!item.isAdded && !canAdd) {
             if (item is AxAddItem.Control) {
-                axString("ax_qs_control_grid_full", "Controls grid full")
+                stringResource(R.string.modular_qs_controls_full)
             } else {
-                axString("ax_qs_tile_grid_full", "Tiles grid full")
+                stringResource(R.string.modular_qs_tiles_full)
             }
         } else {
             null

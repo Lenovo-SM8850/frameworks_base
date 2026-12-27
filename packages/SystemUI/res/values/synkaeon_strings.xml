@@ -375,6 +375,20 @@
     <string name="modular_qs_tiles">Tiles</string>
     <!-- Shown in the tile card of the modular Quick Settings panel without tiles [CHAR LIMIT=30] -->
     <string name="modular_qs_tiles_empty">No tiles</string>
+    <!-- Controls and options in the editor of the modular Quick Settings panel -->
+    <string name="modular_qs_brightness_horizontal">Brightness (horizontal)</string>
+    <string name="modular_qs_volume_horizontal">Volume (horizontal)</string>
+    <string name="modular_qs_controls_full">No space for more controls</string>
+    <string name="modular_qs_tiles_full">No space for more tiles</string>
+    <string name="modular_qs_move_earlier">Move earlier</string>
+    <string name="modular_qs_move_later">Move later</string>
+    <string name="modular_qs_show_tile_labels">Show tile labels</string>
+    <string name="modular_qs_control_columns">Control columns</string>
+    <string name="modular_qs_tile_columns">Tile columns</string>
+    <string name="modular_qs_rearrange">Hold &amp; drag to rearrange</string>
+    <string name="modular_qs_reset_message">Tiles, controls and columns will reset to their defaults</string>
+    <!-- Spoken for the media card without a session, a tap opens the app that played last -->
+    <string name="modular_qs_open_last_media_app">Open last media app</string>
     <string name="harmony_control_centre">Control Centre</string>
     <!-- Label of the Media tile in Quick Settings, which plays and pauses the music. [CHAR LIMIT=20] -->
     <string name="qs_media_tile_label">Media</string>
