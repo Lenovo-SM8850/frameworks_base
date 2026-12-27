@@ -217,9 +217,10 @@ import com.android.systemui.media.remedia.ui.viewmodel.MediaSecondaryActionViewM
 import com.android.systemui.media.remedia.ui.viewmodel.MediaSettingsButtonViewModel
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.verticalSquish
-import com.android.systemui.qs.shared.style.LiquidGlassSurface
 import com.android.systemui.qs.shared.style.glassRim
+import com.android.systemui.qs.shared.style.isLightGlass
 import com.android.systemui.qs.shared.style.shadeGlassOn
+import com.android.systemui.qs.shared.style.shadeGlassSurface
 import com.android.systemui.res.R
 import com.android.systemui.surfaceeffects.core.ripple.RippleAnimationConfig
 import com.android.systemui.surfaceeffects.core.ripple.RippleShader
@@ -1647,9 +1648,10 @@ private fun ContentScope.CompactCardForeground(
             PlayPauseAction(
                 viewModel = viewModel.playPauseAction,
                 buttonColor =
-                    if (shadeGlassOn) Color.White else MaterialTheme.colorScheme.primaryContainer,
+                    if (shadeGlassOn && !isLightGlass) Color.White
+                    else MaterialTheme.colorScheme.primaryContainer,
                 iconColor =
-                    if (shadeGlassOn) LiquidGlassGlyph
+                    if (shadeGlassOn && !isLightGlass) LiquidGlassGlyph
                     else MaterialTheme.colorScheme.onPrimaryContainer,
                 buttonCornerRadius = { isPlaying -> if (isPlaying) 16.dp else 24.dp },
             )
@@ -1664,7 +1666,7 @@ private fun ContentScope.CompactCardForeground(
 @Composable
 private fun compactCardBackground(shape: RoundedCornerShape): Modifier =
     if (shadeGlassOn) {
-        Modifier.glassRim(shape, clipSideways = true).background(LiquidGlassSurface, shape)
+        Modifier.glassRim(shape, clipSideways = true).background(shadeGlassSurface, shape)
     } else {
         Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
     }

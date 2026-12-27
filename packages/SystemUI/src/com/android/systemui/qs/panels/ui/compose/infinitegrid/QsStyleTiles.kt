@@ -61,7 +61,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -88,8 +87,8 @@ import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.qs.panels.shared.model.LocalQsGlass
 import com.android.systemui.qs.panels.shared.model.LocalQsStyle
 import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
-import com.android.systemui.qs.shared.style.LiquidGlass
 import com.android.systemui.qs.shared.style.glassRim
+import com.android.systemui.qs.shared.style.isLightGlass
 import com.android.systemui.qs.shared.style.liquidGlassRim
 import com.android.systemui.qs.panels.shared.model.QsGlass
 import com.android.systemui.qs.panels.shared.model.QsGlassTune
@@ -101,6 +100,8 @@ import com.android.systemui.qs.panels.shared.model.QsTileFont
 import com.android.systemui.qs.panels.shared.model.QsTileLabel
 import com.android.systemui.qs.panels.shared.model.QsTweaks
 import com.android.systemui.qs.panels.ui.viewmodel.AccessibilityUiState
+import com.android.systemui.qs.shared.style.shadeGlassOn
+import com.android.systemui.qs.shared.style.shadeGlassSurface
 import com.android.systemui.res.R
 import kotlin.math.roundToInt
 import com.android.systemui.qs.pipeline.shared.TileSpec
@@ -325,14 +326,17 @@ fun Modifier.glassButton(shape: Shape): Modifier =
     if (hasGlassButtons()) clip(shape).glassRim(shape) else this
 
 /**
- * The surface of a tile or button that is off. The one of the dark theme disappears on Liquid
- * Glass, so there it is a veil.
+ * The surface of a tile or button that is off. The one of the theme disappears on Liquid Glass, so
+ * there it is a veil or the light glass.
  */
 @Composable
 @ReadOnlyComposable
 fun offTileSurface(): Color =
-    if (LiquidGlass.whiteShadeContent(LocalContext.current)) panelVeil(.14f)
-    else LocalAndroidColorScheme.current.surfaceEffect1
+    when {
+        !shadeGlassOn -> LocalAndroidColorScheme.current.surfaceEffect1
+        isLightGlass -> shadeGlassSurface
+        else -> panelVeil(.14f)
+    }
 
 /**
  * Tile colors for [style], or null to use the stock ones. [tone] replaces the accent, for a tile

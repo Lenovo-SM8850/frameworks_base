@@ -132,11 +132,6 @@ object NotificationGlass {
     fun isShadeOnGlass(context: Context): Boolean =
         blurSupported && LiquidGlassShade.ownsShade(context)
 
-    /** The context for text right on the glass, which is white in both themes. */
-    @JvmStatic
-    fun textContext(context: Context): Context =
-        if (isShadeOnGlass(context)) LiquidGlass.whiteShadeContext(context) else context
-
     /**
      * The fill of a see-through card, over the blur of the shade or, with [ownBlur], right over an
      * app or the wallpaper.

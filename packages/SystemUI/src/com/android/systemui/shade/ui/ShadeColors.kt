@@ -51,6 +51,10 @@ object ShadeColors {
     private val LIQUID_GLASS_DIM get() = LiquidGlassTune.color("dim", 0x52000000)
     private val LIQUID_GLASS_SCRIM get() = LiquidGlassTune.color("scrim", 0x8C000000.toInt())
     private val LIQUID_GLASS_PANEL get() = LiquidGlassTune.color("panel", 0x14000000)
+    // Opaque enough for dark text over a dark wallpaper, whatever the dim is set to.
+    private val LIQUID_GLASS_VEIL_LIGHT
+        get() = LiquidGlassTune.color("veil_light", 0x99F0F2F7.toInt())
+    private val LIQUID_GLASS_PANEL_LIGHT get() = LiquidGlassTune.color("panel_light", 0x33FFFFFF)
 
     enum class Style { AOSP, GLASS, TINTED }
 
@@ -98,7 +102,11 @@ object ShadeColors {
         // The flat Nothing OS panel is opaque, with no blur or wallpaper showing.
         if (isNothingFlatPanel(context)) return context.getColor(R.color.nothing_os_panel)
         if (glassShade(context, blurSupported)) {
-            return if (withScrim) LIQUID_GLASS_DIM else LIQUID_GLASS_PANEL
+            return when {
+                isNight(context) -> if (withScrim) LIQUID_GLASS_DIM else LIQUID_GLASS_PANEL
+                withScrim -> LIQUID_GLASS_VEIL_LIGHT
+                else -> LIQUID_GLASS_PANEL_LIGHT
+            }
         }
         val s = spec(style(context), isNight(context))
             ?: return aospShadePanel(context, blurSupported, withScrim)
@@ -146,8 +154,11 @@ object ShadeColors {
 
     @JvmStatic
     fun shadePanelScrimBehind(context: Context): Int =
-        if (glassShade(context, blurSupported = true)) LIQUID_GLASS_SCRIM
-        else context.resources.getColor(com.android.internal.R.color.shade_panel_scrim, context.theme)
+        if (glassShade(context, blurSupported = true)) {
+            if (isNight(context)) LIQUID_GLASS_SCRIM else LIQUID_GLASS_VEIL_LIGHT
+        } else {
+            context.resources.getColor(com.android.internal.R.color.shade_panel_scrim, context.theme)
+        }
 
     @JvmStatic
     fun glassEdge(context: Context): Int {

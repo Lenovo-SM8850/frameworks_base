@@ -6,7 +6,6 @@
 package com.android.systemui.qs.shared.style
 
 import android.content.Context
-import android.content.res.Configuration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SliderColors
 import androidx.compose.runtime.Composable
@@ -18,10 +17,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
 import com.android.compose.theme.LocalAndroidColorScheme
-import com.android.compose.theme.PlatformTheme
 import com.android.systemui.common.shared.colors.SystemUISliderColors
 import com.android.systemui.gradient.GradientColors
 import com.android.systemui.qs.panels.shared.model.LocalQsGlass
@@ -51,10 +50,9 @@ object ShadeGlassState {
 }
 
 /**
- * Puts [content] on the Liquid Glass shade while it is on and the shade can blur. The glass is dark
- * in both themes, so the content takes the dark palette. The glass of the tiles is a blur region of
- * the window, which follows neither the alpha nor the clip of the content: [alpha] and [clipBottom]
- * hand it both.
+ * Puts [content] on the Liquid Glass shade while it is on and the shade can blur. The glass follows
+ * the theme, see [shadeGlassSurface]. The glass of the tiles is a blur region of the window, which
+ * follows neither the alpha nor the clip of the content: [alpha] and [clipBottom] hand it both.
  */
 @Composable
 fun ShadeGlass(
@@ -66,28 +64,36 @@ fun ShadeGlass(
     val isFlat = ShadeColors.isNothingFlatPanel(LocalContext.current)
     val liquidGlass = liquidGlassEnabled()
     val colorOsShade = rememberColorOsShade()
-    // The ColorOS shade has its own glass, with the colors of the theme on it.
+    // The ColorOS shade has its own glass.
     if (!blurSupported || isFlat || !liquidGlass || colorOsShade) {
         content()
         return
     }
-    val configuration = LocalConfiguration.current
-    val dark =
-        remember(configuration) {
-            Configuration(configuration).apply {
-                uiMode =
-                    (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
-                        Configuration.UI_MODE_NIGHT_YES
-            }
-        }
     CompositionLocalProvider(
         LocalShadeGlass provides true,
-        LocalConfiguration provides dark,
         LocalGlassClipBottom provides clipBottom,
     ) {
-        PlatformTheme(isDarkTheme = true) { GlassFade(alpha, content) }
+        GlassFade(alpha, content)
     }
 }
+
+/** Whether the theme around is the light one, whose glass is light with dark content on it. */
+val isLightGlass: Boolean
+    @Composable
+    @ReadOnlyComposable
+    get() = MaterialTheme.colorScheme.surface.luminance() >= .5f
+
+/** The surface of a tile, card or button on the glass of the shade. */
+val shadeGlassSurface: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = if (isLightGlass) Color.White.copy(alpha = .55f) else LiquidGlassSurface
+
+/** What lies on a [shadeGlassSurface] or shows an empty part: icon circles and slider tracks. */
+val shadeGlassControl: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = if (isLightGlass) Color.Black.copy(alpha = .08f) else LiquidGlassControl
 
 /** Fades the glass in [content] by [alpha], which is read while drawing. */
 @Composable
@@ -112,11 +118,8 @@ fun GlassClip(bottom: () -> Float, content: @Composable () -> Unit) {
 fun shadeNotificationTint(): Color {
     val context = LocalContext.current
     if (!LiquidGlass.dualTone(context).value) return Color.Transparent
-    val base =
-        remember(context) {
-            LiquidGlass.whiteShadeContext(context).getColor(R.color.notification_scrim_base)
-        }
-    return Color(base).copy(alpha = LiquidGlassTune.f("dual_tone", 0.12f).coerceIn(0f, 1f))
+    return colorResource(R.color.notification_scrim_base)
+        .copy(alpha = LiquidGlassTune.f("dual_tone", 0.12f).coerceIn(0f, 1f))
 }
 
 /**
@@ -135,7 +138,7 @@ fun shadeSliderColors(accent: Color, gradient: GradientColors? = null): SliderCo
     return when {
         !shadeGlassOn -> colors
         liquidGlassIosSliders && gradient == null -> colors.iosGlass(accent)
-        else -> colors.copy(inactiveTrackColor = LiquidGlassControl)
+        else -> colors.copy(inactiveTrackColor = shadeGlassControl)
     }
 }
 
@@ -143,9 +146,10 @@ fun shadeSliderColors(accent: Color, gradient: GradientColors? = null): SliderCo
 @Composable
 fun shadeButtonColor(active: Boolean): Color =
     when {
-        !active && shadeGlassOn -> LiquidGlassControl
+        !active && shadeGlassOn -> if (isLightGlass) shadeGlassSurface else LiquidGlassControl
         !active -> LocalAndroidColorScheme.current.surfaceEffect1
-        shadeGlassOn && liquidGlassIosSliders -> Color.White
+        // White would not stand out from the buttons that are off on light glass.
+        shadeGlassOn && liquidGlassIosSliders && !isLightGlass -> Color.White
         else -> MaterialTheme.colorScheme.primary
     }
 
@@ -154,6 +158,6 @@ fun shadeButtonColor(active: Boolean): Color =
 fun shadeButtonIconColor(active: Boolean): Color =
     when {
         !active -> MaterialTheme.colorScheme.onSurface
-        shadeGlassOn && liquidGlassIosSliders -> Color.Black
+        shadeGlassOn && liquidGlassIosSliders && !isLightGlass -> Color.Black
         else -> MaterialTheme.colorScheme.onPrimary
     }

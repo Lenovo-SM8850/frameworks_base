@@ -55,9 +55,8 @@ private val Shades =
 @Composable
 fun CosShadeGlass(state: SceneTransitionLayoutState, isSplitShade: Boolean) {
     if (!rememberCosShadeGlass()) return
-    // Liquid Glass has dark glass in both themes, the ColorOS panel follows the theme.
     val isColorOs = rememberColorOsShade()
-    val isLight = isColorOs && !isSystemInDarkTheme()
+    val isLight = !isSystemInDarkTheme()
     val visibility = rememberGlassVisibility(state, isColorOs, isSplitShade)
     CompositionLocalProvider(LocalGlassBlurAlpha provides visibility) {
         Spacer(
@@ -117,16 +116,12 @@ fun ShadeNavigationBarAppearance(
     isDualShade: Boolean,
     onChanged: (Boolean?) -> Unit,
 ) {
-    val isColorOs = rememberColorOsShade()
     val isGlass = rememberCosShadeGlass()
     val isLiquidGlass = liquidGlassEnabled()
     val isBlurred = rememberShadeBlur()
     val isDarkTheme = isSystemInDarkTheme()
     val isFlat = ShadeColors.isNothingFlatPanel(LocalContext.current)
     val isCovered = !isDualShade || isGlass
-    // The same colors as the text of the shade: Liquid Glass is dark in both themes, without blur
-    // the shade has its solid panel.
-    val isLight = !isDarkTheme && (isFlat || isColorOs || !isLiquidGlass || !isBlurred)
     val isShown by remember(state) { derivedStateOf { shadeVisibility(state) { it } > 0.5f } }
     val scrim = ShadeColors.shadePanelScrimBehind(LocalContext.current)
     val isScrimDark =
@@ -135,7 +130,9 @@ fun ShadeNavigationBarAppearance(
     val appearance =
         when {
             !isShown -> null
-            isCovered -> isLight
+            isCovered -> !isDarkTheme
+            // The scrim of Liquid Glass has the color of the theme.
+            isBlurred && isLiquidGlass && !isFlat -> !isDarkTheme
             // Without blur there is no scrim.
             isBlurred && isScrimDark -> false
             else -> null
