@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,7 +47,7 @@ internal fun ModularQsClock(
                 (if (compact) type.headlineSmall else type.headlineLarge)
                     .copy(fontWeight = FontWeight.SemiBold),
             modifier =
-                Modifier.clickable(
+                Modifier.alignByBaseline().clickable(
                     interactionSource = null,
                     indication = null,
                     onClick = viewModel::onClockClicked,
@@ -61,12 +60,11 @@ internal fun ModularQsClock(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier =
-                Modifier.clickable(
-                        interactionSource = null,
-                        indication = null,
-                        onClick = viewModel::onDateClicked,
-                    )
-                    .padding(bottom = if (compact) 2.dp else 4.dp),
+                Modifier.alignByBaseline().clickable(
+                    interactionSource = null,
+                    indication = null,
+                    onClick = viewModel::onDateClicked,
+                ),
         )
     }
 }

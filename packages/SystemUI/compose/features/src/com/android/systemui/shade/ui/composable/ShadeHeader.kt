@@ -660,17 +660,22 @@ fun ContentScope.OverlayShadeHeader(
                             },
                         ),
                 ) {
-                    if (showClock) {
-                        Clock(
-                            viewModel = viewModel,
+                    // The date has a smaller font than the clock, so both stand on one line.
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (showClock) {
+                            Clock(
+                                viewModel = viewModel,
+                                modifier = Modifier.alignByBaseline(),
+                                textColor = notificationsHighlight.foregroundColor,
+                            )
+                        }
+                        VariableDayDate(
+                            longerDateText = viewModel.clockViewModel.dateTexts.longerDateText,
+                            shorterDateText = viewModel.clockViewModel.dateTexts.shorterDateText,
                             textColor = notificationsHighlight.foregroundColor,
+                            modifier = Modifier.alignByBaseline(),
                         )
                     }
-                    VariableDayDate(
-                        longerDateText = viewModel.clockViewModel.dateTexts.longerDateText,
-                        shorterDateText = viewModel.clockViewModel.dateTexts.shorterDateText,
-                        textColor = notificationsHighlight.foregroundColor,
-                    )
                 }
             }
         },
