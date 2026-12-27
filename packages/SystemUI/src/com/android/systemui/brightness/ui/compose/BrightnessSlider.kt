@@ -91,6 +91,7 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -561,18 +562,54 @@ fun BrightnessSliderContainer(
                     }
 
                 else ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
+                    SliderPair(
+                        // Leave room for both background frames plus a small gap.
+                        horizontalGap = sliderDimensions.backgroundFrameWidth * 2 + 4.dp,
+                        verticalGap = sliderDimensions.backgroundFrameHeight * 2 + 4.dp,
                     ) {
-                        Box(modifier = Modifier.weight(1f)) { brightnessSlider() }
-                        Spacer(modifier = Modifier.width(sliderDimensions.backgroundFrameWidth * 2 + 4.dp))
-                        Box(modifier = Modifier.weight(1f)) { volumeSlider() }
+                        Box { brightnessSlider() }
+                        Box { volumeSlider() }
                     }
             }
         }
     }
 }
+
+/** Two sliders beside each other, or below each other where that leaves them too short to use. */
+@Composable
+private fun SliderPair(horizontalGap: Dp, verticalGap: Dp, content: @Composable () -> Unit) {
+    Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val gap = horizontalGap.roundToPx()
+        val half = (width - gap) / 2
+        val isBeside = half >= MinBesideSliderWidth.roundToPx()
+        val sliderWidth = if (isBeside) half else width
+        val sliders =
+            measurables.map {
+                it.measure(constraints.copy(minWidth = sliderWidth, maxWidth = sliderWidth, minHeight = 0))
+            }
+        if (isBeside) {
+            val height = sliders.maxOf { it.height }
+            layout(width, height) {
+                sliders.forEachIndexed { i, slider ->
+                    slider.placeRelative(i * (half + gap), (height - slider.height) / 2)
+                }
+            }
+        } else {
+            val spacing = verticalGap.roundToPx()
+            layout(width, sliders.sumOf { it.height } + spacing * (sliders.size - 1)) {
+                var y = 0
+                sliders.forEach { slider ->
+                    slider.placeRelative(0, y)
+                    y += slider.height + spacing
+                }
+            }
+        }
+    }
+}
+
+/** With the button beside it, a shorter slider has next to no track left. */
+private val MinBesideSliderWidth = 140.dp
 
 data class ContainerColors(val idleColor: Color, val mirrorColor: Color) {
     companion object {
