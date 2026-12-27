@@ -7,6 +7,7 @@ package com.android.internal.util.synkaeon;
 
 import android.content.Context;
 import android.os.Build;
+import android.os.SystemClock;
 import android.os.SystemProperties;
 import android.provider.Settings;
 import android.util.Log;
@@ -26,6 +27,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public final class PixelDeviceRepository {
 
@@ -48,6 +53,10 @@ public final class PixelDeviceRepository {
     private static final String CANARY_PARTIAL_KEY = "pi_pixel_device_cache_partial_at";
     /** How long a Canary list from a cut crawl is used before it is fetched again. */
     private static final long PARTIAL_RETRY_MS = 60L * 60 * 1000;
+    /** How long a Beta refresh waits for Canary, less than the 20 s AxSpoofManager gives it. */
+    private static final long CANARY_LOOKUP_LIMIT_MS = 10L * 1000;
+    /** The last canary lookup of a Beta refresh, which may still run. */
+    private static FutureTask<PixelProfile> sCanaryLookup;
 
     /** Where a {@link PixelProfile} came from. */
     public static final String SOURCE_CANARY = "canary";
@@ -62,6 +71,10 @@ public final class PixelDeviceRepository {
     public static final String CONFIG_CHANNEL_KEY = "_channel";
     public static final String CHANNEL_CANARY = SOURCE_CANARY;
     public static final String CHANNEL_BETA = SOURCE_BETA;
+    /** Settings.Secure key AeonLab keeps the channel of the last picked device in. */
+    private static final String PICKED_CHANNEL_KEY = "spoof_pif_channel";
+    /** Settings.System switch of AxSpoofManager's automatic TrickyStore, on by default. */
+    private static final String TRICKYSTORE_AUTO_KEY = "spoof_trickystore_auto";
 
     /** PIF config keys holding the Android version / QPR of the fetched build. */
     public static final String CONFIG_ANDROID_VERSION_KEY = "_android_version";
@@ -746,6 +759,46 @@ public final class PixelDeviceRepository {
         return beta.isEmpty() ? canary : beta;
     }
 
+    /**
+     * Whether a Beta config stays on Beta even if Canary has a live build: the user
+     * picked Beta, rather than Canary falling back to it, and automatic TrickyStore,
+     * which prefers a live canary, is off.
+     */
+    private static boolean staysOnBeta(Context context) {
+        return CHANNEL_BETA.equals(Settings.Secure.getString(
+                        context.getContentResolver(), PICKED_CHANNEL_KEY))
+                && Settings.System.getInt(
+                        context.getContentResolver(), TRICKYSTORE_AUTO_KEY, 1) == 0;
+    }
+
+    /**
+     * Starts looking for the canary a Beta config goes back to, or returns the lookup
+     * that still runs. It has its own thread, as the crawl can take longer than the
+     * caller waits. The list it fetches is cached either way.
+     */
+    private static synchronized FutureTask<PixelProfile> startCanaryLookup(Context context) {
+        if (sCanaryLookup == null || sCanaryLookup.isDone()) {
+            sCanaryLookup = new FutureTask<>(
+                    () -> defaultPifProfile(context, getProfiles(context, true)));
+            new Thread(sCanaryLookup, "CanaryLookup").start();
+        }
+        return sCanaryLookup;
+    }
+
+    /** The live canary [lookup] finds before [deadline] (elapsed realtime), or null. */
+    private static PixelProfile awaitLiveCanary(FutureTask<PixelProfile> lookup, long deadline) {
+        try {
+            PixelProfile canary = lookup.get(
+                    Math.max(0L, deadline - SystemClock.elapsedRealtime()), TimeUnit.MILLISECONDS);
+            return isLiveCanary(canary) ? canary : null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException e) {
+            Log.w(TAG, "No canary for the Beta config: " + e);
+        }
+        return null;
+    }
+
     /** The channel a PIF config was fetched from; Canary when it names none. */
     public static String getConfigChannel(JSONObject config) {
         return config != null && CHANNEL_BETA.equals(config.optString(CONFIG_CHANNEL_KEY))
@@ -800,24 +853,37 @@ public final class PixelDeviceRepository {
 
     /**
      * Network half of the auto-refresh: the profile [config] should be refreshed
-     * to on its own channel, or null when there is none. Canary moves to the
-     * default PIF device, or to Beta when Canary has no live canary build for
-     * it (see {@link #findBetaFallback}); Beta stays on the configured DEVICE
-     * and keeps the config as is when that device has no beta left. The caller
-     * compares the fingerprint to see whether anything changed. Must run off the
-     * main thread.
+     * to, or null when there is none. Canary moves to the default PIF device, or
+     * to Beta when Canary has no live canary build for it (see
+     * {@link #findBetaFallback}). Beta goes back to Canary once that has a live
+     * build (see {@link #staysOnBeta}); until then it stays on the configured
+     * DEVICE and keeps the config as is when that device has no beta left. The
+     * caller compares the fingerprint to see whether anything changed. Must run
+     * off the main thread.
      */
     public static PixelProfile findRefreshProfile(Context context, JSONObject config) {
-        PixelProfile matched;
+        PixelProfile matched = null;
         if (CHANNEL_BETA.equals(getConfigChannel(config))) {
+            FutureTask<PixelProfile> canaryLookup = null;
+            final long canaryDeadline = SystemClock.elapsedRealtime() + CANARY_LOOKUP_LIMIT_MS;
+            if (!staysOnBeta(context)) {
+                PixelProfile cached = defaultPifProfile(context, readCache(context));
+                if (isLiveCanary(cached)) return cached;
+                canaryLookup = startCanaryLookup(context);
+            }
+            // Runs next to the canary lookup, so a slow one does not delay it.
             String device = config.optString("DEVICE", "");
-            if (device.isEmpty()) return null;
-            matched = null;
-            for (PixelProfile p : getBetaProfiles(context, false)) {
-                if (device.equals(p.device)) {
-                    matched = p;
-                    break;
+            if (!device.isEmpty()) {
+                for (PixelProfile p : getBetaProfiles(context, false)) {
+                    if (device.equals(p.device)) {
+                        matched = p;
+                        break;
+                    }
                 }
+            }
+            if (canaryLookup != null) {
+                PixelProfile canary = awaitLiveCanary(canaryLookup, canaryDeadline);
+                if (canary != null) return canary;
             }
         } else {
             // Straight from the fetched list: getProfileByCodename() would swap a
@@ -875,7 +941,7 @@ public final class PixelDeviceRepository {
      * Beta profile the Canary channel falls back to when it has no live canary
      * build: the default PIF device on Beta, per {@link #profileOrder}. Saving
      * it moves the config to the Beta channel, so later refreshes follow that
-     * device's betas. Null when Beta has no phone.
+     * device's betas until Canary has a live build. Null when Beta has no phone.
      */
     private static PixelProfile findBetaFallback(Context context) {
         return defaultPifProfile(context, getBetaProfiles(context, false));
