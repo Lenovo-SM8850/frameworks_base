@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import com.android.compose.theme.PlatformTheme
+import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.cos.CosFeature
 import com.android.systemui.cos.CosFeatures
 import com.android.systemui.cos.rememberCosFeature
@@ -157,6 +158,15 @@ object LiquidGlassShade {
             applyOverrideConfiguration(override)
         }
     }
+
+    /**
+     * The material of a blur that lies under a color of its own. In the style of ColorOS the
+     * default one is glass with a dark tint and a rim, which would come on top of that color.
+     */
+    @JvmStatic
+    fun tintedBlurMaterial(context: Context): Int =
+        if (LiquidGlass.cosStyle(context).value) BackgroundBlurDrawable.MATERIAL_PLAIN
+        else BackgroundBlurDrawable.MATERIAL_NONE
 
     /** The context for the content of a dialog, whose card is glass while Liquid Glass is on. */
     @JvmStatic

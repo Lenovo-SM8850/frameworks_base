@@ -72,7 +72,7 @@ object GlassDialogs {
             }
         val hasShadow = !night && !LiquidGlassShade.isDarkGlass(window.context)
         val rim = GlassRim(tint, density, hasShadow)
-        val layers = LayerDrawable(arrayOf(GlassBlur(window, tint), tint, rim))
+        val layers = LayerDrawable(arrayOf(GlassBlur(window, tint, isLight = !night), tint, rim))
         view.background = InsetDrawable(layers, insets.left, insets.top, insets.right, insets.bottom)
         val decor = window.decorView
         // The blur of the system for dialogs would be a second one and thin the tint out.
@@ -230,8 +230,11 @@ object GlassDialogs {
     }
 
     /** The compositor blur behind the card. */
-    private class GlassBlur(private val window: Window, private val card: GradientDrawable) :
-        Drawable() {
+    private class GlassBlur(
+        private val window: Window,
+        private val card: GradientDrawable,
+        private val isLight: Boolean,
+    ) : Drawable() {
         private var blur: BackgroundBlurDrawable? = null
         private var fade = 0xFF
 
@@ -247,6 +250,11 @@ object GlassDialogs {
             if (blurRadius <= 0) return
             val root = window.peekDecorView()?.viewRootImpl ?: return
             val drawable = blur ?: root.createBackgroundBlurDrawable().also { blur = it }
+            // The thin dark tint needs the dark glass below it to keep white text readable.
+            drawable.setMaterial(
+                if (isLight) LiquidGlassShade.tintedBlurMaterial(window.context)
+                else BackgroundBlurDrawable.MATERIAL_NONE
+            )
             drawable.setColor(0)
             drawable.setBlurRadius(blurRadius)
             drawable.setCornerRadius(card.cornerRadii?.get(0) ?: card.cornerRadius)
