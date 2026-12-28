@@ -836,7 +836,12 @@ private fun ContentScope.QuickSettingsLayoutWithAdaptiveScrolling(
                 tiles()
             }
         },
-        footerBar = if (buildNumberViewModel.buildNumber != null) footerBarContent else null,
+        footerBar =
+            if (rememberShowDataUsage() || buildNumberViewModel.buildNumber != null) {
+                footerBarContent
+            } else {
+                null
+            },
         bottomContentPadding = QuickSettingsShade.Dimensions.VerticalPadding,
         modifier = scrollModifier,
     )
