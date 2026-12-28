@@ -32,6 +32,7 @@ import android.view.animation.PathInterpolator
 import android.widget.LinearLayout
 import com.android.wm.shell.shared.handles.DynamicIslandTouchRegion
 import android.widget.TextView
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,7 @@ import com.android.systemui.statusbar.quickactions.popups.ui.compose.resolveDyna
 import com.android.systemui.statusbar.window.StatusBarWindowStateController
 import com.android.systemui.statusbar.window.StatusBarWindowStateListener
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Puts the Dynamic Island in a status bar and keeps it there: in the centered area or beside a
@@ -116,6 +118,8 @@ class DynamicIslandHost(
                 }
 
         var islandExpanded = false
+        var islandActive = false
+        var islandUnderHeadsUp = false
         var lastIslandBoundsReported = Rect()
         val lyricContainer = phoneStatusBarView.findViewById<View>(R.id.lyric_container)
         val lyricLayoutListener = View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
@@ -141,7 +145,7 @@ class DynamicIslandHost(
             val origin = IntArray(2)
             root.getLocationOnScreen(origin)
             val touchRegion =
-                if (effective.isEmpty) {
+                if (effective.isEmpty || islandUnderHeadsUp) {
                     Rect()
                 } else {
                     Rect(effective.left, 0, effective.right, effective.bottom).apply {
@@ -178,6 +182,15 @@ class DynamicIslandHost(
             }
         }
 
+        fun View.updateIslandVisibility() {
+            visibility =
+                when {
+                    !islandActive -> View.GONE
+                    islandUnderHeadsUp && alpha == 0f -> View.INVISIBLE
+                    else -> View.VISIBLE
+                }
+        }
+
         val composeView =
             ComposeView(context).apply {
                 clipChildren = false
@@ -199,6 +212,20 @@ class DynamicIslandHost(
                 )
 
                 setContent {
+                    // A heads-up notification covers only the lower part of the island.
+                    LaunchedEffect(Unit) {
+                        statusBarViewModel.hideStartSideContentForHeadsUp
+                            .distinctUntilChanged()
+                            .collect { covered ->
+                                islandUnderHeadsUp = covered
+                                publishIslandBounds()
+                                if (!covered) this@apply.updateIslandVisibility()
+                                this@apply.animate()
+                                    .alpha(if (covered) 0f else 1f)
+                                    .setDuration(HEADS_UP_FADE_MS)
+                                    .withEndAction { this@apply.updateIslandVisibility() }
+                            }
+                    }
                     if (islandEdgeState.value == DynamicIslandEdge.TOP) {
                         val chips = popupChips()
                         StatusBarDynamicIslandContainer(
@@ -210,8 +237,8 @@ class DynamicIslandHost(
                                 },
                             onMediaControlPopupVisibilityChanged = {},
                             onIslandActiveChanged = { active ->
-                                this@apply.visibility =
-                                    if (active) View.VISIBLE else View.GONE
+                                islandActive = active
+                                this@apply.updateIslandVisibility()
                             },
                             onIslandExpandedChanged = { expanded ->
                                 islandExpanded = expanded
@@ -228,7 +255,8 @@ class DynamicIslandHost(
                         )
                     } else {
                         SideEffect {
-                            this@apply.visibility = View.GONE
+                            islandActive = false
+                            this@apply.updateIslandVisibility()
                             lastIslandBoundsReported = Rect()
                             publishIslandBounds()
                         }
@@ -699,6 +727,7 @@ private const val ICON_SHOW_MARGIN_DP = 10f
 private val IconHideEasing = PathInterpolator(0.4f, 0f, 1f, 1f)
 private val IconShowEasing = PathInterpolator(0f, 0f, 0.2f, 1f)
 private const val ICON_BLUR_DURATION_MS = 240L
+private const val HEADS_UP_FADE_MS = 200L
 private const val ICON_BLUR_MAX_RADIUS_DP = 6f
 
 private class IconBlurAnim(
