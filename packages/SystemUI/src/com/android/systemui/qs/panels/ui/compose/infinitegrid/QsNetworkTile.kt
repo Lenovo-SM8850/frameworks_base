@@ -313,12 +313,19 @@ private fun NetworkChip(
         produceState(tile.currentState.toIconProvider(), tile) {
             tile.state.collect { value = it.toIconProvider() }
         }
-    val haptics: TileHapticsViewModel =
-        rememberViewModel(traceName = "QsNetworkChip", key = tile) {
-            chips.tileHapticsViewModelFactory.create(tile)
+    val haptics: TileHapticsViewModel? =
+        if (rememberTileHaptic()) {
+            rememberViewModel(traceName = "QsNetworkChip", key = tile) {
+                chips.tileHapticsViewModelFactory.create(tile)
+            }
+        } else {
+            null
         }
     val expandable = remember { Expandable.empty() }
-    val launcher = remember(haptics, expandable) { haptics.createStateAwareExpandable(expandable) }
+    val launcher =
+        remember(haptics, expandable) {
+            haptics?.createStateAwareExpandable(expandable) ?: expandable
+        }
     val tweaks = LocalQsTweaks.current
     val ownColor = tweaks.tiles[QsNetworkCard.TILE_SPEC]?.color?.let { Color(it) }
     val styled = chipColors(uiState, ownColor ?: tweaks.accent?.let { Color(it) }, ownColor != null)
@@ -341,7 +348,7 @@ private fun NetworkChip(
     val toSettings = !(isDualTarget && isClickable)
     val longClick: (() -> Unit)? =
         {
-                haptics.setTileInteractionState(
+                haptics?.setTileInteractionState(
                     TileHapticsViewModel.TileInteractionState.LONG_CLICKED
                 )
                 if (toSettings) tile.settingsClick(launcher) else tile.mainClick(launcher)
@@ -352,7 +359,7 @@ private fun NetworkChip(
             onClick = {
                 if (isClickable) {
                     if (isDualTarget) tile.toggleClick() else tile.mainClick(launcher)
-                    haptics.setTileInteractionState(
+                    haptics?.setTileInteractionState(
                         TileHapticsViewModel.TileInteractionState.CLICKED
                     )
                 }
