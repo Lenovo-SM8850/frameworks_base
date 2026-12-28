@@ -77,10 +77,15 @@ public final class ShakeGestureService {
         }
     }
 
-    private void updateSettings() {
+    public void onUserSwitched() {
+        updateSettings();
+    }
+
+    private synchronized void updateSettings() {
         boolean wasShakeServiceEnabled = mShakeServiceEnabled;
-        mShakeServiceEnabled = Settings.System.getInt(mContext.getContentResolver(),
-                SHAKE_GESTURES_ENABLED, 0) == 1;
+        mShakeServiceEnabled = Settings.System.getIntForUser(
+                mContext.getContentResolver(), SHAKE_GESTURES_ENABLED, 0,
+                UserHandle.USER_CURRENT) == 1;
         if (mShakeServiceEnabled && !wasShakeServiceEnabled) {
             mShakeGestureUtils.registerListener(mShakeListener);
         } else if (!mShakeServiceEnabled && wasShakeServiceEnabled) {

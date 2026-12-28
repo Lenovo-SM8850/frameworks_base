@@ -22,6 +22,7 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.os.SystemClock;
+import android.os.UserHandle;
 import android.provider.Settings;
 
 import java.util.ArrayList;
@@ -80,8 +81,8 @@ public class ShakeGestureUtils implements SensorEventListener {
     }
 
     private int getShakeIntensity() {
-        return Settings.System.getInt(mContext.getContentResolver(),
-                SHAKE_GESTURES_SHAKE_INTENSITY, 3);
+        return Settings.System.getIntForUser(mContext.getContentResolver(),
+                SHAKE_GESTURES_SHAKE_INTENSITY, 3, UserHandle.USER_CURRENT);
     }
 
     @Override

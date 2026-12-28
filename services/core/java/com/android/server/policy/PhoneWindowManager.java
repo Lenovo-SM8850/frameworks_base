@@ -8285,6 +8285,14 @@ public class PhoneWindowManager implements WindowManagerPolicy {
             mThreeFingersGestureGeneration++;
         }
         mHandler.post(this::updatePointerEventListeners);
+        if (mShakeGestures != null) {
+            // The other settings follow once the switch is complete.
+            mShakeGestureAction = Action.fromIntSafe(LineageSettings.System.getIntForUser(
+                    mContext.getContentResolver(),
+                    LineageSettings.System.KEY_SHAKE_GESTURE_ACTION,
+                    Action.NOTHING.getValue(), newUserId));
+            mShakeGestures.onUserSwitched();
+        }
         mKeyguardDelegate.setCurrentUser(newUserId);
         StatusBarManagerInternal statusBar = getStatusBarManagerInternal();
         if (statusBar != null) {
