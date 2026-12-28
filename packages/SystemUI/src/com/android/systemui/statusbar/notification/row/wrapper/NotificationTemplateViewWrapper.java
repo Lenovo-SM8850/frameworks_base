@@ -293,6 +293,7 @@ public class NotificationTemplateViewWrapper extends NotificationHeaderViewWrapp
         // Reinspect the notification. Before the super call, because the super call also updates
         // the transformation types and we need to have our values set by then.
         resolveTemplateViews(row.getEntryAdapter().getSbn());
+        if (!row.getEntryAdapter().getSbn().getNotification().isColorized()) styleActionsOnGlass();
         applyFocusRingToActions();
         super.onContentUpdated(row);
         // With the modern templates, a large icon visually overlaps the header, so we can't
@@ -563,6 +564,15 @@ public class NotificationTemplateViewWrapper extends NotificationHeaderViewWrapp
             }
             getUiOffloadThread().execute(() ->
                     mPendingIntent.unregisterCancelListener(mCancelListener));
+        }
+    }
+
+    private void styleActionsOnGlass() {
+        if (mActions == null) return;
+        for (int i = 0; i < mActions.getChildCount(); i++) {
+            if (mActions.getChildAt(i) instanceof EmphasizedNotificationButton button) {
+                NotificationGlass.styleAction(button);
+            }
         }
     }
 

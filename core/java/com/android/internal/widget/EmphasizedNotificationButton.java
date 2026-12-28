@@ -19,6 +19,7 @@ package com.android.internal.widget;
 import static android.app.Notification.CallStyle.DEBUG_NEW_ACTION_LAYOUT;
 import static android.text.style.DynamicDrawableSpan.ALIGN_CENTER;
 
+import android.annotation.ColorInt;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.content.Context;
@@ -26,6 +27,7 @@ import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
 import android.graphics.BlendMode;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.DrawableWrapper;
@@ -58,6 +60,8 @@ public class EmphasizedNotificationButton extends Button {
     private final RippleDrawable mRipple;
     private final GradientDrawable mBackground;
     private boolean mPriority;
+    @Nullable
+    private ColorStateList mBorder;
 
     private int mInitialDrawablePadding;
     private int mIconSize;
@@ -128,6 +132,7 @@ public class EmphasizedNotificationButton extends Button {
      */
     @RemotableViewMethod
     public void setButtonBorder(@Nullable ColorStateList color) {
+        mBorder = color;
         if (color != null) {
             int strokeWidthPx = Math.round(
                     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1,
@@ -137,6 +142,30 @@ public class EmphasizedNotificationButton extends Button {
             mBackground.setStroke(0, 0);
         }
         invalidate();
+    }
+
+    /**
+     * Fills an outlined button, for a notification on glass. A button with a background or a
+     * border of its own, other than {@code defaultBorder}, stays as it is.
+     *
+     * @param content the color of the label and icon, which keep their alpha
+     */
+    public void setFillOnGlass(@ColorInt int fill, @ColorInt int content,
+            @ColorInt int defaultBorder) {
+        final ColorStateList background = mBackground.getColor();
+        if (background == null || background.getDefaultColor() != Color.TRANSPARENT) return;
+        if (mBorder == null || ((mBorder.getDefaultColor() ^ defaultBorder) & 0xffffff) != 0) {
+            return;
+        }
+
+        setButtonBorder(null);
+        setButtonBackground(ColorStateList.valueOf(fill));
+        setRippleColor(ColorStateList.valueOf((content & 0xffffff) | 0x33000000));
+        setTextColor((content & 0xffffff) | (getCurrentTextColor() & 0xff000000));
+        // The icon was given the text color it had then.
+        if (mIconToGlue != null) mIconToGlue.setTintList(getTextColors());
+        final Drawable icon = getCompoundDrawablesRelative()[0];
+        if (icon != null) icon.setTintList(getTextColors());
     }
 
     /**

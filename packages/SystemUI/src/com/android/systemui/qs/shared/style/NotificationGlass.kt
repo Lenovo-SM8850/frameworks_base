@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.android.internal.graphics.drawable.AxBlurCustomization
+import com.android.internal.widget.EmphasizedNotificationButton
 import com.android.systemui.cos.CosFeature
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeBlur
@@ -44,6 +45,8 @@ object NotificationGlass {
     private const val DEFAULT_WEIGHT = 650
 
     private const val COS_HEADS_UP_BLUR_DP = 14f
+    private const val ACTION_FILL_DARK = 0x2EFFFFFF
+    private const val ACTION_FILL_LIGHT = 0x14000000
     private const val APPLY_DELAY_MS = 200L
     /** The blur tint reaches the glass through its own listener first. */
     private const val AX_TINT_DELAY_MS = 400L
@@ -60,12 +63,19 @@ object NotificationGlass {
     private var appContext: Context? = null
     /** Whether the cards were dark in the light theme too when the listeners were last called. */
     private var wasDarkGlass = false
+    /** Whether the actions were filled for glass then. */
+    private var hadGlassActions = false
     private val notify = Runnable {
         val context = appContext ?: return@Runnable
         val isDarkGlass = hasDarkGlass(context)
         // The content keeps the colors it was inflated with. In the dark theme they are the same.
-        val text = textChanged || (isDarkGlass != wasDarkGlass && !isNight(context))
+        val hasGlassActions = hasGlassActions(context)
+        val text =
+            textChanged ||
+                (isDarkGlass != wasDarkGlass && !isNight(context)) ||
+                hasGlassActions != hadGlassActions
         wasDarkGlass = isDarkGlass
+        hadGlassActions = hasGlassActions
         textChanged = false
         listeners.forEach { it.onLookChanged(text) }
     }
@@ -80,6 +90,7 @@ object NotificationGlass {
         observing = true
         appContext = context.applicationContext
         wasDarkGlass = hasDarkGlass(context)
+        hadGlassActions = hasGlassActions(context)
         val axTint =
             listOf(
                     AxBlurCustomization.TINT_ENABLED,
@@ -153,6 +164,9 @@ object NotificationGlass {
     @JvmStatic
     fun canBeGlass(context: Context): Boolean =
         shadeBlurs && !ShadeColors.isNothingFlatPanel(context)
+
+    private fun hasGlassActions(context: Context): Boolean =
+        isShadeOnGlass(context) && canBeGlass(context)
 
     private fun hasDarkGlass(context: Context): Boolean =
         canBeGlass(context) && LiquidGlassShade.isDarkGlass(context)
@@ -253,6 +267,20 @@ object NotificationGlass {
     fun styleTitle(text: TextView?) {
         if (text == null || !LiquidGlass.isEnabled(text.context)) return
         setWeight(text, get(text.context, TITLE_WEIGHT, DEFAULT_WEIGHT))
+    }
+
+    /** Fills an outlined action of a card on glass, whose border is made for an opaque one. */
+    @JvmStatic
+    fun styleAction(button: EmphasizedNotificationButton) {
+        val context = button.context
+        if (!hasGlassActions(context)) return
+        val card = cardContext(context)
+        val isDark = isNight(card)
+        button.setFillOnGlass(
+            if (isDark) ACTION_FILL_DARK else ACTION_FILL_LIGHT,
+            card.getColor(com.android.internal.R.color.materialColorOnSurface),
+            card.getColor(com.android.internal.R.color.materialColorOutlineVariant),
+        )
     }
 
     private fun setWeight(text: TextView, value: Int) {
