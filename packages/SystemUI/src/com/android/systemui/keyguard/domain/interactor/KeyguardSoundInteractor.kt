@@ -47,6 +47,11 @@ constructor(
         playSound { it.lockSoundId }
     }
 
+    /** Plays the unlock sound by itself. Multisensory feedback always has a vibration too. */
+    suspend fun playUnlockSound() {
+        playSound { it.unlockSoundId }
+    }
+
     suspend fun playTrustedSound() {
         playSound { it.trustedSoundId }
     }

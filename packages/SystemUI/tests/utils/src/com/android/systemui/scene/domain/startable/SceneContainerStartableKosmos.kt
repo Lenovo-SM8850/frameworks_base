@@ -31,6 +31,7 @@ import com.android.systemui.keyguard.domain.interactor.keyguardEnabledInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardOcclusionInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardShowWhileAwakeInteractor
+import com.android.systemui.keyguard.domain.interactor.keyguardSoundInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardSurfaceBehindInteractor
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.Kosmos.Fixture
@@ -78,6 +79,7 @@ val Kosmos.sceneContainerStartable by Fixture {
         keyguardEnabledInteractor = keyguardEnabledInteractor,
         keyguardInteractor = keyguardInteractor,
         keyguardShowWhileAwakeInteractor = keyguardShowWhileAwakeInteractor,
+        keyguardSoundInteractor = { keyguardSoundInteractor },
         lockscreenUserManager = notificationLockscreenUserManager,
         msdlPlayer = msdlPlayer,
         occlusionInteractor = keyguardOcclusionInteractor,

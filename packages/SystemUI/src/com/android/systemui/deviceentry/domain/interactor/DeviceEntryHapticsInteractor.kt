@@ -15,6 +15,8 @@
  */
 package com.android.systemui.deviceentry.domain.interactor
 
+import android.provider.Settings.System.FP_ERROR_VIBRATE
+import android.provider.Settings.System.FP_SUCCESS_VIBRATE
 import android.provider.Settings.System.LOCKSCREEN_SOUNDS_ENABLED
 import com.android.keyguard.logging.BiometricUnlockLogger
 import com.android.systemui.Flags
@@ -25,6 +27,7 @@ import com.android.systemui.dump.DumpManager
 import com.android.systemui.keyevent.domain.interactor.KeyEventInteractor
 import com.android.systemui.keyguard.data.repository.BiometricSettingsRepository
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
+import com.android.systemui.keyguard.shared.model.BiometricUnlockSource
 import com.android.systemui.power.domain.interactor.PowerInteractor
 import com.android.systemui.power.shared.model.WakeSleepReason
 import com.android.systemui.user.domain.interactor.SelectedUserInteractor
@@ -88,7 +91,8 @@ constructor(
                 emit(recentPowerButtonPressThresholdMs * -1L - 1L)
             }
 
-    private val playSuccessHapticOnDeviceEntryFromBiometricSource: Flow<Unit> =
+    /** Emits for each entry with a success haptic whether it is to be played. */
+    private val deviceEntryFromBiometricSource: Flow<Boolean> =
         deviceEntrySourceInteractor.deviceEntryFromBiometricSource
             .sample(
                 combine(
@@ -96,9 +100,11 @@ constructor(
                     powerButtonDown,
                     lastPowerButtonWakeup,
                     ::Triple,
-                )
+                ),
+                ::Pair,
             )
-            .filter { (sideFpsEnrolled, powerButtonDown, lastPowerButtonWakeup) ->
+            .map { (source, powerButton) ->
+                val (sideFpsEnrolled, powerButtonDown, lastPowerButtonWakeup) = powerButton
                 val sideFpsAllowsHaptic =
                     !powerButtonDown &&
                         systemClock.uptimeMillis() - lastPowerButtonWakeup >
@@ -107,10 +113,17 @@ constructor(
                 if (!allowHaptic) {
                     logger.d("Skip success haptic. Recent power button press or button is down.")
                 }
-                allowHaptic
+                allowHaptic &&
+                    (source != BiometricUnlockSource.FINGERPRINT_SENSOR ||
+                        isSettingEnabled(FP_SUCCESS_VIBRATE))
             }
-            // map to Unit
-            .map {}
+
+    private val playSuccessHapticOnDeviceEntryFromBiometricSource: Flow<Unit> =
+        deviceEntryFromBiometricSource.filter { it }.map {}
+
+    /** Indicates that only the unlock sound should play, as there is no haptic. */
+    val playSoundWithoutHapticOnDeviceEntry: Flow<Unit> =
+        deviceEntryFromBiometricSource.filter { !it && isEntrySoundEnabled() }.map {}
 
     private val playSuccessHapticOnDeviceEntryFromDeviceEntryIcon: Flow<Unit> =
         deviceEntrySourceInteractor.attemptEnterDeviceFromDeviceEntryIcon
@@ -139,7 +152,9 @@ constructor(
 
     private val playErrorHapticForBiometricFailure: Flow<Unit> =
         merge(
-                deviceEntryFingerprintAuthInteractor.fingerprintFailure,
+                deviceEntryFingerprintAuthInteractor.fingerprintFailure.filter {
+                    isSettingEnabled(FP_ERROR_VIBRATE)
+                },
                 deviceEntryBiometricAuthInteractor.faceOnlyFaceFailure,
             )
             // map to Unit
@@ -162,10 +177,8 @@ constructor(
 
     private val recentPowerButtonPressThresholdMs = 400L
 
-    fun isEntrySoundEnabled(): Boolean =
-        systemSettings.getIntForUser(
-            LOCKSCREEN_SOUNDS_ENABLED,
-            1,
-            selectedUserInteractor.getSelectedUserId(),
-        ) == 1
+    fun isEntrySoundEnabled(): Boolean = isSettingEnabled(LOCKSCREEN_SOUNDS_ENABLED)
+
+    private fun isSettingEnabled(key: String): Boolean =
+        systemSettings.getIntForUser(key, 1, selectedUserInteractor.getSelectedUserId()) == 1
 }

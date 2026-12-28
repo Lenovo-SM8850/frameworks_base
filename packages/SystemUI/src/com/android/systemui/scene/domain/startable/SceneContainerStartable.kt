@@ -47,6 +47,7 @@ import com.android.systemui.keyguard.domain.interactor.KeyguardEnabledInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardOcclusionInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardShowWhileAwakeInteractor
+import com.android.systemui.keyguard.domain.interactor.KeyguardSoundInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardSurfaceBehindInteractor
 import com.android.systemui.keyguard.domain.interactor.ShowWhileAwakeReason
 import com.android.systemui.keyguard.domain.model.OcclusionStateModel
@@ -141,6 +142,7 @@ constructor(
     private val keyguardEnabledInteractor: KeyguardEnabledInteractor,
     private val keyguardInteractor: KeyguardInteractor,
     private val keyguardShowWhileAwakeInteractor: KeyguardShowWhileAwakeInteractor,
+    private val keyguardSoundInteractor: Lazy<KeyguardSoundInteractor>,
     private val lockscreenUserManager: NotificationLockscreenUserManager,
     private val msdlPlayer: MSDLPlayer,
     private val occlusionInteractor: KeyguardOcclusionInteractor,
@@ -488,6 +490,11 @@ constructor(
                                     )
                                 }
                             }
+                        }
+
+                        launch {
+                            deviceEntryHapticsInteractor.playSoundWithoutHapticOnDeviceEntry
+                                .collect { keyguardSoundInteractor.get().playUnlockSound() }
                         }
 
                         launch {

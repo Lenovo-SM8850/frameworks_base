@@ -150,6 +150,7 @@ import com.android.systemui.statusbar.policy.data.repository.fakeDeviceProvision
 import com.android.systemui.testKosmos
 import com.android.systemui.user.data.model.SelectionStatus
 import com.android.systemui.user.data.repository.fakeUserRepository
+import com.android.systemui.user.domain.interactor.selectedUserInteractor
 import com.android.systemui.util.mockito.mock
 import com.android.systemui.util.settings.fakeSettings
 import com.google.android.msdl.data.model.MSDLToken
@@ -977,6 +978,42 @@ class SceneContainerStartableTest(flags: FlagsParameterization) : SysuiTestCase(
         assertThat(currentSceneKey).isEqualTo(Scenes.Lockscreen)
         assertThat(fakeMSDLPlayer.latestTokenPlayed).isEqualTo(MSDLToken.FAILURE)
         assertThat(fakeMSDLPlayer.latestPropertiesPlayed).isEqualTo(authInteractionProperties)
+    }
+
+    @Test
+    fun skipsSuccessHaptics_whenFingerprintSuccessVibrationOff() = kosmos.runTest {
+        whenever(keyguardUpdateMonitor.isDeviceInteractive).thenReturn(true)
+        fakeSettings.putIntForUser(
+            Settings.System.FP_SUCCESS_VIBRATE,
+            0,
+            selectedUserInteractor.getSelectedUserId(),
+        )
+        val playSuccessHaptic by
+            collectLastValue(deviceEntryHapticsInteractor.playSuccessHapticOnDeviceEntry)
+
+        setupBiometricAuth(hasUdfps = true)
+        underTest.start()
+        updateFingerprintAuthStatus(isSuccess = true)
+
+        assertThat(playSuccessHaptic).isNull()
+        assertThat(fakeMSDLPlayer.tokensPlayed).doesNotContain(MSDLToken.UNLOCK)
+    }
+
+    @Test
+    fun skipsErrorHaptics_whenFingerprintErrorVibrationOff() = kosmos.runTest {
+        fakeSettings.putIntForUser(
+            Settings.System.FP_ERROR_VIBRATE,
+            0,
+            selectedUserInteractor.getSelectedUserId(),
+        )
+        val playErrorHaptic by collectLastValue(deviceEntryHapticsInteractor.playErrorHaptic)
+
+        setupBiometricAuth(hasUdfps = true)
+        underTest.start()
+        updateFingerprintAuthStatus(isSuccess = false)
+
+        assertThat(playErrorHaptic).isNull()
+        assertThat(fakeMSDLPlayer.tokensPlayed).doesNotContain(MSDLToken.FAILURE)
     }
 
     @Test

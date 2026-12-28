@@ -63,6 +63,7 @@ constructor(
                 )
 
             val lockSoundId = loadSound(sounds, Settings.Global.LOCK_SOUND)
+            val unlockSoundId = loadSound(sounds, Settings.Global.UNLOCK_SOUND)
             val trustedSoundId = loadSound(sounds, Settings.Global.TRUSTED_SOUND)
 
             val lockSoundDefaultAttenuation =
@@ -78,6 +79,7 @@ constructor(
                 SoundConfigModel(
                     lockSounds = sounds,
                     lockSoundId = lockSoundId,
+                    unlockSoundId = unlockSoundId,
                     trustedSoundId = trustedSoundId,
                     soundVolume = volume,
                 )

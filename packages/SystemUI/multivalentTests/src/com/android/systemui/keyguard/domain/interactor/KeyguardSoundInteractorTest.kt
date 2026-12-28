@@ -74,6 +74,7 @@ class KeyguardSoundInteractorTest : SysuiTestCase() {
             SoundConfigModel(
                 lockSounds = mockSoundPool,
                 lockSoundId = LOCK_SOUND_ID,
+                unlockSoundId = UNLOCK_SOUND_ID,
                 trustedSoundId = TRUSTED_SOUND_ID,
                 soundVolume = SOUND_VOLUME,
             )
@@ -139,8 +140,24 @@ class KeyguardSoundInteractorTest : SysuiTestCase() {
             .play(eq(TRUSTED_SOUND_ID), eq(SOUND_VOLUME), eq(SOUND_VOLUME), any(), any(), any())
     }
 
+    @Test
+    @EnableFlags(Flags.FLAG_PLAY_KEYGUARD_SOUNDS_IN_FLEXIGLASS)
+    fun playUnlockSound() = kosmos.runTest {
+        settings.putIntForUser(
+            Settings.System.LOCKSCREEN_SOUNDS_ENABLED,
+            1,
+            kosmos.userTracker.userId,
+        )
+
+        underTest.playUnlockSound()
+
+        verify(mockSoundPool)
+            .play(eq(UNLOCK_SOUND_ID), eq(SOUND_VOLUME), eq(SOUND_VOLUME), any(), any(), any())
+    }
+
     companion object {
         private const val LOCK_SOUND_ID = 1
+        private const val UNLOCK_SOUND_ID = 2
         private const val TRUSTED_SOUND_ID = 3
         private const val SOUND_VOLUME = 0.5f
     }
