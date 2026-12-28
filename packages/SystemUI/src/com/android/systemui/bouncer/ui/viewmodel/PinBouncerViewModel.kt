@@ -85,13 +85,16 @@ constructor(
 
     private fun computeScrambledDigits(): List<Int> {
         val digits = mutableListOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 0)
-        if (authenticationMethod == AuthenticationMethodModel.Sim) {
-            return digits
-        }
+        val setting =
+            if (authenticationMethod == AuthenticationMethodModel.Sim) {
+                LineageSettings.System.SIM_PIN_SCRAMBLE_LAYOUT
+            } else {
+                LineageSettings.System.LOCKSCREEN_PIN_SCRAMBLE_LAYOUT
+            }
         val isEnabled =
             LineageSettings.System.getIntForUser(
                 applicationContext.contentResolver,
-                LineageSettings.System.LOCKSCREEN_PIN_SCRAMBLE_LAYOUT,
+                setting,
                 0,
                 selectedUserInteractor.getSelectedUserId(),
             ) == 1
