@@ -407,8 +407,9 @@ class StatusBarNotificationPresenter implements NotificationPresenter, CommandQu
                 @Override
                 public boolean shouldSuppress(@NonNull NotificationEntry entry) {
                     if (!mLessBoringHeadsUp) return false;
-                    return !mHeadsUpWhitelistPackages.contains(
-                            entry.getSbn().getPackageName().toLowerCase());
+                    // The list has parts of names as well, such as "clock".
+                    String packageName = entry.getSbn().getPackageName().toLowerCase();
+                    return mHeadsUpWhitelistPackages.stream().noneMatch(packageName::contains);
                 }
             };
 }
