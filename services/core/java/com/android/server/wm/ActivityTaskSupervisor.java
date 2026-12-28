@@ -483,6 +483,11 @@ public class ActivityTaskSupervisor implements RecentTasks.Callbacks, OnRoleHold
     public void onRoleHoldersChanged(@NonNull String roleName, @NonNull UserHandle user) {
         if (RoleManager.ROLE_HOME.equals(roleName)) {
             final int userId = user.getIdentifier();
+            synchronized (mService.mGlobalLock) {
+                // The rotation policy leaves out the default home app.
+                mRootWindowContainer.forAllDisplays(
+                        dc -> dc.getDisplayRotation().onFocusedAppChanged());
+            }
             if (com.android.window.flags.Flags.defaultHomeActivityTypeClassification()) {
                 if (mService.getUserManager().isProfile(userId)) {
                     return;

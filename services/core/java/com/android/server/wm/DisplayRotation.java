@@ -44,6 +44,7 @@ import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.ActivityManager;
+import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
@@ -235,6 +236,15 @@ public class DisplayRotation {
     @ScreenOrientation
     private int mLastAppOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
     private final Runnable mUpdateAppRotation = this::updateAppRotation;
+
+    // SystemUI drops a suggestion when the task stack changes, which it hears of a bit later.
+    private static final long HELD_SUGGESTION_DELAY_MS = 500;
+    private final Runnable mSendHeldSuggestion = this::sendHeldSuggestion;
+    /** Whether the last suggestion was kept back because the home app was shown. */
+    private boolean mIsSuggestionHeld;
+    /** The app last compared with the default home app since the focus changed, and the result. */
+    private ActivityRecord mDefaultHomeCheckedApp;
+    private boolean mIsDefaultHomeApp;
 
     private static final int CAMERA_ROTATION_DISABLED = 0;
     private static final int CAMERA_ROTATION_ENABLED = 1;
@@ -954,7 +964,8 @@ public class DisplayRotation {
     void setRotationAtAngleIfAllowed(int rotation, String caller) {
         if (!isRotationChoiceAllowed(rotation)) return;
         final ActivityRecord app = getRotationApp();
-        if (app != null && "RotationButtonController#onRotateSuggestionClick".equals(caller)) {
+        if (app != null && getHomeOf(app) == null
+                && "RotationButtonController#onRotateSuggestionClick".equals(caller)) {
             if (mDeviceStateController.shouldReverseRotationDirectionAroundZAxis(mDisplayContent)) {
                 rotation = RotationUtils.reverseRotationDirectionAroundZAxis(rotation);
             }
@@ -1044,15 +1055,63 @@ public class DisplayRotation {
         return null;
     }
 
+    /**
+     * Whether the display shows the home app, which has a rotation setting of its own. Windows
+     * that float above it do not change that.
+     */
+    private boolean isHomeAppShown() {
+        if (mDisplayPolicy.isKeyguardShowing()) {
+            return false;
+        }
+        final ActivityRecord app = mDisplayContent.getDefaultTaskDisplayArea().getActivity(
+                r -> !r.finishing && r.isVisibleRequested() && r.occludesParent()
+                        && !r.inPinnedWindowingMode() && r.getRootTask() != null
+                        && !r.getRootTask().isFloatingWindow());
+        return app != null && (app.isActivityTypeHomeOrRecents() || getHomeOf(app) != null
+                || isDefaultHomePackage(app));
+    }
+
+    /** Returns the home activity if the app is another page of it, such as its settings. */
+    @Nullable
+    private ActivityRecord getHomeOf(ActivityRecord app) {
+        final ActivityRecord home =
+                mDisplayContent.getDefaultTaskDisplayArea().getHomeActivityForUser(app.mUserId);
+        return home != null && home.packageName.equals(app.packageName) ? home : null;
+    }
+
+    /** Whether the app is the default home app, which may not have shown its home activity yet. */
+    private boolean isDefaultHomePackage(ActivityRecord app) {
+        if (mDefaultHomeCheckedApp != app) {
+            final ComponentName home = mService.mPmInternal != null
+                    ? mService.mPmInternal.getDefaultHomeActivity(app.mUserId) : null;
+            mIsDefaultHomeApp = home != null && home.getPackageName().equals(app.packageName);
+            mDefaultHomeCheckedApp = app;
+        }
+        return mIsDefaultHomeApp;
+    }
+
+    /** Returns the orientation that the display takes when the home activity is shown. */
+    @ScreenOrientation
+    private static int getHomeOrientation(ActivityRecord home) {
+        final int orientation = home.mAppCompatController.getOrientationPolicy()
+                .overrideOrientationIfNeeded(home.getRequestedOrientation());
+        final boolean isRespected = orientation == ActivityInfo.SCREEN_ORIENTATION_NOSENSOR
+                || (ActivityInfo.isFixedOrientation(orientation)
+                        && home.mAppCompatController.getOrientationOverrides()
+                                .isOverrideRespectRequestedOrientationEnabled());
+        return isRespected ? orientation : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+    }
+
     @VisibleForTesting
     int getAppRotation() {
         final ActivityRecord app = getRotationApp();
-        if (app == null) {
+        if (app == null || getHomeOf(app) != null) {
             return ROTATION_UNDEFINED;
         }
         final int rotation = mPerAppRotationSettings.getRotation(app.packageName, app.mUserId);
         // Retain AOSP's dock, lid, VR and fold posture rotation policies.
         return rotation != ROTATION_UNDEFINED && isRotationChoiceSupported()
+                && !isDefaultHomePackage(app)
                 ? rotation : ROTATION_UNDEFINED;
     }
 
@@ -1062,8 +1121,12 @@ public class DisplayRotation {
         if (app == null || !isRotationChoiceSupported()) {
             return ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
         }
+        final ActivityRecord home = getHomeOf(app);
+        if (home != null) {
+            return getHomeOrientation(home);
+        }
         final int rotation = mPerAppRotationSettings.getRotation(app.packageName, app.mUserId);
-        if (rotation != ROTATION_UNDEFINED) {
+        if (rotation != ROTATION_UNDEFINED && !isDefaultHomePackage(app)) {
             return isLandscapeOrSeascape(rotation)
                     ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                     : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT;
@@ -1113,7 +1176,8 @@ public class DisplayRotation {
     }
 
     void onFocusedAppChanged() {
-        if (!isPerAppRotationDisplay()
+        mDefaultHomeCheckedApp = null;
+        if (!isPerAppRotationDisplay() && !mIsSuggestionHeld
                 && mLastAppRotation == ROTATION_UNDEFINED
                 && mLastAppOrientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
             return;
@@ -1127,6 +1191,25 @@ public class DisplayRotation {
         synchronized (mLock) {
             updateOrientationListenerLw();
             updateRotationAndSendNewConfigIfChanged();
+            if (mIsSuggestionHeld) {
+                mService.mH.removeCallbacks(mSendHeldSuggestion);
+                mService.mH.postDelayed(mSendHeldSuggestion, HELD_SUGGESTION_DELAY_MS);
+            }
+        }
+    }
+
+    /** Suggests the rotation that the device was turned to on the home app to the next app. */
+    private void sendHeldSuggestion() {
+        synchronized (mLock) {
+            if (!mIsSuggestionHeld || mOrientationListener == null
+                    || mDisplayPolicy.isKeyguardShowing() || isHomeAppShown()) {
+                return;
+            }
+            mIsSuggestionHeld = false;
+            final int rotation = mOrientationListener.getProposedRotation();
+            if (rotation >= 0) {
+                mOrientationListener.onProposedRotationChanged(rotation);
+            }
         }
     }
 
@@ -1730,6 +1813,10 @@ public class DisplayRotation {
     private void sendProposedRotationChangeToStatusBarInternal(int rotation, boolean isValid) {
         final StatusBarManagerInternal bar = mDisplayPolicy.getStatusBarManagerInternal();
         if (bar != null) {
+            synchronized (mLock) {
+                mIsSuggestionHeld = isValid && isHomeAppShown();
+                isValid &= !mIsSuggestionHeld;
+            }
             bar.onProposedRotationChanged(mDisplayContent.getDisplayId(), rotation, isValid);
         }
     }
@@ -1759,6 +1846,7 @@ public class DisplayRotation {
     public void onUserSwitch() {
         synchronized (mLock) {
             mPerAppRotationSettings.invalidate();
+            mIsSuggestionHeld = false;
             onFocusedAppChanged();
         }
         if (mSettingsObserver != null) {
@@ -1768,6 +1856,7 @@ public class DisplayRotation {
 
     void onDisplayRemoved() {
         mService.mH.removeCallbacks(mUpdateAppRotation);
+        mService.mH.removeCallbacks(mSendHeldSuggestion);
         removeDefaultDisplayRotationChangedCallback();
         if (mFoldController != null) {
             mFoldController.onDisplayRemoved();
@@ -2388,24 +2477,26 @@ public class DisplayRotation {
             // Send interaction power boost to improve redraw performance.
             mService.mPowerManagerInternal.setPowerBoost(Boost.INTERACTION, 0);
             dispatchProposedRotation(rotation);
-            final int appOrientation = getAppOrientation();
-            if (isAppSensorOrientation(appOrientation)) {
-                final boolean isInGroup =
-                        appOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                ? isLandscapeOrSeascape(rotation) : isAnyPortrait(rotation);
-                mRotationChoiceShownToUserForConfirmation =
-                        isInGroup ? ROTATION_UNDEFINED : rotation;
-                sendProposedRotationChangeToStatusBarInternal(rotation, !isInGroup);
-                mService.updateRotation(false /* alwaysSendConfiguration */,
-                        false /* forceRelayout */);
-            } else if (isRotationChoiceAllowed(rotation)) {
-                mRotationChoiceShownToUserForConfirmation = rotation;
-                final boolean isValid = isValidRotationChoice(rotation);
-                sendProposedRotationChangeToStatusBarInternal(rotation, isValid);
-            } else {
-                mRotationChoiceShownToUserForConfirmation = ROTATION_UNDEFINED;
-                mService.updateRotation(false /* alwaysSendConfiguration */,
-                        false /* forceRelayout */);
+            synchronized (mLock) {
+                final int appOrientation = getAppOrientation();
+                if (isAppSensorOrientation(appOrientation)) {
+                    final boolean isInGroup =
+                            appOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                    ? isLandscapeOrSeascape(rotation) : isAnyPortrait(rotation);
+                    mRotationChoiceShownToUserForConfirmation =
+                            isInGroup ? ROTATION_UNDEFINED : rotation;
+                    sendProposedRotationChangeToStatusBarInternal(rotation, !isInGroup);
+                    mService.updateRotation(false /* alwaysSendConfiguration */,
+                            false /* forceRelayout */);
+                } else if (isRotationChoiceAllowed(rotation)) {
+                    mRotationChoiceShownToUserForConfirmation = rotation;
+                    final boolean isValid = isValidRotationChoice(rotation);
+                    sendProposedRotationChangeToStatusBarInternal(rotation, isValid);
+                } else {
+                    mRotationChoiceShownToUserForConfirmation = ROTATION_UNDEFINED;
+                    mService.updateRotation(false /* alwaysSendConfiguration */,
+                            false /* forceRelayout */);
+                }
             }
         }
 

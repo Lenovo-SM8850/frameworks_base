@@ -687,6 +687,60 @@ public class DisplayRotationTests {
     }
 
     @Test
+    public void manualAppRotation_homePackageChangesGlobalLock() throws Exception {
+        setupManualAppRotation("test.home", 0);
+        acceptRotationSuggestion(Surface.ROTATION_270);
+        assertEquals(Surface.ROTATION_270, mTarget.getAppRotation());
+
+        setHomeActivity("test.home", 0);
+        assertEquals(PerAppRotationSettings.NO_ROTATION, mTarget.getAppRotation());
+        acceptRotationSuggestion(Surface.ROTATION_90);
+        assertEquals(PerAppRotationSettings.NO_ROTATION, mTarget.getAppRotation());
+        assertEquals(Surface.ROTATION_90, mTarget.getUserRotation());
+        assertEquals(Surface.ROTATION_90, mTarget.rotationForOrientation(
+                SCREEN_ORIENTATION_UNSPECIFIED, Surface.ROTATION_0));
+    }
+
+    @Test
+    public void manualAppRotation_homePackageTakesOrientationOfHome() throws Exception {
+        setupManualAppRotation("test.home", 0);
+        final ActivityRecord home = setHomeActivity("test.home", 0);
+        when(home.getRequestedOrientation())
+                .thenReturn(ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
+        assertEquals(Surface.ROTATION_0, mTarget.rotationForOrientation(
+                SCREEN_ORIENTATION_UNSPECIFIED, Surface.ROTATION_0));
+
+        final AppCompatOrientationOverrides overrides =
+                home.mAppCompatController.getOrientationOverrides();
+        when(overrides.isOverrideRespectRequestedOrientationEnabled()).thenReturn(true);
+        assertEquals(Surface.ROTATION_90, mTarget.rotationForOrientation(
+                SCREEN_ORIENTATION_UNSPECIFIED, Surface.ROTATION_0));
+
+        freezeRotation(Surface.ROTATION_90);
+        when(home.getRequestedOrientation())
+                .thenReturn(ActivityInfo.SCREEN_ORIENTATION_NOSENSOR);
+        assertEquals(Surface.ROTATION_0, mTarget.rotationForOrientation(
+                SCREEN_ORIENTATION_UNSPECIFIED, Surface.ROTATION_90));
+    }
+
+    @Test
+    public void manualAppRotation_homePackageHasNoRotationSuggestion() throws Exception {
+        setupManualAppRotation("test.home", 0);
+        enableOrientationSensor();
+        mOrientationSensorListener.onSensorChanged(createSensorEvent(Surface.ROTATION_90));
+        assertTrue(waitForUiHandler());
+        verify(mMockStatusBarManagerInternal).onProposedRotationChanged(DEFAULT_DISPLAY,
+                Surface.ROTATION_90, true);
+
+        clearInvocations(mMockStatusBarManagerInternal);
+        setHomeActivity("test.home", 0);
+        mOrientationSensorListener.onSensorChanged(createSensorEvent(Surface.ROTATION_270));
+        assertTrue(waitForUiHandler());
+        verify(mMockStatusBarManagerInternal).onProposedRotationChanged(DEFAULT_DISPLAY,
+                Surface.ROTATION_270, false);
+    }
+
+    @Test
     public void manualAppRotation_restartRetainsChangesAndDoesNotResurrectResetEntry()
             throws Exception {
         setupManualAppRotation("test.first", 0);
@@ -1619,6 +1673,9 @@ public class DisplayRotationTests {
         config.smallestScreenWidthDp = 600;
         doReturn(config).when(mDisplayContent).getConfiguration();
         doReturn(true).when(mDisplayContent).getIgnoreOrientationRequest();
+        final TaskDisplayArea displayArea = mock(TaskDisplayArea.class);
+        when(displayArea.getActivity(any())).thenAnswer(invocation -> mDisplayContent.mFocusedApp);
+        doReturn(displayArea).when(mDisplayContent).getDefaultTaskDisplayArea();
         freezeRotation(Surface.ROTATION_0);
         final ActivityRecord app = createRotationApp(packageName, userId);
         mDisplayContent.mFocusedApp = app;
@@ -1646,6 +1703,15 @@ public class DisplayRotationTests {
         when(orientationPolicy.overrideOrientationIfNeeded(anyInt()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         return app;
+    }
+
+    private ActivityRecord setHomeActivity(String packageName, int userId) throws Exception {
+        final ActivityRecord home = createRotationApp(packageName, userId);
+        final AppCompatOrientationOverrides overrides = mock(AppCompatOrientationOverrides.class);
+        when(home.mAppCompatController.getOrientationOverrides()).thenReturn(overrides);
+        final TaskDisplayArea displayArea = mDisplayContent.getDefaultTaskDisplayArea();
+        when(displayArea.getHomeActivityForUser(userId)).thenReturn(home);
+        return home;
     }
 
     private void acceptRotationSuggestion(int rotation) {
