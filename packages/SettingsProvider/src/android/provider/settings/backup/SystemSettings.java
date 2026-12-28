@@ -104,6 +104,7 @@ public class SystemSettings {
                 Settings.System.DISPLAY_COLOR_MODE,
                 Settings.System.ALARM_ALERT,
                 Settings.System.NOTIFICATION_LIGHT_PULSE,
+                Settings.System.STATUS_BAR_DOUBLE_TAP_ACTION,
                 Settings.System.STATUS_BAR_TRIPLE_TAP_ACTION,
                 Settings.System.APP_HANDLE_MODE,
                 Settings.System.WEAR_ACCESSIBILITY_GESTURE_ENABLED,

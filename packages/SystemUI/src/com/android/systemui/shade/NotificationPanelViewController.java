@@ -240,7 +240,6 @@ import kotlinx.coroutines.CoroutineDispatcher;
 import kotlinx.coroutines.flow.MutableStateFlow;
 import kotlinx.coroutines.flow.StateFlow;
 
-import lineageos.providers.LineageSettings;
 
 import java.io.PrintWriter;
 import java.util.ArrayList;
@@ -284,8 +283,8 @@ public final class NotificationPanelViewController implements
     private static final String COUNTER_PANEL_OPEN = "panel_open";
     public static final String COUNTER_PANEL_OPEN_QS = "panel_open_qs";
     private static final String COUNTER_PANEL_OPEN_PEEK = "panel_open_peek";
-    private static final String DOUBLE_TAP_SLEEP_GESTURE =
-            "lineagesystem:" + LineageSettings.System.DOUBLE_TAP_SLEEP_GESTURE;
+    private static final String STATUS_BAR_DOUBLE_TAP_ACTION =
+            "system:" + Settings.System.STATUS_BAR_DOUBLE_TAP_ACTION;
     private static final String STATUS_BAR_TRIPLE_TAP_ACTION =
             "system:" + Settings.System.STATUS_BAR_TRIPLE_TAP_ACTION;
     private static final long TRIPLE_TAP_TIMEOUT_MS = 200L;
@@ -518,17 +517,17 @@ public final class NotificationPanelViewController implements
     private final NotificationShadeDepthController mDepthController;
     private final NavigationBarController mNavigationBarController;
     private final int mDisplayId;
-    private boolean mDoubleTapToSleepEnabled;
+    private boolean mDoubleTapActionEnabled;
     private GestureDetector mDoubleTapGesture;
-    private boolean mSleepGestureAllowedForTouch;
+    private boolean mTapGestureAllowedForTouch;
     private boolean mTripleTapActionEnabled;
     /** A double tap was detected; a third tap within the timeout performs the selected action. */
     private boolean mTripleTapArmed;
     private long mLastTapUpTime = -1L;
     private float mLastTapDownX;
     private float mLastTapDownY;
-    /** Goes to sleep after the double tap timeout unless a third tap turns it into a triple tap. */
-    private Runnable mDeferredDoubleTapSleepRunnable;
+    /** Performs the double tap action after the timeout unless a third tap follows. */
+    private Runnable mDeferredDoubleTapRunnable;
     private final Handler mHandler;
 
     private final KeyguardIndicationController mKeyguardIndicationController;
@@ -867,14 +866,17 @@ public final class NotificationPanelViewController implements
                 new GestureDetector.SimpleOnGestureListener() {
             @Override
             public boolean onDoubleTap(MotionEvent e) {
-                if (!mSleepGestureAllowedForTouch || !isSleepGestureAllowed()) {
+                if (!mTapGestureAllowedForTouch || !isTapGestureAllowed()) {
                     return false;
                 }
-                if (mTripleTapActionEnabled && mBarState == StatusBarState.SHADE) {
-                    // Wait for triple press otherwise go to sleep
+                if (mBarState != StatusBarState.SHADE) {
+                    return false;
+                }
+                if (mTripleTapActionEnabled) {
+                    // Wait for a third tap before performing the double tap action
                     mTripleTapArmed = true;
-                } else if (mDoubleTapToSleepEnabled && mPowerManager != null) {
-                    mPowerManager.goToSleep(e.getEventTime());
+                } else if (mDoubleTapActionEnabled) {
+                    reportStatusBarTaps(2);
                 }
                 return true;
             }
@@ -3833,7 +3835,7 @@ public final class NotificationPanelViewController implements
             mStatusBarHeaderMachine.addObserver(this);
             mStatusBarHeaderMachine.updateEnablement();
 
-            mTunerService.addTunable(this, DOUBLE_TAP_SLEEP_GESTURE);
+            mTunerService.addTunable(this, STATUS_BAR_DOUBLE_TAP_ACTION);
             mTunerService.addTunable(this, STATUS_BAR_TRIPLE_TAP_ACTION);
             mTunerService.addTunable(this, STATUS_BAR_BRIGHTNESS_CONTROL);
             mTunerService.addTunable(this, STATUS_BAR_BRIGHTNESS_CONTROL_LOCKSCREEN);
@@ -3851,7 +3853,7 @@ public final class NotificationPanelViewController implements
 
         @Override
         public void onViewDetachedFromWindow(View v) {
-            cancelDeferredDoubleTapSleep();
+            cancelDeferredDoubleTap();
             mFragmentService.getFragmentHostManager(mView)
                     .removeTagListener(QS.TAG, mQsController.getQsFragmentListener());
             mStatusBarStateController.removeCallback(mStatusBarStateListener);
@@ -3864,11 +3866,9 @@ public final class NotificationPanelViewController implements
         @Override
         public void onTuningChanged(String key, String newValue) {
             switch (key) {
-                case DOUBLE_TAP_SLEEP_GESTURE:
-                    mDoubleTapToSleepEnabled =
-                            TunerService.parseIntegerSwitch(newValue,
-                                mResources.getBoolean(org.lineageos.platform.internal.R.bool.
-                                config_dt2sGestureEnabledByDefault));
+                case STATUS_BAR_DOUBLE_TAP_ACTION:
+                    mDoubleTapActionEnabled =
+                            TunerService.parseIntegerSwitch(newValue, true);
                     break;
                 case STATUS_BAR_TRIPLE_TAP_ACTION:
                     mTripleTapActionEnabled =
@@ -4046,8 +4046,8 @@ public final class NotificationPanelViewController implements
      * <p>{@link GestureDetector} cannot report a triple tap: {@code onDoubleTap} fires on the
      * second tap's ACTION_DOWN and the third tap is treated as the start of a new gesture. This
      * keeps our own streak so the tap that follows a detected double tap can be recognised. When
-     * double tap to sleep is also enabled its sleep action is held back until the double tap
-     * timeout has elapsed, so a third tap can cancel it and perform the selected action.
+     * double tap also has an action it is held back until the double tap timeout has elapsed, so
+     * a third tap can cancel it and perform its own action.
      */
     private void handleTripleTapGesture(MotionEvent event) {
         if (mBarState != StatusBarState.SHADE) {
@@ -4064,12 +4064,8 @@ public final class NotificationPanelViewController implements
             mLastTapDownY = event.getY();
             if (isThirdTap) {
                 mTripleTapArmed = false;
-                cancelDeferredDoubleTapSleep();
-                try {
-                    mStatusBarService.onStatusBarTripleTap(mDisplayId);
-                } catch (RemoteException e) {
-                    Log.w(TAG, "Could not perform the status bar triple tap action", e);
-                }
+                cancelDeferredDoubleTap();
+                reportStatusBarTaps(3);
                 return;
             }
             mTripleTapArmed = false;
@@ -4078,31 +4074,38 @@ public final class NotificationPanelViewController implements
             final int slop = ViewConfiguration.get(mView.getContext()).getScaledDoubleTapSlop();
             final boolean wasTap = Math.abs(event.getX() - mLastTapDownX) <= slop
                     && Math.abs(event.getY() - mLastTapDownY) <= slop;
-            if (mTripleTapArmed && wasTap && mDoubleTapToSleepEnabled
-                    && mPowerManager != null) {
-                cancelDeferredDoubleTapSleep();
-                mDeferredDoubleTapSleepRunnable = () -> {
-                    mDeferredDoubleTapSleepRunnable = null;
+            if (mTripleTapArmed && wasTap && mDoubleTapActionEnabled) {
+                cancelDeferredDoubleTap();
+                mDeferredDoubleTapRunnable = () -> {
+                    mDeferredDoubleTapRunnable = null;
                     mTripleTapArmed = false;
-                    if (mPowerManager != null && isSleepGestureAllowed()) {
-                        mPowerManager.goToSleep(mSystemClock.uptimeMillis());
+                    if (isTapGestureAllowed()) {
+                        reportStatusBarTaps(2);
                     }
                 };
-                mHandler.postDelayed(mDeferredDoubleTapSleepRunnable, TRIPLE_TAP_TIMEOUT_MS);
+                mHandler.postDelayed(mDeferredDoubleTapRunnable, TRIPLE_TAP_TIMEOUT_MS);
             }
         } else if (action == MotionEvent.ACTION_CANCEL) {
             mTripleTapArmed = false;
         }
     }
 
-    private void cancelDeferredDoubleTapSleep() {
-        if (mDeferredDoubleTapSleepRunnable != null) {
-            mHandler.removeCallbacks(mDeferredDoubleTapSleepRunnable);
-            mDeferredDoubleTapSleepRunnable = null;
+    private void reportStatusBarTaps(int tapCount) {
+        try {
+            mStatusBarService.onStatusBarMultiTap(mDisplayId, tapCount);
+        } catch (RemoteException e) {
+            Log.w(TAG, "Could not perform the status bar tap action", e);
         }
     }
 
-    private boolean isSleepGestureAllowed() {
+    private void cancelDeferredDoubleTap() {
+        if (mDeferredDoubleTapRunnable != null) {
+            mHandler.removeCallbacks(mDeferredDoubleTapRunnable);
+            mDeferredDoubleTapRunnable = null;
+        }
+    }
+
+    private boolean isTapGestureAllowed() {
         // A bare legacy keyguard has an expanded panel height. Its normalized shade amount,
         // unlike that panel height, is zero until the notification shade is dragged down.
         return !mPulsing && !mDozing && !mCentralSurfaces.isBouncerShowing()
@@ -4112,11 +4115,11 @@ public final class NotificationPanelViewController implements
                         : isFullyCollapsed());
     }
 
-    private void cancelSleepGesture(MotionEvent event) {
-        mSleepGestureAllowedForTouch = false;
+    private void cancelTapGesture(MotionEvent event) {
+        mTapGestureAllowedForTouch = false;
         mTripleTapArmed = false;
         mLastTapUpTime = -1L;
-        cancelDeferredDoubleTapSleep();
+        cancelDeferredDoubleTap();
         MotionEvent cancel = MotionEvent.obtain(event);
         cancel.setAction(MotionEvent.ACTION_CANCEL);
         mDoubleTapGesture.onTouchEvent(cancel);
@@ -4141,8 +4144,8 @@ public final class NotificationPanelViewController implements
                 return false;
             }
 
-            if (!isSleepGestureAllowed()) {
-                cancelSleepGesture(event);
+            if (!isTapGestureAllowed()) {
+                cancelTapGesture(event);
             }
 
             // Logging every motion event is very costly, even when tracing/logcat
@@ -4351,12 +4354,12 @@ public final class NotificationPanelViewController implements
                 return false;
             }
 
-            if (mDoubleTapToSleepEnabled || mTripleTapActionEnabled) {
+            if (mDoubleTapActionEnabled || mTripleTapActionEnabled) {
                 if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    mSleepGestureAllowedForTouch = isSleepGestureAllowed();
+                    mTapGestureAllowedForTouch = isTapGestureAllowed();
                 }
-                mSleepGestureAllowedForTouch &= isSleepGestureAllowed();
-                if (mSleepGestureAllowedForTouch) {
+                mTapGestureAllowedForTouch &= isTapGestureAllowed();
+                if (mTapGestureAllowedForTouch) {
                     if (mTripleTapActionEnabled) {
                         // Run before the detector so the tap that completes a triple tap is not
                         // seen by it before our own tap streak has been updated.
@@ -4364,7 +4367,7 @@ public final class NotificationPanelViewController implements
                     }
                     mDoubleTapGesture.onTouchEvent(event);
                 } else {
-                    cancelSleepGesture(event);
+                    cancelTapGesture(event);
                 }
             }
 

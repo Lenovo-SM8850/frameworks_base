@@ -17,9 +17,7 @@
 package com.android.systemui.shade
 
 import android.content.Context
-import android.database.ContentObserver
 import android.os.Handler
-import android.os.PowerManager
 import android.os.RemoteException
 import android.provider.Settings
 import android.util.Log
@@ -33,10 +31,8 @@ import com.android.systemui.plugins.FalsingManager
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.statusbar.StatusBarState
-import com.android.systemui.statusbar.phone.CentralSurfaces
 import com.android.systemui.tuner.TunerService
 import dagger.Lazy
-import lineageos.providers.LineageSettings
 import javax.inject.Inject
 import kotlin.math.abs
 
@@ -44,54 +40,49 @@ import kotlin.math.abs
 class QQSGestureListener @Inject constructor(
         private val context: Context,
         private val falsingManager: FalsingManager,
-        private val powerManager: PowerManager,
         private val statusBarStateController: StatusBarStateController,
-        private val centralSurfaces: CentralSurfaces,
         private val shadeInteractor: Lazy<ShadeInteractor>,
         private val statusBarService: IStatusBarService,
         @Main private val mainHandler: Handler,
         tunerService: TunerService,
 ) : GestureDetector.SimpleOnGestureListener() {
 
-    private var doubleTapToSleepEnabled = false
+    @Volatile private var doubleTapActionEnabled = true
     @Volatile private var tripleTapActionEnabled = false
     private val quickQsOffsetHeight: Int
-    private var tapStartedOnSleepSurface = false
-    private var doubleTapStartedOnSleepSurface = false
+    private var tapStartedOnStatusBar = false
+    private var doubleTapStartedOnStatusBar = false
 
-    /** A double tap was detected; a third tap within the timeout performs the selected action. */
+    /** A double tap was detected; a third tap within the timeout performs its own action. */
     private var tripleTapArmed = false
     private var lastTapUpTime = 0L
+    private var lastTapDisplayId = 0
+    private var doubleTapDownTime = -1L
     private var tripleTapDownTime = -1L
+    private var tripleTapPending = false
+    private var tripleTapDownX = 0f
+    private var tripleTapDownY = 0f
     private var lastTapX = 0f
     private var lastTapY = 0f
-    private val deferredSleep = Runnable {
+    private val deferredDoubleTap = Runnable {
         tripleTapArmed = false
-        val shade = shadeInteractor.get()
-        if (!statusBarStateController.isDozing && shade.shadeExpansion <= 0f &&
-                shade.qsExpansion <= 0f) {
-            powerManager.goToSleep(lastTapUpTime, PowerManager.GO_TO_SLEEP_REASON_DOUBLE_TAP, 0)
+        if (isStatusBarOnly()) {
+            reportTaps(lastTapDisplayId, tapCount = 2)
         }
     }
 
     init {
-        val contentObserver = object : ContentObserver(null) {
-            override fun onChange(selfChange: Boolean) {
-                doubleTapToSleepEnabled = LineageSettings.System.getInt(
-                        context.contentResolver, LineageSettings.System.DOUBLE_TAP_SLEEP_GESTURE,
-                        if (context.resources.getBoolean(org.lineageos.platform.internal.
-                                R.bool.config_dt2sGestureEnabledByDefault)) 1 else 0) != 0
-            }
-        }
-        context.contentResolver.registerContentObserver(
-                LineageSettings.System.getUriFor(LineageSettings.System.DOUBLE_TAP_SLEEP_GESTURE),
-                false, contentObserver)
-        contentObserver.onChange(true)
-
         tunerService.addTunable(
-                { _, newValue ->
-                    tripleTapActionEnabled = TunerService.parseIntegerSwitch(newValue, false)
+                { key, newValue ->
+                    when (key) {
+                        STATUS_BAR_DOUBLE_TAP_ACTION ->
+                            doubleTapActionEnabled = TunerService.parseIntegerSwitch(newValue, true)
+                        STATUS_BAR_TRIPLE_TAP_ACTION ->
+                            tripleTapActionEnabled =
+                                TunerService.parseIntegerSwitch(newValue, false)
+                    }
                 },
+                STATUS_BAR_DOUBLE_TAP_ACTION,
                 STATUS_BAR_TRIPLE_TAP_ACTION)
 
         quickQsOffsetHeight = context.resources.getDimensionPixelSize(
@@ -99,62 +90,66 @@ class QQSGestureListener @Inject constructor(
     }
 
     override fun onDown(e: MotionEvent): Boolean {
-        if (handleThirdTap(e)) {
+        if (claimThirdTap(e)) {
             // Do not let this tap start another double tap.
-            tapStartedOnSleepSurface = false
+            tapStartedOnStatusBar = false
             return false
         }
-        tapStartedOnSleepSurface = isSleepSurface(e)
+        tapStartedOnStatusBar = isOnStatusBar(e)
         return false
     }
 
     override fun onSingleTapUp(e: MotionEvent): Boolean {
-        tapStartedOnSleepSurface = tapStartedOnSleepSurface && isSleepSurface(e)
+        tapStartedOnStatusBar = tapStartedOnStatusBar && isOnStatusBar(e)
+        performTripleTap(e)
         return false
     }
 
     override fun onDoubleTap(e: MotionEvent): Boolean {
         // GestureDetector reports this before onDown for the second tap.
-        doubleTapStartedOnSleepSurface = tapStartedOnSleepSurface && isSleepSurface(e)
+        doubleTapStartedOnStatusBar = tapStartedOnStatusBar && isOnStatusBar(e)
         return false
     }
 
     override fun onDoubleTapEvent(e: MotionEvent): Boolean {
-        doubleTapStartedOnSleepSurface =
-            doubleTapStartedOnSleepSurface && isSleepSurface(e)
+        doubleTapStartedOnStatusBar =
+            doubleTapStartedOnStatusBar && isOnStatusBar(e)
         if (e.actionMasked == MotionEvent.ACTION_CANCEL) {
-            doubleTapStartedOnSleepSurface = false
-            tapStartedOnSleepSurface = false
+            doubleTapStartedOnStatusBar = false
+            tapStartedOnStatusBar = false
             return false
         }
         if (e.actionMasked != MotionEvent.ACTION_UP) {
             return false
         }
 
-        val shouldSleep = doubleTapStartedOnSleepSurface && tapStartedOnSleepSurface &&
+        val isDoubleTap = doubleTapStartedOnStatusBar && tapStartedOnStatusBar &&
             !falsingManager.isFalseDoubleTap
-        doubleTapStartedOnSleepSurface = false
-        if (shouldSleep && tripleTapActionEnabled &&
-                statusBarStateController.state == StatusBarState.SHADE) {
+        doubleTapStartedOnStatusBar = false
+        // The status bar and the shade window both report the same tap.
+        if (!isDoubleTap || e.downTime == doubleTapDownTime) {
+            return isDoubleTap
+        }
+        doubleTapDownTime = e.downTime
+        if (tripleTapActionEnabled) {
             tripleTapArmed = true
             lastTapUpTime = e.eventTime
+            lastTapDisplayId = e.displayId
             lastTapX = e.x
             lastTapY = e.y
-            if (doubleTapToSleepEnabled) {
-                // Leave time for a third tap before going to sleep.
-                mainHandler.removeCallbacks(deferredSleep)
-                mainHandler.postDelayed(deferredSleep, TRIPLE_TAP_TIMEOUT_MS)
+            if (doubleTapActionEnabled) {
+                // Leave time for a third tap before performing the action.
+                mainHandler.removeCallbacks(deferredDoubleTap)
+                mainHandler.postDelayed(deferredDoubleTap, TRIPLE_TAP_TIMEOUT_MS)
             }
-            return true
+        } else {
+            reportTaps(e.displayId, tapCount = 2)
         }
-        if (shouldSleep) {
-            powerManager.goToSleep(e.eventTime, PowerManager.GO_TO_SLEEP_REASON_DOUBLE_TAP, 0)
-        }
-        return shouldSleep
+        return true
     }
 
-    /** Performs the triple-tap action when [e] is the tap that follows a detected double tap. */
-    private fun handleThirdTap(e: MotionEvent): Boolean {
+    /** Claims [e] as the touch that follows a detected double tap, dropping the double tap. */
+    private fun claimThirdTap(e: MotionEvent): Boolean {
         // The status bar and the shade window both report the same tap.
         if (e.downTime == tripleTapDownTime) return true
         if (!tripleTapArmed) return false
@@ -162,35 +157,56 @@ class QQSGestureListener @Inject constructor(
         val slop = ViewConfiguration.get(context).scaledDoubleTapSlop
         if (e.eventTime - lastTapUpTime > TRIPLE_TAP_TIMEOUT_MS ||
                 abs(e.x - lastTapX) > slop || abs(e.y - lastTapY) > slop ||
-                !tripleTapActionEnabled || !isSleepSurface(e)) {
+                !tripleTapActionEnabled || !isOnStatusBar(e)) {
             return false
         }
         tripleTapDownTime = e.downTime
-        mainHandler.removeCallbacks(deferredSleep)
-        try {
-            statusBarService.onStatusBarTripleTap(e.displayId)
-        } catch (ex: RemoteException) {
-            Log.w(TAG, "Could not perform the status bar triple tap action", ex)
-        }
+        tripleTapPending = true
+        tripleTapDownX = e.rawX
+        tripleTapDownY = e.rawY
+        mainHandler.removeCallbacks(deferredDoubleTap)
         return true
     }
 
-    private fun isSleepSurface(e: MotionEvent): Boolean {
+    /** GestureDetector reports no single tap up for a drag or a cancelled touch. */
+    private fun performTripleTap(e: MotionEvent) {
+        if (!tripleTapPending || e.downTime != tripleTapDownTime) return
+        tripleTapPending = false
+        // GestureDetector checks the tap slop on moves only, not on the up.
+        val dx = e.rawX - tripleTapDownX
+        val dy = e.rawY - tripleTapDownY
+        val slop = ViewConfiguration.get(context).scaledTouchSlop
+        if (dx * dx + dy * dy > slop * slop) return
+        if (tripleTapActionEnabled && isOnStatusBar(e)) {
+            reportTaps(e.displayId, tapCount = 3)
+        }
+    }
+
+    private fun reportTaps(displayId: Int, tapCount: Int) {
+        try {
+            statusBarService.onStatusBarMultiTap(displayId, tapCount)
+        } catch (ex: RemoteException) {
+            Log.w(TAG, "Could not perform the status bar tap action", ex)
+        }
+    }
+
+    private fun isOnStatusBar(e: MotionEvent): Boolean =
+        (doubleTapActionEnabled || tripleTapActionEnabled) && isStatusBarOnly() &&
+            e.y < quickQsOffsetHeight
+
+    /** Taps on the lock screen, the shade and the quick settings belong to their own UI. */
+    private fun isStatusBarOnly(): Boolean {
         val shade = shadeInteractor.get()
-        // The legacy keyguard panel itself is expanded, so use normalized expansion rather
-        // than isAnyExpanded. QS/shade contacts, including header taps, belong to their UI.
-        val enabled = doubleTapToSleepEnabled ||
-            tripleTapActionEnabled && statusBarStateController.state == StatusBarState.SHADE
-        return !statusBarStateController.isDozing && enabled &&
-            shade.shadeExpansion <= 0f && shade.qsExpansion <= 0f &&
-            (e.y < quickQsOffsetHeight ||
-                statusBarStateController.state == StatusBarState.KEYGUARD &&
-                    !centralSurfaces.isBouncerShowing())
+        return statusBarStateController.state == StatusBarState.SHADE &&
+            !statusBarStateController.isDozing &&
+            shade.shadeExpansion <= 0f && shade.qsExpansion <= 0f
     }
 
     private companion object {
         const val TAG = "QQSGestureListener"
         const val TRIPLE_TAP_TIMEOUT_MS = 200L
+        const val STATUS_BAR_DOUBLE_TAP_ACTION =
+            "system:" + Settings.System.STATUS_BAR_DOUBLE_TAP_ACTION
         const val STATUS_BAR_TRIPLE_TAP_ACTION =
             "system:" + Settings.System.STATUS_BAR_TRIPLE_TAP_ACTION
     }

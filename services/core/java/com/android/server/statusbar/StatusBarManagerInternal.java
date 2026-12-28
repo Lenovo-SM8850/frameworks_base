@@ -39,11 +39,11 @@ import com.android.server.notification.NotificationDelegate;
 import java.io.FileDescriptor;
 
 public interface StatusBarManagerInternal {
-    interface StatusBarTripleTapListener {
-        void onStatusBarTripleTap(int displayId);
+    interface StatusBarMultiTapListener {
+        void onStatusBarMultiTap(int displayId, int tapCount);
     }
 
-    void setStatusBarTripleTapListener(StatusBarTripleTapListener listener);
+    void setStatusBarMultiTapListener(StatusBarMultiTapListener listener);
 
     void setNotificationDelegate(NotificationDelegate delegate);
     /** Show a screen pinning request for a specific task. */

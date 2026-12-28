@@ -207,7 +207,7 @@ public class StatusBarManagerService extends IStatusBarService.Stub implements D
     // for disabling the status bar
     private final ArrayList<DisableRecord> mDisableRecords = new ArrayList<DisableRecord>();
     private GlobalActionsProvider.GlobalActionsListener mGlobalActionListener;
-    private volatile StatusBarManagerInternal.StatusBarTripleTapListener mStatusBarTripleTapListener;
+    private volatile StatusBarManagerInternal.StatusBarMultiTapListener mStatusBarMultiTapListener;
 
     @GuardedBy("mShowPowerMenuCallbacks")
     private final ArraySet<AndroidFuture<Integer>> mShowPowerMenuCallbacks = new ArraySet<>();
@@ -568,9 +568,9 @@ public class StatusBarManagerService extends IStatusBarService.Stub implements D
      */
     private final StatusBarManagerInternal mInternalService = new StatusBarManagerInternal() {
         @Override
-        public void setStatusBarTripleTapListener(
-                StatusBarManagerInternal.StatusBarTripleTapListener listener) {
-            mStatusBarTripleTapListener = listener;
+        public void setStatusBarMultiTapListener(
+                StatusBarManagerInternal.StatusBarMultiTapListener listener) {
+            mStatusBarMultiTapListener = listener;
         }
 
         @Override
@@ -1859,15 +1859,15 @@ public class StatusBarManagerService extends IStatusBarService.Stub implements D
     }
 
     @Override
-    public void onStatusBarTripleTap(int displayId) {
+    public void onStatusBarMultiTap(int displayId, int tapCount) {
         enforceStatusBarService();
         enforceValidCallingUser();
         final long identity = Binder.clearCallingIdentity();
         try {
-            final StatusBarManagerInternal.StatusBarTripleTapListener listener =
-                    mStatusBarTripleTapListener;
+            final StatusBarManagerInternal.StatusBarMultiTapListener listener =
+                    mStatusBarMultiTapListener;
             if (listener != null) {
-                listener.onStatusBarTripleTap(displayId);
+                listener.onStatusBarMultiTap(displayId, tapCount);
             }
         } finally {
             Binder.restoreCallingIdentity(identity);

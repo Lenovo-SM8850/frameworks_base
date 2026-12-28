@@ -50,6 +50,8 @@ import org.mockito.kotlin.mock
 
 class FakeStatusBarService : IStatusBarService.Stub() {
 
+    override fun onStatusBarMultiTap(displayId: Int, tapCount: Int) {}
+
     var registeredStatusBar: IStatusBar? = null
         private set
 

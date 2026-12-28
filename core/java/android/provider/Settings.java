@@ -7416,6 +7416,14 @@ public final class Settings {
         public static final String NOTIFICATION_BUBBLE_APPS = "notification_bubble_apps";
 
         /**
+         * Action performed by double tapping the status bar.
+         * DeviceKeysConstants.Action ordinal; 0 = no action.
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String STATUS_BAR_DOUBLE_TAP_ACTION = "status_bar_double_tap_action";
+
+        /**
          * Action performed by triple tapping the status bar.
          * DeviceKeysConstants.Action ordinal; 0 = no action.
          * @hide

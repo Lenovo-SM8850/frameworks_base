@@ -738,6 +738,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     private Action mEdgeLongSwipeAction;
     // Read from the input thread in ThreeFingersSwipeListener callback.
     private volatile Action mThreeFingersSwipeAction;
+    private Action mStatusBarDoubleTapAction = Action.SLEEP;
     private Action mStatusBarTripleTapAction = Action.NOTHING;
     // Read from the sensor thread in ShakeGestureService callback.
     private volatile Action mShakeGestureAction;
@@ -1136,6 +1137,9 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                     UserHandle.USER_ALL);
             resolver.registerContentObserver(LineageSettings.System.getUriFor(
                     LineageSettings.System.KEY_THREE_FINGERS_SWIPE_ACTION), false, this,
+                    UserHandle.USER_ALL);
+            resolver.registerContentObserver(Settings.System.getUriFor(
+                    Settings.System.STATUS_BAR_DOUBLE_TAP_ACTION), false, this,
                     UserHandle.USER_ALL);
             resolver.registerContentObserver(Settings.System.getUriFor(
                     Settings.System.STATUS_BAR_TRIPLE_TAP_ACTION), false, this,
@@ -3845,6 +3849,9 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                         UserHandle.USER_CURRENT);
 
         synchronized (mLock) {
+            mStatusBarDoubleTapAction = Action.fromIntSafe(Settings.System.getIntForUser(resolver,
+                    Settings.System.STATUS_BAR_DOUBLE_TAP_ACTION,
+                    Action.SLEEP.ordinal(), mCurrentUserId));
             mStatusBarTripleTapAction = Action.fromIntSafe(Settings.System.getIntForUser(resolver,
                     Settings.System.STATUS_BAR_TRIPLE_TAP_ACTION,
                     Action.NOTHING.ordinal(), mCurrentUserId));
@@ -7482,8 +7489,12 @@ public class PhoneWindowManager implements WindowManagerPolicy {
 
         final StatusBarManagerInternal statusbar = getStatusBarManagerInternal();
         if (statusbar != null) {
-            statusbar.setStatusBarTripleTapListener(displayId -> mHandler.post(() -> {
-                if (!canPerformKeyAction(mStatusBarTripleTapAction)) {
+            statusbar.setStatusBarMultiTapListener((displayId, tapCount) -> mHandler.post(() -> {
+                final boolean isTripleTap = tapCount == 3;
+                final Action action =
+                        isTripleTap ? mStatusBarTripleTapAction : mStatusBarDoubleTapAction;
+                // The screen may have turned off since the tap, and sleep would wake it up.
+                if (!mPowerManager.isInteractive() || !canPerformKeyAction(action)) {
                     return;
                 }
                 final long now = SystemClock.uptimeMillis();
@@ -7491,9 +7502,13 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                         KeyEvent.KEYCODE_SYSRQ, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
                         KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_TOUCHSCREEN);
                 event.setDisplayId(displayId);
-                performKeyAction(mStatusBarTripleTapAction, event,
-                        Settings.System.STATUS_BAR_TRIPLE_TAP_ACTION);
-                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, "Status Bar Triple Tap");
+                performKeyAction(action, event, isTripleTap
+                        ? Settings.System.STATUS_BAR_TRIPLE_TAP_ACTION
+                        : Settings.System.STATUS_BAR_DOUBLE_TAP_ACTION);
+                if (action != Action.SLEEP) {
+                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
+                            "Status Bar Multi Tap");
+                }
             }));
         }
 
