@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 VoltageOS
+
+     Licensed under the Apache License, Version 2.0 (the "License");
+     you may not use this file except in compliance with the License.
+     You may obtain a copy of the License at
+
+          http://www.apache.org/licenses/LICENSE-2.0
+
+     Unless required by applicable law or agreed to in writing, software
+     distributed under the License is distributed on an "AS IS" BASIS,
+     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     See the License for the specific language governing permissions and
+     limitations under the License.
+-->
+<resources>
+    <string name="app_name">應用程式資料備份</string>
+    <string name="tab_apps">應用程式</string>
+    <string name="tab_backups">備份</string>
+    <string name="navigate_back">返回</string>
+    <string name="refresh">重新整理</string>
+    <string name="retry">再試一次</string>
+    <string name="cancel">取消</string>
+    <string name="restore">還原</string>
+    <string name="verify">驗證</string>
+    <string name="delete">刪除</string>
+    <string name="action_back_up">備份</string>
+    <string name="action_select_all">全選</string>
+    <string name="action_select_results">選取搜尋結果</string>
+    <string name="action_clear">取消選取</string>
+    <string name="choose_apps">選擇應用程式</string>
+    <string name="swift_import">匯入 Swift 備份</string>
+    <string name="swift_export">匯出至 Swift</string>
+    <string name="swift_choose_folder">選擇資料夾</string>
+    <string name="swift_select_version">請選取單一應用程式的單一備份版本資料夾，其中應包含 .app、.dat 及相關檔案。</string>
+    <string name="swift_import_help">請從 Swift Backup 中選取單一應用程式的備份版本資料夾。支援未設定自訂密碼的訪客備份和未加密的備份。不會匯入權限和特殊設定。匯入後，請在備份庫中選取「還原」。</string>
+    <string name="swift_export_help">請選取 Swift Backup 儲存空間中的本機資料夾。系統會為 Swift 的訪客模式建立新的應用程式備份版本。匯出的檔案沒有密碼保護。不會匯出權限和特殊設定。</string>
+    <string name="swift_import_complete">已匯入 Swift 備份。選取「還原」即可還原應用程式。</string>
+    <string name="swift_choose_file">選擇檔案</string>
+    <string name="swift_system_import_complete">已匯入 Swift 備份。請在備份庫中選取「還原」。</string>
+    <string name="swift_system_import_help">請為所選類別選取通話記錄 (.cls)、簡訊 (.msg) 或 Wi-Fi (.wfi) 檔案。支援訪客備份和未加密的備份，包括 SBA 和未加密的 ZIP 容器。不支援與帳戶綁定的備份、自訂密碼、加密的 ZIP/7z 容器、企業 Wi-Fi、WEP、混合式 Wi-Fi 安全性模式，以及待下載的多媒體訊息或傳送報告。不完整或不支援的多媒體訊息會略過並回報；完整的訊息仍會匯入。簡訊/多媒體訊息的備份與還原必須由裝置擁有者使用者執行。匯入的備份沒有密語保護。匯入會將備份新增至備份庫；選取「還原」即可套用。</string>
+    <string name="swift_export_complete">匯出完成。請在 Swift Backup 的訪客模式中重新整理本機備份。</string>
+
+    <string name="backup_headline">保留重要內容</string>
+    <string name="backup_subheadline">儲存應用程式、簡訊、通話記錄和 Wi-Fi 網路。</string>
+    <string name="system_data">系統資料</string>
+    <string name="system_calls">通話記錄</string>
+    <string name="system_messages">簡訊</string>
+    <string name="system_wifi">Wi-Fi</string>
+    <string name="system_home_screen">主畫面</string>
+    <string name="system_sandbox">Sandbox</string>
+    <string name="system_game_space">遊戲空間</string>
+    <string name="system_game_tuning">遊戲調校</string>
+    <string name="system_dolby">Dolby Atmos</string>
+    <string name="system_calls_help">目前使用者的通話記錄。不包含語音留言錄音。</string>
+    <string name="system_messages_help">裝置擁有者的簡訊和已下載的多媒體訊息，包括附件和草稿。不包含待下載的多媒體訊息、傳送報告、RCS 和聊天應用程式訊息。</string>
+    <string name="system_wifi_help">Android 備份支援的已儲存網路和密碼。不包含企業網路和 Passpoint 網路。</string>
+    <string name="system_home_screen_help">目前使用者的主畫面版面配置。不包含在啟動器中隱藏的應用程式。</string>
+    <string name="system_sandbox_help">隱藏的應用程式、應用程式鎖定和 Sandbox 選項，不包含保險箱檔案、Sandbox 鎖定和「在啟動器中隱藏」設定。備份中會列出你隱藏的應用程式，因此請使用密語。</string>
+    <string name="system_game_space_help">遊戲空間的所有設定，包括各款遊戲的設定。</string>
+    <string name="system_game_tuning_help">所有遊戲的預設集，以及已開啟記錄的遊戲清單。</string>
+    <string name="system_dolby_help">Dolby Atmos 的所有設定，包括各個應用程式的設定。</string>
+    <string name="system_retention_label">此類別保留的版本數</string>
+    <string name="system_backup_title">正在備份系統資料</string>
+    <string name="system_restore_title">正在還原系統資料</string>
+    <string name="system_restore_complete">已還原系統資料。現有記錄已保留。</string>
+    <string name="system_app_restore_complete">已還原系統資料。</string>
+    <string name="system_restore_message">將已儲存的記錄與目前使用者的資料合併，並略過重複項目。等待傳送的訊息會還原為傳送失敗的訊息或草稿。如果取消，已還原的記錄會保留。</string>
+    <string name="system_wifi_restore_message">還原目前使用者已儲存的 Wi-Fi 網路和密碼。Android 備份可能會更新相符的已儲存網路；從 Swift 匯入的備份則會保留現有網路。Android 會以非同步方式套用 Wi-Fi 還原作業，請稍後檢查已儲存的網路。</string>
+    <string name="system_home_screen_restore_message">將目前的主畫面版面配置替換為已儲存的版面配置。啟動器會在自己的備份中保留目前版面配置的副本。</string>
+    <string name="system_sandbox_restore_message">將儲存的隱藏應用程式、應用程式鎖定和 Sandbox 選項套用到已安裝的應用程式。備份中沒有的應用程式、保險箱檔案和 Sandbox 鎖定維持不變。</string>
+    <string name="system_settings_restore_message">將目前的「%1$s」設定替換為已儲存的設定。</string>
+    <string name="library_headline">你的備份</string>
+    <string name="library_subheadline">還原、驗證或刪除備份。</string>
+    <string name="selection_label">待備份</string>
+    <string name="summary_empty_count">選擇應用程式</string>
+    <string name="summary_empty_size">請選取要保留的應用程式。</string>
+    <string name="summary_size">已選取約 %1$s</string>
+    <string name="library_summary_label">已儲存在這部裝置上</string>
+    <string name="library_summary_size">備份庫占用 %1$s</string>
+    <string name="search_apps">搜尋應用程式</string>
+    <string name="search_backups">搜尋備份</string>
+    <string name="clear_search">清除搜尋</string>
+    <string name="app_size_version">%1$s · v%2$s</string>
+    <string name="backup_version">v%1$s</string>
+    <string name="size_unknown">大小不明</string>
+    <string name="backup_incomplete">不完整</string>
+    <string name="show_contents">備份內容</string>
+    <string name="hide_contents">隱藏內容</string>
+    <string name="delete_named_backup">刪除 %1$s 的備份</string>
+    <plurals name="app_count">
+        <item quantity="other">%d 個應用程式</item>
+    </plurals>
+    <plurals name="selected_count">
+        <item quantity="other">已選取 %d 個應用程式</item>
+    </plurals>
+    <plurals name="backup_count">
+        <item quantity="other">%d 個備份</item>
+    </plurals>
+    <plurals name="backup_action_count">
+        <item quantity="other">備份 %d 個應用程式</item>
+    </plurals>
+
+    <string name="loading_apps">正在尋找應用程式…</string>
+    <string name="loading_backups">正在開啟備份庫…</string>
+    <string name="load_failed_title">無法載入備份庫</string>
+    <string name="load_failed_message">請重新整理，再次載入應用程式和備份。</string>
+    <string name="no_apps_title">沒有可備份的應用程式</string>
+    <string name="no_apps_message">可備份的應用程式會顯示在這裡。</string>
+    <string name="no_backups_title">尚無備份</string>
+    <string name="no_backups_message">備份的應用程式和系統資料會顯示在這裡。</string>
+    <string name="no_results_title">沒有相符項目</string>
+    <string name="no_results_message">請嘗試其他應用程式名稱或套件名稱。</string>
+
+    <string name="backup_options_title">建立備份</string>
+    <string name="section_include">包含項目</string>
+    <string name="comp_apk">應用程式 (APK)</string>
+    <string name="comp_app_data">應用程式資料</string>
+    <string name="comp_de_data">解鎖前資料</string>
+    <string name="comp_external">外部檔案</string>
+    <string name="select_one_component">請至少選取一個項目。</string>
+    <string name="components_helper">系統會自動包含應用程式權限和設定。</string>
+    <string name="chip_exclude_cache">排除快取</string>
+    <string name="exclude_cache_helper">不備份暫存檔。</string>
+    <string name="exclude_cache_needs_data">選取「%1$s」、「%2$s」或「%3$s」後即可使用。</string>
+    <string name="section_encryption">保護隱私</string>
+    <string name="passphrase_optional">密語（選填）</string>
+    <string name="passphrase_label">密語</string>
+    <string name="show_passphrase">顯示密語</string>
+    <string name="hide_passphrase">隱藏密語</string>
+    <string name="encryption_helper">新增密語即可加密這個備份。還原時需要使用。</string>
+    <string name="section_retention">備份紀錄</string>
+    <string name="retention_label">每個應用程式保留的版本數</string>
+    <string name="retention_helper">留空或輸入 0 即可保留所有版本。備份成功後，超出此上限的舊備份會遭到刪除。</string>
+    <string name="retention_invalid">請輸入 0 到 2147483647 之間的整數。</string>
+    <string name="backup_location">儲存在內部儲存空間的 AppDataBackup 資料夾中。</string>
+    <string name="restore_needs_app">安裝 %1$s 後即可還原此備份。</string>
+    <string name="restore_needs_provider">處理此資料的應用程式已停用或未安裝。</string>
+
+    <string name="confirm_restore_title">要還原 %1$s 嗎？</string>
+    <string name="confirm_restore_message">此動作會還原已儲存的元件；如果包含 APK，就會重新安裝應用程式，並取代所包含的應用程式資料。還原期間會停止該應用程式。</string>
+    <string name="confirm_verify_title">要驗證 %1$s 嗎？</string>
+    <string name="confirm_verify_message">檢查這個備份是否完整且可讀取。</string>
+    <string name="confirm_delete_title">要刪除備份嗎？</string>
+    <string name="confirm_delete_message">要刪除 %1$s 的這個備份嗎？此動作無法復原。</string>
+    <string name="encrypted_backup_message">這個備份已加密。請輸入建立時使用的密語。</string>
+    <string name="content_includes">包含 %1$s</string>
+    <string name="content_apk">應用程式 (APK)</string>
+    <string name="content_app_data">應用程式資料</string>
+    <string name="content_device_data">解鎖前資料</string>
+    <string name="content_external">外部檔案</string>
+    <string name="content_permissions">權限與設定</string>
+    <string name="content_encrypted">已加密</string>
+
+    <string name="progress_backup_title">正在備份應用程式</string>
+    <string name="progress_restore_title">正在還原應用程式</string>
+    <string name="progress_verify_title">正在驗證備份</string>
+    <string name="progress_delete_title">正在刪除備份</string>
+    <string name="progress_preparing">正在準備…</string>
+    <string name="progress_cancelling">正在取消…</string>
+    <string name="progress_installing">正在安裝 %1$s…</string>
+    <string name="progress_restoring_data">正在還原 %1$s 的資料…</string>
+    <string name="progress_app_count">已處理 %1$d/%2$d 個項目</string>
+    <string name="backup_complete">備份完成</string>
+    <string name="restore_complete">還原完成，可以重新開啟應用程式。</string>
+    <string name="backup_cancelled">已取消備份</string>
+    <string name="restore_cancelled">已取消還原</string>
+    <string name="operation_cancelled">已取消作業</string>
+    <string name="operation_failed">無法完成作業，請再試一次。</string>
+    <string name="operation_partial">已完成，但發生部分錯誤：%1$s</string>
+    <string name="operation_error">無法完成作業：%1$s</string>
+    <string name="cancel_failed">無法取消，請再試一次。</string>
+    <string name="verify_valid">備份已通過驗證</string>
+    <string name="verify_failed">備份驗證失敗：%1$s</string>
+    <string name="delete_complete">已刪除備份</string>
+    <string name="delete_failed">無法刪除這個備份，請再試一次。</string>
+</resources>

@@ -978,6 +978,8 @@
     <string name="volume_dialog_guest_device_volume_description" msgid="9147246287155716705">"訪客裝置音量"</string>
     <string name="volume_panel_enter_media_output_settings" msgid="8824244246272552669">"進入輸出設定"</string>
     <string name="volume_panel_expanded_sliders" msgid="1885750987768506271">"音量滑桿已展開"</string>
+    <string name="volume_panel_expand_sliders">顯示更多音量滑桿</string>
+    <string name="volume_panel_collapse_sliders">顯示較少音量滑桿</string>
     <string name="volume_panel_collapsed_sliders" msgid="1413383759434791450">"音量滑桿已收合"</string>
     <string name="volume_panel_hint_mute" msgid="2153922288568199077">"將「%s」設為靜音"</string>
     <string name="volume_panel_hint_unmute" msgid="4831850937582282340">"將「%s」取消靜音"</string>
@@ -2043,4 +2045,49 @@
     <string name="personal_context_feedback_message" msgid="722362607133060455">"你是否願意針對這項建議向「<xliff:g id="APP_NAME">%1$s</xliff:g>」提供意見回饋？"</string>
     <string name="personal_context_feedback_send" msgid="1221592971952195234">"提供意見"</string>
     <string name="personal_context_feedback_dont_send" msgid="5525747135560216451">"不要傳送"</string>
+    <string name="dynamic_island_screen_record_short">錄影</string>
+    <string name="dynamic_island_screen_record_active">錄影中</string>
+    <string name="dynamic_island_screen_record_countdown">%1$s 秒後開始</string>
+    <string name="dynamic_island_alarm_title">下一個鬧鐘</string>
+    <string name="dynamic_island_flashlight_enabled">已開啟</string>
+    <string name="dynamic_island_flashlight_short">開</string>
+    <string name="dynamic_island_open_action">開啟</string>
+    <string name="dynamic_island_open_clock_action">開啟時鐘</string>
+    <string name="dynamic_island_stopwatch_title">碼錶</string>
+    <string name="dynamic_island_alarm_active_title">鬧鐘</string>
+    <string name="dynamic_island_action_snooze">稍後提醒</string>
+    <string name="dynamic_island_action_lap">計圈</string>
+    <string name="dynamic_island_action_stop">停止</string>
+    <string name="dynamic_island_action_resume">繼續</string>
+    <string name="dynamic_island_charging_title">充電中</string>
+    <string name="dynamic_island_charging_wireless_title">無線充電</string>
+    <string name="dynamic_island_charging_battery_saver">省電模式</string>
+    <string name="dynamic_island_charging_battery_settings">電池設定</string>
+    <string name="dynamic_island_charging_max_current">最大電流</string>
+    <string name="dynamic_island_charging_max_power">最大功率</string>
+    <string name="dynamic_island_charging_max_voltage">最大電壓</string>
+    <string name="dynamic_island_charging_temperature">溫度</string>
+    <string name="dynamic_island_charging_full">全滿</string>
+    <string name="dynamic_island_alarm_in_minutes"><xliff:g id="minutes" example="42">%1$d</xliff:g> 分鐘後</string>
+    <string name="dynamic_island_alarm_in_hours"><xliff:g id="hours" example="7">%1$d</xliff:g> 小時後</string>
+    <string name="dynamic_island_alarm_in_hours_minutes"><xliff:g id="hours" example="7">%1$d</xliff:g> 小時 <xliff:g id="minutes" example="5">%2$d</xliff:g> 分鐘後</string>
+    <string name="dynamic_island_alarm_in_days"><xliff:g id="days" example="2">%1$d</xliff:g> 天後</string>
+    <string name="quick_settings_screensaver_label">螢幕保護程式</string>
+    <string name="zen_alarm_warning_indef">除非在此之前關閉，否則將聽不到下一個鬧鐘（<xliff:g id="when" example="at 7:00 AM">%1$s</xliff:g>）</string>
+    <string name="accessibility_adaptive_brightness">自動調整亮度</string>
+    <string name="camera">相機</string>
+    <string name="calculator">計算機</string>
+    <string name="gallery">相簿</string>
+    <string name="no_default_app_found">找不到預設的 %1$s 應用程式</string>
+    <string name="weather_data_unavailable">無法取得資料</string>
+    <string name="omnijaws_weather">OmniJaws</string>
+    <string name="quick_settings_data_label">行動數據</string>
+    <string name="quick_settings_ringer_label">響鈴模式</string>
+    <string name="torch_active">手電筒已開啟</string>
+    <string name="google_wallet">Google 錢包</string>
+    <string name="quick_settings_desktop_mode_label">電腦模式</string>
+    <string name="notification_open_split_screen">在分割畫面中開啟</string>
+    <string name="notification_open_floating">在浮動視窗中開啟</string>
+    <string name="game_gesture_lock_swipe_again">再滑動一次</string>
+    <string name="game_gesture_lock_turn_off">關閉</string>
 </resources>

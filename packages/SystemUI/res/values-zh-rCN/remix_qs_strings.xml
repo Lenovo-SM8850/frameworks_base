@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The Resurrected Remix Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="qs_network_tile_label">网络</string>
+    <string name="qs_focus_tile_label">专注</string>
+    <string name="qs_custom_corner_round">圆润</string>
+    <string name="qs_custom_corner_sharp">方正</string>
+    <string name="qs_custom_corner_smooth">平滑</string>
+    <string name="qs_custom_corner_style">边角样式</string>
+    <string name="qs_custom_free_placement">自由摆放</string>
+    <string name="qs_custom_group_apps">应用快捷方式</string>
+    <string name="qs_custom_group_connection">连接状态</string>
+    <string name="qs_custom_group_display">显示和亮度</string>
+    <string name="qs_custom_group_modules">模块</string>
+    <string name="qs_custom_group_permissions">权限</string>
+    <string name="qs_custom_group_tools">工具</string>
+    <string name="qs_custom_hint">点按功能块查看选项 · 按住可移动 · 拖动边角可调整大小</string>
+    <string name="qs_custom_network_chips">开关，按点按顺序排列</string>
+    <string name="qs_custom_preset_origin">Origin</string>
+    <string name="qs_custom_presets">预设</string>
+    <string name="qs_custom_reset_tiles">重置功能块</string>
+    <string name="qs_custom_search">搜索功能块</string>
+    <string name="qs_custom_search_clear">清除搜索</string>
+    <string name="qs_custom_search_none">没有匹配的功能块</string>
+    <string name="qs_custom_slider_look">外观</string>
+    <string name="qs_custom_tab_slider">滑块</string>
+    <string name="qs_custom_theme_origin">Origin</string>
+</resources>

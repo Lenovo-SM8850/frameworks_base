@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 VoltageOS
+
+     Licensed under the Apache License, Version 2.0 (the "License");
+     you may not use this file except in compliance with the License.
+     You may obtain a copy of the License at
+
+          http://www.apache.org/licenses/LICENSE-2.0
+
+     Unless required by applicable law or agreed to in writing, software
+     distributed under the License is distributed on an "AS IS" BASIS,
+     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     See the License for the specific language governing permissions and
+     limitations under the License.
+-->
+<resources>
+    <string name="app_name">アプリデータのバックアップ</string>
+    <string name="tab_apps">アプリ</string>
+    <string name="tab_backups">バックアップ</string>
+    <string name="navigate_back">前に戻る</string>
+    <string name="refresh">更新</string>
+    <string name="retry">再試行</string>
+    <string name="cancel">キャンセル</string>
+    <string name="restore">復元</string>
+    <string name="verify">検証</string>
+    <string name="delete">削除</string>
+    <string name="action_back_up">バックアップ</string>
+    <string name="action_select_all">すべて選択</string>
+    <string name="action_select_results">検索結果を選択</string>
+    <string name="action_clear">選択を解除</string>
+    <string name="choose_apps">アプリを選択</string>
+    <string name="swift_import">Swift バックアップをインポート</string>
+    <string name="swift_export">Swift にエクスポート</string>
+    <string name="swift_choose_folder">フォルダを選択</string>
+    <string name="swift_select_version">1 つのアプリの 1 つのバックアップ バージョンのフォルダ（.app、.dat、関連ファイルを含むもの）を選択してください。</string>
+    <string name="swift_import_help">Swift Backup から 1 つのアプリのバックアップ バージョンのフォルダを選択してください。カスタム パスワードのないゲスト バックアップと、暗号化されていないバックアップに対応しています。権限と特別な設定はインポートされません。インポート後、ライブラリで「復元」を選択してください。</string>
+    <string name="swift_export_help">Swift Backup の保存先にあるローカル フォルダを選択してください。Swift のゲストモード用に、アプリの新しいバックアップ バージョンが作成されます。エクスポートしたファイルはパスワードで保護されません。権限と特別な設定はエクスポートされません。</string>
+    <string name="swift_import_complete">Swift バックアップをインポートしました。アプリを復元するには「復元」を選択してください。</string>
+    <string name="swift_choose_file">ファイルを選択</string>
+    <string name="swift_system_import_complete">Swift バックアップをインポートしました。ライブラリで「復元」を選択してください。</string>
+    <string name="swift_system_import_help">選択したカテゴリの通話履歴（.cls）、メッセージ（.msg）、Wi-Fi（.wfi）のいずれかのファイルを選択してください。SBA や暗号化されていない ZIP コンテナを含め、ゲスト バックアップと暗号化されていないバックアップに対応しています。アカウントに紐付けられたバックアップ、カスタム パスワード、暗号化された ZIP/7z コンテナ、エンタープライズ Wi-Fi、WEP、混在する Wi-Fi セキュリティ モード、ダウンロード待ちの MMS や配信レポートには対応していません。不完全または非対応の MMS はスキップして報告し、完全なメッセージはインポートします。SMS/MMS のバックアップと復元には、デバイス所有者のユーザーである必要があります。インポートしたバックアップはパスフレーズで保護されません。インポートするとライブラリにバックアップが追加されます。適用するには「復元」を選択してください。</string>
+    <string name="swift_export_complete">エクスポートが完了しました。Swift Backup のゲストモードでローカル バックアップを更新してください。</string>
+
+    <string name="backup_headline">大切なものを保存</string>
+    <string name="backup_subheadline">アプリ、メッセージ、通話履歴、Wi-Fi ネットワークを保存します。</string>
+    <string name="system_data">システムデータ</string>
+    <string name="system_calls">通話履歴</string>
+    <string name="system_messages">メッセージ</string>
+    <string name="system_wifi">Wi-Fi</string>
+    <string name="system_home_screen">ホーム画面</string>
+    <string name="system_sandbox">Sandbox</string>
+    <string name="system_game_space">ゲームスペース</string>
+    <string name="system_game_tuning">ゲームチューナー</string>
+    <string name="system_dolby">Dolby Atmos</string>
+    <string name="system_calls_help">現在のユーザーの通話履歴です。留守番電話の録音は含まれません。</string>
+    <string name="system_messages_help">デバイス所有者の SMS とダウンロード済みの MMS です（添付ファイルと下書きを含みます）。ダウンロード待ちの MMS、配信レポート、RCS、チャットアプリのメッセージは含まれません。</string>
+    <string name="system_wifi_help">Android のバックアップが対応する保存済みのネットワークとパスワードです。エンタープライズ ネットワークと Passpoint ネットワークは含まれません。</string>
+    <string name="system_home_screen_help">現在のユーザーのホーム画面のレイアウトです。ランチャーで非表示にしたアプリは含まれません。</string>
+    <string name="system_sandbox_help">非表示アプリ、アプリのロック、Sandbox のオプションです（保管庫のファイル、Sandbox のロック、「ランチャーから非表示」は除きます）。バックアップには非表示アプリの一覧が記録されるため、パスフレーズを使用してください。</string>
+    <string name="system_game_space_help">各ゲームの設定を含む、ゲームスペースのすべての設定です。</string>
+    <string name="system_game_tuning_help">すべてのゲームのプリセットと、記録をオンにしているゲームの一覧です。</string>
+    <string name="system_dolby_help">各アプリの設定を含む、Dolby Atmos のすべての設定です。</string>
+    <string name="system_retention_label">このカテゴリで保持するバージョン数</string>
+    <string name="system_backup_title">システムデータをバックアップ中</string>
+    <string name="system_restore_title">システムデータを復元中</string>
+    <string name="system_restore_complete">システムデータを復元しました。既存の記録は保持されています。</string>
+    <string name="system_app_restore_complete">システムデータを復元しました。</string>
+    <string name="system_restore_message">保存した記録を現在のユーザーのデータに統合し、重複はスキップします。送信待ちのメッセージは、送信失敗のメッセージまたは下書きとして復元されます。キャンセルしても、復元済みの記録は残ります。</string>
+    <string name="system_wifi_restore_message">現在のユーザーの保存済み Wi-Fi ネットワークとパスワードを復元します。Android のバックアップは、一致する保存済みネットワークを更新することがあります。Swift からインポートしたバックアップは、既存のネットワークを保持します。Android は Wi-Fi の復元を非同期で適用するため、後で保存済みネットワークを確認してください。</string>
+    <string name="system_home_screen_restore_message">現在のホーム画面のレイアウトを、保存したレイアウトに置き換えます。ランチャーは現在のレイアウトのコピーを独自のバックアップに保持します。</string>
+    <string name="system_sandbox_restore_message">保存した非表示アプリ、アプリのロック、Sandbox のオプションを、インストール済みのアプリに適用します。バックアップにないアプリ、保管庫のファイル、Sandbox のロックは変わりません。</string>
+    <string name="system_settings_restore_message">現在の %1$s の設定を、保存した設定に置き換えます。</string>
+    <string name="library_headline">バックアップ一覧</string>
+    <string name="library_subheadline">バックアップの復元、検証、削除ができます。</string>
+    <string name="selection_label">バックアップ対象</string>
+    <string name="summary_empty_count">アプリを選択</string>
+    <string name="summary_empty_size">保存するアプリを選択してください。</string>
+    <string name="summary_size">約 %1$s を選択中</string>
+    <string name="library_summary_label">このデバイスに保存済み</string>
+    <string name="library_summary_size">バックアップ ライブラリ: %1$s</string>
+    <string name="search_apps">アプリを検索</string>
+    <string name="search_backups">バックアップを検索</string>
+    <string name="clear_search">検索をクリア</string>
+    <string name="app_size_version">%1$s · v%2$s</string>
+    <string name="backup_version">v%1$s</string>
+    <string name="size_unknown">サイズ不明</string>
+    <string name="backup_incomplete">不完全</string>
+    <string name="show_contents">バックアップの内容</string>
+    <string name="hide_contents">内容を非表示</string>
+    <string name="delete_named_backup">%1$s のバックアップを削除</string>
+    <plurals name="app_count">
+        <item quantity="other">%d 個のアプリ</item>
+    </plurals>
+    <plurals name="selected_count">
+        <item quantity="other">%d 個のアプリを選択中</item>
+    </plurals>
+    <plurals name="backup_count">
+        <item quantity="other">%d 件のバックアップ</item>
+    </plurals>
+    <plurals name="backup_action_count">
+        <item quantity="other">%d 個のアプリをバックアップ</item>
+    </plurals>
+
+    <string name="loading_apps">アプリを検索中…</string>
+    <string name="loading_backups">ライブラリを読み込み中…</string>
+    <string name="load_failed_title">ライブラリを読み込めません</string>
+    <string name="load_failed_message">更新して、アプリとバックアップをもう一度読み込んでください。</string>
+    <string name="no_apps_title">バックアップ対象のアプリなし</string>
+    <string name="no_apps_message">バックアップできるアプリがここに表示されます。</string>
+    <string name="no_backups_title">バックアップは未作成</string>
+    <string name="no_backups_message">バックアップしたアプリとシステムデータがここに表示されます。</string>
+    <string name="no_results_title">一致する項目なし</string>
+    <string name="no_results_message">別のアプリ名かパッケージ名をお試しください。</string>
+
+    <string name="backup_options_title">バックアップを作成</string>
+    <string name="section_include">含める項目</string>
+    <string name="comp_apk">アプリ（APK）</string>
+    <string name="comp_app_data">アプリデータ</string>
+    <string name="comp_de_data">ロック解除前のデータ</string>
+    <string name="comp_external">外部ファイル</string>
+    <string name="select_one_component">項目を 1 つ以上選択してください。</string>
+    <string name="components_helper">アプリの権限と設定は自動的に含まれます。</string>
+    <string name="chip_exclude_cache">キャッシュを除外</string>
+    <string name="exclude_cache_helper">一時ファイルはバックアップしません。</string>
+    <string name="exclude_cache_needs_data">使用するには、%1$s、%2$s、%3$s のいずれかを選択してください。</string>
+    <string name="section_encryption">プライバシー保護</string>
+    <string name="passphrase_optional">パスフレーズ（省略可）</string>
+    <string name="passphrase_label">パスフレーズ</string>
+    <string name="show_passphrase">パスフレーズを表示</string>
+    <string name="hide_passphrase">パスフレーズを非表示</string>
+    <string name="encryption_helper">パスフレーズを追加すると、このバックアップが暗号化されます。復元時に必要になります。</string>
+    <string name="section_retention">バックアップ履歴</string>
+    <string name="retention_label">アプリごとに保持するバージョン数</string>
+    <string name="retention_helper">すべてのバージョンを保持するには、空欄にするか 0 を入力してください。上限を超えた古いバックアップは、バックアップの成功後に削除されます。</string>
+    <string name="retention_invalid">0～2147483647 の整数を入力してください。</string>
+    <string name="backup_location">内部ストレージの AppDataBackup フォルダに保存されます。</string>
+    <string name="restore_needs_app">このバックアップを復元するには、%1$s をインストールしてください。</string>
+    <string name="restore_needs_provider">このデータに対応するアプリがオフになっているか、インストールされていません。</string>
+
+    <string name="confirm_restore_title">%1$s を復元しますか？</string>
+    <string name="confirm_restore_message">保存したコンポーネントを復元します。APK が含まれている場合はアプリが再インストールされ、含まれているアプリデータが置き換えられます。復元中、アプリは停止されます。</string>
+    <string name="confirm_verify_title">%1$s を検証しますか？</string>
+    <string name="confirm_verify_message">このバックアップが完全で、読み取れることを確認します。</string>
+    <string name="confirm_delete_title">バックアップを削除しますか？</string>
+    <string name="confirm_delete_message">%1$s のこのバックアップを削除しますか？この操作は元に戻せません。</string>
+    <string name="encrypted_backup_message">このバックアップは暗号化されています。作成時に使用したパスフレーズを入力してください。</string>
+    <string name="content_includes">%1$s を含む</string>
+    <string name="content_apk">アプリ（APK）</string>
+    <string name="content_app_data">アプリデータ</string>
+    <string name="content_device_data">ロック解除前のデータ</string>
+    <string name="content_external">外部ファイル</string>
+    <string name="content_permissions">権限と設定</string>
+    <string name="content_encrypted">暗号化済み</string>
+
+    <string name="progress_backup_title">アプリをバックアップ中</string>
+    <string name="progress_restore_title">アプリを復元中</string>
+    <string name="progress_verify_title">バックアップを検証中</string>
+    <string name="progress_delete_title">バックアップを削除中</string>
+    <string name="progress_preparing">準備中…</string>
+    <string name="progress_cancelling">キャンセル中…</string>
+    <string name="progress_installing">%1$s をインストール中…</string>
+    <string name="progress_restoring_data">%1$s のデータを復元中…</string>
+    <string name="progress_app_count">%1$d/%2$d 件を処理しました</string>
+    <string name="backup_complete">バックアップが完了しました</string>
+    <string name="restore_complete">復元が完了しました。アプリを開き直せます。</string>
+    <string name="backup_cancelled">バックアップをキャンセルしました。</string>
+    <string name="restore_cancelled">復元をキャンセルしました。</string>
+    <string name="operation_cancelled">操作をキャンセルしました。</string>
+    <string name="operation_failed">操作を完了できませんでした。もう一度お試しください。</string>
+    <string name="operation_partial">一部エラーがありましたが完了しました: %1$s</string>
+    <string name="operation_error">操作を完了できませんでした: %1$s</string>
+    <string name="cancel_failed">キャンセルできませんでした。もう一度お試しください。</string>
+    <string name="verify_valid">バックアップを検証しました。</string>
+    <string name="verify_failed">バックアップの検証に失敗しました: %1$s</string>
+    <string name="delete_complete">バックアップを削除しました。</string>
+    <string name="delete_failed">このバックアップを削除できませんでした。もう一度お試しください。</string>
+</resources>

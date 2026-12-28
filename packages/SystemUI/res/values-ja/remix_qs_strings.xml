@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The Resurrected Remix Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="qs_network_tile_label">ネットワーク</string>
+    <string name="qs_focus_tile_label">フォーカス</string>
+    <string name="qs_custom_corner_round">丸型</string>
+    <string name="qs_custom_corner_sharp">シャープ</string>
+    <string name="qs_custom_corner_smooth">なめらか</string>
+    <string name="qs_custom_corner_style">角のスタイル</string>
+    <string name="qs_custom_free_placement">自由配置</string>
+    <string name="qs_custom_group_apps">アプリのショートカット</string>
+    <string name="qs_custom_group_connection">接続状況</string>
+    <string name="qs_custom_group_display">ディスプレイと明るさ</string>
+    <string name="qs_custom_group_modules">モジュール</string>
+    <string name="qs_custom_group_permissions">権限</string>
+    <string name="qs_custom_group_tools">ツール</string>
+    <string name="qs_custom_hint">タイルをタップしてオプションを表示 · 長押しで移動 · 角をドラッグしてサイズ変更</string>
+    <string name="qs_custom_network_chips">切り替え項目（タップした順）</string>
+    <string name="qs_custom_preset_origin">Origin</string>
+    <string name="qs_custom_presets">プリセット</string>
+    <string name="qs_custom_reset_tiles">タイルをリセット</string>
+    <string name="qs_custom_search">タイルを検索</string>
+    <string name="qs_custom_search_clear">検索をクリア</string>
+    <string name="qs_custom_search_none">一致するタイルはありません</string>
+    <string name="qs_custom_slider_look">外観</string>
+    <string name="qs_custom_tab_slider">スライダー</string>
+    <string name="qs_custom_theme_origin">Origin</string>
+</resources>

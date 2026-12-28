@@ -741,8 +741,8 @@
     <string name="biometric_app_setting_name" msgid="3339209978734534457">"生体認証の使用"</string>
     <string name="biometric_or_screen_lock_app_setting_name" msgid="5348462421758257752">"生体認証または画面ロックの使用"</string>
     <string name="biometric_dialog_default_title" msgid="55026799173208210">"本人確認"</string>
-    <string name="biometric_dialog_default_subtitle" msgid="8457232339298571992">"続行するには生体認証を使用してください"</string>
-    <string name="biometric_or_screen_lock_dialog_default_subtitle" msgid="159539678371552009">"続行するには、生体認証または画面ロックを使用してください"</string>
+    <string name="biometric_dialog_default_subtitle">続行するには、生体認証を使用してください。</string>
+    <string name="biometric_or_screen_lock_dialog_default_subtitle">続行するには、生体認証または画面ロックを使用してください。</string>
     <string name="biometric_dialog_secondary_display_toast" product="default" msgid="256544327174107086">"続行するには、スマートフォンで本人確認を行ってください"</string>
     <string name="biometric_dialog_secondary_display_toast" product="tablet" msgid="2855203015454795660">"続行するには、タブレットで本人確認を行ってください"</string>
     <string name="biometric_error_hw_unavailable" msgid="2494077380540615216">"生体認証ハードウェアが利用できません"</string>
@@ -802,9 +802,9 @@
     <string name="alternative_fp_setup_notification_content" msgid="7454096947415721639">"暗い場所など、顔が認識されないときに指紋認証を使用できます"</string>
     <string name="face_recalibrate_notification_name" product="default" msgid="7311163114750748686">"顔認証"</string>
     <string name="face_recalibrate_notification_name" product="desktop" msgid="6343244778393495390">"顔認証によるロック解除"</string>
-    <string name="face_recalibrate_notification_title" product="default" msgid="2524791952735579082">"顔認証に関する問題"</string>
+    <string name="face_recalibrate_notification_title" product="default">顔認証の問題</string>
     <string name="face_recalibrate_notification_title" product="desktop" msgid="7502893130398903561">"顔認証によるロック解除エラー"</string>
-    <string name="face_recalibrate_notification_content" msgid="3064513770251355594">"タップして顔モデルを削除してから、改めて顔を追加してください"</string>
+    <string name="face_recalibrate_notification_content">タップして顔データを削除し、もう一度登録してください。</string>
     <string name="face_sensor_privacy_enabled" product="default" msgid="7407126963510598508">"顔認証を使用するには、[設定] &gt; [プライバシー] で"<b>"カメラへのアクセス"</b>"を有効にしてください"</string>
     <string name="face_sensor_privacy_enabled" product="desktop" msgid="7690221855638766930">"顔認証でロックを解除するには、[設定] &gt; [プライバシー] で"<b>"カメラへのアクセス"</b>"を有効にしてください"</string>
     <string name="fingerprint_recalibrate_notification_name" msgid="1414578431898579354">"指紋認証"</string>
@@ -1418,7 +1418,7 @@
     <string name="android_upgrading_title" product="tablet" msgid="4268417249079938805">"タブレットの更新中…"</string>
     <string name="android_upgrading_title" product="device" msgid="6774767702998149762">"デバイスの更新中…"</string>
     <string name="android_start_title" product="default" msgid="4036708252778757652">"スマートフォンの起動中…"</string>
-    <string name="android_start_title" product="automotive" msgid="7917984412828168079">"Androidの起動中…"</string>
+    <string name="android_start_title" product="automotive">Android の起動中…</string>
     <string name="android_start_title" product="tablet" msgid="4429767260263190344">"タブレットの起動中…"</string>
     <string name="android_start_title" product="device" msgid="6967413819673299309">"デバイスの起動中…"</string>
     <string name="android_upgrading_notification_title" product="default" msgid="3509927005342279257">"システム アップデートの完了中…"</string>
@@ -2820,4 +2820,8 @@
     <string name="pcc_egress_reminder_action_do_not_show_again" msgid="1855877441764827510">"次回から表示しない"</string>
     <string name="cross_device_trust_title" msgid="1529536332528805913">"クロスデバイス トラスト"</string>
     <string name="cross_device_trust_summary" msgid="1056357265098044705">"クロスデバイス信頼エージェント"</string>
+    <string name="vcn_management_service">VCN 管理サービス</string>
+    <string name="clone_profile_label_badge_2"><xliff:g id="LABEL">%1$s</xliff:g> のクローン 2</string>
+    <string name="clone_profile_label_badge_3"><xliff:g id="LABEL">%1$s</xliff:g> のクローン 3</string>
+    <string name="clone_profile_label_badge_4"><xliff:g id="LABEL">%1$s</xliff:g> のクローン 4</string>
 </resources>

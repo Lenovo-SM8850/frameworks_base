@@ -436,7 +436,7 @@
     <string name="accessibility_battery_level_charging" msgid="8892191177774027364">"Зарядка батареи. Текущий заряд: <xliff:g id="BATTERY_PERCENTAGE">%d</xliff:g> %%."</string>
     <string name="accessibility_battery_level_charging_paused" msgid="3560711496775146763">"Зарядка приостановлена на уровне <xliff:g id="PERCENTAGE">%d</xliff:g>. Это поможет продлить срок службы батареи."</string>
     <string name="accessibility_battery_level_charging_paused_with_estimate" msgid="2223541217743647858">"Заряд батареи: <xliff:g id="PERCENTAGE">%1$d</xliff:g>. Его хватит <xliff:g id="TIME">%2$s</xliff:g>. Зарядка приостановлена, чтобы продлить срок службы батареи."</string>
-    <string name="accessibility_battery_level_battery_saver_with_percent" msgid="4529897661660196093">"Заряд батареи в процентах: <xliff:g id="NUMBER">%d</xliff:g>. Включен режим энергосбережения."</string>
+    <string name="accessibility_battery_level_battery_saver_with_percent">Заряд батареи в процентах: <xliff:g id="number">%d</xliff:g>. Включён режим энергосбережения.</string>
     <string name="accessibility_overflow_action" msgid="8555835828182509104">"Показать все уведомления"</string>
     <string name="accessibility_tty_enabled" msgid="1123180388823381118">"Телетайп включен."</string>
     <string name="accessibility_ringer_vibrate" msgid="6261841170896561364">"Вибровызов."</string>
@@ -978,6 +978,8 @@
     <string name="volume_dialog_guest_device_volume_description" msgid="9147246287155716705">"Громкость звука на гостевом устройстве"</string>
     <string name="volume_panel_enter_media_output_settings" msgid="8824244246272552669">"Перейти к настройкам вывода аудио"</string>
     <string name="volume_panel_expanded_sliders" msgid="1885750987768506271">"Ползунки для регулировки громкости развернуты"</string>
+    <string name="volume_panel_expand_sliders">Показать больше ползунков громкости</string>
+    <string name="volume_panel_collapse_sliders">Показать меньше ползунков громкости</string>
     <string name="volume_panel_collapsed_sliders" msgid="1413383759434791450">"Ползунки для регулировки громкости свернуты"</string>
     <string name="volume_panel_hint_mute" msgid="2153922288568199077">"Отключить звук аудиопотока \"%s\""</string>
     <string name="volume_panel_hint_unmute" msgid="4831850937582282340">"Включить звук аудиопотока \"%s\""</string>
@@ -2043,4 +2045,48 @@
     <string name="personal_context_feedback_message" msgid="722362607133060455">"Хотите отправить отзыв о подсказке в приложении \"<xliff:g id="APP_NAME">%1$s</xliff:g>\"?"</string>
     <string name="personal_context_feedback_send" msgid="1221592971952195234">"Отправить отзыв"</string>
     <string name="personal_context_feedback_dont_send" msgid="5525747135560216451">"Не отправлять"</string>
+    <string name="dynamic_island_screen_record_short">ЗАПИСЬ</string>
+    <string name="dynamic_island_screen_record_active">Идёт запись</string>
+    <string name="dynamic_island_screen_record_countdown">Начало через %1$s с</string>
+    <string name="dynamic_island_alarm_title">Следующий будильник</string>
+    <string name="dynamic_island_flashlight_enabled">Включён</string>
+    <string name="dynamic_island_flashlight_short">ВКЛ</string>
+    <string name="dynamic_island_open_action">Открыть</string>
+    <string name="dynamic_island_open_clock_action">Открыть Часы</string>
+    <string name="dynamic_island_stopwatch_title">Секундомер</string>
+    <string name="dynamic_island_alarm_active_title">Будильник</string>
+    <string name="dynamic_island_action_snooze">Отложить</string>
+    <string name="dynamic_island_action_lap">Круг</string>
+    <string name="dynamic_island_action_stop">Стоп</string>
+    <string name="dynamic_island_action_resume">Продолжить</string>
+    <string name="dynamic_island_charging_title">Зарядка</string>
+    <string name="dynamic_island_charging_wireless_title">Беспроводная зарядка</string>
+    <string name="dynamic_island_charging_battery_saver">Энергосбережение</string>
+    <string name="dynamic_island_charging_battery_settings">Настройки батареи</string>
+    <string name="dynamic_island_charging_max_current">Макс. ток</string>
+    <string name="dynamic_island_charging_max_power">Макс. мощность</string>
+    <string name="dynamic_island_charging_max_voltage">Макс. напряжение</string>
+    <string name="dynamic_island_charging_temperature">Температура</string>
+    <string name="dynamic_island_charging_full">Полный</string>
+    <string name="dynamic_island_alarm_in_minutes">через <xliff:g id="minutes" example="42">%1$d</xliff:g> мин</string>
+    <string name="dynamic_island_alarm_in_hours">через <xliff:g id="hours" example="7">%1$d</xliff:g> ч</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">через <xliff:g id="hours" example="7">%1$d</xliff:g> ч <xliff:g id="minutes" example="5">%2$d</xliff:g> мин</string>
+    <string name="dynamic_island_alarm_in_days">через <xliff:g id="days" example="2">%1$d</xliff:g> дн.</string>
+    <string name="quick_settings_screensaver_label">Заставка</string>
+    <string name="zen_alarm_warning_indef">Вы не услышите следующий будильник (<xliff:g id="when" example="at 7:00 AM">%1$s</xliff:g>), если не выключите этот режим заранее</string>
+    <string name="camera">Камера</string>
+    <string name="calculator">Калькулятор</string>
+    <string name="gallery">Галерея</string>
+    <string name="no_default_app_found">Приложение по умолчанию (%1$s) не найдено</string>
+    <string name="weather_data_unavailable">Данные недоступны</string>
+    <string name="omnijaws_weather">OmniJaws</string>
+    <string name="quick_settings_data_label">Мобильный интернет</string>
+    <string name="quick_settings_ringer_label">Режим звонка</string>
+    <string name="torch_active">Фонарик включён</string>
+    <string name="google_wallet">Google Кошелёк</string>
+    <string name="quick_settings_desktop_mode_label">Многооконный режим</string>
+    <string name="notification_open_split_screen">Открыть в режиме разделения экрана</string>
+    <string name="notification_open_floating">Открыть в плавающем окне</string>
+    <string name="game_gesture_lock_swipe_again">Проведите ещё раз</string>
+    <string name="game_gesture_lock_turn_off">Выключить</string>
 </resources>

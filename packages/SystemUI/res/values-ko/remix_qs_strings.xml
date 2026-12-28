@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The Resurrected Remix Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="qs_network_tile_label">네트워크</string>
+    <string name="qs_focus_tile_label">집중 모드</string>
+    <string name="qs_custom_corner_round">둥글게</string>
+    <string name="qs_custom_corner_sharp">각지게</string>
+    <string name="qs_custom_corner_smooth">부드럽게</string>
+    <string name="qs_custom_corner_style">모서리 스타일</string>
+    <string name="qs_custom_free_placement">자유 배치</string>
+    <string name="qs_custom_group_apps">앱 바로가기</string>
+    <string name="qs_custom_group_connection">연결 상태</string>
+    <string name="qs_custom_group_display">디스플레이 및 밝기</string>
+    <string name="qs_custom_group_modules">모듈</string>
+    <string name="qs_custom_group_permissions">권한</string>
+    <string name="qs_custom_group_tools">도구</string>
+    <string name="qs_custom_hint">타일을 탭하여 옵션 보기 · 길게 눌러 이동 · 모서리를 드래그하여 크기 조절</string>
+    <string name="qs_custom_network_chips">토글(탭한 순서대로 배치)</string>
+    <string name="qs_custom_preset_origin">오리진</string>
+    <string name="qs_custom_presets">프리셋</string>
+    <string name="qs_custom_reset_tiles">타일 초기화</string>
+    <string name="qs_custom_search">타일 검색</string>
+    <string name="qs_custom_search_clear">검색어 지우기</string>
+    <string name="qs_custom_search_none">일치하는 타일 없음</string>
+    <string name="qs_custom_slider_look">스타일</string>
+    <string name="qs_custom_tab_slider">슬라이더</string>
+    <string name="qs_custom_theme_origin">오리진</string>
+</resources>

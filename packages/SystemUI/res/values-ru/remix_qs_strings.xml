@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The Resurrected Remix Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="qs_network_tile_label">Сеть</string>
+    <string name="qs_focus_tile_label">Фокусировка</string>
+    <string name="qs_custom_corner_round">Круглые</string>
+    <string name="qs_custom_corner_sharp">Острые</string>
+    <string name="qs_custom_corner_smooth">Плавные</string>
+    <string name="qs_custom_corner_style">Стиль углов</string>
+    <string name="qs_custom_free_placement">Свободное размещение</string>
+    <string name="qs_custom_group_apps">Ярлыки приложений</string>
+    <string name="qs_custom_group_connection">Состояние подключения</string>
+    <string name="qs_custom_group_display">Экран и яркость</string>
+    <string name="qs_custom_group_modules">Модули</string>
+    <string name="qs_custom_group_permissions">Разрешения</string>
+    <string name="qs_custom_group_tools">Инструменты</string>
+    <string name="qs_custom_hint">Нажмите на плитку, чтобы открыть параметры · Удерживайте, чтобы переместить · Потяните за угол, чтобы изменить размер</string>
+    <string name="qs_custom_network_chips">Переключатели в порядке нажатия</string>
+    <string name="qs_custom_preset_origin">Origin</string>
+    <string name="qs_custom_presets">Пресеты</string>
+    <string name="qs_custom_reset_tiles">Сбросить плитки</string>
+    <string name="qs_custom_search">Поиск плиток</string>
+    <string name="qs_custom_search_clear">Очистить поиск</string>
+    <string name="qs_custom_search_none">Плитки не найдены</string>
+    <string name="qs_custom_slider_look">Вид</string>
+    <string name="qs_custom_tab_slider">Ползунки</string>
+    <string name="qs_custom_theme_origin">Origin</string>
+</resources>

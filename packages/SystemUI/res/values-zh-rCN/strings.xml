@@ -275,7 +275,7 @@
     <string name="screen_capture_post_recording_shelf_folder_button_a11y" msgid="4217075254383938093">"在文件管理器中打开屏幕录制内容"</string>
     <string name="screen_capture_post_recording_shelf_delete_button_a11y" msgid="8519897681775354217">"删除屏幕录制内容"</string>
     <string name="screen_capture_post_recording_shelf_thumbnail_a11y" msgid="4764732838982357845">"在媒体播放器应用中打开屏幕录制内容"</string>
-    <string name="screenshot_delete_description" msgid="6845188997168251451">"删除屏幕截图"</string>
+    <string name="screenshot_delete_description">删除截图</string>
     <string name="screenshot_delete_dialog_title" msgid="1188666525283994612">"要删除此屏幕截图吗？"</string>
     <string name="screenshot_delete_dialog_content" msgid="280984635646204060">"如果删除此屏幕截图，相应图片文件就会从设备中永久删除。"</string>
     <string name="screenshot_deleted" msgid="1965217053242827255">"已删除屏幕截图"</string>
@@ -978,6 +978,8 @@
     <string name="volume_dialog_guest_device_volume_description" msgid="9147246287155716705">"访客设备音量"</string>
     <string name="volume_panel_enter_media_output_settings" msgid="8824244246272552669">"进入输出设置"</string>
     <string name="volume_panel_expanded_sliders" msgid="1885750987768506271">"音量滑块已展开"</string>
+    <string name="volume_panel_expand_sliders">显示更多音量滑块</string>
+    <string name="volume_panel_collapse_sliders">显示较少音量滑块</string>
     <string name="volume_panel_collapsed_sliders" msgid="1413383759434791450">"音量滑块已收起"</string>
     <string name="volume_panel_hint_mute" msgid="2153922288568199077">"将“%s”设为静音"</string>
     <string name="volume_panel_hint_unmute" msgid="4831850937582282340">"将“%s”取消静音"</string>
@@ -2043,4 +2045,48 @@
     <string name="personal_context_feedback_message" msgid="722362607133060455">"您是否要就此建议与“<xliff:g id="APP_NAME">%1$s</xliff:g>”分享反馈？"</string>
     <string name="personal_context_feedback_send" msgid="1221592971952195234">"发送反馈"</string>
     <string name="personal_context_feedback_dont_send" msgid="5525747135560216451">"不发送"</string>
+    <string name="dynamic_island_screen_record_short">录制</string>
+    <string name="dynamic_island_screen_record_active">正在录制</string>
+    <string name="dynamic_island_screen_record_countdown">%1$s秒后开始</string>
+    <string name="dynamic_island_alarm_title">下一个闹钟</string>
+    <string name="dynamic_island_flashlight_enabled">已开启</string>
+    <string name="dynamic_island_flashlight_short">开</string>
+    <string name="dynamic_island_open_action">打开</string>
+    <string name="dynamic_island_open_clock_action">打开时钟</string>
+    <string name="dynamic_island_stopwatch_title">秒表</string>
+    <string name="dynamic_island_alarm_active_title">闹钟</string>
+    <string name="dynamic_island_action_snooze">稍后提醒</string>
+    <string name="dynamic_island_action_lap">计次</string>
+    <string name="dynamic_island_action_stop">停止</string>
+    <string name="dynamic_island_action_resume">继续</string>
+    <string name="dynamic_island_charging_title">充电中</string>
+    <string name="dynamic_island_charging_wireless_title">无线充电</string>
+    <string name="dynamic_island_charging_battery_saver">省电模式</string>
+    <string name="dynamic_island_charging_battery_settings">电池设置</string>
+    <string name="dynamic_island_charging_max_current">最大电流</string>
+    <string name="dynamic_island_charging_max_power">最大功率</string>
+    <string name="dynamic_island_charging_max_voltage">最大电压</string>
+    <string name="dynamic_island_charging_temperature">温度</string>
+    <string name="dynamic_island_charging_full">已充满</string>
+    <string name="dynamic_island_alarm_in_minutes"><xliff:g id="minutes" example="42">%1$d</xliff:g>分钟后</string>
+    <string name="dynamic_island_alarm_in_hours"><xliff:g id="hours" example="7">%1$d</xliff:g>小时后</string>
+    <string name="dynamic_island_alarm_in_hours_minutes"><xliff:g id="hours" example="7">%1$d</xliff:g>小时<xliff:g id="minutes" example="5">%2$d</xliff:g>分钟后</string>
+    <string name="dynamic_island_alarm_in_days"><xliff:g id="days" example="2">%1$d</xliff:g>天后</string>
+    <string name="quick_settings_screensaver_label">屏保</string>
+    <string name="zen_alarm_warning_indef">如果不提前关闭，你将听不到<xliff:g id="when" example="at 7:00 AM">%1$s</xliff:g>的下一个闹钟</string>
+    <string name="camera">相机</string>
+    <string name="calculator">计算器</string>
+    <string name="gallery">图库</string>
+    <string name="no_default_app_found">未找到默认 %1$s 应用</string>
+    <string name="weather_data_unavailable">数据不可用</string>
+    <string name="omnijaws_weather">OmniJaws</string>
+    <string name="quick_settings_data_label">移动数据</string>
+    <string name="quick_settings_ringer_label">铃声模式</string>
+    <string name="torch_active">手电筒已开启</string>
+    <string name="google_wallet">Google 钱包</string>
+    <string name="quick_settings_desktop_mode_label">窗口化模式</string>
+    <string name="notification_open_split_screen">以分屏打开</string>
+    <string name="notification_open_floating">以悬浮窗打开</string>
+    <string name="game_gesture_lock_swipe_again">再次滑动</string>
+    <string name="game_gesture_lock_turn_off">关闭</string>
 </resources>

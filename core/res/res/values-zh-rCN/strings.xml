@@ -739,10 +739,10 @@
     <string name="permlab_readHomeTimeZone" msgid="3237629359936018181">"读取居住地时区"</string>
     <string name="permdesc_readHomeTimeZone" msgid="1617639728302246672">"允许该应用读取居住地时区。"</string>
     <string name="biometric_app_setting_name" msgid="3339209978734534457">"使用生物识别"</string>
-    <string name="biometric_or_screen_lock_app_setting_name" msgid="5348462421758257752">"使用生物识别或屏幕锁定凭证"</string>
+    <string name="biometric_or_screen_lock_app_setting_name">使用生物识别或屏幕锁定</string>
     <string name="biometric_dialog_default_title" msgid="55026799173208210">"验证是您本人在操作"</string>
-    <string name="biometric_dialog_default_subtitle" msgid="8457232339298571992">"使用生物识别验证身份才能继续"</string>
-    <string name="biometric_or_screen_lock_dialog_default_subtitle" msgid="159539678371552009">"使用生物识别或屏幕锁定凭证验证身份，才能继续操作"</string>
+    <string name="biometric_dialog_default_subtitle">使用生物识别以继续</string>
+    <string name="biometric_or_screen_lock_dialog_default_subtitle">使用生物识别或屏幕锁定以继续</string>
     <string name="biometric_dialog_secondary_display_toast" product="default" msgid="256544327174107086">"您需要在手机上验证您的身份才能继续"</string>
     <string name="biometric_dialog_secondary_display_toast" product="tablet" msgid="2855203015454795660">"您需要在平板电脑上验证您的身份才能继续"</string>
     <string name="biometric_error_hw_unavailable" msgid="2494077380540615216">"生物识别硬件无法使用"</string>
@@ -802,9 +802,9 @@
     <string name="alternative_fp_setup_notification_content" msgid="7454096947415721639">"当系统无法识别您的面孔时，例如当光线不足时，可以使用指纹解锁功能"</string>
     <string name="face_recalibrate_notification_name" product="default" msgid="7311163114750748686">"人脸解锁"</string>
     <string name="face_recalibrate_notification_name" product="desktop" msgid="6343244778393495390">"刷脸解锁"</string>
-    <string name="face_recalibrate_notification_title" product="default" msgid="2524791952735579082">"人脸解锁存在问题"</string>
+    <string name="face_recalibrate_notification_title" product="default">人脸解锁出现问题</string>
     <string name="face_recalibrate_notification_title" product="desktop" msgid="7502893130398903561">"使用刷脸解锁时出现问题"</string>
-    <string name="face_recalibrate_notification_content" msgid="3064513770251355594">"请点按以删除您的脸部模型，然后再添加您的脸部模型"</string>
+    <string name="face_recalibrate_notification_content">点击删除现有人脸数据，然后重新录入</string>
     <string name="face_sensor_privacy_enabled" product="default" msgid="7407126963510598508">"如需使用人脸解锁功能，请在“设置”&gt;“隐私权”中开启"<b>"摄像头权限"</b></string>
     <string name="face_sensor_privacy_enabled" product="desktop" msgid="7690221855638766930">"如需通过刷脸解锁，请在“设置”&gt;“隐私权”中开启"<b>"摄像头权限"</b></string>
     <string name="fingerprint_recalibrate_notification_name" msgid="1414578431898579354">"指纹解锁"</string>
@@ -2820,4 +2820,8 @@
     <string name="pcc_egress_reminder_action_do_not_show_again" msgid="1855877441764827510">"不再显示"</string>
     <string name="cross_device_trust_title" msgid="1529536332528805913">"跨设备信任"</string>
     <string name="cross_device_trust_summary" msgid="1056357265098044705">"跨设备可信代理"</string>
+    <string name="clone_profile_label_badge_2"><xliff:g id="LABEL">%1$s</xliff:g> 克隆 2</string>
+    <string name="clone_profile_label_badge_3"><xliff:g id="LABEL">%1$s</xliff:g> 克隆 3</string>
+    <string name="clone_profile_label_badge_4"><xliff:g id="LABEL">%1$s</xliff:g> 克隆 4</string>
+    <string name="vcn_management_service">VCN 管理服务</string>
 </resources>

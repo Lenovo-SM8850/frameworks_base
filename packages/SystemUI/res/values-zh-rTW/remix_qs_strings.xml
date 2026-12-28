@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The Resurrected Remix Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="qs_network_tile_label">網路</string>
+    <string name="qs_focus_tile_label">專注</string>
+    <string name="qs_custom_corner_round">圓潤</string>
+    <string name="qs_custom_corner_sharp">方正</string>
+    <string name="qs_custom_corner_smooth">平滑</string>
+    <string name="qs_custom_corner_style">邊角樣式</string>
+    <string name="qs_custom_free_placement">自由擺放</string>
+    <string name="qs_custom_group_apps">應用程式捷徑</string>
+    <string name="qs_custom_group_connection">連線狀態</string>
+    <string name="qs_custom_group_display">顯示與亮度</string>
+    <string name="qs_custom_group_modules">模組</string>
+    <string name="qs_custom_group_permissions">權限</string>
+    <string name="qs_custom_group_tools">工具</string>
+    <string name="qs_custom_hint">輕觸設定方塊查看選項 · 按住即可移動 · 拖曳邊角調整大小</string>
+    <string name="qs_custom_network_chips">開關，依輕觸順序排列</string>
+    <string name="qs_custom_preset_origin">Origin</string>
+    <string name="qs_custom_presets">預設集</string>
+    <string name="qs_custom_reset_tiles">重設設定方塊</string>
+    <string name="qs_custom_search">搜尋設定方塊</string>
+    <string name="qs_custom_search_clear">清除搜尋</string>
+    <string name="qs_custom_search_none">沒有相符的設定方塊</string>
+    <string name="qs_custom_slider_look">外觀</string>
+    <string name="qs_custom_tab_slider">滑桿</string>
+    <string name="qs_custom_theme_origin">Origin</string>
+</resources>

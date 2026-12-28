@@ -978,6 +978,8 @@
     <string name="volume_dialog_guest_device_volume_description" msgid="9147246287155716705">"게스트 기기 볼륨"</string>
     <string name="volume_panel_enter_media_output_settings" msgid="8824244246272552669">"출력 설정 열기"</string>
     <string name="volume_panel_expanded_sliders" msgid="1885750987768506271">"볼륨 슬라이더 펼침"</string>
+    <string name="volume_panel_expand_sliders">볼륨 슬라이더 더보기</string>
+    <string name="volume_panel_collapse_sliders">볼륨 슬라이더 간략히 보기</string>
     <string name="volume_panel_collapsed_sliders" msgid="1413383759434791450">"볼륨 슬라이더 접힘"</string>
     <string name="volume_panel_hint_mute" msgid="2153922288568199077">"%s 음소거"</string>
     <string name="volume_panel_hint_unmute" msgid="4831850937582282340">"%s 음소거 해제"</string>
@@ -1114,7 +1116,7 @@
     <string name="snoozeHourOptions" msgid="2332819756222425558">"{count,plural, =1{#시간}=2{#시간}other{#시간}}"</string>
     <string name="snoozeMinuteOptions" msgid="2222082405822030979">"{count,plural, =1{#분}other{#분}}"</string>
     <string name="notification_heads_up_hide_action" msgid="6112721241465211235">"숨기기"</string>
-    <string name="notification_promoted_ongoing_long_click" msgid="3990917152060198541">"하위 메뉴 열기"</string>
+    <string name="notification_promoted_ongoing_long_click">실시간 소식 끄기 메뉴 열기</string>
     <string name="notification_system_highlight_rule_app_summary" msgid="5339566386702910253">"<xliff:g id="APP_NAME">%1$s</xliff:g>의 시간에 민감한 알림 강조 표시"</string>
     <string name="battery_detail_switch_title" msgid="6940976502957380405">"절전 모드"</string>
     <string name="keyboard_key_button_template" msgid="8005673627272051429">"<xliff:g id="NAME">%1$s</xliff:g> 버튼"</string>
@@ -2043,4 +2045,49 @@
     <string name="personal_context_feedback_message" msgid="722362607133060455">"이 추천에 관한 의견을 <xliff:g id="APP_NAME">%1$s</xliff:g>에 공유하시겠습니까?"</string>
     <string name="personal_context_feedback_send" msgid="1221592971952195234">"의견 보내기"</string>
     <string name="personal_context_feedback_dont_send" msgid="5525747135560216451">"보내지 않음"</string>
+    <string name="dynamic_island_screen_record_short">녹화</string>
+    <string name="dynamic_island_screen_record_active">녹화 중</string>
+    <string name="dynamic_island_screen_record_countdown">%1$s초 후 시작</string>
+    <string name="dynamic_island_alarm_title">다음 알람</string>
+    <string name="dynamic_island_flashlight_enabled">켜짐</string>
+    <string name="dynamic_island_flashlight_short">켜짐</string>
+    <string name="dynamic_island_open_action">열기</string>
+    <string name="dynamic_island_open_clock_action">시계 열기</string>
+    <string name="dynamic_island_stopwatch_title">스톱워치</string>
+    <string name="dynamic_island_alarm_active_title">알람</string>
+    <string name="dynamic_island_action_snooze">다시 알림</string>
+    <string name="dynamic_island_action_lap">랩</string>
+    <string name="dynamic_island_action_stop">중지</string>
+    <string name="dynamic_island_action_resume">재개</string>
+    <string name="dynamic_island_charging_title">충전 중</string>
+    <string name="dynamic_island_charging_wireless_title">무선 충전 중</string>
+    <string name="dynamic_island_charging_battery_saver">배터리 절약 모드</string>
+    <string name="dynamic_island_charging_battery_settings">배터리 설정</string>
+    <string name="dynamic_island_charging_max_current">최대 전류</string>
+    <string name="dynamic_island_charging_max_power">최대 전력</string>
+    <string name="dynamic_island_charging_max_voltage">최대 전압</string>
+    <string name="dynamic_island_charging_temperature">온도</string>
+    <string name="dynamic_island_charging_full">완충</string>
+    <string name="dynamic_island_alarm_in_minutes"><xliff:g id="minutes" example="42">%1$d</xliff:g>분 후</string>
+    <string name="dynamic_island_alarm_in_hours"><xliff:g id="hours" example="7">%1$d</xliff:g>시간 후</string>
+    <string name="dynamic_island_alarm_in_hours_minutes"><xliff:g id="hours" example="7">%1$d</xliff:g>시간 <xliff:g id="minutes" example="5">%2$d</xliff:g>분 후</string>
+    <string name="dynamic_island_alarm_in_days"><xliff:g id="days" example="2">%1$d</xliff:g>일 후</string>
+    <string name="quick_settings_screensaver_label">화면 보호기</string>
+    <string name="zen_alarm_warning_indef"><xliff:g id="when" example="at 7:00 AM">%1$s</xliff:g> 전에 방해 금지를 끄지 않으면 다음 알람 소리가 울리지 않습니다.</string>
+    <string name="camera">카메라</string>
+    <string name="clock_timer">시계/타이머</string>
+    <string name="calculator">계산기</string>
+    <string name="gallery">갤러리</string>
+    <string name="no_default_app_found">기본 %1$s 앱을 찾을 수 없습니다.</string>
+    <string name="weather_data_unavailable">날씨 정보 없음</string>
+    <string name="omnijaws_weather">OmniJaws</string>
+    <string name="quick_settings_data_label">모바일 데이터</string>
+    <string name="quick_settings_ringer_label">벨소리 모드</string>
+    <string name="torch_active">손전등 켜짐</string>
+    <string name="google_wallet">Google 월렛</string>
+    <string name="quick_settings_desktop_mode_label">데스크톱 창 모드</string>
+    <string name="notification_open_split_screen">화면 분할로 열기</string>
+    <string name="notification_open_floating">플로팅 창으로 열기</string>
+    <string name="game_gesture_lock_swipe_again">한 번 더 스와이프</string>
+    <string name="game_gesture_lock_turn_off">끄기</string>
 </resources>

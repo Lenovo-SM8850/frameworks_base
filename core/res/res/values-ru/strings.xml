@@ -802,11 +802,11 @@
     <string name="alternative_face_setup_notification_content" product="default" msgid="3384959224091897331">"Когда устройство не распознает ваш отпечаток пальца, используйте фейсконтроль. Например, это пригодится, когда палец мокрый."</string>
     <string name="alternative_face_setup_notification_content" product="desktop" msgid="8589631194028810041">"Когда устройство не распознаёт ваш отпечаток пальца (например, если палец мокрый), используйте разблокировку по лицу."</string>
     <string name="alternative_fp_setup_notification_content" msgid="7454096947415721639">"Когда устройство не распознает ваше лицо, используйте разблокировку по отпечатку пальца. Например, это пригодится при плохом освещении."</string>
-    <string name="face_recalibrate_notification_name" product="default" msgid="7311163114750748686">"Фейсконтроль"</string>
+    <string name="face_recalibrate_notification_name" product="default">Разблокировка по лицу</string>
     <string name="face_recalibrate_notification_name" product="desktop" msgid="6343244778393495390">"Разблокировка по лицу"</string>
-    <string name="face_recalibrate_notification_title" product="default" msgid="2524791952735579082">"Ошибка фейсконтроля"</string>
+    <string name="face_recalibrate_notification_title" product="default">Ошибка при разблокировке по лицу</string>
     <string name="face_recalibrate_notification_title" product="desktop" msgid="7502893130398903561">"Ошибка при разблокировке по лицу"</string>
-    <string name="face_recalibrate_notification_content" msgid="3064513770251355594">"Нажмите, чтобы удалить модель лица, а затем добавьте ее снова."</string>
+    <string name="face_recalibrate_notification_content">Нажмите, чтобы удалить модель лица, а затем добавьте её снова.</string>
     <string name="face_sensor_privacy_enabled" product="default" msgid="7407126963510598508">"Чтобы использовать фейсконтроль, разрешите "<b>"доступ к камере"</b>". Для этого перейдите в настройки и нажмите \"Конфиденциальность\"."</string>
     <string name="face_sensor_privacy_enabled" product="desktop" msgid="7690221855638766930">"Чтобы использовать разблокировку по лицу, разрешите "<b>"доступ к камере"</b>" в настройках (раздел \"Конфиденциальность\")."</string>
     <string name="fingerprint_recalibrate_notification_name" msgid="1414578431898579354">"Разблокировка по отпечатку пальца"</string>
@@ -2822,4 +2822,8 @@
     <string name="pcc_egress_reminder_action_do_not_show_again" msgid="1855877441764827510">"Больше не показывать"</string>
     <string name="cross_device_trust_title" msgid="1529536332528805913">"Доверие между устройствами"</string>
     <string name="cross_device_trust_summary" msgid="1056357265098044705">"Агент доверия для нескольких устройств"</string>
+    <string name="vcn_management_service">Служба управления VCN</string>
+    <string name="clone_profile_label_badge_2">2-й клон «<xliff:g id="LABEL">%1$s</xliff:g>»</string>
+    <string name="clone_profile_label_badge_3">3-й клон «<xliff:g id="LABEL">%1$s</xliff:g>»</string>
+    <string name="clone_profile_label_badge_4">4-й клон «<xliff:g id="LABEL">%1$s</xliff:g>»</string>
 </resources>
