@@ -7417,7 +7417,7 @@ public final class Settings {
 
         /**
          * Action performed by double tapping the status bar.
-         * DeviceKeysConstants.Action ordinal; 0 = no action.
+         * DeviceKeysConstants.Action value; 0 = no action.
          * @hide
          */
         @android.annotation.Hide
@@ -7425,7 +7425,7 @@ public final class Settings {
 
         /**
          * Action performed by triple tapping the status bar.
-         * DeviceKeysConstants.Action ordinal; 0 = no action.
+         * DeviceKeysConstants.Action value; 0 = no action.
          * @hide
          */
         @android.annotation.Hide

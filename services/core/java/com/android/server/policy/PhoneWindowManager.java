@@ -267,6 +267,7 @@ import com.android.internal.statusbar.IStatusBarService;
 import com.android.internal.tracing.winscope.protos.Windowmanagerservice.WindowManagerServicePatchProto;
 import com.android.internal.util.NamedLock;
 import com.android.internal.util.ScreenshotHelper;
+import com.android.internal.view.RotationPolicy;
 import com.android.internal.widget.LockPatternUtils;
 import com.android.server.AccessibilityManagerInternal;
 import com.android.server.DockObserverInternal;
@@ -2436,9 +2437,35 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 return isScreenOn();
             case CONTEXTUAL_SEARCH:
             case LAUNCH_APP:
+            case HOME:
+            case BACK:
+            case ALL_APPS:
+            case APP_SEARCH:
+            case CLEAR_RECENT_APPS:
+            case DESKTOP_WINDOWING:
+            case AUTO_ROTATE:
                 return isScreenOn() && !keyguardOn();
             default:
                 return !keyguardOn();
+        }
+    }
+
+    /**
+     * Whether {@code action} must not run now, not even for the callers that skip
+     * {@link #canPerformKeyAction}.
+     */
+    private boolean isKeyActionBlocked(Action action) {
+        switch (action) {
+            case HOME:
+            case BACK:
+            case ALL_APPS:
+            case APP_SEARCH:
+            case CLEAR_RECENT_APPS:
+            case DESKTOP_WINDOWING:
+            case AUTO_ROTATE:
+                return !canPerformKeyAction(action);
+            default:
+                return false;
         }
     }
 
@@ -2449,6 +2476,9 @@ public class PhoneWindowManager implements WindowManagerPolicy {
 
     private void performKeyAction(Action action, KeyEvent event, String actionSetting,
             int assistInvocationType) {
+        if (isKeyActionBlocked(action)) {
+            return;
+        }
         switch (action) {
             case NOTHING:
                 break;
@@ -2546,8 +2576,108 @@ public class PhoneWindowManager implements WindowManagerPolicy {
             case LAUNCH_APP:
                 launchAppForKeyAction(actionSetting);
                 break;
+            case HOME: {
+                if (isInLockTaskMode()) {
+                    break;
+                }
+                final int displayId = event.getDisplayId() != Display.INVALID_DISPLAY
+                        ? event.getDisplayId() : DEFAULT_DISPLAY;
+                // Post to main thread to avoid blocking input pipeline.
+                mHandler.post(() -> handleShortPressOnHome(displayId));
+                break;
+            }
+            case BACK:
+                triggerVirtualKeypress(KeyEvent.KEYCODE_BACK);
+                break;
+            case ALL_APPS:
+            case APP_SEARCH:
+                if (!isInLockTaskMode()) {
+                    mHandler.post(() -> openAppDrawer(action == Action.APP_SEARCH));
+                }
+                break;
+            case CLEAR_RECENT_APPS:
+                mHandler.post(this::clearRecentApps);
+                break;
+            case DESKTOP_WINDOWING: {
+                final int displayId = event.getDisplayId() != Display.INVALID_DISPLAY
+                        ? event.getDisplayId() : DEFAULT_DISPLAY;
+                mHandler.post(() -> toggleDesktopWindowing(displayId));
+                break;
+            }
+            case AUTO_ROTATE:
+                mHandler.post(() -> RotationPolicy.setRotationLock(mContext,
+                        !RotationPolicy.isRotationLocked(mContext),
+                        "PhoneWindowManager#AUTO_ROTATE"));
+                break;
             default:
                 break;
+        }
+    }
+
+    /** Opens the app drawer of the home app. */
+    private void openAppDrawer(boolean focusSearch) {
+        final String homePackage =
+                ActionUtils.resolveCurrentLauncherPackage(mContext, mCurrentUserId);
+        if (homePackage != null) {
+            final Intent intent = new Intent(Intent.ACTION_ALL_APPS)
+                    .setPackage(homePackage)
+                    .putExtra("com.android.launcher3.extra.FOCUS_SEARCH", focusSearch)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (mPackageManager.resolveActivityAsUser(intent, PackageManager.MATCH_DEFAULT_ONLY,
+                    mCurrentUserId) != null) {
+                startActivityAsUser(intent, UserHandle.CURRENT);
+                return;
+            }
+        }
+        launchAllAppsAction();
+    }
+
+    private boolean isInLockTaskMode() {
+        return mActivityTaskManagerInternal.getLockTaskModeState()
+                != ActivityManager.LOCK_TASK_MODE_NONE;
+    }
+
+    /** Removes the same tasks as "Clear all" in recents, which keeps locked apps. */
+    private void clearRecentApps() {
+        // Removing a pinned task would end screen pinning.
+        if (isInLockTaskMode()) {
+            return;
+        }
+        // Written by the launcher as {package/class#userId} for every app locked in recents.
+        final String lockedTasks = Settings.System.getStringForUser(mContext.getContentResolver(),
+                "com_android_systemui_recent_task_lockd_list", mCurrentUserId);
+        final String homePackage =
+                ActionUtils.resolveCurrentLauncherPackage(mContext, mCurrentUserId);
+        final List<RecentTaskInfo> tasks = ActivityTaskManager.getInstance().getRecentTasks(
+                Integer.MAX_VALUE, ActivityManager.RECENT_IGNORE_UNAVAILABLE, mCurrentUserId);
+        for (RecentTaskInfo task : tasks) {
+            final ComponentName component = task.baseIntent.getComponent();
+            if (component == null || component.getPackageName().equals(homePackage)) {
+                continue;
+            }
+            if (lockedTasks != null && lockedTasks.contains(
+                    "{" + component.getPackageName() + "/" + component.getClassName()
+                            + "#" + task.userId + "}")) {
+                continue;
+            }
+            mActivityTaskManagerInternal.removeTask(task.taskId, "clear-recent-apps");
+        }
+    }
+
+    private void toggleDesktopWindowing(int displayId) {
+        final StatusBarManagerInternal statusbar = getStatusBarManagerInternal();
+        if (statusbar == null || isInLockTaskMode()) {
+            return;
+        }
+        final List<ActivityManager.RunningTaskInfo> tasks =
+                ActivityTaskManager.getInstance().getTasks(1, false /* filterOnlyVisibleRecents */,
+                        false /* keepIntentExtra */, displayId);
+        // Floating windows are freeform tasks too, but not on a desktop.
+        if (!tasks.isEmpty() && !tasks.get(0).isFloatingWindow
+                && tasks.get(0).getWindowingMode() == WindowConfiguration.WINDOWING_MODE_FREEFORM) {
+            statusbar.moveFocusedTaskToFullscreen(displayId);
+        } else {
+            statusbar.moveFocusedTaskToDesktop(displayId);
         }
     }
 
@@ -3851,10 +3981,10 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         synchronized (mLock) {
             mStatusBarDoubleTapAction = Action.fromIntSafe(Settings.System.getIntForUser(resolver,
                     Settings.System.STATUS_BAR_DOUBLE_TAP_ACTION,
-                    Action.SLEEP.ordinal(), mCurrentUserId));
+                    Action.SLEEP.getValue(), mCurrentUserId));
             mStatusBarTripleTapAction = Action.fromIntSafe(Settings.System.getIntForUser(resolver,
                     Settings.System.STATUS_BAR_TRIPLE_TAP_ACTION,
-                    Action.NOTHING.ordinal(), mCurrentUserId));
+                    Action.NOTHING.getValue(), mCurrentUserId));
             mEndcallBehavior = Settings.System.getIntForUser(resolver,
                     Settings.System.END_BUTTON_BEHAVIOR,
                     Settings.System.END_BUTTON_BEHAVIOR_DEFAULT,
@@ -7510,6 +7640,17 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                             "Status Bar Multi Tap");
                 }
             }));
+            statusbar.setKeyActionListener((action, displayId) -> mHandler.post(() -> {
+                if (!canPerformKeyAction(action)) {
+                    return;
+                }
+                final long now = SystemClock.uptimeMillis();
+                final KeyEvent event = new KeyEvent(now, now, KeyEvent.ACTION_DOWN,
+                        KeyEvent.KEYCODE_SYSRQ, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+                        KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_TOUCHSCREEN);
+                event.setDisplayId(displayId);
+                performKeyAction(action, event, null /* actionSetting */);
+            }));
         }
 
         if (mContext.getResources().getBoolean(com.android.internal.R.bool.config_pocketModeSupported)) {
@@ -7526,13 +7667,16 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         mShakeGestures = ShakeGestureService.getInstance(mContext, new ShakeGestureService.ShakeGesturesCallbacks() {
             @Override
             public void onShake() {
-                if (mShakeGestureAction == Action.NOTHING)
+                final Action action = mShakeGestureAction;
+                if (action == Action.NOTHING || isKeyActionBlocked(action)
+                        || (action == Action.LAUNCH_APP && !canPerformKeyAction(action))) {
                     return;
+                }
                 long now = SystemClock.uptimeMillis();
                 KeyEvent event = new KeyEvent(now, now, KeyEvent.ACTION_DOWN,
                         KeyEvent.KEYCODE_SYSRQ, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
                         KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_TOUCHSCREEN);
-                performKeyAction(mShakeGestureAction, event,
+                performKeyAction(action, event,
                         LineageSettings.System.KEY_SHAKE_GESTURE_ACTION);
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, "Shake Gesture");
             }
@@ -7553,7 +7697,8 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 mHandler.post(() -> {
                     final Action action = mThreeFingersSwipeAction;
                     if (generation != mThreeFingersGestureGeneration || mThreeFingersGameSuppressed
-                            || action == null || action == Action.NOTHING) {
+                            || action == null || action == Action.NOTHING
+                            || isKeyActionBlocked(action)) {
                         return;
                     }
                     long now = SystemClock.uptimeMillis();

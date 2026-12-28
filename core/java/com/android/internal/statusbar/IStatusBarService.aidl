@@ -122,6 +122,11 @@ interface IStatusBarService
     void onNotificationFeedbackReceived(String key, in Bundle feedback);
 
     void onStatusBarMultiTap(int displayId, int tapCount);
+    /**
+     * Performs a DeviceKeysConstants.Action, given by its value, on the given display.
+     * LAUNCH_APP is ignored, as the caller has to open its app itself.
+     */
+    void performKeyAction(int action, int displayId);
     void onGlobalActionsShown();
     void onGlobalActionsHidden();
     @EnforcePermission(anyOf={"SHOW_POWER_MENU", "SHOW_POWER_MENU_PRIVILEGED"})

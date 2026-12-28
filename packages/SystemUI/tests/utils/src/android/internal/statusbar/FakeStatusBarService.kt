@@ -336,6 +336,8 @@ class FakeStatusBarService : IStatusBarService.Stub() {
 
     override fun onNotificationFeedbackReceived(key: String, feedback: Bundle) {}
 
+    override fun performKeyAction(action: Int, displayId: Int) {}
+
     override fun onGlobalActionsShown() {}
 
     override fun onGlobalActionsHidden() {}

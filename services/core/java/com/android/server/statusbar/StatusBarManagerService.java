@@ -149,6 +149,8 @@ import com.android.server.power.ShutdownThread;
 import com.android.server.uri.UriGrantsManagerInternal;
 import com.android.server.wm.ActivityTaskManagerInternal;
 
+import org.lineageos.internal.util.DeviceKeysConstants;
+
 import java.io.FileDescriptor;
 import java.io.PrintWriter;
 import java.util.ArrayList;
@@ -208,6 +210,7 @@ public class StatusBarManagerService extends IStatusBarService.Stub implements D
     private final ArrayList<DisableRecord> mDisableRecords = new ArrayList<DisableRecord>();
     private GlobalActionsProvider.GlobalActionsListener mGlobalActionListener;
     private volatile StatusBarManagerInternal.StatusBarMultiTapListener mStatusBarMultiTapListener;
+    private volatile StatusBarManagerInternal.KeyActionListener mKeyActionListener;
 
     @GuardedBy("mShowPowerMenuCallbacks")
     private final ArraySet<AndroidFuture<Integer>> mShowPowerMenuCallbacks = new ArraySet<>();
@@ -571,6 +574,11 @@ public class StatusBarManagerService extends IStatusBarService.Stub implements D
         public void setStatusBarMultiTapListener(
                 StatusBarManagerInternal.StatusBarMultiTapListener listener) {
             mStatusBarMultiTapListener = listener;
+        }
+
+        @Override
+        public void setKeyActionListener(StatusBarManagerInternal.KeyActionListener listener) {
+            mKeyActionListener = listener;
         }
 
         @Override
@@ -1868,6 +1876,27 @@ public class StatusBarManagerService extends IStatusBarService.Stub implements D
                     mStatusBarMultiTapListener;
             if (listener != null) {
                 listener.onStatusBarMultiTap(displayId, tapCount);
+            }
+        } finally {
+            Binder.restoreCallingIdentity(identity);
+        }
+    }
+
+    @Override
+    public void performKeyAction(int actionValue, int displayId) {
+        enforceStatusBarService();
+        enforceValidCallingUser();
+        final DeviceKeysConstants.Action action =
+                DeviceKeysConstants.Action.fromIntSafe(actionValue);
+        if (action == DeviceKeysConstants.Action.NOTHING
+                || action == DeviceKeysConstants.Action.LAUNCH_APP) {
+            return;
+        }
+        final long identity = Binder.clearCallingIdentity();
+        try {
+            final StatusBarManagerInternal.KeyActionListener listener = mKeyActionListener;
+            if (listener != null) {
+                listener.onPerformKeyAction(action, displayId);
             }
         } finally {
             Binder.restoreCallingIdentity(identity);

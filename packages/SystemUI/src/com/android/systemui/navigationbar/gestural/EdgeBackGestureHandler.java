@@ -643,7 +643,7 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
         mIsLongSwipeEnabled = Action.fromIntSafe(
                 LineageSettings.System.getIntForUser(mContext.getContentResolver(),
                         LineageSettings.System.KEY_EDGE_LONG_SWIPE_ACTION,
-                        Action.NOTHING.ordinal(), UserHandle.USER_CURRENT)) != Action.NOTHING;
+                        Action.NOTHING.getValue(), UserHandle.USER_CURRENT)) != Action.NOTHING;
         updateLongSwipeWidth();
 
         mEdgeHeightSetting = Settings.System.getIntForUser(mContext.getContentResolver(),

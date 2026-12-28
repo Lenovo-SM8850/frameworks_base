@@ -36,6 +36,8 @@ import com.android.internal.statusbar.LetterboxDetails;
 import com.android.internal.view.AppearanceRegion;
 import com.android.server.notification.NotificationDelegate;
 
+import org.lineageos.internal.util.DeviceKeysConstants.Action;
+
 import java.io.FileDescriptor;
 
 public interface StatusBarManagerInternal {
@@ -44,6 +46,12 @@ public interface StatusBarManagerInternal {
     }
 
     void setStatusBarMultiTapListener(StatusBarMultiTapListener listener);
+
+    interface KeyActionListener {
+        void onPerformKeyAction(Action action, int displayId);
+    }
+
+    void setKeyActionListener(KeyActionListener listener);
 
     void setNotificationDelegate(NotificationDelegate delegate);
     /** Show a screen pinning request for a specific task. */
