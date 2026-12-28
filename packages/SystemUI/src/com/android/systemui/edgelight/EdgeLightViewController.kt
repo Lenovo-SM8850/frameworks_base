@@ -234,7 +234,10 @@ class EdgeLightViewController @Inject constructor(
         COLOR_MODE_CUSTOM -> currentSettings.customColor
         COLOR_MODE_WALLPAPER -> wallpaperManager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
             ?.primaryColor?.toArgb() ?: Utils.getColorAccentDefaultColor(context)
-        COLOR_MODE_NOTIFICATION -> lastNotifColor
+        COLOR_MODE_NOTIFICATION ->
+            // Notifications are not tracked for unlocks.
+            if (currentSettings.triggerUnlockOnly) Utils.getColorAccentDefaultColor(context)
+            else lastNotifColor
         else -> Utils.getColorAccentDefaultColor(context)
     }
 
