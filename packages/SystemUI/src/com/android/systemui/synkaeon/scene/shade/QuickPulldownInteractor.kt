@@ -22,7 +22,6 @@ import com.android.compose.animation.scene.UserActionResult
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.scene.shared.model.Scenes
-import com.android.systemui.scene.ui.viewmodel.SceneContainerArea
 import com.android.systemui.shade.shared.model.ShadeMode
 import com.android.systemui.util.settings.repository.LineageSystemSettingsRepository
 import javax.inject.Inject
@@ -35,11 +34,8 @@ import lineageos.providers.LineageSettings
 
 /**
  * Quick pulldown for the scene container: a one finger swipe down on the status bar opens Quick
- * Settings directly instead of the notification shade.
- *
- * The legacy shade used a quarter of the width; the scene container splits gestures into the start
- * and end halves of the display (the same split Dual Shade uses), so the side options map to those
- * halves.
+ * Settings directly instead of the notification shade. [QuickPulldownSwipeDetector] finds the
+ * swipes that start where the setting asks for it.
  */
 @SysUISingleton
 class QuickPulldownInteractor
@@ -55,8 +51,7 @@ constructor(
             .stateIn(applicationScope, SharingStarted.Eagerly, QuickPulldownMode.Off)
 
     /**
-     * Extra user actions for the scenes the shade is pulled from while the device is unlocked
-     * ([Scenes.Gone] and the occluded scene). Only the single shade has a separate Quick Settings
+     * Extra user actions for [Scenes.Gone], where the device is unlocked. Only the single shade has a separate Quick Settings
      * scene, so the other shade modes get nothing.
      */
     fun actions(
@@ -64,17 +59,12 @@ constructor(
         mode: QuickPulldownMode,
     ): List<Pair<UserAction, UserActionResult>> {
         if (shadeMode !is ShadeMode.Single) return emptyList()
+        if (mode == QuickPulldownMode.Off) return emptyList()
         val toQs = UserActionResult(Scenes.QuickSettings)
-        val areas =
-            when (mode) {
-                QuickPulldownMode.Off -> return emptyList()
-                QuickPulldownMode.End ->
-                    listOf(SceneContainerArea.EndHalf, SceneContainerArea.TopEdgeEndHalf)
-                QuickPulldownMode.Start ->
-                    listOf(SceneContainerArea.StartHalf, SceneContainerArea.TopEdgeStartHalf)
-                QuickPulldownMode.Anywhere -> return listOf(Swipe.Down to toQs)
-            }
-        return areas.map { area -> Swipe.Down(fromSource = area) to toQs }
+        return listOf(
+            Swipe.Down(fromSource = QuickPulldownArea) to toQs,
+            Swipe.Down(fromSource = QuickPulldownArea, pointerCount = 2) to toQs,
+        )
     }
 }
 

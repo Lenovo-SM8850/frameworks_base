@@ -34,6 +34,8 @@ import com.android.systemui.classifier.Classifier
 import com.android.systemui.classifier.domain.interactor.FalsingInteractor
 import com.android.systemui.desktop.domain.interactor.DesktopInteractor
 import com.android.systemui.deviceentry.domain.interactor.DeviceUnlockedInteractor
+import com.android.systemui.synkaeon.scene.shade.QuickPulldownInteractor
+import com.android.systemui.synkaeon.scene.shade.QuickPulldownMode
 import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor
 import com.android.systemui.keyguard.shared.model.KeyguardState
 import com.android.systemui.keyguard.ui.viewmodel.LightRevealScrimViewModel
@@ -81,6 +83,7 @@ constructor(
     private val powerInteractor: PowerInteractor,
     private val onBootTransitionInteractor: OnBootTransitionInteractor,
     private val shadeModeInteractor: ShadeModeInteractor,
+    private val quickPulldownInteractor: QuickPulldownInteractor,
     private val notificationContainerInteractor: NotificationContainerInteractor,
     private val remoteInputInteractor: RemoteInputInteractor,
     private val navigationBarVisibilityInteractor: NavigationBarVisibilityInteractor,
@@ -166,6 +169,12 @@ constructor(
      */
     val useSplitEdgeGestureDetection: Boolean
         get() = shadeModeInteractor.isDualShade
+
+    /** Where a swipe down opens Quick Settings directly in the current scene. */
+    val quickPulldownMode: QuickPulldownMode
+        get() =
+            if (currentScene == Scenes.Gone) quickPulldownInteractor.mode.value
+            else QuickPulldownMode.Off
 
     /** The height of the status bar, in pixels. */
     val statusBarHeightPx: Int by

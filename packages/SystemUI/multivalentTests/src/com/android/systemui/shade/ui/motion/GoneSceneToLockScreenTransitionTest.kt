@@ -27,6 +27,7 @@ import com.android.compose.theme.PlatformTheme
 import com.android.systemui.Flags.FLAG_NOTIFICATION_SHADE_BLUR
 import com.android.systemui.SysuiTestCase
 import com.android.systemui.biometrics.authController
+import com.android.systemui.synkaeon.scene.shade.quickPulldownInteractor
 import com.android.systemui.flags.EnableSceneContainer
 import com.android.systemui.keyguard.ui.composable.LockscreenContent
 import com.android.systemui.keyguard.ui.composable.LockscreenScene
@@ -113,6 +114,7 @@ class GoneSceneToLockScreenTransitionTest : SysuiTestCase() {
                         return GoneUserActionsViewModel(
                             kosmos.shadeModeInteractor,
                             kosmos.mainResources,
+                            kosmos.quickPulldownInteractor,
                         )
                     }
                 },

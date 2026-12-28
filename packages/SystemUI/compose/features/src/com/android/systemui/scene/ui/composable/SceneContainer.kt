@@ -66,6 +66,8 @@ import com.android.internal.annotations.VisibleForTesting
 import com.android.systemui.DejankUtils
 import com.android.systemui.Flags
 import com.android.systemui.Flags.blackScreenOnSceneContainerStartFix
+import com.android.systemui.synkaeon.scene.shade.QuickPulldownMode
+import com.android.systemui.synkaeon.scene.shade.QuickPulldownSwipeDetector
 import com.android.systemui.lifecycle.rememberActivated
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.res.R
@@ -318,6 +320,7 @@ private fun InternalSceneContainer(
         rememberSwipeSourceDetector(
             statusBarHeightPx = viewModel.statusBarHeightPx,
             useSplitEdgeGesture = viewModel.useSplitEdgeGestureDetection,
+            quickPulldownMode = { viewModel.quickPulldownMode },
         )
 
     val aodOrDozing = viewModel.isAodOrDozing
@@ -491,6 +494,7 @@ private fun InternalSceneContainer(
 private fun rememberSwipeSourceDetector(
     statusBarHeightPx: Int,
     useSplitEdgeGesture: Boolean,
+    quickPulldownMode: () -> QuickPulldownMode,
 ): SwipeSourceDetector {
     val layoutDirection = LocalLayoutDirection.current
     val localResources = LocalResources.current
@@ -516,7 +520,7 @@ private fun rememberSwipeSourceDetector(
                 swapTopEdgeHalves = sidesSwapped,
             )
         } else {
-            dynamicSizeEdgeDetector
+            QuickPulldownSwipeDetector(dynamicSizeEdgeDetector, layoutDirection, quickPulldownMode)
         }
     }
 }

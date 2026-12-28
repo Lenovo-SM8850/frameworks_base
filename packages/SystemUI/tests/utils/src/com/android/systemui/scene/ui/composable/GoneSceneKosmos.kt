@@ -17,6 +17,7 @@
 package com.android.systemui.scene.ui.composable
 
 import android.content.res.mainResources
+import com.android.systemui.synkaeon.scene.shade.quickPulldownInteractor
 import com.android.systemui.keyguard.ui.composable.elements.notificationStackElementProvider
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.Kosmos.Fixture
@@ -33,7 +34,11 @@ val Kosmos.goneScene by Fixture {
         viewModelFactory =
             object : GoneUserActionsViewModel.Factory {
                 override fun create(): GoneUserActionsViewModel {
-                    return GoneUserActionsViewModel(shadeModeInteractor, mainResources)
+                    return GoneUserActionsViewModel(
+                        shadeModeInteractor,
+                        mainResources,
+                        quickPulldownInteractor,
+                    )
                 }
             },
     )

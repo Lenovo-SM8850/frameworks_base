@@ -33,6 +33,7 @@ import com.android.compose.snapshot.ObserveReadsRoot
 import com.android.compose.theme.PlatformTheme
 import com.android.systemui.SysuiTestCase
 import com.android.systemui.compose.modifiers.resIdToTestTag
+import com.android.systemui.synkaeon.scene.shade.quickPulldownInteractor
 import com.android.systemui.flags.EnableSceneContainer
 import com.android.systemui.jank.interactionJankMonitor
 import com.android.systemui.keyguard.ui.composable.elements.notificationStackElementProvider
@@ -121,6 +122,7 @@ class GoneSceneToQuickQuickSettingsSceneTest : SysuiTestCase() {
                         return GoneUserActionsViewModel(
                             kosmos.shadeModeInteractor,
                             kosmos.mainResources,
+                            kosmos.quickPulldownInteractor,
                         )
                     }
                 },

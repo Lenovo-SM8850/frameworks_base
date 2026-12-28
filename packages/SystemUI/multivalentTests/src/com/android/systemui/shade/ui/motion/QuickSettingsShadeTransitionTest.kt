@@ -33,6 +33,7 @@ import com.android.systemui.Flags
 import com.android.systemui.SysuiTestCase
 import com.android.systemui.compose.modifiers.resIdToTestTag
 import com.android.systemui.desktop.domain.interactor.enableUsingDesktopStatusBar
+import com.android.systemui.synkaeon.scene.shade.quickPulldownInteractor
 import com.android.systemui.flags.EnableSceneContainer
 import com.android.systemui.keyguard.ui.composable.elements.notificationStackElementProvider
 import com.android.systemui.lifecycle.rememberViewModel
@@ -134,6 +135,7 @@ class QuickSettingsShadeTransitionTest() : SysuiTestCase() {
                         return GoneUserActionsViewModel(
                             kosmos.shadeModeInteractor,
                             kosmos.mainResources,
+                            kosmos.quickPulldownInteractor,
                         )
                     }
                 },

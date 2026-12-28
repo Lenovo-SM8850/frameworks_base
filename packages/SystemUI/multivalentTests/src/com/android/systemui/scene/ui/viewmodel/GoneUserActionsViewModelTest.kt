@@ -30,6 +30,8 @@ import com.android.compose.animation.scene.UserActionResult
 import com.android.compose.animation.scene.UserActionResult.ShowOverlay
 import com.android.systemui.Flags.FLAG_DUAL_SHADE
 import com.android.systemui.SysuiTestCase
+import com.android.systemui.synkaeon.scene.shade.QuickPulldownArea
+import com.android.systemui.synkaeon.scene.shade.quickPulldownInteractor
 import com.android.systemui.flags.EnableSceneContainer
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.collectLastValue
@@ -46,8 +48,10 @@ import com.android.systemui.shade.domain.interactor.enableSingleShade
 import com.android.systemui.shade.domain.interactor.enableSplitShade
 import com.android.systemui.shade.domain.interactor.shadeModeInteractor
 import com.android.systemui.testKosmos
+import com.android.systemui.util.settings.repository.fakeLineageSystemSettingsRepository
 import com.google.common.truth.Expect
 import com.google.common.truth.Truth.assertThat
+import lineageos.providers.LineageSettings
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,6 +70,7 @@ class GoneUserActionsViewModelTest : SysuiTestCase() {
             GoneUserActionsViewModel(
                 shadeModeInteractor = shadeModeInteractor,
                 resources = mainResources,
+                quickPulldownInteractor = quickPulldownInteractor,
             )
         }
 
@@ -169,6 +174,23 @@ class GoneUserActionsViewModelTest : SysuiTestCase() {
 
             assertThat(userActions?.get(swipeDownFromTopWithTwoFingers()))
                 .isEqualTo(UserActionResult(Scenes.QuickSettings))
+        }
+
+    @Test
+    fun swipeDownInQuickPulldownArea_singleShade_goesToQuickSettings() =
+        kosmos.runTest {
+            underTest.activateIn(testScope)
+            val userActions by collectLastValue(underTest.actions)
+            enableSingleShade()
+            val swipe = Swipe.Down(fromSource = QuickPulldownArea)
+
+            assertThat(userActions?.get(swipe)).isNull()
+
+            fakeLineageSystemSettingsRepository.setInt(
+                LineageSettings.System.STATUS_BAR_QUICK_QS_PULLDOWN,
+                1,
+            )
+            assertThat(userActions?.get(swipe)).isEqualTo(UserActionResult(Scenes.QuickSettings))
         }
 
     @Test

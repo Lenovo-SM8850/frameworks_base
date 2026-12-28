@@ -35,6 +35,7 @@ import com.android.systemui.SysuiTestCase
 import com.android.systemui.authentication.data.repository.fakeAuthenticationRepository
 import com.android.systemui.authentication.shared.model.AuthenticationMethodModel
 import com.android.systemui.biometrics.authController
+import com.android.systemui.synkaeon.scene.shade.quickPulldownInteractor
 import com.android.systemui.flags.EnableSceneContainer
 import com.android.systemui.jank.interactionJankMonitor
 import com.android.systemui.keyguard.domain.interactor.keyguardClockInteractorWithImpl
@@ -175,6 +176,7 @@ class LockScreenToGoneSceneTransitionTest : SysuiTestCase() {
                         return GoneUserActionsViewModel(
                             kosmos.shadeModeInteractor,
                             kosmos.mainResources,
+                            kosmos.quickPulldownInteractor,
                         )
                     }
                 },

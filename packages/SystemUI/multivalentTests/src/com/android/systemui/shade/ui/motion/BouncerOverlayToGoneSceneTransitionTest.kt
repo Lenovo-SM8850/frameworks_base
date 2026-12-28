@@ -41,6 +41,7 @@ import com.android.systemui.bouncer.ui.composable.Bouncer
 import com.android.systemui.bouncer.ui.composable.BouncerSceneContainer
 import com.android.systemui.bouncer.ui.composable.bouncerOverlay
 import com.android.systemui.deviceentry.domain.interactor.deviceEntryInteractor
+import com.android.systemui.synkaeon.scene.shade.quickPulldownInteractor
 import com.android.systemui.flags.EnableSceneContainer
 import com.android.systemui.keyguard.domain.interactor.biometricUnlockInteractor
 import com.android.systemui.keyguard.shared.model.BiometricUnlockSource
@@ -136,6 +137,7 @@ class BouncerOverlayToGoneSceneTransitionTest : SysuiTestCase() {
                         return GoneUserActionsViewModel(
                             shadeModeInteractor = kosmos.shadeModeInteractor,
                             resources = kosmos.mainResources,
+                            quickPulldownInteractor = kosmos.quickPulldownInteractor,
                         )
                     }
                 },

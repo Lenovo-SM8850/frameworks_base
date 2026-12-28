@@ -16,6 +16,7 @@ import com.android.systemui.deviceentry.domain.interactor.deviceEntryInteractor
 import com.android.systemui.deviceentry.domain.interactor.deviceUnlockedInteractor
 import com.android.systemui.display.domain.interactor.focusedDisplayInteractor
 import com.android.systemui.dreams.ui.composable.dreamScene
+import com.android.systemui.synkaeon.scene.shade.quickPulldownInteractor
 import com.android.systemui.haptics.msdl.msdlPlayer
 import com.android.systemui.keyguard.domain.interactor.keyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardTransitionInteractor
@@ -196,6 +197,7 @@ val Kosmos.sceneContainerViewModelFactory by Fixture {
                 falsingInteractor = falsingInteractor,
                 powerInteractor = powerInteractor,
                 shadeModeInteractor = shadeModeInteractor,
+                quickPulldownInteractor = quickPulldownInteractor,
                 remoteInputInteractor = remoteInputInteractor,
                 navigationBarVisibilityInteractor = navigationBarVisibilityInteractor,
                 logger = sceneLogger,
