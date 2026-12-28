@@ -139,6 +139,12 @@ constructor(
     /** Whether the pattern should be visible for the currently-selected user. */
     val isPatternVisible: StateFlow<Boolean> = repository.isPatternVisible
 
+    /** Whether the pattern dots should be visible for the currently-selected user. */
+    val arePatternDotsVisible: StateFlow<Boolean> = repository.arePatternDotsVisible
+
+    /** Whether a wrong pattern should be shown as such for the currently-selected user. */
+    val isPatternErrorVisible: StateFlow<Boolean> = repository.isPatternErrorVisible
+
     private val onAuthenticationResultListeners =
         ConcurrentHashMap.newKeySet<OnAuthenticationResultListener>()
 

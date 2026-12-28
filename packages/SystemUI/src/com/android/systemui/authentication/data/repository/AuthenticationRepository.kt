@@ -96,6 +96,12 @@ interface AuthenticationRepository {
     /** Whether the pattern should be visible for the currently-selected user. */
     val isPatternVisible: StateFlow<Boolean>
 
+    /** Whether the pattern dots should be visible for the currently-selected user. */
+    val arePatternDotsVisible: StateFlow<Boolean>
+
+    /** Whether a wrong pattern should be shown as such for the currently-selected user. */
+    val isPatternErrorVisible: StateFlow<Boolean>
+
     /** The current pattern size. */
     val patternSize: StateFlow<Byte>
 
@@ -278,6 +284,12 @@ constructor(
             initialValue = true,
             getFreshValue = lockPatternUtils::isVisiblePatternEnabled,
         )
+
+    override val arePatternDotsVisible: StateFlow<Boolean> =
+        refreshingFlow(initialValue = true, getFreshValue = lockPatternUtils::isVisibleDotsEnabled)
+
+    override val isPatternErrorVisible: StateFlow<Boolean> =
+        refreshingFlow(initialValue = true, getFreshValue = lockPatternUtils::isShowErrorPath)
 
     override val isAutoConfirmFeatureEnabled: StateFlow<Boolean> =
         refreshingFlow(

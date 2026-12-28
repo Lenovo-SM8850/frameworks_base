@@ -95,6 +95,12 @@ constructor(
     /** Whether the pattern itself should be rendered visibly. */
     val isPatternVisible: Boolean by interactor.isPatternVisible.hydratedStateOf()
 
+    /** Whether the dots of the grid should be rendered. */
+    val areDotsVisible: Boolean by interactor.arePatternDotsVisible.hydratedStateOf()
+
+    /** Whether the failure animation should be shown for a wrong pattern. */
+    val isErrorVisible: Boolean by interactor.isPatternErrorVisible.hydratedStateOf()
+
     override val authenticationMethod = AuthenticationMethodModel.Pattern
 
     override val lockoutMessageId = R.string.kg_too_many_failed_pattern_attempts_dialog_message

@@ -188,6 +188,34 @@ class AuthenticationRepositoryTest : SysuiTestCase() {
         }
 
     @Test
+    fun arePatternDotsVisible() =
+        testScope.runTest {
+            whenever(lockPatternUtils.isVisibleDotsEnabled(USER_INFOS[0].id)).thenReturn(false)
+            whenever(lockPatternUtils.isVisibleDotsEnabled(USER_INFOS[1].id)).thenReturn(true)
+
+            val values by collectValues(underTest.arePatternDotsVisible)
+            assertThat(values.first()).isTrue()
+            assertThat(values.last()).isFalse()
+
+            userRepository.setSelectedUserInfo(USER_INFOS[1])
+            assertThat(values.last()).isTrue()
+        }
+
+    @Test
+    fun isPatternErrorVisible() =
+        testScope.runTest {
+            whenever(lockPatternUtils.isShowErrorPath(USER_INFOS[0].id)).thenReturn(false)
+            whenever(lockPatternUtils.isShowErrorPath(USER_INFOS[1].id)).thenReturn(true)
+
+            val values by collectValues(underTest.isPatternErrorVisible)
+            assertThat(values.first()).isTrue()
+            assertThat(values.last()).isFalse()
+
+            userRepository.setSelectedUserInfo(USER_INFOS[1])
+            assertThat(values.last()).isTrue()
+        }
+
+    @Test
     fun isPinEnhancedPrivacyEnabled() =
         testScope.runTest {
             whenever(lockPatternUtils.isPinEnhancedPrivacyEnabled(USER_INFOS[0].id))

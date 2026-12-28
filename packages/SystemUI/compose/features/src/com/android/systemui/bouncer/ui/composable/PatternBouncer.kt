@@ -209,7 +209,9 @@ fun PatternBouncer(
     // Show the failure animation if the user entered the wrong input.
     LaunchedEffect(viewModel.animateFailure) {
         if (viewModel.animateFailure) {
-            showFailureAnimation(dots = dots, scalingAnimatables = dotScalingAnimatables)
+            if (viewModel.isErrorVisible) {
+                showFailureAnimation(dots = dots, scalingAnimatables = dotScalingAnimatables)
+            }
             viewModel.onFailureAnimationShown()
         }
     }
@@ -406,6 +408,10 @@ fun PatternBouncer(
                             )
                         }
                     }
+                }
+
+                if (!viewModel.areDotsVisible) {
+                    return@let
                 }
 
                 // Draw each dot on the grid.

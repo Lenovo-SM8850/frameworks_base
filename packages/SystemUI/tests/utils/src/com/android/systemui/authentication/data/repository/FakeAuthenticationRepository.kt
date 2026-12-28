@@ -60,6 +60,10 @@ class FakeAuthenticationRepository(
     private val _isPatternVisible = MutableStateFlow(true)
     override val isPatternVisible: StateFlow<Boolean> = _isPatternVisible.asStateFlow()
 
+    override val arePatternDotsVisible = MutableStateFlow(true)
+
+    override val isPatternErrorVisible = MutableStateFlow(true)
+
     private val _patternSize = MutableStateFlow(LockPatternUtils.PATTERN_SIZE_DEFAULT)
     override val patternSize: StateFlow<Byte> = _patternSize.asStateFlow()
 

@@ -115,6 +115,12 @@ constructor(
     /** Whether the pattern should be visible for the currently-selected user. */
     val isPatternVisible: StateFlow<Boolean> = authenticationInteractor.isPatternVisible
 
+    /** Whether the pattern dots should be visible for the currently-selected user. */
+    val arePatternDotsVisible: StateFlow<Boolean> = authenticationInteractor.arePatternDotsVisible
+
+    /** Whether a wrong pattern should be shown as such for the currently-selected user. */
+    val isPatternErrorVisible: StateFlow<Boolean> = authenticationInteractor.isPatternErrorVisible
+
     /** Whether the "enhanced PIN privacy" setting is enabled for the current user. */
     val isPinEnhancedPrivacyEnabled: StateFlow<Boolean> =
         authenticationInteractor.isPinEnhancedPrivacyEnabled
