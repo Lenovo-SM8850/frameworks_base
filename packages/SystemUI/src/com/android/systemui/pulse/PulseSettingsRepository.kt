@@ -26,6 +26,7 @@ import android.os.UserHandle
 import android.os.Looper
 import android.provider.Settings
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.media.remedia.shared.flag.MediaControlsInComposeFlag
 
 import javax.inject.Inject
 
@@ -156,6 +157,8 @@ class PulseSettingsRepository @Inject constructor(
     }
 
     fun isPulseMediaEnabled(): Boolean {
+        // Only the old media player has a place for it.
+        if (MediaControlsInComposeFlag.isEnabled) return false
         if (cachedShowOnMediaPlayer == null) {
             cachedShowOnMediaPlayer = getSecureSetting(PULSE_SHOW_ON_MEDIA_PLAYER, DEFAULT_SHOW_ON_MEDIA_PLAYER)
         }
