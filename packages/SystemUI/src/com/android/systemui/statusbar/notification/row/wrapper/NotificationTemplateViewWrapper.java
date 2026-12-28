@@ -29,6 +29,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.DrawableWrapper;
 import android.graphics.drawable.Icon;
@@ -628,8 +629,15 @@ public class NotificationTemplateViewWrapper extends NotificationHeaderViewWrapp
             existingRing.setFocusRingRadius(radius);
             return existingRing;
         }
+        // Wrapping clears the bounds of the shape.
+        final Rect bounds = innerBackgroundShape.copyBounds();
         Drawable enhancedShape = FocusRingDrawable.wrap(mRow.getContext(), innerBackgroundShape);
-        backgroundWrapper.setDrawable(enhancedShape);
+        // Without focus rings in the theme the shape comes back as it is. Setting it again would
+        // give it the bounds of the wrapper, without its insets, until the next layout.
+        if (enhancedShape != innerBackgroundShape) {
+            backgroundWrapper.setDrawable(enhancedShape);
+            enhancedShape.setBounds(bounds);
+        }
         if (enhancedShape instanceof FocusRingDrawable) {
             FocusRingDrawable newFocusRing = (FocusRingDrawable) enhancedShape;
             newFocusRing.setFocusRingRadius(radius);
