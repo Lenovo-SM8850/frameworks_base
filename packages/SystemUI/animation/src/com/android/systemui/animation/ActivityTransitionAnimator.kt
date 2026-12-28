@@ -1470,6 +1470,11 @@ constructor(
             token?.let { transitionHelper.onTransitionConsumed(it) }
 
             scope.launch {
+                if (timedOut) {
+                    // The controller was already told that there is no animation.
+                    dispose()
+                    return@launch
+                }
                 if (delegate == null) {
                     val controller = createController?.invoke() ?: return@launch
                     delegate =
@@ -1690,7 +1695,8 @@ constructor(
             if (delegate != null) {
                 mainExecutor.execute { delegate.onAnimationCancelled() }
             } else {
-                Log.wtf(TAG, "onAnimationCancelled called after completion")
+                // Animation was cancelled too late and timed out already.
+                Log.i(TAG, "onAnimationCancelled called after completion")
             }
         }
 
