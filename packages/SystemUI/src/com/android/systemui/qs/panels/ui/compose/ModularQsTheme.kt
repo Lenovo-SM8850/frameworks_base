@@ -178,6 +178,8 @@ data class ModularQsLook(
     val tileClips: Boolean = false,
     /** The icons that common tiles and the sound modes have in place of their own. */
     val tileIcons: ModularTileIcons? = null,
+    /** Whether the sound mode button is off in silent mode only, not while the phone rings. */
+    val soundModeOffWhenSilent: Boolean = false,
     /** Whether the media card is a plain surface with the album art in its corner. */
     val mediaThumbnail: Boolean = false,
     /** Whether the art fills that card instead, with the icon of the app in the corner. */
@@ -296,6 +298,7 @@ private val OneUiLook =
         darkModeIcon = 35.dp,
         volumeIconFraction = 0.45f,
         tileIcons = ModularTileIcons.ONE_UI,
+        soundModeOffWhenSilent = true,
         roundSliderFill = true,
         waveProgress = true,
         mediaOutputButton = true,
