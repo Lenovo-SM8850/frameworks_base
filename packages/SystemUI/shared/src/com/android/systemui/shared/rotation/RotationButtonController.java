@@ -395,6 +395,10 @@ public class RotationButtonController {
     void setRotateSuggestionButtonState(final boolean visible, final boolean force) {
         if (mRotationButton == null) return;
 
+        // Clear any pending suggestion flag as it has either been nullified or is being shown
+        mPendingRotationSuggestion = false;
+        mUiHandler.removeCallbacks(mCancelPendingRotationProposal);
+
         // At any point the button can become invisible because an a11y service became active.
         // Similarly, a call to make the button visible may be rejected because an a11y service is
         // active. Must account for this.
@@ -406,10 +410,6 @@ public class RotationButtonController {
 
         final Drawable currentDrawable = mRotationButton.getImageDrawable();
         if (currentDrawable == null) return;
-
-        // Clear any pending suggestion flag as it has either been nullified or is being shown
-        mPendingRotationSuggestion = false;
-        mUiHandler.removeCallbacks(mCancelPendingRotationProposal);
 
         // Handle the visibility change and animation
         if (visible) { // Appear and change (cannot force)
@@ -550,6 +550,9 @@ public class RotationButtonController {
         } else {
             // If the navbar isn't shown, flag the rotate icon to be shown should the navbar become
             // visible given some time limit.
+            // Remove an earlier button now, as its timeout would end this suggestion too.
+            mUiHandler.removeCallbacks(mRemoveRotationProposal);
+            setRotateSuggestionButtonState(false /* visible */);
             mPendingRotationSuggestion = true;
             mUiHandler.removeCallbacks(mCancelPendingRotationProposal);
             mUiHandler.postDelayed(mCancelPendingRotationProposal,
