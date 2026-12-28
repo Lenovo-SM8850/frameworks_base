@@ -162,8 +162,12 @@ public class CutoutProgressController implements CoreStartable {
         registerPipelineListener();
         registerBatteryReceiver();
 
-        if (mSettings.isMusicRingEnabled() && mMusicController != null) {
-            mMusicController.start();
+        if (mMusicController != null) {
+            if (mSettings.isMusicRingEnabled()) {
+                mMusicController.start();
+            } else {
+                mMusicController.stop();
+            }
         }
     }
 
