@@ -1372,14 +1372,14 @@ fun Modifier.glassBlurRegion(
         val clipped = coordinates.boundsInWindow()
         if (clipped.isEmpty) return androidx.compose.ui.geometry.Rect.Zero
         val size = coordinates.size.toSize()
-        val origin = coordinates.positionInWindow()
-        // The far corner goes through the same transform, so a pressed (scaled) tile keeps
-        // its glass under its whole outline instead of only its unscaled size.
-        val far =
-            coordinates.localToWindow(
-                Offset(size.width, size.height)
-            )
-        if (far.x <= origin.x || far.y <= origin.y) {
+        // Everything goes from the window to the tile: positionInWindow() can keep the place the
+        // panel had before it changed its size, while boundsInWindow() and windowToLocal() follow
+        // it. This also keeps a pressed (scaled) tile's glass under its whole outline.
+        val clippedTopLeft = coordinates.windowToLocal(clipped.topLeft)
+        val clippedBottomRight = coordinates.windowToLocal(clipped.bottomRight)
+        if (
+            clippedBottomRight.x <= clippedTopLeft.x || clippedBottomRight.y <= clippedTopLeft.y
+        ) {
             return androidx.compose.ui.geometry.Rect.Zero
         }
         val windowHeight = view.rootView.height.toFloat()
@@ -1388,20 +1388,17 @@ fun Modifier.glassBlurRegion(
         // draws: rows bowing past them in the Lunaris panel switch keep their whole glass
         // instead of a cut-off pill. A carousel card clipped to a thumbnail asks for its
         // sideways clip too, or its blur covers the full card width past the carousel.
-        val left = if (clipSideways) clipped.left else origin.x
-        val top =
-            if (!clipTop || clipped.top <= 0.5f) minOf(clipped.top, origin.y) else clipped.top
-        val right = if (clipSideways) clipped.right else far.x
-        val bottom =
-            if (clipped.bottom >= windowHeight - 0.5f) {
-                maxOf(clipped.bottom, far.y)
-            } else {
-                clipped.bottom
-            }
-        val topLeft = coordinates.windowToLocal(Offset(left, top))
-        val bottomRight = coordinates.windowToLocal(Offset(right, minOf(bottom, clipBottom())))
+        val left = if (clipSideways) clippedTopLeft.x else 0f
+        val top = if (!clipTop || clipped.top <= 0.5f) 0f else clippedTopLeft.y
+        val right = if (clipSideways) clippedBottomRight.x else size.width
+        var bottom =
+            if (clipped.bottom >= windowHeight - 0.5f) size.height else clippedBottomRight.y
+        val limit = clipBottom()
+        if (limit.isFinite()) {
+            bottom = minOf(bottom, coordinates.windowToLocal(Offset(clipped.left, limit)).y)
+        }
         var shown =
-            androidx.compose.ui.geometry.Rect(topLeft, bottomRight)
+            androidx.compose.ui.geometry.Rect(left, top, right, bottom)
                 .intersect(androidx.compose.ui.geometry.Rect(Offset.Zero, size))
         clipWindow()?.let { window ->
             shown =
@@ -1414,7 +1411,7 @@ fun Modifier.glassBlurRegion(
         }
         if (shown.isEmpty) return androidx.compose.ui.geometry.Rect.Zero
         // Snap in physical pixels, including when an ancestor scales the tile.
-        val pixel = coordinates.windowToLocal(origin + Offset(1f, 1f))
+        val pixel = coordinates.windowToLocal(clipped.topLeft + Offset(1f, 1f)) - clippedTopLeft
         return shown.copy(
             left = if (shown.left <= pixel.x) 0f else shown.left,
             top = if (shown.top <= pixel.y) 0f else shown.top,
