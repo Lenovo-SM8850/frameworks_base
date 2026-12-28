@@ -1,13 +1,16 @@
 package com.android.systemui.axdynamicbar.domain
 
+import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
+import android.os.HandlerExecutor
 import android.os.UserHandle
 import android.provider.Settings
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.axdynamicbar.shared.EVENT_TYPE_IDS
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Main
+import com.android.systemui.settings.UserTracker
 import com.android.systemui.util.settings.SecureSettings
 import com.android.systemui.util.settings.SystemSettings
 import javax.inject.Inject
@@ -24,6 +27,7 @@ class AxDynamicBarSettings @Inject constructor(
     @Main private val mainHandler: Handler,
     private val secureSettings: SecureSettings,
     private val systemSettings: SystemSettings,
+    private val userTracker: UserTracker,
 ) {
     companion object {
         const val KEY_ENABLED = Settings.Secure.AX_DYNAMIC_BAR_ENABLED
@@ -138,12 +142,19 @@ class AxDynamicBarSettings @Inject constructor(
             }
         }
 
+    private val userTrackerCallback =
+        object : UserTracker.Callback {
+            override fun onUserChanged(newUser: Int, userContext: Context) {
+                refresh()
+            }
+        }
+
     private var initialized = false
 
     fun init() {
         if (initialized) return
         initialized = true
-        refresh()
+        userTracker.addCallback(userTrackerCallback, HandlerExecutor(mainHandler))
         secureSettings.registerContentObserverForUserSync(
             KEY_ENABLED,
             false,
@@ -230,11 +241,13 @@ class AxDynamicBarSettings @Inject constructor(
             settingsObserver,
             UserHandle.USER_ALL,
         )
+        refresh()
     }
 
     fun destroy() {
         if (!initialized) return
         initialized = false
+        userTracker.removeCallback(userTrackerCallback)
         secureSettings.getContentResolver().unregisterContentObserver(settingsObserver)
         systemSettings.getContentResolver().unregisterContentObserver(settingsObserver)
     }
