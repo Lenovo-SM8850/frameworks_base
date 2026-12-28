@@ -255,6 +255,13 @@ final class WifiDisplayController implements DumpUtils.Dump {
                 Slog.e(TAG, "Exception during P2P channel close: " + e.getMessage());
             } finally {
                 mWifiP2pChannel = null;
+                // WifiP2pService drops the WFD info with its last client. Set it again
+                // on the next channel.
+                if (mWfdEnabled || mWfdEnabling) {
+                    mWfdEnabled = false;
+                    mWfdEnabling = false;
+                    mWfdInfoSetOnChannelReady = true;
+                }
             }
         }
     }
