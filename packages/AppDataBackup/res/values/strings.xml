@@ -54,12 +54,12 @@
     <string name="system_game_tuning">Game Tuner</string>
     <string name="system_dolby">Dolby Atmos</string>
     <string name="system_calls_help">Call history for the current user. Voicemail recordings are excluded.</string>
-    <string name="system_messages_help">SMS and downloaded MMS, including attachments and drafts, for the device owner user. Pending MMS downloads, delivery reports, RCS, and chat app messages are excluded.</string>
+    <string name="system_messages_help">SMS and downloaded MMS of the device owner, including attachments and drafts. Pending MMS downloads, delivery reports, RCS, and chat app messages are excluded.</string>
     <string name="system_wifi_help">Saved networks and passwords supported by Android backup. Enterprise and Passpoint networks are excluded.</string>
     <string name="system_home_screen_help">Home screen layout for the current user. Apps hidden from the launcher are excluded.</string>
-    <string name="system_sandbox_help">Hidden apps, app locks, and Sandbox options. Vault files and the Sandbox lock are excluded. Use a passphrase, because the backup lists your hidden apps.</string>
+    <string name="system_sandbox_help">Hidden apps, app locks, and Sandbox options, without Vault files, the Sandbox lock, or Hide from Launcher. Use a passphrase, because the backup lists your hidden apps.</string>
     <string name="system_game_space_help">All Game Space settings, including those for each game.</string>
-    <string name="system_game_tuning_help">All Game Tuner settings, including those for each game.</string>
+    <string name="system_game_tuning_help">Presets for every game, and which games are recorded.</string>
     <string name="system_dolby_help">All Dolby Atmos settings, including those for each app.</string>
     <string name="system_retention_label">Versions to keep for this category</string>
     <string name="system_backup_title">Backing up system data</string>
@@ -69,10 +69,10 @@
     <string name="system_restore_message">Merge the saved records with the current user’s data and skip duplicates. Messages waiting to send are restored as failed messages or drafts. If you cancel, records already restored will remain.</string>
     <string name="system_wifi_restore_message">Restore saved Wi-Fi networks and passwords for the current user. Android backups may update matching saved networks; Swift imports keep existing networks. Android applies its Wi-Fi restore asynchronously. Check saved networks afterward.</string>
     <string name="system_home_screen_restore_message">Replace the current home screen layout with the saved one. The launcher keeps a copy of the current layout in its own backups.</string>
-    <string name="system_sandbox_restore_message">Replace the current hidden apps, app locks, and Sandbox options with the saved ones for installed apps. Vault files and the Sandbox lock are not included.</string>
+    <string name="system_sandbox_restore_message">Apply the saved hidden apps, app locks, and Sandbox options to installed apps. Apps not in the backup, Vault files, and the Sandbox lock stay as they are.</string>
     <string name="system_settings_restore_message">Replace the current %1$s settings with the saved ones.</string>
     <string name="library_headline">Your backups</string>
-    <string name="library_subheadline">Everything you saved, ready to restore.</string>
+    <string name="library_subheadline">Restore, verify, or delete your backups.</string>
     <string name="selection_label">READY TO BACK UP</string>
     <string name="summary_empty_count">Choose your apps</string>
     <string name="summary_empty_size">Choose the apps you want to keep.</string>
@@ -113,7 +113,7 @@
     <string name="no_apps_title">No apps to back up</string>
     <string name="no_apps_message">Apps available for backup will appear here.</string>
     <string name="no_backups_title">No backups yet</string>
-    <string name="no_backups_message">Back up your first app and it will appear here, ready whenever you need it.</string>
+    <string name="no_backups_message">Apps and system data you back up appear here.</string>
     <string name="no_results_title">No matches yet</string>
     <string name="no_results_message">Try another app name or package name.</string>
 
@@ -121,7 +121,7 @@
     <string name="section_include">What to include</string>
     <string name="comp_apk">App (APK)</string>
     <string name="comp_app_data">App data</string>
-    <string name="comp_de_data">Protected data</string>
+    <string name="comp_de_data">Pre-unlock data</string>
     <string name="comp_external">External files</string>
     <string name="select_one_component">Select at least one component.</string>
     <string name="components_helper">App permissions and settings are included automatically.</string>
@@ -152,7 +152,7 @@
     <string name="content_includes">Includes %1$s</string>
     <string name="content_apk">App (APK)</string>
     <string name="content_app_data">App data</string>
-    <string name="content_device_data">Protected data</string>
+    <string name="content_device_data">Pre-unlock data</string>
     <string name="content_external">External files</string>
     <string name="content_permissions">Permissions &amp; settings</string>
     <string name="content_encrypted">Encrypted</string>
@@ -175,7 +175,7 @@
     <string name="operation_partial">Completed with some errors: %1$s</string>
     <string name="operation_error">Could not complete the operation: %1$s</string>
     <string name="cancel_failed">Could not cancel. Please try again.</string>
-    <string name="verify_valid">Backup verified and ready to restore</string>
+    <string name="verify_valid">Backup verified</string>
     <string name="verify_failed">Backup verification failed: %1$s</string>
     <string name="delete_complete">Backup deleted</string>
     <string name="delete_failed">Could not delete this backup. Please try again.</string>
