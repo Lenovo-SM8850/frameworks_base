@@ -19,8 +19,8 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
 
 /**
  * The icon of a tile of the modular panel. A style with [ModularQsLook.tileClips] plays the clip of
- * the tile [spec] when [active] changes and rests on its ends, everything else shows what
- * [iconProvider] has.
+ * the tile [spec] when [active] changes and rests on its ends. Other tiles have the icon of
+ * [ModularQsLook.tileIcons], or what [iconProvider] has where that has none.
  */
 @Composable
 internal fun ModularTileIcon(
@@ -31,8 +31,9 @@ internal fun ModularTileIcon(
     size: @Composable () -> Dp,
     modifier: Modifier = Modifier,
 ) {
+    val look = LocalModularQsLook.current
     val drawn =
-        LocalModularQsLook.current.tileClips &&
+        look.tileClips &&
             cosTileLottie(
                 spec =
                     if (spec == "internet") {
@@ -47,8 +48,10 @@ internal fun ModularTileIcon(
                 modifier = modifier,
             )
     if (!drawn) {
+        val context = LocalContext.current
+        val styleIcon = look.tileIcons?.tile(spec, active, context.iconProvider())
         SmallTileContent(
-            iconProvider = iconProvider,
+            iconProvider = styleIcon?.let { { Icon.Resource(it, null) } } ?: iconProvider,
             color = color,
             size = size,
             modifier = modifier,

@@ -1,0 +1,17 @@
+<!--
+     SPDX-FileCopyrightText: Evolution X
+     SPDX-License-Identifier: Apache-2.0
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M4.3,8.3h15.2a2.3,2.3 0,0 1,2.3 2.3v8.2a2.3,2.3 0,0 1,-2.3 2.3h-15.2a2.3,2.3 0,0 1,-2.3 -2.3v-8.2a2.3,2.3 0,0 1,2.3 -2.3zM17.8,12.6h0a0.8,0.8 0,0 1,0.8 0.8v2.6a0.8,0.8 0,0 1,-0.8 0.8h-0a0.8,0.8 0,0 1,-0.8 -0.8v-2.6a0.8,0.8 0,0 1,0.8 -0.8z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M3.2,6.9L14.4,2.5c0.8,-0.3 1.6,0.1 1.8,0.9l0.9,3.5z" />
+</vector>

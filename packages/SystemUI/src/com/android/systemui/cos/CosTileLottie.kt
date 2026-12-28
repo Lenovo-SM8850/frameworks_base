@@ -49,7 +49,7 @@ internal object CosTileLottie {
             "bt" -> Clips(R.raw.cos_tile_bluetooth_on, R.raw.cos_tile_bluetooth_on)
             "cell" -> Clips(R.raw.cos_tile_cellular_on, R.raw.cos_tile_cellular_on)
             "airplane" -> Clips(R.raw.cos_tile_airplane_on, null)
-            "dnd" -> Clips(R.raw.cos_tile_dnd_on, R.raw.cos_tile_dnd_on)
+            "dnd", "modes_dnd" -> Clips(R.raw.cos_tile_dnd_on, R.raw.cos_tile_dnd_on)
             "location" -> Clips(R.raw.cos_tile_location_on, null)
             "rotation" -> Clips(R.raw.cos_tile_rotation_on, R.raw.cos_tile_rotation_off)
             "flashlight" -> Clips(R.raw.cos_tile_flashlight_on, null)
@@ -81,6 +81,8 @@ internal object CosTileLottie {
             R.drawable.ic_qs_no_internet_available,
             R.drawable.ic_qs_no_internet_unavailable,
             WifiIcons.WIFI_NO_NETWORK,
+            // The one in the panel editor.
+            com.android.settingslib.R.drawable.ic_wifi_3,
         ) + WifiIcons.WIFI_FULL_ICONS.asList() + WifiIcons.WIFI_NO_INTERNET_ICONS.asList()
 
     fun cached(@RawRes res: Int): LottieComposition? = compositions[res]?.getOrNull()

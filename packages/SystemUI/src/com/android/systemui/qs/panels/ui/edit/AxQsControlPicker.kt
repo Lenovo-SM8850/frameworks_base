@@ -75,10 +75,10 @@ import com.android.systemui.qs.panels.ui.compose.AxTileDefaults
 import com.android.systemui.qs.panels.ui.compose.AxTileColorsDefaults
 import com.android.systemui.qs.panels.ui.compose.LocalTileScale
 import com.android.systemui.qs.panels.ui.compose.ModularQsColors
+import com.android.systemui.qs.panels.ui.compose.ModularTileIcon
 import com.android.systemui.qs.panels.ui.compose.axQsControlShape
 import com.android.systemui.qs.panels.ui.compose.axQsGridCellWidth
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileColors
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileLabelLineBreak
 import com.android.systemui.qs.panels.ui.compose.modularSurface
@@ -611,7 +611,9 @@ fun AxQsEditTile(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        SmallTileContent(
+                        ModularTileIcon(
+                            spec = tile.tileSpec.spec,
+                            active = true,
                             iconProvider = { tile.icon },
                             color = colors.icon,
                             size = { compactIconSize },
@@ -631,6 +633,8 @@ fun AxQsEditTile(
                 }
             } else {
                 AxLargeTileContent(
+                    spec = tile.tileSpec.spec,
+                    isIconActive = true,
                     label = tile.label.text,
                     secondaryLabel = tile.appName?.text,
                     iconProvider = { tile.icon },

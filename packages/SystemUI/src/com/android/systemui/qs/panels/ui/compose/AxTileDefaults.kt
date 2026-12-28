@@ -151,8 +151,9 @@ fun AxLargeTileContent(
     textScale: () -> Float = { 1f },
     toggleClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
-    /** The tile, if its icon should play a clip when it is toggled. */
+    /** The tile, for the icon that its style may have. */
     spec: String? = null,
+    isIconActive: Boolean = tileState == STATE_ACTIVE,
 ) {
     val scale = LocalTileScale.current
     val focusBorderColor = MaterialTheme.colorScheme.secondary
@@ -192,7 +193,7 @@ fun AxLargeTileContent(
                 ) {
                     ModularTileIcon(
                         spec = spec,
-                        active = tileState == STATE_ACTIVE,
+                        active = isIconActive,
                         iconProvider = iconProvider,
                         color = colors.icon,
                         size = { LocalModularQsLook.current.pillIcon * pillScale },
@@ -254,7 +255,7 @@ fun AxLargeTileContent(
                 scale = scale,
                 toggleClick = toggleClick,
                 onLongClick = onLongClick,
-                tileState = tileState,
+                isIconActive = isIconActive,
                 modifier = Modifier.size(LocalModularQsLook.current.cardIconContainer * scale),
             )
         }
@@ -290,7 +291,7 @@ private fun AxLargeTileIcon(
     scale: Float,
     toggleClick: (() -> Unit)?,
     onLongClick: (() -> Unit)?,
-    tileState: Int = STATE_INACTIVE,
+    isIconActive: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val longPressLabel = longPressLabelMoreDetails().takeIf { onLongClick != null }
@@ -315,7 +316,7 @@ private fun AxLargeTileIcon(
     ) {
         ModularTileIcon(
             spec = spec,
-            active = tileState == STATE_ACTIVE,
+            active = isIconActive,
             iconProvider = iconProvider,
             color = colors.icon,
             size = { LocalModularQsLook.current.pillIcon * scale },
