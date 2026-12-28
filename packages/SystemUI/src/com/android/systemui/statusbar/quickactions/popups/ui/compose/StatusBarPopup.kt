@@ -95,7 +95,6 @@ import com.android.systemui.statusbar.quickactions.charging.ui.compose.ChargingP
 import com.android.systemui.statusbar.quickactions.flashlight.ui.compose.FlashlightPopup
 import com.android.systemui.statusbar.quickactions.livescore.ui.compose.LiveScorePopup
 import com.android.systemui.statusbar.quickactions.dynamicisland.media.ui.compose.LyricsCard
-import com.android.systemui.statusbar.quickactions.dynamicisland.media.ui.compose.MediaControlPopup
 import com.android.systemui.statusbar.quickactions.screenrecord.ui.compose.ScreenRecordPopup
 import com.android.systemui.statusbar.quickactions.popups.shared.model.PopupContentModel
 import com.android.systemui.statusbar.quickactions.popups.shared.model.QuickActionChipModel
@@ -863,7 +862,6 @@ internal fun IslandPopupContent(
         is PopupContentModel.Media -> {
             val model = popupContent.model
             val seekBarStyle = popupContent.seekBarStyle
-            val redesigned = popupContent.useRedesignedMedia
             val hasLyrics = !model.lyrics.isNullOrBlank() || !model.syncedLines.isNullOrEmpty()
             val openApp = rememberPopupLaunchAction(model.openApp)
             val cardClick = Modifier.clickable(
@@ -876,25 +874,13 @@ internal fun IslandPopupContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (redesigned) {
-                    RedesignedMediaPopup(
-                        model = model,
-                        seekBarStyle = seekBarStyle,
-                        modifier = cardModifier,
-                    )
-                } else {
-                    MediaControlPopup(
-                        model = model,
-                        seekBarStyle = seekBarStyle,
-                        modifier = cardModifier,
-                    )
-                }
+                RedesignedMediaPopup(
+                    model = model,
+                    seekBarStyle = seekBarStyle,
+                    modifier = cardModifier,
+                )
                 if (hasLyrics) {
-                    LyricsCard(
-                        model = model,
-                        modifier = cardModifier,
-                        useRedesignedMedia = redesigned,
-                    )
+                    LyricsCard(model = model, modifier = cardModifier)
                 }
             }
         }

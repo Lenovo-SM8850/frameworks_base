@@ -65,16 +65,15 @@ private const val UNSUNG_ALPHA = 0.45f
 fun LyricsCard(
     model: MediaControlChipModel,
     modifier: Modifier = Modifier,
-    useRedesignedMedia: Boolean = false,
 ) {
     val lyricLines = model.syncedLines.orEmpty()
     val plainLyrics = model.lyrics
     // A wider lyric panel would move the popup window each time lyrics disappear and return.
-    val maxWidth = if (useRedesignedMedia) redesignedMediaMaxWidth() else 400.dp
+    val maxWidth = redesignedMediaMaxWidth()
 
     PopupSurface(
         shape = PopupShape,
-        forceDark = useRedesignedMedia,
+        forceDark = true,
         modifier = modifier.widthIn(min = 320.dp, max = maxWidth).height(200.dp),
     ) {
         if (lyricLines.isNotEmpty()) {

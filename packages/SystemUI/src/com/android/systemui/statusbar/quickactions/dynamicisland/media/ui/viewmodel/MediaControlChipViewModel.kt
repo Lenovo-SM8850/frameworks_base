@@ -60,9 +60,8 @@ constructor(
         combine(
             mediaControlChipInteractor.mediaControlChipModel,
             mediaControlChipInteractor.mediaSeekBarStyle,
-            mediaControlChipInteractor.useRedesignedMedia,
             dismissedSession,
-        ) { model, seekBarStyle, useRedesignedMedia, dismissed ->
+        ) { model, seekBarStyle, dismissed ->
             if (dismissed != null && model != null) {
                 when {
                     model.packageName != dismissed.packageName || model.sessionToken != dismissed.token ->
@@ -76,7 +75,7 @@ constructor(
             if (dismissedSession.value != null) {
                 QuickActionChipModel.Hidden(QuickActionChipId.MediaControl)
             } else {
-                toPopupChipModel(model, seekBarStyle, useRedesignedMedia)
+                toPopupChipModel(model, seekBarStyle)
             }
         }
             .hydratedStateOf(
@@ -87,7 +86,6 @@ constructor(
         private fun toPopupChipModel(
             model: MediaControlChipModel?,
             seekBarStyle: MediaSeekBarStyle = MediaSeekBarStyle.DEFAULT,
-            useRedesignedMedia: Boolean = false,
         ): QuickActionChipModel {
         if (model == null || model.isAppVisible || model.songName.isNullOrEmpty()) {
             return QuickActionChipModel.Hidden(QuickActionChipId.MediaControl)
@@ -110,7 +108,7 @@ constructor(
             chipContent = ChipContent.Text(songTitle),
             colors = ChipColors.DynamicIsland,
             contentDescription = contentDescription,
-            popupContent = PopupContentModel.Media(model, seekBarStyle, useRedesignedMedia),
+            popupContent = PopupContentModel.Media(model, seekBarStyle),
             onDismissed = {
                 dismissedSession.value =
                     DismissedSession(model.packageName, model.sessionToken, model.isPaused)

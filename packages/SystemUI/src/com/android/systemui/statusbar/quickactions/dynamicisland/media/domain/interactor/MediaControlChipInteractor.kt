@@ -285,20 +285,6 @@ constructor(
         MediaSeekBarStyle.observe(context)
             .stateIn(backgroundScope, SharingStarted.WhileSubscribed(), MediaSeekBarStyle.DEFAULT)
 
-    val useRedesignedMedia: StateFlow<Boolean> =
-        DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled(
-                context,
-                DynamicIslandFeatureSettings.REDESIGNED_MEDIA,
-                false,
-            )
-            .stateIn(
-                backgroundScope,
-                SharingStarted.WhileSubscribed(),
-                with(DynamicIslandFeatureSettings) {
-                    context.contentResolver.readDynamicIslandFeatureEnabled(REDESIGNED_MEDIA, false)
-                },
-            )
-
     /**
      * The lyrics with the synced line playing, which the status bar shows too. The line changes at
      * its own time on the session clock, between the polls of the position.
