@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: Evolution X
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Title of a card at the end of a settings page with links to settings of other pages that are also looked for here [CHAR LIMIT=60] -->
+    <string name="settingslib_related_settings_title">Looking for something else?</string>
+</resources>
