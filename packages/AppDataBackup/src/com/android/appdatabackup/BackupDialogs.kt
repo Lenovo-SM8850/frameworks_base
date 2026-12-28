@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 fun BackupOptionsSheet(count: Int, onDismiss: () -> Unit, onConfirm: (BackupOptions) -> Unit,
     dataType: Int = AppDataBackupRestoreManager.DATA_TYPE_APP) {
     val systemData = dataType != AppDataBackupRestoreManager.DATA_TYPE_APP
+    val dataComponents = AppDataBackupRestoreManager.COMPONENT_CE_DATA or
+        AppDataBackupRestoreManager.COMPONENT_DE_DATA or AppDataBackupRestoreManager.COMPONENT_EXTERNAL
     var components by rememberSaveable { mutableIntStateOf(AppDataBackupRestoreManager.COMPONENT_APK or
         AppDataBackupRestoreManager.COMPONENT_CE_DATA or AppDataBackupRestoreManager.COMPONENT_DE_DATA or
         AppDataBackupRestoreManager.COMPONENT_EXTERNAL) }
@@ -89,15 +91,18 @@ fun BackupOptionsSheet(count: Int, onDismiss: () -> Unit, onConfirm: (BackupOpti
                     style = MaterialTheme.typography.bodySmall,
                     color = if (components == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            val hasData = components and dataComponents != 0
             if (!systemData) Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                Row(Modifier.fillMaxWidth().toggleable(value = excludeCache, role = Role.Switch,
+                Row(Modifier.fillMaxWidth().toggleable(value = excludeCache, enabled = hasData, role = Role.Switch,
                     onValueChange = { excludeCache = it }).padding(20.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                         Text(stringResource(R.string.chip_exclude_cache), style = MaterialTheme.typography.titleMediumEmphasized)
-                        Text(stringResource(R.string.exclude_cache_helper), style = MaterialTheme.typography.bodySmall)
+                        Text(if (hasData) stringResource(R.string.exclude_cache_helper)
+                            else stringResource(R.string.exclude_cache_needs_data, stringResource(R.string.comp_app_data),
+                                stringResource(R.string.comp_de_data), stringResource(R.string.comp_external)), style = MaterialTheme.typography.bodySmall)
                     }
-                    Switch(checked = excludeCache, onCheckedChange = null,
+                    Switch(checked = excludeCache, onCheckedChange = null, enabled = hasData,
                         thumbContent = if (excludeCache) { { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) } } else null)
                 }
             }
@@ -164,7 +169,7 @@ private fun PassphraseField(value: String, onValueChange: (String) -> Unit, opti
 }
 
 @Composable
-fun BackupActionDialog(record: BackupRecord, action: BackupAction, onDismiss: () -> Unit,
+fun BackupActionDialog(record: BackupRecord, action: BackupAction, enabled: Boolean, onDismiss: () -> Unit,
     onConfirm: (String?) -> Unit) {
     var passphrase by remember(record.id, action) { mutableStateOf("") }
     val needsPassphrase = record.isEncrypted && action != BackupAction.Delete
@@ -202,7 +207,7 @@ fun BackupActionDialog(record: BackupRecord, action: BackupAction, onDismiss: ()
         },
         confirmButton = {
             Button(onClick = { onConfirm(passphrase.ifEmpty { null }) },
-                enabled = !needsPassphrase || passphrase.isNotEmpty(), shapes = ButtonDefaults.shapes(),
+                enabled = enabled && (!needsPassphrase || passphrase.isNotEmpty()), shapes = ButtonDefaults.shapes(),
                 colors = if (action == BackupAction.Delete) ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)
                     else ButtonDefaults.buttonColors()) { Text(actionLabel) }

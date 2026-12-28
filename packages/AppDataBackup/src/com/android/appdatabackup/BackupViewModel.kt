@@ -13,6 +13,7 @@ import android.app.appbackup.BackupResult
 import android.app.appbackup.IBackupProgressCallback
 import android.app.appbackup.IRestoreProgressCallback
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.UserHandle
@@ -36,7 +37,11 @@ data class BackupUiState(
     val apps: List<AppBackupInfo> = emptyList(),
     val backups: List<BackupRecord> = emptyList(),
     val selected: Set<String> = emptySet(),
-    val systemTypes: Set<Int> = swiftDataTypes.toSet(),
+    val systemTypes: Set<Int> = swiftDataTypes.filter(::isAllowedForUser).toSet(),
+    /** Types whose app is turned off or not installed. */
+    val missingTypes: Set<Int> = emptySet(),
+    /** Ids of the backups that have no APK and whose app is not installed. */
+    val missingApps: Set<String> = emptySet(),
     val loadingApps: Boolean = true,
     val loadingBackups: Boolean = true,
     val appsError: Boolean = false,
@@ -48,6 +53,9 @@ data class BackupUiState(
     val busy: Boolean get() = operation != null
     val selectedBytes: Long get() = apps.filter { it.packageName in selected }
         .sumOf { it.dataSize.coerceAtLeast(0) }
+
+    fun canRestore(record: BackupRecord): Boolean =
+        record.dataType !in missingTypes && record.id !in missingApps
 }
 
 data class BackupOperation(
@@ -80,7 +88,6 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
     private var afterSandboxLock: (() -> Unit)? = null
 
     init {
-        loadSystemTypes()
         loadApps()
         loadBackups()
     }
@@ -92,23 +99,53 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
         if (!state.value.loadingBackups) loadBackups()
     }
 
+    /** Apps can be installed, removed, or turned off while this screen is in the background. */
+    fun updateAvailability() {
+        loadSystemTypes()
+        loadMissingApps()
+    }
+
     /** Asks each app on its own, so that one that is slow to start does not hold up the others. */
     private fun loadSystemTypes() {
         systemDataApps.forEach { (type, app) ->
             viewModelScope.launch {
+                var missing = false
                 val available = withContext(Dispatchers.IO) {
                     try {
-                        app.status(getApplication<Application>())?.getBoolean("available") == true
+                        val status = app.status(getApplication<Application>())
+                        missing = status == null
+                        status?.getBoolean("available") == true
                     } catch (e: Exception) {
                         Log.w(TAG, "Unable to query ${app.packageName}", e)
                         false
                     }
                 }
                 mutableState.update {
-                    it.copy(systemTypes = if (available) it.systemTypes + type else it.systemTypes - type)
+                    it.copy(systemTypes = if (available) it.systemTypes + type else it.systemTypes - type,
+                        missingTypes = if (missing) it.missingTypes + type else it.missingTypes - type)
                 }
             }
         }
+    }
+
+    private fun loadMissingApps() {
+        viewModelScope.launch {
+            val backups = state.value.backups
+            val missing = withContext(Dispatchers.IO) { findMissingApps(backups) }
+            mutableState.update { if (it.backups === backups) it.copy(missingApps = missing) else it }
+        }
+    }
+
+    private fun findMissingApps(backups: List<BackupRecord>): Set<String> = backups.filter {
+        !it.isSystemData && it.components and AppDataBackupRestoreManager.COMPONENT_APK == 0 &&
+            !isInstalled(it.packageName)
+    }.map { it.id }.toSet()
+
+    private fun isInstalled(packageName: String): Boolean = try {
+        getApplication<Application>().packageManager.getPackageInfo(packageName, 0)
+        true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
     }
 
     private fun loadApps() {
@@ -123,6 +160,7 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
                 mutableState.update {
                     it.copy(apps = apps, loadingApps = false, selected = it.selected intersect packages)
                 }
+                loadMissingApps()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Unable to load apps", e)
@@ -135,11 +173,12 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
         mutableState.update { it.copy(loadingBackups = true, backupsError = false) }
         viewModelScope.launch {
             try {
-                val backups = withContext(Dispatchers.IO) {
-                    manager.getAvailableBackups(backupDir.absolutePath)
+                val (backups, missing) = withContext(Dispatchers.IO) {
+                    val backups = manager.getAvailableBackups(backupDir.absolutePath)
                         .sortedByDescending { it.timestampMs }
+                    backups to findMissingApps(backups)
                 }
-                mutableState.update { it.copy(backups = backups, loadingBackups = false) }
+                mutableState.update { it.copy(backups = backups, missingApps = missing, loadingBackups = false) }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Unable to load backups", e)

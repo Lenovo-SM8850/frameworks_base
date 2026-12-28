@@ -127,6 +127,7 @@
     <string name="components_helper">App permissions and settings are included automatically.</string>
     <string name="chip_exclude_cache">Skip cache</string>
     <string name="exclude_cache_helper">Leave temporary files behind.</string>
+    <string name="exclude_cache_needs_data">Select %1$s, %2$s, or %3$s to use this.</string>
     <string name="section_encryption">Keep it private</string>
     <string name="passphrase_optional">Passphrase (optional)</string>
     <string name="passphrase_label">Passphrase</string>
@@ -139,6 +140,8 @@
     <string name="retention_invalid">Enter a whole number from 0 to 2147483647.</string>
     <string name="backup_location">Saved in the AppDataBackup folder on internal storage.</string>
 
+    <string name="restore_needs_app">Install %1$s to restore this backup.</string>
+    <string name="restore_needs_provider">The app for this data is turned off or not installed.</string>
     <string name="confirm_restore_title">Restore %1$s?</string>
     <string name="confirm_restore_message">This will restore the saved components, reinstalling the app if its APK is included and replacing the included app data. The app will be stopped during restore.</string>
     <string name="confirm_verify_title">Verify %1$s?</string>

@@ -241,7 +241,7 @@ fun AppBackupRow(app: AppBackupInfo, selected: Boolean, index: Int, count: Int,
 }
 
 @Composable
-fun SavedBackupCard(record: BackupRecord, enabled: Boolean, onRestore: () -> Unit,
+fun SavedBackupCard(record: BackupRecord, enabled: Boolean, restoreBlocked: String?, onRestore: () -> Unit,
     onVerify: () -> Unit, onDelete: () -> Unit, onExport: () -> Unit,
     modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -250,6 +250,11 @@ fun SavedBackupCard(record: BackupRecord, enabled: Boolean, onRestore: () -> Uni
         "${DateFormat.getMediumDateFormat(context).format(value)} · ${DateFormat.getTimeFormat(context).format(value)}"
     }
     var expanded by remember(record.id) { mutableStateOf(false) }
+    // Swift cannot restore protected data without app data.
+    val dataComponents = record.components and (AppDataBackupRestoreManager.COMPONENT_CE_DATA or
+        AppDataBackupRestoreManager.COMPONENT_DE_DATA)
+    val exportable = !record.isEncrypted && !record.isSystemData &&
+        dataComponents != AppDataBackupRestoreManager.COMPONENT_DE_DATA
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()).padding(20.dp),
@@ -285,8 +290,11 @@ fun SavedBackupCard(record: BackupRecord, enabled: Boolean, onRestore: () -> Uni
                 Text(backupContents(record), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (restoreBlocked != null) Text(restoreBlocked, style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = onRestore, enabled = enabled, shapes = ButtonDefaults.shapes()) {
+                if (isAllowedForUser(record.dataType)) FilledTonalButton(onClick = onRestore,
+                    enabled = enabled && restoreBlocked == null, shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Rounded.Restore, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.restore))
@@ -296,7 +304,7 @@ fun SavedBackupCard(record: BackupRecord, enabled: Boolean, onRestore: () -> Uni
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.verify))
                 }
-                if (!record.isEncrypted && !record.isSystemData) TextButton(onClick = onExport, enabled = enabled) {
+                if (exportable) TextButton(onClick = onExport, enabled = enabled) {
                     Text(stringResource(R.string.swift_export))
                 }
             }

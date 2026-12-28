@@ -283,6 +283,11 @@ fun BackupScreen(viewModel: BackupViewModel, onBack: () -> Unit) {
                             }
                             library -> itemsIndexed(backups, key = { _, entry -> entry.id }) { _, entry ->
                                 SavedBackupCard(entry, !state.busy,
+                                    restoreBlocked = when {
+                                        entry.dataType in state.missingTypes -> stringResource(R.string.restore_needs_provider)
+                                        entry.id in state.missingApps -> stringResource(R.string.restore_needs_app, entry.label)
+                                        else -> null
+                                    },
                                     onRestore = { chooseAction(entry, BackupAction.Restore) },
                                     onVerify = { chooseAction(entry, BackupAction.Verify) },
                                     onDelete = { chooseAction(entry, BackupAction.Delete) },
@@ -354,7 +359,8 @@ fun BackupScreen(viewModel: BackupViewModel, onBack: () -> Unit) {
         })
     }
     if (currentRecord != null && action != null && !state.busy) {
-        BackupActionDialog(currentRecord, action!!, onDismiss = { action = null; record = null },
+        BackupActionDialog(currentRecord, action!!,
+            enabled = action != BackupAction.Restore || state.canRestore(currentRecord), onDismiss = { action = null; record = null },
             onConfirm = { passphrase ->
                 when (action) {
                     BackupAction.Restore -> viewModel.restore(currentRecord, passphrase)

@@ -8,6 +8,7 @@
 package com.android.appdatabackup
 
 import android.app.appbackup.AppDataBackupRestoreManager
+import android.os.UserHandle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,6 +34,10 @@ internal val swiftDataTypes = listOf(
     AppDataBackupRestoreManager.DATA_TYPE_MESSAGES,
     AppDataBackupRestoreManager.DATA_TYPE_WIFI,
 )
+
+/** The service backs up and restores messages only for the device owner user. */
+internal fun isAllowedForUser(type: Int): Boolean =
+    type != AppDataBackupRestoreManager.DATA_TYPE_MESSAGES || UserHandle.myUserId() == UserHandle.USER_SYSTEM
 
 internal val systemDataTypes = swiftDataTypes + systemDataApps.keys
 

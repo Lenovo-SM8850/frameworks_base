@@ -28,4 +28,9 @@ class AppDataBackupActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.updateAvailability()
+    }
 }
