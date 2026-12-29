@@ -50,6 +50,7 @@ import com.android.systemui.statusbar.quickactions.flashlight.shared.model.Flash
 import com.android.systemui.statusbar.quickactions.popups.shared.model.PopupActionModel
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandAccents
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandGlassCard
+import kotlin.math.roundToInt
 
 /** Expanded flashlight card surfaced in the dynamic island. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -142,7 +143,7 @@ private fun FlashlightGlassSlider(
         onValueChange = {
             hapticsViewModel.onValueChange(it)
             isDragging = true
-            sliderLevel = it.toInt().coerceIn(valueRange)
+            sliderLevel = it.roundToInt().coerceIn(valueRange)
             model.setLevelTemporary(sliderLevel)
         },
         onValueChangeFinished = {

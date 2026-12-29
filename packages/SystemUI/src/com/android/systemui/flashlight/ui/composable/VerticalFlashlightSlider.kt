@@ -114,6 +114,7 @@ import com.android.systemui.res.R
 import java.lang.Math.toDegrees
 import kotlin.math.atan
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import platform.test.motion.compose.values.MotionTestValueKey
 import platform.test.motion.compose.values.motionTestValues
@@ -191,7 +192,7 @@ fun VerticalFlashlightSlider(
                     onValueChange = {
                         if (isEnabled) {
                             hapticsViewModel.onValueChange(it)
-                            value = it.toInt()
+                            value = it.roundToInt()
                             atEnd = value != valueRange.first
                             onValueChange(value)
                         }
