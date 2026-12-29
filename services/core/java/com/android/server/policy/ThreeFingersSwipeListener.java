@@ -30,7 +30,9 @@ import android.view.InputEvent;
 import android.view.InputEventReceiver;
 import android.view.InputMonitor;
 import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 
+import com.android.internal.annotations.VisibleForTesting;
 import com.android.server.ServiceThread;
 
 /**
@@ -46,6 +48,7 @@ public class ThreeFingersSwipeListener {
     private static final int THREE_GESTURE_STATE_DETECTED_FALSE = 2;
     private static final int THREE_GESTURE_STATE_DETECTED_TRUE = 3;
     private static final int THREE_GESTURE_STATE_NO_DETECT = 4;
+    private static final int THREE_GESTURE_STATE_SWIPING = 5;
 
     private static final int MAX_CREATE_ATTEMPTS = 5;
     private static final long CREATE_RETRY_DELAY_MS = 1000;
@@ -56,6 +59,7 @@ public class ThreeFingersSwipeListener {
     private final DisplayManager mDisplayManager;
     private final Runnable mCreateMonitorRunnable = this::createMonitor;
 
+    private final float[] mInitMotionX = new float[3];
     private final float[] mInitMotionY = new float[3];
     private final int[] mPointerIds = new int[3];
 
@@ -230,7 +234,8 @@ public class ThreeFingersSwipeListener {
         mScreenWidth = metrics.widthPixels;
     }
 
-    private void onPointerEvent(MotionEvent event) {
+    @VisibleForTesting
+    void onPointerEvent(MotionEvent event) {
         final com.android.server.wm.GameGestureLockController lock =
                 com.android.server.wm.GameGestureLockController.get();
         if (lock != null && (event.getActionMasked() == MotionEvent.ACTION_UP
@@ -247,26 +252,46 @@ public class ThreeFingersSwipeListener {
                 changeThreeGestureState(THREE_GESTURE_STATE_DETECTING);
                 for (int i = 0; i < 3; i++) {
                     mPointerIds[i] = event.getPointerId(i);
+                    mInitMotionX[i] = event.getX(i);
                     mInitMotionY[i] = event.getY(i);
                 }
             } else {
                 changeThreeGestureState(THREE_GESTURE_STATE_NO_DETECT);
             }
         }
-        if (mThreeGestureState == THREE_GESTURE_STATE_DETECTING) {
+        if (mThreeGestureState == THREE_GESTURE_STATE_DETECTING
+                || mThreeGestureState == THREE_GESTURE_STATE_SWIPING) {
             if (event.getPointerCount() != 3) {
                 changeThreeGestureState(THREE_GESTURE_STATE_DETECTED_FALSE);
                 return;
             }
             if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                final int slop = ViewConfiguration.get(mContext).getScaledTouchSlop();
                 float distance = 0.0f;
+                boolean allMovedDown = true;
                 for (int i = 0; i < 3; i++) {
                     int index = event.findPointerIndex(mPointerIds[i]);
                     if (index < 0 || index >= 3) {
                         changeThreeGestureState(THREE_GESTURE_STATE_DETECTED_FALSE);
                         return;
                     }
-                    distance += event.getY(index) - mInitMotionY[i];
+                    final float dx = Math.abs(event.getX(index) - mInitMotionX[i]);
+                    final float dy = event.getY(index) - mInitMotionY[i];
+                    distance += dy;
+                    if (mThreeGestureState == THREE_GESTURE_STATE_DETECTING) {
+                        // A finger that left the slop any other way makes this the app's gesture.
+                        if (dy < -slop || (dx > slop && dx >= dy)) {
+                            changeThreeGestureState(THREE_GESTURE_STATE_DETECTED_FALSE);
+                            return;
+                        }
+                        allMovedDown &= dy > slop;
+                    }
+                }
+                if (mThreeGestureState == THREE_GESTURE_STATE_DETECTING) {
+                    if (!allMovedDown) {
+                        return;
+                    }
+                    changeThreeGestureState(THREE_GESTURE_STATE_SWIPING);
                 }
                 if (distance >= ((float) mThreeGestureThreshold)) {
                     changeThreeGestureState(THREE_GESTURE_STATE_DETECTED_TRUE);
@@ -284,7 +309,14 @@ public class ThreeFingersSwipeListener {
             return;
         }
         mThreeGestureState = state;
-        if (state == THREE_GESTURE_STATE_DETECTING && mInputMonitor != null) {
+        if (state == THREE_GESTURE_STATE_SWIPING) {
+            pilferPointers();
+        }
+    }
+
+    @VisibleForTesting
+    void pilferPointers() {
+        if (mInputMonitor != null) {
             mInputMonitor.pilferPointers();
         }
     }
