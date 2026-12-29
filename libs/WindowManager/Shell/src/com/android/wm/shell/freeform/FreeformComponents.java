@@ -16,6 +16,8 @@
 
 package com.android.wm.shell.freeform;
 
+import android.view.Display;
+
 import com.android.wm.shell.ShellTaskOrganizer;
 import com.android.wm.shell.shared.desktopmode.DesktopState;
 import com.android.wm.shell.transition.Transitions;
@@ -47,10 +49,11 @@ public class FreeformComponents {
     }
 
     /**
-     * Freeform is enabled or we need the components to enable the app handle when desktop mode is
-     * not enabled
+     * Freeform is enabled or we need the components to enable the app handle or floating windows
+     * when desktop mode is not enabled
      */
     public static boolean requiresFreeformComponents(DesktopState desktopState) {
-        return desktopState.isFreeformEnabled() || desktopState.overridesShowAppHandle();
+        return desktopState.isFreeformEnabled() || desktopState.overridesShowAppHandle()
+                || desktopState.isFloatingWindowSupportedOnDisplay(Display.DEFAULT_DISPLAY);
     }
 }

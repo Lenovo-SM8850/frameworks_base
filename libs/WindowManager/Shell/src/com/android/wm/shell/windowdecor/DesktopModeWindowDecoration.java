@@ -173,7 +173,7 @@ public class DesktopModeWindowDecoration extends WindowDecoration<WindowDecorLin
     private final Transitions mTransitions;
     private final Choreographer mChoreographer;
     private final SyncTransactionQueue mSyncQueue;
-    private final SplitScreenController mSplitScreenController;
+    private final @Nullable SplitScreenController mSplitScreenController;
     private final WindowManagerWrapper mWindowManagerWrapper;
     private final @NonNull WindowDecorTaskResourceLoader mTaskResourceLoader;
     private final DesktopState mDesktopState;
@@ -264,7 +264,7 @@ public class DesktopModeWindowDecoration extends WindowDecoration<WindowDecorLin
             @NonNull Context userContext,
             DisplayController displayController,
             @NonNull WindowDecorTaskResourceLoader taskResourceLoader,
-            SplitScreenController splitScreenController,
+            @Nullable SplitScreenController splitScreenController,
             DesktopUserRepositories desktopUserRepositories,
             ShellTaskOrganizer taskOrganizer,
             ActivityManager.RunningTaskInfo taskInfo,
@@ -321,7 +321,7 @@ public class DesktopModeWindowDecoration extends WindowDecoration<WindowDecorLin
             @NonNull Context userContext,
             DisplayController displayController,
             @NonNull WindowDecorTaskResourceLoader taskResourceLoader,
-            SplitScreenController splitScreenController,
+            @Nullable SplitScreenController splitScreenController,
             DesktopUserRepositories desktopUserRepositories,
             ShellTaskOrganizer taskOrganizer,
             ActivityManager.RunningTaskInfo taskInfo,
@@ -1140,7 +1140,7 @@ public class DesktopModeWindowDecoration extends WindowDecoration<WindowDecorLin
             RelayoutParams relayoutParams,
             Context context,
             ActivityManager.RunningTaskInfo taskInfo,
-            SplitScreenController splitScreenController,
+            @Nullable SplitScreenController splitScreenController,
             boolean applyStartTransactionOnDraw,
             boolean shouldSetTaskVisibilityPositionAndCrop,
             boolean isStatusBarVisible,
@@ -1200,7 +1200,8 @@ public class DesktopModeWindowDecoration extends WindowDecoration<WindowDecorLin
         }
 
         relayoutParams.mIsCaptionVisible = showCaption;
-        final boolean isBottomSplit = !splitScreenController.isLeftRightSplit()
+        final boolean isBottomSplit = splitScreenController != null
+                && !splitScreenController.isLeftRightSplit()
                 && splitScreenController.getSplitPosition(taskInfo.taskId)
                 == SPLIT_POSITION_BOTTOM_OR_RIGHT;
         relayoutParams.mIsInsetSource = !shouldExcludeCaptionFromAppBounds
@@ -1612,7 +1613,8 @@ public class DesktopModeWindowDecoration extends WindowDecoration<WindowDecorLin
      */
     @Override
     public void createLayoutMenu() {
-        if (isLayoutMenuActive()) return;
+        // Only a floating window, which has no layout menu, lacks split screen.
+        if (isLayoutMenuActive() || mSplitScreenController == null) return;
         mDesktopModeUiEventLogger.log(mTaskInfo,
                 DesktopUiEventEnum.DESKTOP_WINDOW_MAXIMIZE_BUTTON_REVEAL_MENU);
         mLayoutMenu = mLayoutMenuFactory.create(mSyncQueue, mRootTaskDisplayAreaOrganizer,
@@ -1756,7 +1758,7 @@ public class DesktopModeWindowDecoration extends WindowDecoration<WindowDecorLin
                 mTaskResourceLoader,
                 mRelayoutParams.mLayoutResId,
                 mSplitScreenController,
-                mDesktopState.canEnterDesktopModeOrShowAppHandle()
+                mTaskInfo.isFloatingWindow || mDesktopState.canEnterDesktopModeOrShowAppHandle()
                         || mSplitScreenController.isTaskInSplitScreenForeground(mTaskInfo.taskId),
                 supportsMultiInstance,
                 shouldShowManageWindowsButton,

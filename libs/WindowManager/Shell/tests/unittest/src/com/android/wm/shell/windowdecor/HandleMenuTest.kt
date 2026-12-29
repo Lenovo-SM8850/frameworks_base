@@ -621,6 +621,7 @@ class HandleMenuTest : ShellTestCase() {
         layoutResId: Int? = null,
         captionY: Int = 0,
         captionXOverride: Int? = null,
+        splitScreenController: SplitScreenController? = this@HandleMenuTest.splitScreenController,
     ): HandleMenu {
         val layoutId =
             layoutResId
@@ -930,6 +931,19 @@ class HandleMenuTest : ShellTestCase() {
         whenever(splitScreenController.canEnterSplitScreen(task)).thenReturn(true)
         handleMenu.handleMenuView!!.bind(task, true)
         assertEquals(View.VISIBLE, split.visibility)
+    }
+
+    @Test fun floatingMenu_withoutSplitScreen_offersNoSplit() = runTest {
+        createTaskInfo(windowingMode = WINDOWING_MODE_FREEFORM, displayId = DEFAULT_DISPLAY)
+        mockDesktopWindowDecoration.mTaskInfo.isFloatingWindow = true
+
+        handleMenu = createAndShowHandleMenu(splitScreenController = null)
+
+        val menuView = handleMenu.handleMenuView!!
+        assertEquals(View.GONE, menuView.windowingPillView
+            .requireViewById<View>(R.id.split_screen_button).visibility)
+        assertEquals(View.GONE, menuView.rootView
+            .requireViewById<View>(R.id.split_actions_pill).visibility)
     }
 
     @Test fun splitButton_fullscreenFollowsSharedEligibility() = runTest {

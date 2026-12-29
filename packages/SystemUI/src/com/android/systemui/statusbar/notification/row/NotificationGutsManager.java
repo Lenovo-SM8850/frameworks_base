@@ -90,6 +90,7 @@ import com.android.systemui.statusbar.notification.stack.NotificationListContain
 import com.android.systemui.statusbar.policy.DeviceProvisionedController;
 import com.android.systemui.util.kotlin.JavaAdapter;
 import com.android.systemui.wmshell.BubblesManager;
+import com.android.wm.shell.shared.desktopmode.DesktopState;
 
 import java.util.Optional;
 
@@ -409,7 +410,9 @@ public class NotificationGutsManager implements NotifGutsViewManager, CoreStarta
     @VisibleForTesting
     boolean supportsFloatingWindows() {
         return ActivityTaskManager.supportsMultiWindow(mContext)
-                && com.android.window.flags.Flags.enableInteractivePictureInPicture();
+                && com.android.window.flags.Flags.enableInteractivePictureInPicture()
+                && DesktopState.getInstance(mContext)
+                        .isFloatingWindowSupportedOnDisplay(Display.DEFAULT_DISPLAY);
     }
 
     /**

@@ -470,6 +470,17 @@ class AppHeaderControllerTests : ShellTestCase() {
         verify(mockLoader).loadIfInvalid(eq(task), any())
     }
 
+    @Test
+    fun createLayoutMenu_withoutSplitScreen_opensNothing() = runTest {
+        val floating = createOpaqueAppHeaderTask().apply { isFloatingWindow = true }
+        val controller = createAppHeaderController(floating, splitScreenController = null)
+        controller.relayout(floating)
+
+        controller.createLayoutMenu()
+
+        assertFalse(controller.isLayoutMenuActive)
+    }
+
     private fun createAppHeaderController(
         taskInfo: RunningTaskInfo,
         taskResourceLoader: WindowDecorTaskResourceLoader = testTaskResourceLoader,
@@ -477,6 +488,7 @@ class AppHeaderControllerTests : ShellTestCase() {
         mainScopeImmediate: CoroutineScope = testScope,
         bgScope: CoroutineScope = testScope,
         windowDecorCaptionRepository: WindowDecorCaptionRepository = mock(),
+        splitScreenController: SplitScreenController? = mockSplitScreenController,
     ) =
         AppHeaderController(
             taskInfo = taskInfo,
@@ -485,7 +497,7 @@ class AppHeaderControllerTests : ShellTestCase() {
             transitions = mockTransitions,
             displayController = mockDisplayController,
             taskResourceLoader = taskResourceLoader,
-            splitScreenController = mockSplitScreenController,
+            splitScreenController = splitScreenController,
             desktopUserRepositories = userRepositories,
             taskOrganizer = mockTaskOrganizer,
             taskSurface = taskSurface,

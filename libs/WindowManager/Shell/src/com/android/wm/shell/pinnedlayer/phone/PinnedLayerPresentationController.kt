@@ -291,6 +291,7 @@ class PinnedLayerPresentationController(
     /** Cold and reused app geometry for a Shell-owned floating launch. */
     fun calculateAppEntry(component: android.content.ComponentName, userId: Int, displayId: Int,
         info: android.content.pm.ActivityInfo, existing: TaskInfo?, x: Int, y: Int): EntryDestination? {
+        if (!desktopState.isFloatingWindowSupportedOnDisplay(displayId)) return null
         val details = getDisplayDetails(displayId) ?: return null
         val stable = details.stableBounds()
         if (stable.isEmpty) return null
@@ -469,7 +470,7 @@ class PinnedLayerPresentationController(
             (mode == WindowConfiguration.WINDOWING_MODE_FREEFORM ||
                 mode == WindowConfiguration.WINDOWING_MODE_FULLSCREEN ||
                 mode == WindowConfiguration.WINDOWING_MODE_MULTI_WINDOW) &&
-            desktopState.isDesktopModeSupportedOnDisplay(task.displayId)
+            desktopState.isFloatingWindowSupportedOnDisplay(task.displayId)
     }
 
     /**

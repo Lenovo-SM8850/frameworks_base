@@ -129,7 +129,7 @@ constructor(
     private val userContext: Context,
     private val displayController: DisplayController,
     private val taskResourceLoader: WindowDecorTaskResourceLoader,
-    private val splitScreenController: SplitScreenController,
+    private val splitScreenController: SplitScreenController?,
     private val desktopUserRepositories: DesktopUserRepositories,
     private val taskOrganizer: ShellTaskOrganizer,
     @ShellMainThread private val handler: Handler,
@@ -532,13 +532,13 @@ constructor(
      */
     private fun shouldUseFullscreenHeader(
         targetTaskInfo: RunningTaskInfo,
-        splitScreenController: SplitScreenController,
+        splitScreenController: SplitScreenController?,
     ): Boolean =
         if (DesktopExperienceFlags.ENABLE_FULLSCREEN_WINDOW_CONTROLS.isTrue()) {
             val isFullscreenOrInSplitScreen =
                 targetTaskInfo.isFullscreen ||
                     (Flags.enableSplitscreenFullscreenHeader() &&
-                        splitScreenController.isTaskInSplitScreen(targetTaskInfo.taskId))
+                        splitScreenController?.isTaskInSplitScreen(targetTaskInfo.taskId) == true)
             isFullscreenOrInSplitScreen &&
                 rootTaskDisplayAreaOrganizer.isDisplayDesktopFirst(targetTaskInfo.displayId)
         } else {
@@ -547,7 +547,7 @@ constructor(
 
     @VisibleForTesting
     fun getRelayoutParams(
-        splitScreenController: SplitScreenController,
+        splitScreenController: SplitScreenController?,
         applyStartTransactionOnDraw: Boolean,
         shouldSetTaskVisibilityPositionAndCrop: Boolean,
         hasGlobalFocus: Boolean,
@@ -588,7 +588,8 @@ constructor(
         val asyncViewHost = isAppHandle || isFullscreenHeader
 
         val isBottomSplit =
-            !splitScreenController.isLeftRightSplit &&
+            splitScreenController != null &&
+                !splitScreenController.isLeftRightSplit &&
                 (splitScreenController.getSplitPosition(taskInfo.taskId) ==
                     SPLIT_POSITION_BOTTOM_OR_RIGHT)
         val isInsetSource =
@@ -871,7 +872,8 @@ constructor(
             return false
         }
         val inImmersiveSplit =
-            splitScreenController.isTaskInAppHandleImmersiveSplitScreen(taskInfo.taskId) &&
+            splitScreenController != null &&
+                splitScreenController.isTaskInAppHandleImmersiveSplitScreen(taskInfo.taskId) &&
                 (isStatusBarVisible || splitScreenController.isDividerMoving)
         val inSplitPortrait =
             shouldHideAppHandleInSplitPortrait(
@@ -1349,7 +1351,7 @@ constructor(
                     transitions,
                     displayController,
                     taskResourceLoader,
-                    splitScreenController,
+                    requireNotNull(splitScreenController) { "Only a floating window has no split" },
                     taskOrganizer,
                     taskSurface,
                     checkNotNull(decorationContainerSurface) {
@@ -1410,7 +1412,10 @@ constructor(
                     userContext = userContext,
                     displayController = displayController,
                     taskResourceLoader = taskResourceLoader,
-                    splitScreenController = splitScreenController,
+                    splitScreenController =
+                        requireNotNull(splitScreenController) {
+                            "Only a floating window has no split"
+                        },
                     desktopUserRepositories = desktopUserRepositories,
                     transitions = transitions,
                     taskSurface = taskSurface,

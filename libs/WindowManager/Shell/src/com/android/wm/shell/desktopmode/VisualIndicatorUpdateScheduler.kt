@@ -26,6 +26,7 @@ import com.android.wm.shell.common.DisplayController
 import com.android.wm.shell.desktopmode.DesktopModeVisualIndicator.IndicatorType
 import com.android.wm.shell.shared.annotations.ShellBackgroundThread
 import com.android.wm.shell.shared.annotations.ShellMainThread
+import com.android.wm.shell.shared.desktopmode.DesktopState
 import com.android.wm.shell.sysui.ShellInit
 import kotlin.math.abs
 import kotlin.math.max
@@ -50,6 +51,7 @@ class VisualIndicatorUpdateScheduler(
     @ShellMainThread private val mainDispatcher: CoroutineDispatcher,
     @ShellBackgroundThread private val bgScope: CoroutineScope,
     private val displayController: DisplayController,
+    desktopState: DesktopState,
 ) {
     private var updateJob: Job? = null
     private val previousBounds = Rect()
@@ -64,7 +66,9 @@ class VisualIndicatorUpdateScheduler(
         }
 
     init {
-        shellInit.addInitCallback({ onInit() }, this)
+        if (desktopState.canEnterDesktopModeOrShowAppHandle) {
+            shellInit.addInitCallback({ onInit() }, this)
+        }
     }
 
     private fun onInit() {

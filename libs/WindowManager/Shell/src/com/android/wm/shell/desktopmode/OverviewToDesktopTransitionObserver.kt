@@ -19,6 +19,7 @@ package com.android.wm.shell.desktopmode
 import android.os.IBinder
 import android.os.RemoteException
 import android.util.Slog
+import com.android.wm.shell.shared.desktopmode.DesktopState
 import com.android.wm.shell.sysui.ShellInit
 import com.android.wm.shell.transition.Transitions
 
@@ -30,6 +31,7 @@ import com.android.wm.shell.transition.Transitions
 class OverviewToDesktopTransitionObserver(
     private val transitions: Transitions,
     shellInit: ShellInit,
+    desktopState: DesktopState,
 ) : Transitions.TransitionObserver {
 
     private val transitionToMoveToDesktop =
@@ -43,7 +45,9 @@ class OverviewToDesktopTransitionObserver(
     private val transitionToMoveToDesk = mutableMapOf<IBinder, MutableList<PendingMoveToDesk>>()
 
     init {
-        shellInit.addInitCallback(::onInit, this)
+        if (desktopState.canEnterDesktopModeOrShowAppHandle) {
+            shellInit.addInitCallback(::onInit, this)
+        }
     }
 
     fun onInit() {

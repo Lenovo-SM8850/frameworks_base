@@ -34,6 +34,7 @@ import com.android.wm.shell.common.DisplayController
 import com.android.wm.shell.common.MultiDisplayDragMoveIndicatorController
 import com.android.wm.shell.common.ShellExecutor
 import com.android.wm.shell.common.TaskStackListenerImpl
+import com.android.wm.shell.dagger.DynamicOverride
 import com.android.wm.shell.dagger.WMShellBaseModule
 import com.android.wm.shell.dagger.WMSingleton
 import com.android.wm.shell.desktopmode.DesktopTasksController
@@ -91,6 +92,8 @@ object PinnedLayerModule {
         desktopTasksController: Optional<DesktopTasksController>,
         desktopUserRepositories: Optional<DesktopUserRepositories>,
         deskExitPolicy: Optional<DeskExitPolicy>,
+        desktopState: DesktopState,
+        @DynamicOverride floatingTasksController: Lazy<DesktopTasksController>,
     ): Optional<PinnedLayerHandler> {
         if (PinnedLayerFlags.isPinnedLayerEnabled()) {
             pinnedLayerController.get().configureVisibility(
@@ -178,7 +181,13 @@ object PinnedLayerModule {
                     pinnedLayerUiState = pinnedLayerUiState.get(),
                     normalLayerController = normalAppLayerController.get(),
                     desktopUserRepositories = desktopUserRepositories.orElse(null),
-                    desktopTasksController = desktopTasksController.orElse(null),
+                    desktopTasksController =
+                        desktopTasksController.orElse(null)
+                            ?: floatingTasksController
+                                .takeIf {
+                                    desktopState.isFloatingWindowSupportedOnDisplay(DEFAULT_DISPLAY)
+                                }
+                                ?.get(),
                     deskExitPolicy = deskExitPolicy.orElse(null),
                 )
             )

@@ -796,6 +796,16 @@ class PinnedLayerControllerTest : ShellTestCase() {
     }
 
     @Test
+    fun pinTask_withoutDesktopMode_acceptsUserButNotAppRequest() {
+        desktopState.overrideDesktopModeSupportPerDisplay[DEFAULT_DISPLAY] = false
+        desktopState.floatingWindowSupported = true
+        val task = setupTask()
+
+        assertTrue(pinnedLayerController.pinTask(mock(), task, mock()) == null)
+        assertNotNull(pinnedLayerController.pinTask(mock(), task, null))
+    }
+
+    @Test
     fun onDisplayDisconnect_taskOnDifferentDisplay_returnsNull() {
         setupDisplay(displayId = DISPLAY_1, isDesktopModeSupported = true)
         val task = setupTask(displayId = DEFAULT_DISPLAY)

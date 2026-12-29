@@ -317,6 +317,64 @@ class CaptionVisibilityHelperTests : ShellTestCase() {
         assertFalse(shouldCreateCaption)
     }
 
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_PROJECTED_DISPLAY_DESKTOP_MODE)
+    fun shouldCreateCaption_floatingTaskOnPhone_returnsTrue() {
+        setUpPhone()
+        val task = createFloatingTask()
+
+        assertTrue(
+            captionVisibilityHelper.shouldCreateCaption(task, DEFAULT_KEYGUARD_VIS_AND_OCCLUDED)
+        )
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_PROJECTED_DISPLAY_DESKTOP_MODE)
+    fun shouldCreateCaption_fullscreenTaskOnPhone_returnsFalse() {
+        setUpPhone()
+        val task =
+            createFullscreenTaskWithBaseActivity(displayId = DEFAULT_DISPLAY_ID, isVisible = true)
+
+        assertFalse(
+            captionVisibilityHelper.shouldCreateCaption(task, DEFAULT_KEYGUARD_VIS_AND_OCCLUDED)
+        )
+    }
+
+    @Test
+    @DisableFlags(Flags.FLAG_ENABLE_PROJECTED_DISPLAY_DESKTOP_MODE)
+    fun shouldCreateCaption_fullscreenTaskOnPhone_withoutProjectedMode_returnsFalse() {
+        setUpPhone()
+        val task =
+            createFullscreenTaskWithBaseActivity(displayId = DEFAULT_DISPLAY_ID, isVisible = true)
+
+        assertFalse(
+            captionVisibilityHelper.shouldCreateCaption(task, DEFAULT_KEYGUARD_VIS_AND_OCCLUDED)
+        )
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_PROJECTED_DISPLAY_DESKTOP_MODE)
+    fun shouldCreateCaption_floatingTaskOnPhoneWithoutDesktopSupport_returnsFalse() {
+        setUpPhone()
+        desktopState.canEnterDesktopMode = false
+        val task = createFloatingTask()
+
+        assertFalse(
+            captionVisibilityHelper.shouldCreateCaption(task, DEFAULT_KEYGUARD_VIS_AND_OCCLUDED)
+        )
+    }
+
+    private fun setUpPhone() {
+        whenever(mockDisplay.minSizeDimensionDp).thenReturn(360f)
+        desktopState.overrideDesktopModeSupportPerDisplay[DEFAULT_DISPLAY_ID] = false
+    }
+
+    private fun createFloatingTask() =
+        createFreeformTask(DEFAULT_DISPLAY_ID).apply {
+            isVisible = true
+            isFloatingWindow = true
+        }
+
     companion object {
         private const val DEFAULT_DISPLAY_ID: Int = 0
         private const val DEFAULT_KEYGUARD_VIS_AND_OCCLUDED = false

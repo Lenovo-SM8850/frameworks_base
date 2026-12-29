@@ -1377,6 +1377,24 @@ public class DesktopModeWindowDecorationTests extends ShellTestCase {
     }
 
     @Test
+    public void createHandleMenu_floatingWithoutDesktopMode_showsWindowingPill() {
+        mDesktopState.setCanEnterDesktopMode(false);
+        mDesktopState.setFloatingWindowSupported(true);
+        final ActivityManager.RunningTaskInfo taskInfo = createTaskInfo(true /* visible */);
+        taskInfo.configuration.windowConfiguration.setWindowingMode(WINDOWING_MODE_FREEFORM);
+        taskInfo.isFloatingWindow = true;
+        final DesktopModeWindowDecoration decor = createWindowDecoration(taskInfo,
+                true /* relayout */);
+
+        createHandleMenu(decor);
+
+        verify(mMockHandleMenuFactory).create(any(), any(), any(), any(), any(), any(), anyInt(),
+                any(), eq(true) /* shouldShowWindowingPill */, anyBoolean(), anyBoolean(),
+                anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), any(), any(), any(),
+                anyInt(), anyInt(), anyInt(), anyInt(), any(), any());
+    }
+
+    @Test
     public void capturedLink_CapturedLinkUsedIfValidAndWebUriUnavailable() {
         final ActivityManager.RunningTaskInfo taskInfo = createTaskInfo(true /* visible */);
         final DesktopModeWindowDecoration decor = createWindowDecoration(

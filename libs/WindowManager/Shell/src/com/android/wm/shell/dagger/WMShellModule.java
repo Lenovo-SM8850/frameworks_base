@@ -29,6 +29,7 @@ import android.hardware.input.InputManager;
 import android.os.Handler;
 import android.os.UserManager;
 import android.view.Choreographer;
+import android.view.Display;
 import android.view.IWindowManager;
 import android.view.SurfaceControl;
 import android.view.WindowManager;
@@ -38,6 +39,7 @@ import android.window.TaskSnapshotManager;
 
 import androidx.annotation.OptIn;
 
+import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.jank.InteractionJankMonitor;
 import com.android.internal.logging.UiEventLogger;
 import com.android.internal.policy.DesktopModeCompatPolicy;
@@ -239,6 +241,7 @@ import com.android.wm.shell.unfold.qualifier.UnfoldShellTransition;
 import com.android.wm.shell.unfold.qualifier.UnfoldTransition;
 import com.android.wm.shell.windowdecor.CaptionWindowDecorViewModel;
 import com.android.wm.shell.windowdecor.DesktopModeWindowDecorViewModel;
+import com.android.wm.shell.windowdecor.FloatingRoutingWindowDecorViewModel;
 import com.android.wm.shell.windowdecor.WindowDecorViewModel;
 import com.android.wm.shell.windowdecor.additionalviewcontainer.AdditionalSystemViewContainer;
 import com.android.wm.shell.windowdecor.caption.apphandle.AppHandleNotifier;
@@ -268,9 +271,13 @@ import kotlinx.coroutines.CoroutineScope;
 import kotlinx.coroutines.ExperimentalCoroutinesApi;
 import kotlinx.coroutines.MainCoroutineDispatcher;
 
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+
+import javax.inject.Qualifier;
 
 /**
  * Provides dependencies from {@link com.android.wm.shell}, these dependencies are only accessible
@@ -297,6 +304,14 @@ public abstract class WMShellModule {
     // Window decoration
     //
 
+    /**
+     * The {@link DesktopModeWindowDecorViewModel} that is also present when it only decorates
+     * floating windows. Whoever takes its presence for desktop mode must use the unqualified one.
+     */
+    @Qualifier
+    @Retention(RetentionPolicy.RUNTIME)
+    public @interface FloatingWindowDecor {}
+
     @WMSingleton
     @Provides
     static WindowDecorViewModel provideWindowDecorViewModel(
@@ -317,11 +332,15 @@ public abstract class WMShellModule {
             Optional<DesktopModeWindowDecorViewModel> desktopModeWindowDecorViewModel,
             DesktopState desktopState,
             DesktopConfig desktopConfig,
-            InteractionJankMonitor interactionJankMonitor) {
+            InteractionJankMonitor interactionJankMonitor,
+            @FloatingWindowDecor Optional<DesktopModeWindowDecorViewModel>
+                    floatingWindowDecorViewModel,
+            @DynamicOverride Lazy<DesktopTasksController> desktopTasksController,
+            TransactionSupplier transactionSupplier) {
         if (desktopModeWindowDecorViewModel.isPresent()) {
             return desktopModeWindowDecorViewModel.get();
         }
-        return new CaptionWindowDecorViewModel(
+        final CaptionWindowDecorViewModel captionViewModel = new CaptionWindowDecorViewModel(
                 context,
                 mainHandler,
                 mainExecutor,
@@ -339,6 +358,18 @@ public abstract class WMShellModule {
                 desktopState,
                 desktopConfig,
                 interactionJankMonitor);
+        if (floatingWindowDecorViewModel.isEmpty()) {
+            return captionViewModel;
+        }
+        return new FloatingRoutingWindowDecorViewModel(
+                floatingWindowDecorViewModel.get(),
+                captionViewModel,
+                desktopTasksController.get(),
+                taskOrganizer,
+                transitions,
+                mainExecutor,
+                shellInit,
+                transactionSupplier);
     }
 
     @WMSingleton
@@ -924,7 +955,7 @@ public abstract class WMShellModule {
             @ShellMainThread CoroutineScope mainScope,
             @ShellMainThreadImmediate CoroutineScope mainScopeImmediate,
             @ShellMainThread Handler mainHandler,
-            @ShellDesktopThread ShellExecutor desktopExecutor,
+            @ShellDesktopThread Lazy<ShellExecutor> desktopExecutor,
             Optional<DesktopTasksLimiter> desktopTasksLimiter,
             Optional<RecentTasksController> recentTasksController,
             InteractionJankMonitor interactionJankMonitor,
@@ -981,7 +1012,7 @@ public abstract class WMShellModule {
                 transitions,
                 keyguardManager,
                 returnToDragStartAnimator,
-                desktopMixedTransitionHandler.get(),
+                desktopMixedTransitionHandler,
                 enterDesktopTransitionHandler,
                 moveTaskFromDeskToDeskTransitionHandler,
                 exitDesktopTransitionHandler,
@@ -1012,7 +1043,7 @@ public abstract class WMShellModule {
                 bubbleFeatureConfig,
                 overviewToDesktopTransitionObserver,
                 desksOrganizer,
-                desksTransitionObserver.get(),
+                desksTransitionObserver,
                 userProfileContexts,
                 desktopModeCompatPolicy,
                 windowDragTransitionHandler,
@@ -1031,7 +1062,7 @@ public abstract class WMShellModule {
                 recentsTransitionStateTracker,
                 desksController,
                 deskExitPolicy,
-                desktopTasksTransitionObserver.get(),
+                desktopTasksTransitionObserver,
                 snapController,
                 desktopRemoteListener,
                 desktopHomeScreenPeekController,
@@ -1042,7 +1073,7 @@ public abstract class WMShellModule {
                 pinnedLayerController,
                 taskExemptionChangeHandler,
                 activityTaskManager,
-                fullscreenHideAndRemoveTransitionHandler.get());
+                fullscreenHideAndRemoveTransitionHandler);
     }
 
     @WMSingleton
@@ -1498,6 +1529,23 @@ public abstract class WMShellModule {
     @WMSingleton
     @Provides
     static Optional<DesktopModeWindowDecorViewModel> provideDesktopModeWindowDecorViewModel(
+            DesktopState desktopState,
+            @FloatingWindowDecor Optional<DesktopModeWindowDecorViewModel>
+                    floatingWindowDecorViewModel) {
+        return desktopState.canEnterDesktopModeOrShowAppHandle()
+                ? floatingWindowDecorViewModel : Optional.empty();
+    }
+
+    @VisibleForTesting
+    static boolean requiresDesktopModeWindowDecorViewModel(DesktopState desktopState) {
+        return desktopState.canEnterDesktopModeOrShowAppHandle()
+                || desktopState.isFloatingWindowSupportedOnDisplay(Display.DEFAULT_DISPLAY);
+    }
+
+    @WMSingleton
+    @Provides
+    @FloatingWindowDecor
+    static Optional<DesktopModeWindowDecorViewModel> provideFloatingWindowDecorViewModel(
             Context context,
             @ShellMainThread ShellExecutor shellExecutor,
             @ShellMainThread Handler mainHandler,
@@ -1556,9 +1604,10 @@ public abstract class WMShellModule {
             DecorThemeUtil.Factory decorThemeUtilFactory,
             Optional<BubbleController> bubbleController,
             BubbleFeatureConfig bubbleFeatureConfig,
-            Optional<DesktopFirstListenerManager> desktopFirstListenerManager
+            Optional<DesktopFirstListenerManager> desktopFirstListenerManager,
+            @DynamicOverride Lazy<DesktopTasksController> floatingTasksController
     ) {
-        if (!shelldesktopState.canEnterDesktopModeOrShowAppHandle()) {
+        if (!requiresDesktopModeWindowDecorViewModel(shelldesktopState)) {
             return Optional.empty();
         }
         return Optional.of(new DesktopModeWindowDecorViewModel(context, shellExecutor, mainHandler,
@@ -1566,7 +1615,8 @@ public abstract class WMShellModule {
                 bgExecutor, shellInit, shellCommandHandler, windowManager,
                 taskOrganizer, desktopUserRepositories, displayController, shellController,
                 appHandleNotifier,
-                displayInsetsController, syncQueue, transitions, desktopTasksController,
+                displayInsetsController, syncQueue, transitions,
+                desktopTasksController.or(() -> Optional.of(floatingTasksController.get())),
                 desktopTransitionPlanner,
                 desktopImmersiveController,
                 rootTaskDisplayAreaOrganizer, interactionJankMonitor, genericLinksParser,
@@ -2347,9 +2397,10 @@ public abstract class WMShellModule {
             ShellInit shellInit,
             @ShellMainThread MainCoroutineDispatcher mainDispatcher,
             @ShellBackgroundThread CoroutineScope bgScope,
-            DisplayController displayController) {
+            DisplayController displayController,
+            DesktopState desktopState) {
         return new VisualIndicatorUpdateScheduler(shellInit, mainDispatcher, bgScope,
-                displayController);
+                displayController, desktopState);
     }
 
     @WMSingleton
@@ -2553,8 +2604,8 @@ public abstract class WMShellModule {
     @WMSingleton
     @Provides
     static OverviewToDesktopTransitionObserver provideOverviewToDesktopTransitionObserver(
-            Transitions transitions, ShellInit shellInit) {
-        return new OverviewToDesktopTransitionObserver(transitions, shellInit);
+            Transitions transitions, ShellInit shellInit, DesktopState desktopState) {
+        return new OverviewToDesktopTransitionObserver(transitions, shellInit, desktopState);
     }
 
     @WMSingleton

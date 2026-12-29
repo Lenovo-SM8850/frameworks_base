@@ -29,6 +29,7 @@ import com.android.wm.shell.ShellTestCase
 import com.android.wm.shell.TestShellExecutor
 import com.android.wm.shell.common.DisplayController
 import com.android.wm.shell.common.MultiDisplayTestUtil.TestDisplay
+import com.android.wm.shell.shared.desktopmode.FakeDesktopState
 import com.android.wm.shell.sysui.ShellInit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -133,6 +134,7 @@ class VisualIndicatorUpdateSchedulerTest : ShellTestCase() {
                 mainDispatcher = testDispatcher,
                 bgScope = testScope,
                 displayController = mockDisplayController,
+                desktopState = FakeDesktopState().apply { canEnterDesktopMode = true },
             )
 
         val resources = mContext.getOrCreateTestableResources()
@@ -155,6 +157,23 @@ class VisualIndicatorUpdateSchedulerTest : ShellTestCase() {
     @After
     fun tearDown() {
         testScope.cancel()
+    }
+
+    @Test
+    fun init_onlyFloatingWindowsSupported_registersNothing() {
+        val displayController = mock<DisplayController>()
+        val floatingShellInit = ShellInit(TestShellExecutor())
+        VisualIndicatorUpdateScheduler(
+            shellInit = floatingShellInit,
+            mainDispatcher = testDispatcher,
+            bgScope = testScope,
+            displayController = displayController,
+            desktopState = FakeDesktopState().apply { floatingWindowSupported = true },
+        )
+
+        floatingShellInit.init()
+
+        verifyNoInteractions(displayController)
     }
 
     @Test

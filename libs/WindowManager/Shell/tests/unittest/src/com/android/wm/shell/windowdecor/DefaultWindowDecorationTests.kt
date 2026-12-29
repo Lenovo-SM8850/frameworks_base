@@ -483,6 +483,16 @@ class DefaultWindowDecorationTests : ShellTestCase() {
     }
 
     @Test
+    fun getRelayoutParams_floatingWithoutSplitScreen_matchesFloatingWithIt() {
+        val task = WindowDecorationTestHelper.createAppHeaderTask().apply { isFloatingWindow = true }
+        val decoration = setUpWindowDecoration(task)
+
+        val withoutSplit = decoration.getRelayoutParams(task, split = null)
+
+        assertEquals(decoration.getRelayoutParams(task).captionType, withoutSplit.captionType)
+    }
+
+    @Test
     fun recentsRunning_regularFreeformStillDefersCornerRadius() {
         val task = WindowDecorationTestHelper.createAppHeaderTask()
         val decoration = setUpWindowDecoration(task)
@@ -1204,10 +1214,11 @@ class DefaultWindowDecorationTests : ShellTestCase() {
         displayExclusionRegion: Region = Region.obtain(),
         shouldExcludeCaptionFromAppBounds: Boolean = false,
         inSyncWithTransition: Boolean = false,
+        split: SplitScreenController? = mockSplitScreenController,
     ): WindowDecoration2.RelayoutParams {
         this.taskInfo = taskInfo
         return getRelayoutParams(
-            splitScreenController = mockSplitScreenController,
+            splitScreenController = split,
             applyStartTransactionOnDraw = applyStartTransactionOnDraw,
             shouldSetTaskVisibilityPositionAndCrop = shouldSetTaskVisibilityPositionAndCrop,
             hasGlobalFocus = hasGlobalFocus,

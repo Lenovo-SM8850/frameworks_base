@@ -108,7 +108,7 @@ class AppHeaderController(
     private val userContext: Context,
     private val displayController: DisplayController,
     private val taskResourceLoader: WindowDecorTaskResourceLoader,
-    private val splitScreenController: SplitScreenController,
+    private val splitScreenController: SplitScreenController?,
     private val desktopUserRepositories: DesktopUserRepositories,
     private val transitions: Transitions,
     private val taskSurface: SurfaceControl,
@@ -365,6 +365,8 @@ class AppHeaderController(
         if (isLayoutMenuActive) return
         val shouldFocus = viewHolder.isMaximizeButtonFocused
         focusButtonOnLayoutMenuClose = shouldFocus
+        // Only a floating window, which has no layout menu, lacks split screen.
+        val splitScreenController = splitScreenController ?: return
         desktopModeUiEventLogger.log(
             taskInfo,
             DesktopUiEventEnum.DESKTOP_WINDOW_MAXIMIZE_BUTTON_REVEAL_MENU,

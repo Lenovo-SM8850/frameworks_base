@@ -43,10 +43,18 @@ class ShellDesktopStateImpl(
      * 2. It supports a desktop mode and the home or wallpaper tasks are interactive. 2.1. (Without
      *    a bugfix) It supports desktop mode and the home screen is currently focused.
      * 3. For pinned tasks if display supports desktop mode (behind a flag).
+     * 4. It has no desktop mode but supports floating windows, and the task is one.
      */
     override fun isEligibleWindowDropTarget(displayId: Int, taskId: Int): Boolean {
         if (shellController.isOverviewVisible(displayId)) {
             return false
+        }
+        if (
+            !isDesktopModeSupportedOnDisplay(displayId) &&
+                isFloatingWindowSupportedOnDisplay(displayId) &&
+                shellTaskOrganizer.getRunningTaskInfo(taskId)?.isFloatingWindow == true
+        ) {
+            return true
         }
         // TODO(b/493524961): Simplify the code during flag cleanup.
         return if (

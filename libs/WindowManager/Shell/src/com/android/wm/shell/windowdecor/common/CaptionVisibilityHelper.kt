@@ -113,7 +113,7 @@ class CaptionVisibilityHelper(
             return allowedForTask(taskInfo, display, isKeyguardVisAndOccluded)
         }
         return allowedForTask(taskInfo, display, isKeyguardVisAndOccluded) &&
-            allowedForDisplay(display)
+            allowedForDisplay(taskInfo, display)
     }
 
     private fun allowedForTask(
@@ -176,6 +176,15 @@ class CaptionVisibilityHelper(
             return false
         }
 
+        // Floating support alone gives a small internal screen no app handle.
+        if (
+            display.displayId == Display.DEFAULT_DISPLAY &&
+                !isOnLargeScreen &&
+                !desktopState.isDesktopModeSupportedOnDisplay(display)
+        ) {
+            return false
+        }
+
         // The app bubbles that are organized by the bubble root task are not alwaysOnTop, and
         // the other bubble tasks (e.g. chat bubbles) reset alwaysOnTop when reordering its task
         // to the bottom to hide its task view. So, we need to explicitly check here to prevent
@@ -211,7 +220,10 @@ class CaptionVisibilityHelper(
         const val APP_HANDLE_MODE_OFF = 2
     }
 
-    private fun allowedForDisplay(display: Display): Boolean {
+    private fun allowedForDisplay(
+        taskInfo: ActivityManager.RunningTaskInfo,
+        display: Display,
+    ): Boolean {
         if (
             display.type != Display.TYPE_INTERNAL &&
                 !displayController.isDisplayInTopology(display.displayId)
@@ -220,6 +232,12 @@ class CaptionVisibilityHelper(
         }
 
         if (desktopState.isDesktopModeSupportedOnDisplay(display)) {
+            return true
+        }
+        if (
+            taskInfo.isFloatingWindow &&
+                desktopState.isFloatingWindowSupportedOnDisplay(display.displayId)
+        ) {
             return true
         }
         // If on default display and on Large Screen (unfolded), show app handle

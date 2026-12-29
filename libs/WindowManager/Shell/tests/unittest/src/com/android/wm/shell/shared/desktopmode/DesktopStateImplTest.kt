@@ -16,6 +16,7 @@
 
 package com.android.wm.shell.shared.desktopmode
 
+import android.app.ActivityTaskManager
 import android.hardware.display.DisplayManager
 import android.os.SystemProperties
 import android.platform.test.annotations.DisableFlags
@@ -65,6 +66,7 @@ class DesktopStateImplTest : ShellTestCase() {
                 .strictness(Strictness.LENIENT)
                 .mockStatic(SystemProperties::class.java)
                 .mockStatic(WindowManagerGlobal::class.java)
+                .mockStatic(ActivityTaskManager::class.java)
                 .startMocking()
 
         val resources = mContext.getOrCreateTestableResources()
@@ -429,6 +431,49 @@ class DesktopStateImplTest : ShellTestCase() {
         val desktopState = DesktopStateImpl(context)
 
         assertThat(desktopState.canShowDesktopExperienceDevOption).isTrue()
+    }
+
+    @EnableFlags(Flags.FLAG_ENABLE_DESKTOP_WINDOWING_MODE)
+    @DisableFlags(Flags.FLAG_ENABLE_DESKTOP_MODE_THROUGH_DEV_OPTION)
+    @Test
+    fun isFloatingWindowSupportedOnDisplay_noDesktopSupport_returnsTrue() {
+        setFloatingWindowsSupported(true)
+        val desktopState = DesktopStateImpl(context)
+
+        assertThat(desktopState.canEnterDesktopMode).isFalse()
+        assertThat(desktopState.isFloatingWindowSupportedOnDisplay(Display.DEFAULT_DISPLAY))
+            .isTrue()
+    }
+
+    @EnableFlags(Flags.FLAG_ENABLE_DESKTOP_WINDOWING_MODE)
+    @Test
+    fun isFloatingWindowSupportedOnDisplay_notSupportedByDevice_returnsFalseWithDesktop() {
+        setFloatingWindowsSupported(false)
+        setDeviceEligibleForDesktopMode(true)
+        setCanInternalDisplayHostDesktops(true)
+        val desktopState = DesktopStateImpl(context)
+
+        assertThat(desktopState.canEnterDesktopMode).isTrue()
+        assertThat(desktopState.isFloatingWindowSupportedOnDisplay(Display.DEFAULT_DISPLAY))
+            .isFalse()
+    }
+
+    @EnableFlags(Flags.FLAG_ENABLE_DESKTOP_WINDOWING_MODE)
+    @Test
+    fun isFloatingWindowSupportedOnDisplay_internal711dp_returnsTrueOnDefaultDisplayOnly() {
+        setFloatingWindowsSupported(true)
+        setDeviceEligibleForDesktopMode(true)
+        setCanInternalDisplayHostDesktops(true)
+        val desktopState = DesktopStateImpl(context)
+
+        assertThat(desktopState.isFloatingWindowSupportedOnDisplay(Display.DEFAULT_DISPLAY))
+            .isTrue()
+        assertThat(desktopState.isFloatingWindowSupportedOnDisplay(extendedDisplay.displayId))
+            .isFalse()
+    }
+
+    private fun setFloatingWindowsSupported(supported: Boolean) {
+        whenever(ActivityTaskManager.supportsFloatingWindows(any())).thenReturn(supported)
     }
 
     private fun enableEnforceDeviceRestriction() {

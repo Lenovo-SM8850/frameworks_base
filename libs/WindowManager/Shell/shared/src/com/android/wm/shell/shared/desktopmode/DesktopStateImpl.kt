@@ -16,6 +16,7 @@
 
 package com.android.wm.shell.shared.desktopmode
 
+import android.app.ActivityTaskManager
 import android.content.Context
 import android.content.pm.PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT
 import android.hardware.display.DisplayManager
@@ -110,6 +111,11 @@ class DesktopStateImpl(context: Context) : DesktopState {
         if (!DesktopExperienceFlags.ENABLE_DISPLAY_CONTENT_MODE_MANAGEMENT.isTrue) return false
         return windowManager?.isEligibleForDesktopMode(display.displayId) ?: false
     }
+
+    private val supportsFloatingWindows = ActivityTaskManager.supportsFloatingWindows(context)
+
+    override fun isFloatingWindowSupportedOnDisplay(displayId: Int): Boolean =
+        displayId == Display.DEFAULT_DISPLAY && supportsFloatingWindows
 
     override fun isProjectedMode(): Boolean = projectedModeState.isProjectedMode
 

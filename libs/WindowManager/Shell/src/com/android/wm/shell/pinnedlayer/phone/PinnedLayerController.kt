@@ -1004,6 +1004,15 @@ class PinnedLayerController(
         if (!isPinningSupported(task)) {
             return null
         }
+        // Only requests by apps have a callback. They are granted where desktop mode is supported;
+        // users can float windows without it.
+        if (
+            remoteCallback != null &&
+                !isPinned(task.taskId) &&
+                !shellDesktopState.isDesktopModeSupportedOnDisplay(task.displayId)
+        ) {
+            return null
+        }
         ProtoLog.v(
             WM_SHELL_WINDOWING_LAYER,
             "pinTask: Added pending pin transition=%s taskId=%d, callback=%s",
@@ -1192,7 +1201,11 @@ class PinnedLayerController(
         val isSameDisplay = task.displayId == displayId
         val isDisplayUnavailable = displayAreaInfo == null
         val isDisplayEligibleTarget =
-            displayId == DEFAULT_DISPLAY && shellDesktopState.isEligibleWindowDropTarget(displayId, task.taskId)
+            displayId == DEFAULT_DISPLAY &&
+                (shellDesktopState.isEligibleWindowDropTarget(displayId, task.taskId) ||
+                    // A display without desktop mode never becomes a desktop drop target.
+                    !shellDesktopState.isDesktopModeSupportedOnDisplay(displayId) &&
+                    shellDesktopState.isFloatingWindowSupportedOnDisplay(displayId))
         ProtoLog.d(
             WM_SHELL_WINDOWING_LAYER,
             "moveToDisplay: task=%d, displayId=%d, isPinned=%b, isSameDisplayRequest=%b, " +

@@ -102,7 +102,7 @@ private constructor(
     private val windowDecorationActions: WindowDecorationActions,
     private val taskResourceLoader: WindowDecorTaskResourceLoader,
     private val layoutResId: Int,
-    private val splitScreenController: SplitScreenController,
+    private val splitScreenController: SplitScreenController?,
     private val shouldShowAppPill: Boolean,
     private val shouldShowWindowingPill: Boolean,
     private val shouldShowNewWindowButton: Boolean,
@@ -133,7 +133,8 @@ private constructor(
         loadDimensionPixelSize(R.dimen.desktop_mode_handle_menu_pill_spacing_margin)
     private var menuWidth = loadDimensionPixelSize(R.dimen.desktop_mode_handle_menu_width)
     private val shouldShowSplitActions get() =
-        splitScreenController.isTaskInSplitScreenForeground(taskInfo.taskId) &&
+        splitScreenController != null &&
+            splitScreenController.isTaskInSplitScreenForeground(taskInfo.taskId) &&
             (splitScreenController.getAddBelowSlot(taskInfo.taskId) != null ||
                 splitScreenController.getReplaceSplitSlot(taskInfo.taskId) != null)
     private val menuHeight = getHandleMenuHeight()
@@ -413,7 +414,7 @@ private constructor(
                 layoutResId == R.layout.desktop_mode_fullscreen_header
         globalMenuPosition.set(
             calculateMenuPosition(
-                splitScreenController,
+                requireNotNull(splitScreenController) { "Only a floating window has no split" },
                 taskInfo,
                 marginMenuTop,
                 captionX,
@@ -541,10 +542,13 @@ private constructor(
             val inputRelativeToMenu =
                 PointF(inputPoint.x - globalMenuPosition.x, inputPoint.y - globalMenuPosition.y)
             val leafBounds = Rect()
-            if (splitScreenController.getMultiSplitTaskBounds(taskInfo.taskId, leafBounds)) {
+            if (
+                splitScreenController?.getMultiSplitTaskBounds(taskInfo.taskId, leafBounds) == true
+            ) {
                 inputRelativeToMenu.offset(leafBounds.left.toFloat(), leafBounds.top.toFloat())
             } else if (
-                splitScreenController.getSplitPosition(taskInfo.taskId) ==
+                splitScreenController != null &&
+                    splitScreenController.getSplitPosition(taskInfo.taskId) ==
                     SplitScreenConstants.SPLIT_POSITION_BOTTOM_OR_RIGHT
             ) {
                 val leftStageBounds = Rect()
@@ -610,10 +614,10 @@ private constructor(
         if (shouldShowSplitActions) {
             menuHeight += pillTopMargin
         }
-        if (splitScreenController.getAddBelowSlot(taskInfo.taskId) != null) {
+        if (splitScreenController?.getAddBelowSlot(taskInfo.taskId) != null) {
             menuHeight += loadDimensionPixelSize(R.dimen.desktop_mode_handle_menu_windowing_pill_height)
         }
-        if (splitScreenController.getReplaceSplitSlot(taskInfo.taskId) != null) {
+        if (splitScreenController?.getReplaceSplitSlot(taskInfo.taskId) != null) {
             menuHeight += loadDimensionPixelSize(R.dimen.desktop_mode_handle_menu_windowing_pill_height)
         }
         return menuHeight
@@ -657,7 +661,7 @@ private constructor(
         private val shouldShowDesktopModeButton: Boolean,
         private val shouldShowRestartButton: Boolean,
         private val appToWebData: AppToWebData?,
-        private val splitScreenController: SplitScreenController,
+        private val splitScreenController: SplitScreenController?,
         private val decorThemeUtilFactory: DecorThemeUtil.Factory,
         bubbleFeatureConfig: BubbleFeatureConfig,
     ) : OnClickListener {
@@ -828,12 +832,12 @@ private constructor(
                     windowDecorationActions.onOpenAppInfo(taskInfo)
                 }
                 R.id.split_add_button -> {
-                    if (splitScreenController.getAddBelowSlot(taskInfo.taskId) != null) {
+                    if (splitScreenController?.getAddBelowSlot(taskInfo.taskId) != null) {
                         windowDecorationActions.onAddSplitBelow(taskInfo.taskId)
                     }
                 }
                 R.id.split_replace_button -> {
-                    if (splitScreenController.getReplaceSplitSlot(taskInfo.taskId) != null) {
+                    if (splitScreenController?.getReplaceSplitSlot(taskInfo.taskId) != null) {
                         windowDecorationActions.onReplaceSplitApp(taskInfo.taskId)
                     }
                 }
@@ -875,11 +879,11 @@ private constructor(
                 bindAppInfoPill(style)
             }
             val isInSplitScreen =
-                splitScreenController.isTaskInSplitScreenForeground(taskInfo.taskId)
-            val addSlot = splitScreenController.getAddBelowSlot(taskInfo.taskId)
+                splitScreenController?.isTaskInSplitScreenForeground(taskInfo.taskId) == true
+            val addSlot = splitScreenController?.getAddBelowSlot(taskInfo.taskId)
             splitAddButton.isGone = !isInSplitScreen || addSlot == null
             splitReplaceButton.isGone = !isInSplitScreen ||
-                splitScreenController.getReplaceSplitSlot(taskInfo.taskId) == null
+                splitScreenController?.getReplaceSplitSlot(taskInfo.taskId) == null
             splitAddButton.setText(getString(if (addSlot?.splitBelow != false) {
                 R.string.split_picker_add_below
             } else R.string.split_picker_add_to_side))
@@ -906,10 +910,11 @@ private constructor(
                 windowingPillView.bind(
                     taskInfo,
                     isInSplitScreen,
-                    splitScreenController.canEnterSplitScreen(taskInfo),
+                    splitScreenController?.canEnterSplitScreen(taskInfo) == true,
                     showTaskActions = true,
                     canPerformTaskActions = {
-                        !isInSplitScreen || splitScreenController.canMutateSplitTask(taskInfo.taskId)
+                        !isInSplitScreen ||
+                            splitScreenController?.canMutateSplitTask(taskInfo.taskId) == true
                     },
                 )
             }
@@ -1028,14 +1033,15 @@ private constructor(
         fun updateSplitScreenButtonOrientation(configuration: Configuration) {
             if (shouldShowWindowingPill) {
                 val isInSplitScreen =
-                    splitScreenController.isTaskInSplitScreenForeground(taskInfo.taskId)
+                    splitScreenController?.isTaskInSplitScreenForeground(taskInfo.taskId) == true
                 windowingPillView.bind(
                     taskInfo,
                     isInSplitScreen,
-                    splitScreenController.canEnterSplitScreen(taskInfo),
+                    splitScreenController?.canEnterSplitScreen(taskInfo) == true,
                     showTaskActions = true,
                     canPerformTaskActions = {
-                        !isInSplitScreen || splitScreenController.canMutateSplitTask(taskInfo.taskId)
+                        !isInSplitScreen ||
+                            splitScreenController?.canMutateSplitTask(taskInfo.taskId) == true
                     },
                 )
                 windowingPillView.updateSplitScreenButtonOrientation(configuration)
@@ -1214,7 +1220,7 @@ private constructor(
             windowDecorationActions: WindowDecorationActions,
             taskResourceLoader: WindowDecorTaskResourceLoader,
             layoutResId: Int,
-            splitScreenController: SplitScreenController,
+            splitScreenController: SplitScreenController?,
             shouldShowAppPill: Boolean,
             shouldShowWindowingPill: Boolean,
             shouldShowNewWindowButton: Boolean,
@@ -1288,7 +1294,7 @@ private constructor(
             windowDecorationActions: WindowDecorationActions,
             taskResourceLoader: WindowDecorTaskResourceLoader,
             layoutResId: Int,
-            splitScreenController: SplitScreenController,
+            splitScreenController: SplitScreenController?,
             shouldShowWindowingPill: Boolean,
             shouldShowNewWindowButton: Boolean,
             shouldShowManageWindowsButton: Boolean,

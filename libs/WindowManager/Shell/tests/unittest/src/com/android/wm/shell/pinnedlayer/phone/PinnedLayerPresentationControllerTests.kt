@@ -83,7 +83,8 @@ class PinnedLayerPresentationControllerTests : ShellTestCase() {
             val outRect = it.getArgument<Rect>(0)
             outRect.set(0, 100, 1080, 1870) // incl. insets
         }.`when`(displayLayout).getStableBounds(any())
-        whenever(desktopState.isDesktopModeSupportedOnDisplay(anyInt())).thenReturn(true)
+        whenever(desktopState.isFloatingWindowSupportedOnDisplay(Display.DEFAULT_DISPLAY))
+            .thenReturn(true)
 
         controller = PinnedLayerPresentationController(context, displayController, desktopState)
     }
@@ -451,14 +452,32 @@ class PinnedLayerPresentationControllerTests : ShellTestCase() {
     }
 
     @Test
-    fun isTaskSupportedForPinning_desktopModeNotSupported_returnsFalse() {
-        whenever(desktopState.isDesktopModeSupportedOnDisplay(anyInt())).thenReturn(false)
+    fun isTaskSupportedForPinning_floatingNotSupported_returnsFalse() {
+        whenever(desktopState.isFloatingWindowSupportedOnDisplay(anyInt())).thenReturn(false)
         val task =
             TestRunningTaskInfoBuilder()
                 .setWindowingMode(WindowConfiguration.WINDOWING_MODE_FREEFORM)
                 .build()
 
         assertThat(controller.isTaskSupportedForPinning(task)).isFalse()
+    }
+
+    @Test
+    fun calculateAppEntry_floatingNotSupported_returnsNull() {
+        whenever(desktopState.isFloatingWindowSupportedOnDisplay(anyInt())).thenReturn(false)
+
+        assertThat(
+                controller.calculateAppEntry(
+                    android.content.ComponentName("test.app", "Main"),
+                    0,
+                    Display.DEFAULT_DISPLAY,
+                    android.content.pm.ActivityInfo(),
+                    null,
+                    540,
+                    985,
+                )
+            )
+            .isNull()
     }
 
     @Test

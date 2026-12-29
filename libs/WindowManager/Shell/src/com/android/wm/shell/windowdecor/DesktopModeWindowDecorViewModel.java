@@ -722,21 +722,25 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
                     });
         }
         mFocusTransitionObserver.setLocalFocusTransitionListener(this, mMainExecutor);
-        mDesksOrganizer.addOnDesktopTaskInfoChangedListener((taskInfo) -> {
-            onTaskInfoChanged(taskInfo);
-            return Unit.INSTANCE;
-        });
-        mDesksOrganizer.addOnDesktopTaskVanishedListener((taskInfo) -> {
-            onTaskVanished(taskInfo);
-            return Unit.INSTANCE;
-        });
+        if (mShellDesktopState.canEnterDesktopModeOrShowAppHandle()) {
+            mDesksOrganizer.addOnDesktopTaskInfoChangedListener((taskInfo) -> {
+                onTaskInfoChanged(taskInfo);
+                return Unit.INSTANCE;
+            });
+            mDesksOrganizer.addOnDesktopTaskVanishedListener((taskInfo) -> {
+                onTaskVanished(taskInfo);
+                return Unit.INSTANCE;
+            });
+        }
         mLockTaskChangeListener.addListener(this);
-        mCaptionVisibilityHelper.observeAppHandleMode(mContext, mMainHandler, mShellController,
-                () -> {
-                    for (int i = mWindowDecorByTaskId.size() - 1; i >= 0; i--) {
-                        onTaskInfoChanged(mWindowDecorByTaskId.valueAt(i).getTaskInfo());
-                    }
-                });
+        if (mShellDesktopState.canEnterDesktopModeOrShowAppHandle()) {
+            mCaptionVisibilityHelper.observeAppHandleMode(mContext, mMainHandler, mShellController,
+                    () -> {
+                        for (int i = mWindowDecorByTaskId.size() - 1; i >= 0; i--) {
+                            onTaskInfoChanged(mWindowDecorByTaskId.valueAt(i).getTaskInfo());
+                        }
+                    });
+        }
     }
 
     @Override

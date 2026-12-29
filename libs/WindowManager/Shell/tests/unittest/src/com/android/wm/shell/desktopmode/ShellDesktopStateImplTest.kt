@@ -17,9 +17,11 @@ package com.android.wm.shell.desktopmode
 
 import android.app.ActivityManager
 import android.app.WindowConfiguration.ACTIVITY_TYPE_HOME
+import android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD
 import android.content.Intent
 import android.platform.test.annotations.EnableFlags
 import android.testing.AndroidTestingRunner
+import android.view.Display.DEFAULT_DISPLAY
 import androidx.test.filters.SmallTest
 import com.android.window.flags.Flags
 import com.android.wm.shell.ShellTaskOrganizer
@@ -158,6 +160,25 @@ class ShellDesktopStateImplTest : ShellTestCase() {
         }
 
         assertTrue(mShellDesktopState.isEligibleWindowDropTarget(DISPLAY_ID, pinnedTaskInfo.taskId))
+    }
+
+    @Test
+    fun testIsEligibleWindowDropTarget_floatingTaskWithoutDesktop_returnsTrue() {
+        desktopState.canEnterDesktopMode = false
+        desktopState.floatingWindowSupported = true
+        val taskInfo = createTask(ACTIVITY_TYPE_STANDARD).apply { isFloatingWindow = true }
+
+        assertTrue(mShellDesktopState.isEligibleWindowDropTarget(DEFAULT_DISPLAY, taskInfo.taskId))
+        assertFalse(mShellDesktopState.isEligibleWindowDropTarget(DISPLAY_ID, taskInfo.taskId))
+    }
+
+    @Test
+    fun testIsEligibleWindowDropTarget_otherTaskWithoutDesktop_returnsFalse() {
+        desktopState.canEnterDesktopMode = false
+        desktopState.floatingWindowSupported = true
+        val taskInfo = createTask(ACTIVITY_TYPE_STANDARD)
+
+        assertFalse(mShellDesktopState.isEligibleWindowDropTarget(DEFAULT_DISPLAY, taskInfo.taskId))
     }
 
     private companion object {

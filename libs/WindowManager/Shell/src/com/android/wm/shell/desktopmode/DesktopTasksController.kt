@@ -219,6 +219,7 @@ import com.android.wm.shell.windowdecor.extension.requestingImmersive
 import com.android.wm.shell.windowdecor.tiling.DesktopTilingWindowDecoration.Companion.getDividerBoundsForZombieSession
 import com.android.wm.shell.windowdecor.tiling.OnAnimationStartListener
 import com.android.wm.shell.windowdecor.tiling.TilingDisplayReconnectEventHandler
+import dagger.Lazy
 import java.io.PrintWriter
 import java.util.Optional
 import java.util.concurrent.Executor
@@ -258,7 +259,7 @@ class DesktopTasksController(
     private val transitions: Transitions,
     private val keyguardManager: KeyguardManager,
     private val returnToDragStartAnimator: ReturnToDragStartAnimator,
-    private val desktopMixedTransitionHandler: DesktopMixedTransitionHandler,
+    private val desktopMixedTransitionHandlerOptional: Optional<DesktopMixedTransitionHandler>,
     private val enterDesktopTaskTransitionHandler: EnterDesktopTaskTransitionHandler,
     private val moveTaskFromDeskToDeskTransitionHandler: MoveTaskFromDeskToDeskTransitionHandler,
     private val exitDesktopTaskTransitionHandler: ExitDesktopTaskTransitionHandler,
@@ -276,7 +277,7 @@ class DesktopTasksController(
     @ShellMainThread private val mainExecutor: ShellExecutor,
     @ShellMainThread private val mainScope: CoroutineScope,
     @ShellMainThreadImmediate private val mainScopeImmediate: CoroutineScope,
-    @ShellDesktopThread private val desktopExecutor: ShellExecutor,
+    @ShellDesktopThread private val desktopExecutor: Lazy<ShellExecutor>,
     private val desktopTasksLimiter: Optional<DesktopTasksLimiter>,
     private val recentTasksController: RecentTasksController?,
     private val interactionJankMonitor: InteractionJankMonitor,
@@ -289,7 +290,7 @@ class DesktopTasksController(
     private val bubbleFeatureConfig: BubbleFeatureConfig,
     private val overviewToDesktopTransitionObserver: OverviewToDesktopTransitionObserver,
     private val desksOrganizer: DesksOrganizer,
-    private val desksTransitionObserver: DesksTransitionObserver,
+    private val desksTransitionObserverOptional: Optional<DesksTransitionObserver>,
     private val userProfileContexts: UserProfileContexts,
     private val desktopModeCompatPolicy: DesktopModeCompatPolicy,
     private val windowDragTransitionHandler: WindowDragTransitionHandler,
@@ -307,7 +308,7 @@ class DesktopTasksController(
     private val recentsTransitionStateTracker: RecentsTransitionStateTracker,
     private val desksController: DesksController,
     private val deskExitPolicy: DeskExitPolicy,
-    private val desktopTasksTransitionObserver: DesktopTasksTransitionObserver,
+    private val desktopTasksTransitionObserverOptional: Optional<DesktopTasksTransitionObserver>,
     private val snapController: SnapController,
     private val desktopRemoteListener: DesktopRemoteListener,
     private val desktopHomeScreenPeekController: DesktopHomeScreenPeekController,
@@ -319,12 +320,26 @@ class DesktopTasksController(
     private val desktopTaskExemptionChangeHandler: Optional<DesktopTaskExemptionChangeHandler> =
         Optional.empty(),
     private val activityTaskManager: IActivityTaskManager,
-    private val fullscreenHideAndRemoveTransitionHandler: FullscreenHideAndRemoveTransitionHandler,
+    private val fullscreenHideAndRemoveTransitionHandlerOptional:
+        Optional<FullscreenHideAndRemoveTransitionHandler>,
 ) :
     RemoteCallable<DesktopTasksController>,
     DragAndDropController.DragAndDropListener,
     UserChangeListener,
     DisplayChangeController.OnDisplayChangingListener {
+
+    // Absent without desktop mode and the app handle, so only their code paths may use these.
+    private val desktopMixedTransitionHandler: DesktopMixedTransitionHandler
+        get() = desktopMixedTransitionHandlerOptional.get()
+
+    private val desksTransitionObserver: DesksTransitionObserver
+        get() = desksTransitionObserverOptional.get()
+
+    private val desktopTasksTransitionObserver: DesktopTasksTransitionObserver
+        get() = desktopTasksTransitionObserverOptional.get()
+
+    private val fullscreenHideAndRemoveTransitionHandler: FullscreenHideAndRemoveTransitionHandler
+        get() = fullscreenHideAndRemoveTransitionHandlerOptional.get()
 
     // Launcher owns split select. Remember only selections requested by this controller.
     private data class PendingSplitSelect(
@@ -505,7 +520,8 @@ class DesktopTasksController(
             if (useMixpatcher()) dragAppHandleTransition.draggingTaskId
             else dragToDesktopTransitionHandler.draggingTaskId
 
-    private lateinit var splitScreenController: SplitScreenController
+    // Stays null on a device that does not support split screen.
+    private var splitScreenController: SplitScreenController? = null
     lateinit var freeformTaskTransitionStarter: FreeformTaskTransitionStarter
     // Launch cookie used to identify a drag and drop transition to fullscreen after it has begun.
     // Used to prevent handleRequest from moving the new fullscreen task to freeform.
@@ -528,7 +544,11 @@ class DesktopTasksController(
     var preserveDisplayRequestHandler: PreserveDisplayRequestHandler? = null
 
     private val deskDeactivationFromOverviewScheduler =
-        DeskDeactivationFromOverviewScheduler(shellController, this, displayController)
+        if (desktopState.canEnterDesktopModeOrShowAppHandle) {
+            DeskDeactivationFromOverviewScheduler(shellController, this, displayController)
+        } else {
+            null
+        }
 
     // The interface used to obtain the layer property handover target for a desktop task
     lateinit var taskLayerPropertyHandoverTargetById: TaskLayerPropertyHandoverTargetById
@@ -537,9 +557,21 @@ class DesktopTasksController(
     init {
         if (desktopState.canEnterDesktopMode) {
             shellInit.addInitCallback({ onInit() }, this)
+        } else if (desktopState.isFloatingWindowSupportedOnDisplay(DEFAULT_DISPLAY)) {
+            shellInit.addInitCallback(
+                {
+                    registerFloatingReceiver()
+                    registerSplitSelectCleanup()
+                },
+                this,
+            )
         }
         latencyTracker = LatencyTracker.getInstance(context)
-        desktopRepositoryInitializer.deskRootHelper = desksController
+        if (desktopState.canEnterDesktopModeOrShowAppHandle) {
+            desktopRepositoryInitializer.deskRootHelper = desksController
+            // Without desktop mode the thread starts with the first drag indicator instead.
+            desktopExecutor.get()
+        }
     }
 
     private fun onInit() {
@@ -588,6 +620,19 @@ class DesktopTasksController(
                 }
             }
         }
+        registerSplitSelectCleanup()
+        dragAndDropController.addListener(this)
+        desksOrganizer.addOnDesktopTaskInfoChangedListener { taskInfo ->
+            onTaskInfoChanged(taskInfo)
+        }
+        desksOrganizer.setBackPressOnDeskListener { task ->
+            minimizeTask(task, MinimizeReason.KEY_GESTURE)
+        }
+        desktopScrimController.onInit()
+    }
+
+    /** Forgets a split selection of this controller that Launcher completed or cancelled. */
+    private fun registerSplitSelectCleanup() {
         recentsTransitionHandler.addTransitionStateListener(
             object : RecentsTransitionStateListener {
                 override fun onTransitionStateChanged(
@@ -636,14 +681,6 @@ class DesktopTasksController(
                 }
             }
         )
-        dragAndDropController.addListener(this)
-        desksOrganizer.addOnDesktopTaskInfoChangedListener { taskInfo ->
-            onTaskInfoChanged(taskInfo)
-        }
-        desksOrganizer.setBackPressOnDeskListener { task ->
-            minimizeTask(task, MinimizeReason.KEY_GESTURE)
-        }
-        desktopScrimController.onInit()
     }
 
     @VisibleForTesting
@@ -851,9 +888,10 @@ class DesktopTasksController(
             return
         }
 
+        val split = splitScreenController
         val splitTasks =
-            if (splitScreenController.isSplitScreenVisible) {
-                splitScreenController.allTaskInfos.filter { it.displayId == displayId }
+            if (split != null && split.isSplitScreenVisible) {
+                split.allTaskInfos.filter { it.displayId == displayId }
             } else {
                 emptyList()
             }
@@ -1052,7 +1090,7 @@ class DesktopTasksController(
                 )
             }
             // Split screen -> Fullscreen (the active split screen app is moved into fullscreen).
-            2 -> splitScreenController.goToFullscreenFromSplit()
+            2 -> splitScreenController?.goToFullscreenFromSplit()
             else ->
                 ProtoLog.w(
                     WM_SHELL_DESKTOP_MODE,
@@ -1065,7 +1103,7 @@ class DesktopTasksController(
 
     /** Resolves the focused leaf before counting its focused ancestor containers. */
     fun getFocusedMultitaskingTask(displayId: Int): RunningTaskInfo? {
-        val leaves = splitScreenController.splitLeafTaskIds.takeIf { it.size > 2 }.orEmpty()
+        val leaves = splitScreenController?.splitLeafTaskIds?.takeIf { it.size > 2 }.orEmpty()
         fun eligible(task: RunningTaskInfo): Boolean = task.displayId == displayId &&
             (task.isFloatingWindow || task.taskId in leaves)
         val focused = shellTaskOrganizer.getRunningTaskInfo(
@@ -1078,7 +1116,7 @@ class DesktopTasksController(
 
     private fun fullscreenMultitaskingTask(task: RunningTaskInfo) {
         if (task.isFloatingWindow) pinnedLayerController.getOrNull()?.maximizeTask(task)
-        else splitScreenController.moveTaskToFullscreen(task.taskId,
+        else splitScreenController?.moveTaskToFullscreen(task.taskId,
             SplitScreenController.EXIT_REASON_FULLSCREEN_SHORTCUT)
     }
 
@@ -1216,7 +1254,7 @@ class DesktopTasksController(
             // Recents finishing doesn't necessarily mean overview was hidden or is being hidden
             // yet, such as when it switches from live->screenshot. Schedule the deactivation for
             // when overview actually hides.
-            deskDeactivationFromOverviewScheduler.schedule(
+            deskDeactivationFromOverviewScheduler?.schedule(
                 deskId = activeDeskIdOnRecentsStart,
                 displayId = displayId,
                 userId = userId,
@@ -3033,10 +3071,11 @@ class DesktopTasksController(
     }
 
     fun minimizeTask(taskInfo: RunningTaskInfo, minimizeReason: MinimizeReason) {
-        if (splitScreenController.isTaskInSplitScreen(taskInfo.taskId)) {
+        val split = splitScreenController
+        if (split != null && split.isTaskInSplitScreen(taskInfo.taskId)) {
             if (lockTaskChangeListener.isTaskLocked || keyguardManager.isKeyguardLocked) return
             val controller = pinnedLayerController.getOrNull() ?: return
-            splitScreenController.minimizeTask(taskInfo.taskId) { task ->
+            split.minimizeTask(taskInfo.taskId) { task ->
                 WindowContainerTransaction().takeIf {
                     controller.prepareFloatingTask(task, it, null, minimized = true)
                 }
@@ -3289,8 +3328,9 @@ class DesktopTasksController(
             return CloseTaskResult.NOT_CLOSED_TASK_LOCKED
         }
         val checkCloseTaskPolicy = Flags.enableCloseTaskPolicyCheckBugfix()
-        if (!checkCloseTaskPolicy && splitScreenController.isTaskInSplitScreen(taskId)) {
-            splitScreenController.closeTask(taskId, Flags.desktopHideAndRemove())
+        val split = splitScreenController
+        if (!checkCloseTaskPolicy && split != null && split.isTaskInSplitScreen(taskId)) {
+            split.closeTask(taskId, Flags.desktopHideAndRemove())
             ProtoLog.i(
                 WM_SHELL_DESKTOP_MODE,
                 "closeTask(taskId=%d): %s",
@@ -3346,8 +3386,8 @@ class DesktopTasksController(
                 )
                 return CloseTaskResult.NOT_CLOSED_DISABLED_DESKTOP_ENTRY
             }
-            if (splitScreenController.isTaskInSplitScreen(taskId)) {
-                splitScreenController.closeTask(taskId, Flags.desktopHideAndRemove())
+            if (split != null && split.isTaskInSplitScreen(taskId)) {
+                split.closeTask(taskId, Flags.desktopHideAndRemove())
                 ProtoLog.i(
                     WM_SHELL_DESKTOP_MODE,
                     "closeTask(taskId=%d): %s",
@@ -3359,7 +3399,10 @@ class DesktopTasksController(
         }
         if (task.windowingMode == WINDOWING_MODE_FULLSCREEN) {
             val wct = WindowContainerTransaction()
-            val useHideAndRemove = Flags.desktopHideAndRemove() && handleHideAndRemove(wct, task)
+            val useHideAndRemove =
+                Flags.desktopHideAndRemove() &&
+                    fullscreenHideAndRemoveTransitionHandlerOptional.isPresent &&
+                    handleHideAndRemove(wct, task)
             if (!useHideAndRemove) {
                 wct.removeTask(task.token)
                 transitions.startTransition(TRANSIT_CLOSE, wct, /* handler= */ null)
@@ -3468,10 +3511,11 @@ class DesktopTasksController(
     }
 
     private fun exitSplitIfApplicable(wct: WindowContainerTransaction, taskInfo: RunningTaskInfo) {
-        if (splitScreenController.isTaskInSplitScreen(taskInfo.taskId)) {
-            splitScreenController.prepareExitSplitScreen(
+        val split = splitScreenController ?: return
+        if (split.isTaskInSplitScreen(taskInfo.taskId)) {
+            split.prepareExitSplitScreen(
                 wct,
-                splitScreenController.getStageOfTask(taskInfo.taskId),
+                split.getStageOfTask(taskInfo.taskId),
                 EXIT_REASON_DESKTOP_MODE,
             )
         }
@@ -3487,7 +3531,7 @@ class DesktopTasksController(
             throw IllegalStateException("Use dragToWherever calls with mixpatcher")
         }
         val cancelState =
-            if (splitScreenController.isTaskInSplitScreen(task.taskId)) {
+            if (splitScreenController?.isTaskInSplitScreen(task.taskId) == true) {
                 DragToDesktopTransitionHandler.CancelState.CANCEL_SPLIT_TO_FULLSCREEN
             } else {
                 DragToDesktopTransitionHandler.CancelState.STANDARD_CANCEL
@@ -3578,6 +3622,7 @@ class DesktopTasksController(
                 val repository = userRepositories.getProfile(task.userId)
                 if (
                     Flags.enableAltTabDeskSwitchAnimationsInShell() &&
+                        desktopMixedTransitionHandlerOptional.isPresent &&
                         !repository.isActiveTask(task.taskId)
                 ) {
                     val moveToFullscreenTransition =
@@ -3721,6 +3766,11 @@ class DesktopTasksController(
         )
         val wct = WindowContainerTransaction()
         if (addMoveTaskToFrontChanges(wct = wct, deskId = deskId, taskInfo = taskInfo)) {
+            return
+        }
+        if (taskInfo.isFloatingWindow && !desktopState.canEnterDesktopMode) {
+            // The launch transition below belongs to desktop mode.
+            transitions.startTransition(TRANSIT_CHANGE, wct, null)
             return
         }
         startLaunchTransition(
@@ -4418,7 +4468,7 @@ class DesktopTasksController(
             return null
         }
 
-        if (splitScreenController.isTaskInSplitScreen(task.taskId)) {
+        if (splitScreenController?.isTaskInSplitScreen(task.taskId) == true) {
             moveSplitPairToDisplay(task, displayId)
             return null
         }
@@ -4564,12 +4614,13 @@ class DesktopTasksController(
             return
         }
 
-        if (!splitScreenController.isTaskInSplitScreen(task.taskId)) {
+        val split = splitScreenController ?: return
+        if (!split.isTaskInSplitScreen(task.taskId)) {
             return
         }
 
         val wct = WindowContainerTransaction()
-        splitScreenController.multiDisplayProvider.addMoveSplitPairToDisplayChanges(
+        split.multiDisplayProvider.addMoveSplitPairToDisplayChanges(
             task.displayId,
             displayId,
             wct,
@@ -5215,7 +5266,7 @@ class DesktopTasksController(
         val displayContext = displayController.getDisplayContext(task.displayId) ?: return null
         val builder = SurfaceControl.Builder()
         rootTaskDisplayAreaOrganizer.attachToDisplayArea(task.displayId, builder)
-        return VisualIndicatorViewContainer(desktopExecutor, mainExecutor, builder, syncQueue,
+        return VisualIndicatorViewContainer(desktopExecutor.get(), mainExecutor, builder, syncQueue,
             bubbleBoundsProvider = null, snapEventHandler = snapController,
             inputFlags = android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE).also {
             it.createView(displayContext, display, layout, task, taskSurface, shouldShowIndicatorAtStart = true)
@@ -5508,16 +5559,21 @@ class DesktopTasksController(
 
     /** Open an existing instance of an app. */
     fun openInstance(callingTask: RunningTaskInfo, requestedTaskId: Int) {
-        if (callingTask.isMultiWindow &&
-            splitScreenController.splitLeafTaskIds.contains(callingTask.taskId)) {
+        val split = splitScreenController
+        if (split != null && callingTask.isMultiWindow &&
+            split.splitLeafTaskIds.contains(callingTask.taskId)) {
             val selected = shellTaskOrganizer.getRunningTaskInfo(requestedTaskId)
-            if (splitScreenController.splitLeafTaskIds.contains(requestedTaskId) &&
+            if (split.splitLeafTaskIds.contains(requestedTaskId) &&
                 selected != null && (selected.isVisible || selected.isVisibleRequested)) {
                 val wct = WindowContainerTransaction().reorder(selected.token, true, true)
                 transitions.startTransition(TRANSIT_TO_FRONT, wct, null)
             } else {
-                splitScreenController.replaceSplitTaskInstance(requestedTaskId, callingTask.taskId)
+                split.replaceSplitTaskInstance(requestedTaskId, callingTask.taskId)
             }
+            return
+        }
+        if (callingTask.isFloatingWindow && !desktopState.canEnterDesktopMode) {
+            openInstanceAsFloating(requestedTaskId)
             return
         }
         val deskId = getOrCreateDefaultDeskId(callingTask.displayId, callingTask.userId) ?: return
@@ -5540,15 +5596,35 @@ class DesktopTasksController(
                 )
             }
         } else {
+            if (split == null) return
             val options = createNewWindowOptions(callingTask, deskId)
-            val splitPosition = splitScreenController.determineNewInstancePosition(callingTask)
-            splitScreenController.startTask(
+            val splitPosition = split.determineNewInstancePosition(callingTask)
+            split.startTask(
                 requestedTaskId,
                 splitPosition,
                 options.toBundle(),
                 /* hideTaskToken= */ null,
             )
         }
+    }
+
+    /** Opens an instance chosen in a floating window as another floating window, without a desk. */
+    private fun openInstanceAsFloating(requestedTaskId: Int) {
+        if (lockTaskChangeListener.isTaskLocked || keyguardManager.isKeyguardLocked) return
+        val requested = shellTaskOrganizer.getRunningTaskInfo(requestedTaskId)
+        if (requested?.isFloatingWindow == true) {
+            moveTaskToFront(requested)
+            return
+        }
+        if (moveToFloating(requestedTaskId)) return
+        // This instance cannot float, so show it the way it was.
+        val wct = WindowContainerTransaction()
+        if (requested != null) {
+            wct.reorder(requested.token, /* onTop= */ true, /* includingParents= */ true)
+        } else {
+            wct.startTask(requestedTaskId, ActivityOptions.makeBasic().toBundle())
+        }
+        transitions.startTransition(TRANSIT_TO_FRONT, wct, null)
     }
 
     /** Create an Intent to open a new window of a task. */
@@ -5579,7 +5655,7 @@ class DesktopTasksController(
             return
         }
         if (callingTaskInfo.displayId == DEFAULT_DISPLAY && callingTaskInfo.isMultiWindow &&
-            splitScreenController.splitLeafTaskIds.contains(callingTaskInfo.taskId)) {
+            splitScreenController?.splitLeafTaskIds?.contains(callingTaskInfo.taskId) == true) {
             // Never falls through to the split launch below, which replaces the neighbour.
             if (!openNewWindowFromSplit(callingTaskInfo, launchIntent, fillIn)) {
                 val displayContext =
@@ -5597,14 +5673,15 @@ class DesktopTasksController(
         val options = createNewWindowOptions(callingTaskInfo, deskId)
         when (options.launchWindowingMode) {
             WINDOWING_MODE_MULTI_WINDOW -> {
+                val split = splitScreenController ?: return
                 val wct = WindowContainerTransaction()
                 wct.setWindowingMode(callingTaskInfo.token, WINDOWING_MODE_UNDEFINED)
                     .setBounds(callingTaskInfo.token, Rect())
                 val splitPosition =
-                    splitScreenController.determineNewInstancePosition(callingTaskInfo)
+                    split.determineNewInstancePosition(callingTaskInfo)
                 // TODO(b/349828130) currently pass in index_undefined until we can revisit these
                 //  specific cases in the future.
-                splitScreenController.startIntent(
+                split.startIntent(
                     launchIntent,
                     context.userId,
                     fillIn,
@@ -5637,7 +5714,7 @@ class DesktopTasksController(
     /** False when nothing was launched: the split refuses changes for now, or the launch failed. */
     private fun openNewWindowFromSplit(task: RunningTaskInfo, intent: PendingIntent,
         fillIn: Intent): Boolean {
-        val split = splitScreenController
+        val split = splitScreenController ?: return false
         // Null while the split cannot change (busy, keyguard, keyboard, animation), which also
         // empties the new window slot; only past this does no slot mean no room.
         if (split.getReplaceSplitSlot(task.taskId) == null) return false
@@ -6126,7 +6203,7 @@ class DesktopTasksController(
             // but cancel any scheduled deactivations on overview hide for the case where overview
             // is active in screenshot mode (and hence a deactivation was scheduled), but we know
             // that launching a new task inside the desk means we want the desk to stay active.
-            deskDeactivationFromOverviewScheduler.cancel(
+            deskDeactivationFromOverviewScheduler?.cancel(
                 deskId = targetDeskId,
                 displayId = targetDisplayId,
                 userId = userId,
@@ -7286,7 +7363,7 @@ class DesktopTasksController(
         )
         prepareForDeskActivation(displayId, wct)
         // Make sure to cancel any scheduled deactivations.
-        deskDeactivationFromOverviewScheduler.cancel(
+        deskDeactivationFromOverviewScheduler?.cancel(
             deskId = deskId,
             displayId = displayId,
             userId = userId,
@@ -7926,7 +8003,7 @@ class DesktopTasksController(
     ): RunOnTransitStart? {
         if (deskId == null) return null
         // Make sure to cancel any scheduled deactivations.
-        deskDeactivationFromOverviewScheduler.cancel(
+        deskDeactivationFromOverviewScheduler?.cancel(
             deskId = deskId,
             displayId = displayId,
             userId = userId,
@@ -8201,12 +8278,13 @@ class DesktopTasksController(
      */
     @JvmOverloads
     fun requestSplit(taskInfo: RunningTaskInfo, leftOrTop: Boolean = false) {
-        if (splitScreenController.splitLeafTaskIds.size > 2 &&
-            splitScreenController.isTaskInSplitScreen(taskInfo.taskId)) {
+        val split = splitScreenController ?: return
+        if (split.splitLeafTaskIds.size > 2 &&
+            split.isTaskInSplitScreen(taskInfo.taskId)) {
             val position = if (leftOrTop) SPLIT_POSITION_TOP_OR_LEFT
                 else SPLIT_POSITION_BOTTOM_OR_RIGHT
-            if (splitScreenController.getSplitPosition(taskInfo.taskId) != position) {
-                splitScreenController.swapSplitTask(taskInfo.taskId)
+            if (split.getSplitPosition(taskInfo.taskId) != position) {
+                split.swapSplitTask(taskInfo.taskId)
             }
             return
         }
@@ -8228,7 +8306,7 @@ class DesktopTasksController(
                 pending.secondTaskId = task.taskId
                 // The pair transition covers Launcher just as an Overview pair launch does.
                 // StageCoordinator clears floating properties in that same transaction.
-                splitScreenController.startTasks(
+                split.startTasks(
                     firstTask.taskId, null, task.taskId, null, pending.splitPosition,
                     SNAP_TO_2_50_50,
                     null, null,
@@ -8237,9 +8315,9 @@ class DesktopTasksController(
             // Never send a nested enterSplitSelect to Launcher for a Shell-owned selection.
             return
         }
-        if (taskInfo.isFloatingWindow && (splitScreenController.isSplitScreenVisible ||
-            splitScreenController.hasFloatingSplitCompanion(taskInfo))) {
-            splitScreenController.moveFloatingTaskToSplit(taskInfo.taskId)
+        if (taskInfo.isFloatingWindow && (split.isSplitScreenVisible ||
+            split.hasFloatingSplitCompanion(taskInfo))) {
+            split.moveFloatingTaskToSplit(taskInfo.taskId)
             return
         }
         requestNewSplitSelect(taskInfo, leftOrTop)
@@ -8280,13 +8358,13 @@ class DesktopTasksController(
                 )
                 val wct = WindowContainerTransaction()
                 addMoveToSplitChanges(wct, taskInfo)
-                if (!splitScreenController.requestEnterSplitSelect(
+                if (splitScreenController?.requestEnterSplitSelect(
                         taskInfo,
                         splitPosition,
                         taskInfo.presentationBounds,
                         /* startRecents = */ true,
                         /* withRecentsWct = */ wct,
-                    )) {
+                    ) != true) {
                     clearPendingSplitSelect()
                 }
             }
@@ -8480,7 +8558,7 @@ class DesktopTasksController(
         val indicator =
             visualIndicator
                 ?: DesktopModeVisualIndicator(
-                    desktopExecutor,
+                    desktopExecutor.get(),
                     mainExecutor,
                     syncQueue,
                     taskInfo,
@@ -9762,13 +9840,14 @@ class DesktopTasksController(
 
     /** Collapses a multi-app leaf, or dissolves an ordinary pair with its companion on top. */
     fun addExitSplitForFloating(wct: WindowContainerTransaction, task: TaskInfo) {
-        if (!splitScreenController.isTaskInSplitScreen(task.taskId)) return
-        if (splitScreenController.prepareSplitLeafToFloating(task.taskId, wct)) return
-        val other = splitScreenController.allTaskInfos.firstOrNull { it.taskId != task.taskId }
-        splitScreenController.prepareExitSplitScreen(
+        val split = splitScreenController ?: return
+        if (!split.isTaskInSplitScreen(task.taskId)) return
+        if (split.prepareSplitLeafToFloating(task.taskId, wct)) return
+        val other = split.allTaskInfos.firstOrNull { it.taskId != task.taskId }
+        split.prepareExitSplitScreen(
             wct,
-            other?.let { splitScreenController.getStageOfTask(it.taskId) }
-                ?: splitScreenController.getStageOfTask(task.taskId),
+            other?.let { split.getStageOfTask(it.taskId) }
+                ?: split.getStageOfTask(task.taskId),
             EXIT_REASON_DESKTOP_MODE,
         )
     }
@@ -9803,7 +9882,7 @@ class DesktopTasksController(
         if (desktopModeCompatPolicy.shouldDisableDesktopEntryPoints(task)) return false
         val wct = WindowContainerTransaction()
         if (!controller.prepareFloatingTask(task, wct)) return false
-        if (splitScreenController.isTaskInSplitScreen(taskId)) {
+        if (splitScreenController?.isTaskInSplitScreen(taskId) == true) {
             val exitWct = WindowContainerTransaction()
             addExitSplitForFloating(exitWct, task)
             // Reparenting out of split precedes floating bounds and always-on-top changes.
@@ -9817,7 +9896,7 @@ class DesktopTasksController(
     }
 
     internal fun endSessionForFloating(task: TaskInfo) {
-        if (task.displayId != DEFAULT_DISPLAY) return
+        if (!desktopState.canEnterDesktopMode || task.displayId != DEFAULT_DISPLAY) return
         val repository = userRepositories.getProfile(task.userId)
         if (!repository.isDefaultDesktopSessionEnabled) return
         repository.isDefaultDesktopSessionEnabled = false

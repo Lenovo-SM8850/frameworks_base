@@ -21,6 +21,7 @@ import android.testing.AndroidTestingRunner
 import androidx.test.filters.SmallTest
 import com.android.wm.shell.ShellTestCase
 import com.android.wm.shell.common.ShellExecutor
+import com.android.wm.shell.shared.desktopmode.FakeDesktopState
 import com.android.wm.shell.sysui.ShellInit
 import com.android.wm.shell.transition.Transitions
 import org.junit.Assert.assertArrayEquals
@@ -29,10 +30,12 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mock
+import org.mockito.Mockito.never
 import org.mockito.Mockito.spy
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoMoreInteractions
+import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.mock
 
@@ -48,12 +51,32 @@ class OverviewToDesktopTransitionObserverTest : ShellTestCase() {
     private val testExecutor = mock<ShellExecutor>()
     private lateinit var shellInit: ShellInit
     private lateinit var transitionObserver: OverviewToDesktopTransitionObserver
+    private val desktopState = FakeDesktopState().apply { canEnterDesktopMode = true }
     private val token = Binder()
 
     @Before
     fun setup() {
         shellInit = spy(ShellInit(testExecutor))
-        transitionObserver = OverviewToDesktopTransitionObserver(transitions, shellInit)
+        transitionObserver =
+            OverviewToDesktopTransitionObserver(transitions, shellInit, desktopState)
+    }
+
+    @Test
+    fun init_desktopSupported_registersObserver() {
+        shellInit.init()
+
+        verify(transitions).registerObserver(transitionObserver)
+    }
+
+    @Test
+    fun init_onlyFloatingWindowsSupported_registersNothing() {
+        val floatingState = FakeDesktopState().apply { floatingWindowSupported = true }
+        val floatingShellInit = ShellInit(testExecutor)
+        OverviewToDesktopTransitionObserver(transitions, floatingShellInit, floatingState)
+
+        floatingShellInit.init()
+
+        verify(transitions, never()).registerObserver(any())
     }
 
     @Test

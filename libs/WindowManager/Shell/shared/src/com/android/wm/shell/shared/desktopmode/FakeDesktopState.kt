@@ -28,11 +28,15 @@ class FakeDesktopState : DesktopState {
      *
      * When set to `true`, [isFreeformEnabled] is also set to `true`, as this is what we want most
      * of the time (if freeform is not enabled, desktop mode cannot really exist).
+     *
+     * [floatingWindowSupported] follows this value. Set it afterwards to test one without the
+     * other.
      */
     override var canEnterDesktopMode: Boolean = false
         set(value) {
             field = value
             if (value) isFreeformEnabled = true
+            floatingWindowSupported = value
         }
 
     override var canShowDesktopExperienceDevOption: Boolean = false
@@ -57,6 +61,14 @@ class FakeDesktopState : DesktopState {
     override fun isDesktopModeSupportedOnDisplay(display: Display): Boolean {
         return isDesktopModeSupportedOnDisplay(display.displayId)
     }
+
+    /** Whether tasks can float on the default display. */
+    var floatingWindowSupported: Boolean = false
+
+    /** A per-display desktop override to `true` implies [floatingWindowSupported]. */
+    override fun isFloatingWindowSupportedOnDisplay(displayId: Int): Boolean =
+        displayId == Display.DEFAULT_DISPLAY &&
+            (floatingWindowSupported || overrideDesktopModeSupportPerDisplay[displayId] == true)
 
     override fun isProjectedMode(): Boolean {
         return isProjected

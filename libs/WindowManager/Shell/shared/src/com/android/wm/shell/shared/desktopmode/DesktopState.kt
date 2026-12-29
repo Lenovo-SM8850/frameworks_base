@@ -76,6 +76,12 @@ interface DesktopState {
     fun isDesktopModeSupportedOnDisplay(display: Display): Boolean
 
     /**
+     * Whether tasks can float on the display with id [displayId]. This depends neither on desktop
+     * mode nor on the screen size.
+     */
+    fun isFloatingWindowSupportedOnDisplay(displayId: Int): Boolean
+
+    /**
      * Check if the current device is in projected display mode.
      *
      * Note, if the device is not connected to any display, this will return false.

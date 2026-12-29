@@ -218,6 +218,7 @@ import com.android.wm.shell.windowdecor.tiling.OnAnimationStartListener
 import com.android.wm.shell.windowdecor.tiling.SnapEventHandler
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import dagger.Lazy
 import java.util.Optional
 import java.util.function.Consumer
 import junit.framework.Assert.assertFalse
@@ -637,6 +638,8 @@ class DesktopTasksControllerTest : ShellTestCase() {
     private fun createController(
         shellInit: ShellInit = this.shellInit,
         deskExitPolicy: DeskExitPolicy = this.deskExitPolicy,
+        desktopExecutor: Lazy<ShellExecutor> = Lazy { bgExecutor },
+        hasDesktopHandlers: Boolean = true,
     ) =
         DesktopTasksController(
             spyContext,
@@ -652,7 +655,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
             transitions,
             keyguardManager,
             mReturnToDragStartAnimator,
-            desktopMixedTransitionHandler,
+            Optional.of(desktopMixedTransitionHandler).filter { hasDesktopHandlers },
             enterDesktopTransitionHandler,
             moveTaskFromDeskToDeskTransitionHandler,
             exitDesktopTransitionHandler,
@@ -670,7 +673,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
             shellExecutor,
             testScope.backgroundScope,
             testScopeImmediate.backgroundScope,
-            bgExecutor,
+            desktopExecutor,
             Optional.of(desktopTasksLimiter),
             recentTasksController,
             mockInteractionJankMonitor,
@@ -683,7 +686,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
             bubbleFeatureConfig,
             overviewToDesktopTransitionObserver,
             desksOrganizer,
-            desksTransitionsObserver,
+            Optional.of(desksTransitionsObserver).filter { hasDesktopHandlers },
             userProfileContexts,
             desktopModeCompatPolicy,
             windowDragTransitionHandler,
@@ -701,7 +704,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
             recentsTransitionStateTracker,
             desksController,
             deskExitPolicy,
-            desktopTasksTransitionObserver,
+            Optional.of(desktopTasksTransitionObserver).filter { hasDesktopHandlers },
             snapController,
             desktopRemoteListener,
             desktopHomeScreenPeekController,
@@ -711,7 +714,8 @@ class DesktopTasksControllerTest : ShellTestCase() {
             mockIndicatorController,
             Optional.of(pinnedLayerController),
             activityTaskManager = mockActivityTaskManager,
-            fullscreenHideAndRemoveTransitionHandler = fullscreenHideAndRemoveTransitionHandler,
+            fullscreenHideAndRemoveTransitionHandlerOptional =
+                Optional.of(fullscreenHideAndRemoveTransitionHandler).filter { hasDesktopHandlers },
         )
 
     @After
@@ -860,6 +864,183 @@ class DesktopTasksControllerTest : ShellTestCase() {
         createController()
 
         verify(shellInit, never()).addInitCallback(any(), any<DesktopTasksController>())
+    }
+
+    @Test
+    fun init_onlyFloatingWindowsSupported_registersOnlyFloatingListeners() {
+        desktopState.canEnterDesktopMode = false
+        desktopState.floatingWindowSupported = true
+        clearInvocations(spyContext, shellController, displayController, repositoryInitializer)
+        val floatingShellInit = ShellInit(testExecutor)
+        val desktopExecutor = mock<Lazy<ShellExecutor>>()
+
+        createController(
+            floatingShellInit,
+            desktopExecutor = desktopExecutor,
+            hasDesktopHandlers = false,
+        )
+        floatingShellInit.init()
+
+        verify(spyContext)
+            .registerReceiverAsUser(any(), eq(UserHandle.ALL), any(), any(), any(), anyInt())
+        verify(spyContext, never()).registerReceiver(any(), any(), anyInt())
+        verify(shellController).addOverviewVisibilityChangeListener(any())
+        verify(shellController, never()).addUserChangeListener(any())
+        verify(displayController, never()).addDisplayChangingController(any())
+        verify(repositoryInitializer, never()).deskRootHelper = any()
+        verify(desktopExecutor, never()).get()
+    }
+
+    @Test
+    fun init_appHandleOnly_registersFloatingReceiver() {
+        desktopState.canEnterDesktopMode = false
+        desktopState.overridesShowAppHandle = true
+        desktopState.floatingWindowSupported = true
+        clearInvocations(spyContext)
+        val floatingShellInit = ShellInit(testExecutor)
+
+        createController(floatingShellInit)
+        floatingShellInit.init()
+
+        verify(spyContext)
+            .registerReceiverAsUser(any(), eq(UserHandle.ALL), any(), any(), any(), anyInt())
+    }
+
+    /** A controller of a device that has floating windows but neither desktop mode nor a desk. */
+    private fun createFloatingOnlyController(): DesktopTasksController {
+        desktopState.canEnterDesktopMode = false
+        desktopState.floatingWindowSupported = true
+        taskRepository.removeDesk(DEFAULT_DESK_ID)
+        clearInvocations(recentsTransitionHandler, transitions, desksOrganizer)
+        val floatingShellInit = ShellInit(testExecutor)
+        val floatingController = createController(floatingShellInit, hasDesktopHandlers = false)
+        floatingShellInit.init()
+        floatingController.setSplitScreenController(splitScreenController)
+        return floatingController
+    }
+
+    private fun setUpFloatingTask(): RunningTaskInfo =
+        setUpFreeformTask(addToRepository = false).apply { isFloatingWindow = true }
+
+    @Test
+    fun floatingOnly_moveTaskToFront_reordersWithoutDesktopHandler() {
+        val floatingController = createFloatingOnlyController()
+        val task = setUpFloatingTask()
+
+        floatingController.moveTaskToFront(task)
+
+        val op = getLatestWct(type = TRANSIT_CHANGE).hierarchyOps.single()
+        assertThat(op.container).isEqualTo(task.token.asBinder())
+        assertThat(op.toTop).isTrue()
+    }
+
+    @Test
+    fun floatingOnly_openInstance_floatingInstanceComesToFront() {
+        val floatingController = createFloatingOnlyController()
+        val instance = setUpFloatingTask()
+
+        floatingController.openInstance(setUpFloatingTask(), instance.taskId)
+
+        val op = getLatestWct(type = TRANSIT_CHANGE).hierarchyOps.single()
+        assertThat(op.container).isEqualTo(instance.token.asBinder())
+        verify(desksOrganizer, never()).createDesk(any(), any(), any())
+    }
+
+    @Test
+    fun floatingOnly_openInstance_fullscreenInstanceFloats() {
+        val floatingController = createFloatingOnlyController()
+        val instance = setUpFullscreenTask()
+        whenever(pinnedLayerController.prepareFloatingTask(any(), any())).thenReturn(true)
+
+        floatingController.openInstance(setUpFloatingTask(), instance.taskId)
+
+        verify(pinnedLayerController).prepareFloatingTask(eq(instance), any())
+        verify(transitions).startTransition(eq(TRANSIT_CHANGE), any(), isNull())
+        verify(desksOrganizer, never()).createDesk(any(), any(), any())
+    }
+
+    @Test
+    fun floatingOnly_openInstance_instanceThatCannotFloatIsShown() {
+        val floatingController = createFloatingOnlyController()
+        val instance = setUpFullscreenTask()
+        whenever(pinnedLayerController.prepareFloatingTask(any(), any())).thenReturn(false)
+
+        floatingController.openInstance(setUpFloatingTask(), instance.taskId)
+
+        val op = getLatestWct(type = TRANSIT_TO_FRONT).hierarchyOps.single()
+        assertThat(op.container).isEqualTo(instance.token.asBinder())
+        assertThat(op.toTop).isTrue()
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_DESKTOP_HIDE_AND_REMOVE)
+    fun floatingOnly_closeFullscreenInstance_removesTask() {
+        val floatingController = createFloatingOnlyController()
+        val task = setUpFullscreenTask()
+
+        val result = floatingController.closeTask(task)
+
+        assertThat(result).isEqualTo(DesktopTasksController.CloseTaskResult.CLOSED_FULLSCREEN)
+        assertThat(getLatestWct(type = TRANSIT_CLOSE).hierarchyOps.single().type)
+            .isEqualTo(HIERARCHY_OP_TYPE_REMOVE_TASK)
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_ALT_TAB_DESK_SWITCH_ANIMATIONS_IN_SHELL)
+    fun floatingOnly_moveToFullscreen_usesExitTransition() {
+        val floatingController = createFloatingOnlyController()
+        val task = setUpFullscreenTask(background = true)
+
+        floatingController.moveToFullscreen(task.taskId, transitionSource = UNKNOWN)
+
+        assertThat(getLatestExitDesktopWct().isEmpty).isFalse()
+        verify(desktopMixedTransitionHandler, never()).addPendingMixedTransition(any())
+    }
+
+    @Test
+    fun floatingOnly_cancelledSplitSelect_canBeRequestedAgain() {
+        val floatingController = createFloatingOnlyController()
+        val task = setUpFloatingTask()
+        whenever(
+                splitScreenController.requestEnterSplitSelect(any(), any(), any(), any(), any())
+            )
+            .thenReturn(true)
+        val listener =
+            argumentCaptor<com.android.wm.shell.recents.RecentsTransitionStateListener>()
+        verify(recentsTransitionHandler).addTransitionStateListener(listener.capture())
+
+        floatingController.requestSplit(task)
+        floatingController.requestSplit(task)
+        verify(splitScreenController)
+            .requestEnterSplitSelect(any(), any(), any(), any(), any())
+
+        listener.firstValue.onHomeGestureFinished(DEFAULT_DISPLAY)
+        floatingController.requestSplit(task)
+        verify(splitScreenController, times(2))
+            .requestEnterSplitSelect(any(), any(), any(), any(), any())
+    }
+
+    @Test
+    fun floatingOnly_drag_showsNoDesktopIndicator() {
+        val floatingController = createFloatingOnlyController()
+
+        floatingController.onDragPositioningMove(
+            setUpFloatingTask(), SurfaceControl(), DEFAULT_DISPLAY, 200f, 10f, TASK_BOUNDS)
+
+        assertThat(floatingController.getVisualIndicator()).isNull()
+    }
+
+    @Test
+    fun splitScreenNotSupported_treatsNoTaskAsSplit() {
+        val testController = createController(ShellInit(testExecutor))
+        val task = setUpFullscreenTask()
+        val wct = WindowContainerTransaction()
+
+        testController.addExitSplitForFloating(wct, task)
+        testController.requestSplit(task)
+
+        assertThat(wct.isEmpty).isTrue()
+        assertThat(testController.getFocusedMultitaskingTask(DEFAULT_DISPLAY)).isNull()
     }
 
     @Test
