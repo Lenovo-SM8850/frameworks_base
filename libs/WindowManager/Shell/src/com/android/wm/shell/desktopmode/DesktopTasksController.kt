@@ -888,9 +888,14 @@ class DesktopTasksController(
             return
         }
 
+        // allTaskInfos names two apps at most; three or four panes are only in the leaf ids.
         val split = splitScreenController
+        val splitLeaves = split?.splitLeafTaskIds.orEmpty()
         val splitTasks =
-            if (split != null && split.isSplitScreenVisible) {
+            if (splitLeaves.size > 2) {
+                splitLeaves.mapNotNull { shellTaskOrganizer.getRunningTaskInfo(it) }
+                    .filter { it.displayId == displayId }
+            } else if (split != null && split.isSplitScreenVisible) {
                 split.allTaskInfos.filter { it.displayId == displayId }
             } else {
                 emptyList()
@@ -907,7 +912,7 @@ class DesktopTasksController(
                 return
             }
         } else if (
-            splitTasks.size != 2 ||
+            splitTasks.size != maxOf(splitLeaves.size, 2) ||
                 splitTasks.any { desktopModeCompatPolicy.shouldDisableDesktopEntryPoints(it) }
         ) {
             return
@@ -922,7 +927,18 @@ class DesktopTasksController(
             if (!desktopState.isDesktopModeSupportedOnDisplay(displayId)) return@launch
             if (lockTaskChangeListener.isTaskLocked) return@launch
             val wct = WindowContainerTransaction()
-            if (splitTasks.isNotEmpty()) {
+            if (splitTasks.size > 2) {
+                // Taking the panes out one by one unwinds the multi-pane layout; the pair that
+                // may be left then exits as usual.
+                splitTasks.forEach {
+                    split?.prepareSplitLeafToFloating(it.taskId, wct)
+                }
+                split?.prepareExitSplitScreen(
+                    wct,
+                    SplitScreen.STAGE_TYPE_UNDEFINED,
+                    EXIT_REASON_DESKTOP_MODE,
+                )
+            } else if (splitTasks.isNotEmpty()) {
                 exitSplitIfApplicable(wct, splitTasks.first())
             } else {
                 // Keep retained windows minimized when opening an empty desktop from Home.

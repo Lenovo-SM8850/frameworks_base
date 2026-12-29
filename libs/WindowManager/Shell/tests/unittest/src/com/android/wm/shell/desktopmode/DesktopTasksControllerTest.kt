@@ -13817,6 +13817,49 @@ class DesktopTasksControllerTest : ShellTestCase() {
         }
     }
 
+    @Test
+    fun toggleDesktopMode_splitOfTwo_movesBothToDesk() = assertToggleMovesSplitToDesk(count = 2)
+
+    @Test
+    fun toggleDesktopMode_splitOfThree_movesAllToDesk() = assertToggleMovesSplitToDesk(count = 3)
+
+    @Test
+    fun toggleDesktopMode_splitOfFour_movesAllToDesk() = assertToggleMovesSplitToDesk(count = 4)
+
+    private fun assertToggleMovesSplitToDesk(count: Int) =
+        testScope.runTest {
+            desktopState.overrideDesktopModeSupportPerDisplay[DEFAULT_DISPLAY] = true
+            taskRepository.isDefaultDesktopSessionEnabled = false
+            taskRepository.setDeskInactive(deskId = DEFAULT_DISPLAY)
+            val tasks = List(count) { setUpSplitScreenTask() }
+            whenever(splitScreenController.isSplitScreenVisible).thenReturn(true)
+            whenever(splitScreenController.splitLeafTaskIds).thenReturn(tasks.map { it.taskId })
+            whenever(splitScreenController.allTaskInfos).thenReturn(arrayOf(tasks[0], tasks[1]))
+
+            controller.toggleDesktopMode(DEFAULT_DISPLAY)
+            runCurrent()
+
+            tasks.forEach {
+                verify(desksOrganizer).moveTaskToDesk(any(), eq(0), eq(it), eq(false))
+                if (count > 2) {
+                    verify(splitScreenController).prepareSplitLeafToFloating(eq(it.taskId), any())
+                } else {
+                    verify(splitScreenController, never())
+                        .prepareSplitLeafToFloating(eq(it.taskId), any())
+                }
+            }
+            verify(splitScreenController)
+                .prepareExitSplitScreen(
+                    any(),
+                    if (count > 2) {
+                        eq(com.android.wm.shell.splitscreen.SplitScreen.STAGE_TYPE_UNDEFINED)
+                    } else {
+                        anyInt()
+                    },
+                    eq(SplitScreenController.EXIT_REASON_DESKTOP_MODE),
+                )
+        }
+
     private fun setUpSplitScreenTask(displayId: Int = DEFAULT_DISPLAY): RunningTaskInfo {
         val task =
             createSplitScreenTask(displayId).apply {
