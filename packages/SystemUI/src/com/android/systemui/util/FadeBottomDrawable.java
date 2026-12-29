@@ -123,12 +123,8 @@ public class FadeBottomDrawable extends Drawable {
         matrix.postTranslate(dx, dy);
         bitmapShader.setLocalMatrix(matrix);
 
-        if (mFadeHeightPx <= 0) {
-            buildClippedShader(bitmapShader, bounds, clipLine, clipLine);
-            return;
-        }
-
-        float fadeStart = clipLine - mFadeHeightPx;
+        // A gradient without any height would draw its transparent end everywhere.
+        float fadeStart = clipLine - Math.max(1, mFadeHeightPx);
         buildClippedShader(bitmapShader, bounds, fadeStart, clipLine);
     }
 
@@ -136,7 +132,6 @@ public class FadeBottomDrawable extends Drawable {
             float clipLine) {
         int[] colors = new int[GRADIENT_STOPS + 1];
         float[] positions = new float[GRADIENT_STOPS + 1];
-        float bandHeight = Math.max(1f, clipLine - fadeStart);
         for (int i = 0; i <= GRADIENT_STOPS; i++) {
             float t = (float) i / GRADIENT_STOPS;
             positions[i] = t;
