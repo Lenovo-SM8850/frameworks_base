@@ -510,6 +510,41 @@ class FloatingMiniControllerTest : ShellTestCase() {
         assertThat(h.state.get(h.task.userId, h.task.taskId)).isSameInstanceAs(entry)
     }
 
+    private fun unstashingHarness(): Harness {
+        val h = Harness()
+        whenever(h.organizer.getRunningTaskInfo(42)).thenReturn(h.task)
+        val entry = requireNotNull(h.state.get(h.task.userId, h.task.taskId))
+        entry.edge = FloatingMiniState.Edge.LEFT
+        entry.bounds.set(-332, 300, 28, 840)
+        h.controller.unstash(h.task)
+        assertThat(h.controller.isUnstashing(h.task)).isTrue()
+        h.controller.restoreAfterUnstash(h.task)
+        h.controller.restoreAfterUnstash(h.task)
+        return h
+    }
+
+    @Test fun tapDuringUnstash_restoresOnceWhenItEnds() {
+        val h = unstashingHarness()
+        verify(h.animator).start()
+
+        h.animatorListener.onAnimationEnd(h.animator)
+
+        verify(h.animator, times(2)).start()
+        assertThat(h.controller.isUnstashing(h.task)).isFalse()
+        h.animatorListener.onAnimationEnd(h.animator)
+        assertThat(h.state.get(h.task.userId, h.task.taskId)).isNull()
+        verify(h.animator, times(2)).start()
+    }
+
+    @Test fun tapDuringUnstash_isDroppedWhenTheMiniMoves() {
+        val h = unstashingHarness()
+
+        h.controller.beginDrag(h.task)
+
+        verify(h.animator).start()
+        assertThat(h.state.get(h.task.userId, h.task.taskId)).isNotNull()
+    }
+
     @Test fun dismissAfterShrink_commitsThePreviewScaleWithoutRestoringTheMini() {
         val h = Harness()
         val original = Rect(h.task.configuration.windowConfiguration.bounds)

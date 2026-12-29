@@ -9,8 +9,8 @@ import android.graphics.PointF
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.hardware.input.InputManager
-import android.view.GestureDetector
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.SurfaceControl
@@ -23,7 +23,6 @@ import android.view.WindowlessWindowManager
 import com.android.internal.annotations.VisibleForTesting
 import com.android.wm.shell.pinnedlayer.phone.FloatingReleaseInertia
 import com.android.wm.shell.pinnedlayer.phone.PinnedLayerController
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Transparent task child that keeps mini content live while owning tap and drag input. */
@@ -45,6 +44,15 @@ class FloatingMiniInput(private val contextProvider: () -> Context?,
     private var velocityTracker: VelocityTracker? = null
     private var dragging = false
     private var blockedGesture = false
+    private var secondFinger = false
+    /** The gesture began while the mini slid out: it can tap, but not move the mini. */
+    private var tapOnly = false
+    /** Uptime until which a restored window stays covered against a second tap. */
+    private var shieldUntil = 0L
+    private val shieldExpiry = Runnable {
+        val current = task
+        if (current != null && !controller.isMini(current)) close()
+    }
     private var touchGesture = false
     private val stashFeedback = FloatingTargetFeedback()
     private val pinch = FloatingHandlePinch(false)
@@ -65,7 +73,12 @@ class FloatingMiniInput(private val contextProvider: () -> Context?,
 
     fun update(info: RunningTaskInfo, taskSurface: SurfaceControl,
         transaction: SurfaceControl.Transaction? = null) {
-        if (!info.isFloatingWindow || !controller.isMini(info)) { close(); return }
+        if (!info.isFloatingWindow || !controller.isMini(info)) {
+            // The surface already covers the whole task; keep it there while the shield lasts.
+            if (!info.isFloatingWindow || parent != taskSurface ||
+                SystemClock.uptimeMillis() >= shieldUntil) close()
+            return
+        }
         task = info
         val context = contextProvider() ?: return
         val display = context.display ?: return
@@ -124,18 +137,6 @@ class FloatingMiniInput(private val contextProvider: () -> Context?,
     @VisibleForTesting
     fun createInputView(context: Context, info: RunningTaskInfo): View {
         task = info
-        val taps = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(event: MotionEvent) = true
-            override fun onSingleTapUp(event: MotionEvent): Boolean {
-                task?.takeIf(controller::isMiniStashed)?.let(controller::restoreMini)
-                return true
-            }
-            override fun onDoubleTap(event: MotionEvent) = true
-            override fun onDoubleTapEvent(event: MotionEvent): Boolean {
-                if (event.actionMasked == MotionEvent.ACTION_UP) task?.let(controller::restoreMini)
-                return true
-            }
-        }, handler).apply { setIsLongpressEnabled(false) }
         return object : View(context) {
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
                 inputDispatchDepth++
@@ -161,11 +162,19 @@ class FloatingMiniInput(private val contextProvider: () -> Context?,
                         cancelTargetFeedback()
                         touchGesture = event.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN) &&
                             event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
-                        blockedGesture = controller.isMiniAnimating(current)
+                        val unstashing = controller.isMiniUnstashing(current)
+                        blockedGesture = event.eventTime < shieldUntil ||
+                            !unstashing && controller.isMiniAnimating(current)
+                        tapOnly = unstashing && !blockedGesture
+                        secondFinger = false
                     }
                     if (blockedGesture) {
                         if (event.actionMasked == MotionEvent.ACTION_UP ||
                             event.actionMasked == MotionEvent.ACTION_CANCEL) blockedGesture = false
+                        return@setOnTouchListener true
+                    }
+                    if (tapOnly) {
+                        onUnstashingTouch(context, current, event)
                         return@setOnTouchListener true
                     }
                     val pointers = if (event.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN)) {
@@ -181,10 +190,6 @@ class FloatingMiniInput(private val contextProvider: () -> Context?,
                     if (change != null) {
                         when (change.kind) {
                             FloatingHandlePinch.Kind.START -> {
-                                val cancel = MotionEvent.obtain(event)
-                                cancel.action = MotionEvent.ACTION_CANCEL
-                                taps.onTouchEvent(cancel)
-                                cancel.recycle()
                                 cancelTargetFeedback()
                                 gestureActive = false
                                 dragging = false
@@ -208,7 +213,6 @@ class FloatingMiniInput(private val contextProvider: () -> Context?,
                         }
                         return@setOnTouchListener true
                     }
-                    if (event.actionMasked == MotionEvent.ACTION_DOWN) taps.onTouchEvent(event)
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
                             velocityTracker?.recycle()
@@ -238,19 +242,13 @@ class FloatingMiniInput(private val contextProvider: () -> Context?,
                                 })
                             }
                         }
+                        MotionEvent.ACTION_POINTER_DOWN -> secondFinger = true
                         MotionEvent.ACTION_MOVE -> {
                             if (!gestureActive) return@setOnTouchListener true
                             trackVelocity(event)
                             val dx = event.rawX - downX
                             val dy = event.rawY - downY
-                            val slop = ViewConfiguration.get(context).scaledTouchSlop
-                            if (dragging || abs(dx) > slop || abs(dy) > slop) {
-                                if (!dragging) {
-                                    val cancel = MotionEvent.obtain(event)
-                                    cancel.action = MotionEvent.ACTION_CANCEL
-                                    taps.onTouchEvent(cancel)
-                                    cancel.recycle()
-                                }
+                            if (dragging || !isWithinSlop(context, event)) {
                                 dragging = true
                                 if (dismissTarget?.onMotionEvent(event, moved) == true) {
                                     stashFeedback.reset()
@@ -288,7 +286,7 @@ class FloatingMiniInput(private val contextProvider: () -> Context?,
                                 controller.endMiniDrag(current, start, moved, velocity.x, velocity.y)
                             } else {
                                 controller.endMiniTap(current)
-                                taps.onTouchEvent(event)
+                                if (isTap(context, event)) restoreOnTap(current, event.eventTime)
                             }
                         }
                         MotionEvent.ACTION_CANCEL -> {
@@ -297,13 +295,60 @@ class FloatingMiniInput(private val contextProvider: () -> Context?,
                             gestureActive = false
                             dragging = false
                             recycleVelocity()
-                            taps.onTouchEvent(event)
                             controller.endMiniDrag(current, start, start)
                         }
                     }
                     true
                 }
             }
+    }
+
+    private fun isWithinSlop(context: Context, event: MotionEvent): Boolean {
+        val dx = event.rawX - downX
+        val dy = event.rawY - downY
+        val slop = ViewConfiguration.get(context).scaledTouchSlop
+        return dx * dx + dy * dy <= slop * slop
+    }
+
+    /** Whether an UP ends a tap. */
+    private fun isTap(context: Context, event: MotionEvent): Boolean = !secondFinger &&
+        event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout() &&
+        isWithinSlop(context, event)
+
+    private fun onUnstashingTouch(context: Context, current: RunningTaskInfo, event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.rawX
+                downY = event.rawY
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> secondFinger = true
+            MotionEvent.ACTION_MOVE -> if (!isWithinSlop(context, event)) {
+                tapOnly = false
+                blockedGesture = true
+            }
+            MotionEvent.ACTION_UP -> {
+                tapOnly = false
+                if (!isTap(context, event)) return
+                if (controller.isMiniUnstashing(current)) {
+                    controller.restoreMiniAfterUnstash(current)
+                } else if (!controller.isMiniAnimating(current)) {
+                    restoreOnTap(current, event.eventTime)
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> tapOnly = false
+        }
+    }
+
+    private fun restoreOnTap(current: RunningTaskInfo, time: Long) {
+        // A stashed mini only slides out, so the next tap is meant for it.
+        if (!controller.isMiniStashed(current)) {
+            val timeout = ViewConfiguration.getDoubleTapTimeout()
+            shieldUntil = time + timeout
+            handler.removeCallbacks(shieldExpiry)
+            handler.postDelayed(shieldExpiry, timeout.toLong())
+        }
+        // Set the shield first: the restore can relayout synchronously.
+        controller.restoreMini(current)
     }
 
     private fun trackVelocity(event: MotionEvent) {
@@ -353,6 +398,9 @@ class FloatingMiniInput(private val contextProvider: () -> Context?,
         hostHeight = 0
         hostParams = null
         blockedGesture = false
+        tapOnly = false
+        shieldUntil = 0L
+        handler.removeCallbacks(shieldExpiry)
         if (gestureActive) {
             gestureActive = false
             oldTask?.let(controller::endMiniTap)

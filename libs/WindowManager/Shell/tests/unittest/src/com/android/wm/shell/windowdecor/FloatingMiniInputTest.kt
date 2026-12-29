@@ -29,9 +29,9 @@ class FloatingMiniInputTest : ShellTestCase() {
     private fun view() = input.createInputView(mContext, task).also {
         whenever(controller.beginMiniDrag(task)).thenReturn(Rect(100, 100, 460, 640))
     }
-    private fun tap(view: android.view.View, time: Long, x: Float = 20f) {
+    private fun tap(view: android.view.View, time: Long) {
         listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEachIndexed { index, action ->
-            MotionEvent.obtain(time, time + index * 20, action, x, 20f, 0).also {
+            MotionEvent.obtain(time, time + index * 20, action, 20f, 20f, 0).also {
                 view.dispatchTouchEvent(it)
                 it.recycle()
             }
@@ -54,31 +54,137 @@ class FloatingMiniInputTest : ShellTestCase() {
         }
     }
 
-    @Test fun singleTap_doesNotRestoreButDoubleTapDoes() {
+    private fun send(view: android.view.View, downTime: Long, eventTime: Long, action: Int,
+        x: Float = 20f) {
+        MotionEvent.obtain(downTime, eventTime, action, x, 20f, 0).also {
+            view.dispatchTouchEvent(it)
+            it.recycle()
+        }
+    }
+
+    @Test fun singleTap_restoresOnce() {
+        tap(view(), SystemClock.uptimeMillis())
+        verify(controller).restoreMini(task)
+        verify(controller).endMiniTap(task)
+    }
+
+    @Test fun doubleTap_restoresOnceAndSwallowsTheSecondTap() {
         val view = view()
         val time = SystemClock.uptimeMillis()
         tap(view, time)
-        verify(controller, never()).restoreMini(task)
         tap(view, time + ViewConfiguration.getDoubleTapMinTime() + 25)
         verify(controller).restoreMini(task)
-        verify(controller, times(2)).endMiniTap(task)
+        verify(controller).beginMiniDrag(task)
+        verify(controller).endMiniTap(task)
+        tap(view, time + ViewConfiguration.getDoubleTapTimeout() + 30)
+        verify(controller, times(2)).restoreMini(task)
     }
 
-    @Test fun outsideDoubleTapTimeoutOrSlop_doesNotRestore() {
+    @Test fun longPress_doesNotRestore() {
         val view = view()
         val time = SystemClock.uptimeMillis()
-        tap(view, time)
-        tap(view, time + ViewConfiguration.getDoubleTapTimeout() + 30)
-        tap(view, time + ViewConfiguration.getDoubleTapTimeout() + 100,
-            20f + ViewConfiguration.get(mContext).scaledDoubleTapSlop + 10)
+        send(view, time, time, MotionEvent.ACTION_DOWN)
+        send(view, time, time + ViewConfiguration.getLongPressTimeout(), MotionEvent.ACTION_UP)
         verify(controller, never()).restoreMini(task)
     }
 
-    @Test fun stashedSingleTap_restoresOnlyThroughUnstashAction() {
+    @Test fun cancelledTouch_doesNotRestore() {
         val view = view()
-        whenever(controller.isMiniStashed(task)).thenReturn(true)
-        tap(view, SystemClock.uptimeMillis())
+        val time = SystemClock.uptimeMillis()
+        send(view, time, time, MotionEvent.ACTION_DOWN)
+        send(view, time, time + 20, MotionEvent.ACTION_CANCEL)
+        verify(controller, never()).restoreMini(task)
+    }
+
+    @Test fun tapAfterDrag_restores() {
+        val view = view()
+        val time = SystemClock.uptimeMillis()
+        val end = 20f + ViewConfiguration.get(mContext).scaledTouchSlop + 30
+        send(view, time, time, MotionEvent.ACTION_DOWN)
+        send(view, time, time + 10, MotionEvent.ACTION_MOVE, end)
+        send(view, time, time + 20, MotionEvent.ACTION_UP, end)
+        verify(controller, never()).restoreMini(task)
+        tap(view, time + 40)
         verify(controller).restoreMini(task)
+    }
+
+    @Test fun stashedMini_slidesOutThenTheNextTapRestores() {
+        val view = view()
+        val time = SystemClock.uptimeMillis()
+        whenever(controller.isMiniStashed(task)).thenReturn(true)
+        tap(view, time)
+        verify(controller).restoreMini(task)
+        whenever(controller.isMiniStashed(task)).thenReturn(false)
+        whenever(controller.isMiniAnimating(task)).thenReturn(true)
+        tap(view, time + 40)
+        verify(controller).restoreMini(task)
+        whenever(controller.isMiniAnimating(task)).thenReturn(false)
+        tap(view, time + 80)
+        verify(controller, times(2)).restoreMini(task)
+    }
+
+    @Test fun upOutsideRadialSlop_doesNotRestore() {
+        val view = view()
+        val time = SystemClock.uptimeMillis()
+        // Inside the slop on each axis, outside it on the diagonal.
+        val end = 20f + ViewConfiguration.get(mContext).scaledTouchSlop * .8f
+        send(view, time, time, MotionEvent.ACTION_DOWN)
+        MotionEvent.obtain(time, time + 20, MotionEvent.ACTION_UP, end, end, 0).also {
+            view.dispatchTouchEvent(it)
+            it.recycle()
+        }
+        verify(controller, never()).restoreMini(task)
+        verify(controller).endMiniTap(task)
+    }
+
+    @Test fun tapWhileUnstashing_queuesTheRestoreWithoutMovingTheMini() {
+        val view = view()
+        whenever(controller.isMiniUnstashing(task)).thenReturn(true)
+        whenever(controller.isMiniAnimating(task)).thenReturn(true)
+        tap(view, SystemClock.uptimeMillis())
+        verify(controller).restoreMiniAfterUnstash(task)
+        verify(controller, never()).restoreMini(task)
+        verify(controller, never()).beginMiniDrag(task)
+    }
+
+    @Test fun dragWhileUnstashing_queuesNothing() {
+        val view = view()
+        whenever(controller.isMiniUnstashing(task)).thenReturn(true)
+        val time = SystemClock.uptimeMillis()
+        val end = 20f + ViewConfiguration.get(mContext).scaledTouchSlop + 30
+        send(view, time, time, MotionEvent.ACTION_DOWN)
+        send(view, time, time + 10, MotionEvent.ACTION_MOVE, end)
+        send(view, time, time + 20, MotionEvent.ACTION_UP)
+        verify(controller, never()).restoreMiniAfterUnstash(task)
+        verify(controller, never()).beginMiniDrag(task)
+    }
+
+    @Test fun twoFingersAnywhere_pinchTheMiniWithoutRestoring() {
+        val view = view()
+        view.layout(0, 0, 360, 540)
+        val time = SystemClock.uptimeMillis()
+        val pointers = Array(2) { index ->
+            MotionEvent.PointerProperties().apply {
+                id = index
+                toolType = MotionEvent.TOOL_TYPE_FINGER
+            }
+        }
+        val coords = Array(2) { index ->
+            MotionEvent.PointerCoords().apply { x = 100f + index * 100; y = 300f + index * 100 }
+        }
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        listOf(MotionEvent.ACTION_DOWN to 1, (MotionEvent.ACTION_POINTER_DOWN or second) to 2,
+            (MotionEvent.ACTION_POINTER_UP or second) to 2, MotionEvent.ACTION_UP to 1)
+            .forEachIndexed { index, (action, count) ->
+                MotionEvent.obtain(time, time + index * 10, action, count, pointers, coords,
+                    0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0).also {
+                    view.dispatchTouchEvent(it)
+                    it.recycle()
+                }
+            }
+        verify(controller).beginMiniPinch(org.mockito.kotlin.eq(task), org.mockito.kotlin.any(),
+            org.mockito.kotlin.any(), org.mockito.kotlin.any())
+        verify(controller, never()).restoreMini(task)
     }
     @Test fun inputHost_neverBecomesFocusableOnResize() {
         val view = view()

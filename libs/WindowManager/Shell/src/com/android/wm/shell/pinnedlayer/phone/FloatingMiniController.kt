@@ -52,7 +52,11 @@ class FloatingMiniController(
     private val pinches = mutableMapOf<FloatingMiniState.Key, Pinch>()
     private val pendingResize = mutableMapOf<FloatingMiniState.Key, Pair<Int, Int>>()
     private class Operation(val animator: ValueAnimator, val task: TaskInfo,
-        val target: Rect, val scale: Float, val logical: Rect?, val radius: Float, val finish: () -> Unit)
+        val target: Rect, val scale: Float, val logical: Rect?, val radius: Float,
+        val finish: () -> Unit) {
+        var unstash = false
+        var restoreQueued = false
+    }
     private val animations = mutableMapOf<FloatingMiniState.Key, Operation>()
     private val leashes = mutableMapOf<Int, SurfaceControl>()
     private val dragFrames = mutableMapOf<FloatingMiniState.Key, Frame>()
@@ -426,7 +430,15 @@ class FloatingMiniController(
             FloatingMiniState.clamp(entry.bounds, stable, margin), stable, margin)
         entry.edge = FloatingMiniState.Edge.NONE
         animate(task, Rect(entry.bounds), entry.scale, destination, entry.scale)
+        animations[key(task)]?.unstash = true
         changed(task)
+    }
+
+    fun isUnstashing(task: TaskInfo) = animations[key(task)]?.unstash == true
+
+    /** Restores once the running unstash ends; anything that cancels the unstash drops it. */
+    fun restoreAfterUnstash(task: TaskInfo) {
+        animations[key(task)]?.takeIf { it.unstash }?.restoreQueued = true
     }
 
     fun endTap(task: TaskInfo) {
@@ -942,6 +954,10 @@ class FloatingMiniController(
                 frame.close()
                 if (!cancelled && owned) complete(operation)
                 SurfaceFrameRate.setInteracting(operation, false)
+                if (!cancelled && owned && operation.restoreQueued) {
+                    organizer.getRunningTaskInfo(task.taskId)?.takeIf { it.isFloatingWindow }
+                        ?.let { restore(it) }
+                }
             }
         })
         animation.start()

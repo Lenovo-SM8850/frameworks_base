@@ -152,6 +152,8 @@ class PinnedLayerController(
     fun removeMiniListener(listener: (TaskInfo) -> Unit) { miniListeners -= listener }
     fun isMiniAnimating(task: TaskInfo): Boolean = miniInteractions?.isAnimating(task) == true
     fun isMiniStashed(task: TaskInfo): Boolean = miniInteractions?.isStashed(task) == true
+    fun isMiniUnstashing(task: TaskInfo): Boolean = miniInteractions?.isUnstashing(task) == true
+    fun restoreMiniAfterUnstash(task: TaskInfo) { miniInteractions?.restoreAfterUnstash(task) }
     fun endMiniTap(task: TaskInfo) { miniInteractions?.endTap(task) }
     fun restoreMini(task: TaskInfo) {
         if (isMiniStashed(task)) miniInteractions?.unstash(task) else miniInteractions?.restore(task)
