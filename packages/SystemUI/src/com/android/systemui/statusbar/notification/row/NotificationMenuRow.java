@@ -270,11 +270,13 @@ public class NotificationMenuRow implements NotificationMenuRowPlugin, View.OnCl
         mLeftMenuItems.clear();
         mRightMenuItems.clear();
 
+        // The guts lie on the card, so their content takes the colors of the card.
+        final Context context = NotificationGlass.cardContext(mContext);
         final boolean showSnooze = mParent.getShowSnooze();
         // Construct the menu items based on the notification
         if (showSnooze) {
             // Only show snooze for non-foreground notifications, and if the setting is on
-            mSnoozeItem = createSnoozeItem(mContext);
+            mSnoozeItem = createSnoozeItem(context);
         }
         int personNotifType = mParent.getEntryAdapter().getPeopleNotificationType();
         StatusBarNotification sbn = mParent.getEntryAdapter().getSbn();
@@ -300,22 +302,22 @@ public class NotificationMenuRow implements NotificationMenuRowPlugin, View.OnCl
 
         if (android.app.Flags.bridgedNotifications()
                 && sbn != null && sbn.getNotification().getBridgedNotificationMetadata() != null) {
-            mInfoItem = createBridgedNotificationItem(mContext);
+            mInfoItem = createBridgedNotificationItem(context);
         } else if (personNotifType == PeopleNotificationIdentifier.TYPE_PERSON) {
-            mInfoItem = createPartialConversationItem(mContext);
+            mInfoItem = createPartialConversationItem(context);
         } else if (shouldCreateConversationItem) {
-            mInfoItem = createConversationItem(mContext);
+            mInfoItem = createConversationItem(context);
         } else if (sbn != null && sbn.getNotification().isPromotedOngoing()) {
-            mInfoItem = createPromotedItem(mContext);
+            mInfoItem = createPromotedItem(context);
         } else if (isBundled) {
-            mInfoItem = createBundledInfoItem(mContext);
+            mInfoItem = createBundledInfoItem(context);
         } else if (mParent.isBundle()) {
             mInfoItem = createBundleHeaderInfoItem();
         } else if (isHighlighted) {
             // TODO: b/491797576 - handle bundled notifications as matching a system rule as well
-            mInfoItem = createNotifMatchingSystemRuleItem(mContext);
+            mInfoItem = createNotifMatchingSystemRuleItem(context);
         } else {
-            mInfoItem = createInfoItem(mContext);
+            mInfoItem = createInfoItem(context);
         }
 
         if (showSnooze) {
@@ -324,7 +326,7 @@ public class NotificationMenuRow implements NotificationMenuRowPlugin, View.OnCl
         mRightMenuItems.add(mInfoItem);
         boolean isPromotedOngoing = mParent.getEntryAdapter().isPromotedOngoing();
         if (Flags.permissionHelperInlineUiRichOngoing() && isPromotedOngoing) {
-            mRightMenuItems.add(createDemoteItem(mContext));
+            mRightMenuItems.add(createDemoteItem(context));
         }
 
 
@@ -793,12 +795,13 @@ public class NotificationMenuRow implements NotificationMenuRowPlugin, View.OnCl
     }
 
     NotificationMenuItem createBundleHeaderInfoItem() {
-        BundleHeaderGutsContent infoContent = new BundleHeaderGutsContent(mContext);
+        final Context context = NotificationGlass.cardContext(mContext);
+        BundleHeaderGutsContent infoContent = new BundleHeaderGutsContent(context);
         initializeBundleHeaderGutsContent(infoContent);
         // TODO(b/409748420): correct infoDescription?
         String infoDescription =
                 mContext.getResources().getString(R.string.notification_menu_gear_description);
-        return new NotificationMenuItem(mContext, infoDescription, infoContent,
+        return new NotificationMenuItem(context, infoDescription, infoContent,
                 NotificationMenuItem.OMIT_FROM_SWIPE_MENU);
     }
 

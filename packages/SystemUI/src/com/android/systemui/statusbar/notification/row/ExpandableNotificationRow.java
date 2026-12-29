@@ -1801,6 +1801,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         if (getGuts() != null
                 && item.getGutsContent() instanceof NotificationGuts.GutsContent gutsContent) {
             getGuts().setGutsContent(gutsContent);
+            updateGutsGlass();
         }
     }
 
@@ -1905,6 +1906,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
                     R.layout.notification_guts, this, false);
             mGuts.setVisibility(oldGuts.isExposed() ? VISIBLE : GONE);
             addView(mGuts, index);
+            updateGutsGlass();
         }
         View oldMenu = mMenuRow == null ? null : mMenuRow.getMenuView();
         if (oldMenu != null) {
@@ -1997,6 +1999,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
             }
         }
         super.setBackgroundTintColor(color);
+        updateGutsGlass();
         NotificationContentView view = getShowingLayout();
         if (view != null) {
             view.setBackgroundTintColor(color);
@@ -2773,6 +2776,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
                     mGuts.setTopOverlap(mTopOverlap);
                     mGuts.setBottomOverlap(mBottomOverlap);
                     mGuts.setActualHeight(getActualHeight());
+                    updateGutsGlass();
                     mGutsStub = null;
                 });
         mChildrenContainerStub = findViewById(R.id.child_container_stub);
@@ -2995,6 +2999,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     }
 
     void onGutsOpened() {
+        updateGutsGlass();
         resetTranslation();
         updateContentAccessibilityImportanceForGuts(/* isEnabled= */ false);
     }
@@ -4792,6 +4797,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     protected void updateBackgroundTint() {
         super.updateBackgroundTint();
         updateBackgroundForGroupState();
+        updateGutsGlass();
         if (mIsSummaryWithChildren) {
             List<ExpandableNotificationRow> notificationChildren =
                     mChildrenContainer.getAttachedChildren();
@@ -4859,6 +4865,25 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     @Override
     protected boolean hideBackground() {
         return mShowNoBackground || usingAnimatedBackground() || super.hideBackground();
+    }
+
+    @Override
+    protected void updateBackground() {
+        super.updateBackground();
+        updateGutsGlass();
+    }
+
+    @Override
+    public void setGlassBlurAvailable(boolean available) {
+        super.setGlassBlurAvailable(available);
+        updateGutsGlass();
+    }
+
+    /** The guts lie on the card's glass only while the card draws it, and are opaque otherwise. */
+    private void updateGutsGlass() {
+        if (mGuts == null) return;
+        mGuts.setOnGlass(mBackgroundNormal.getVisibility() == VISIBLE
+                && mBackgroundNormal.isGlass());
     }
 
     public int getPositionOfChild(ExpandableNotificationRow childRow) {
@@ -5099,7 +5124,8 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
                 return true;
             }
         } else if (child instanceof NotificationGuts) {
-            return hasRoundedCorner();
+            // A glass card is round whatever roundness it was asked for.
+            return getTopCornerRadius() > 0f || getBottomCornerRadius() > 0f;
         } else if (child instanceof AnimatedNotificationBackground) {
             return isClippingNeeded() && !mForceUnclippedBackground;
         }
@@ -5139,6 +5165,19 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     @Override
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        // On the card's glass the guts have no background, so the content makes way for them.
+        final float hidden = mGuts != null && mGuts.isOnGlass()
+                && (child instanceof NotificationContentView || child == mChildrenContainer)
+                ? mGuts.getContentHidden() : 0f;
+        if (hidden >= 1f) return false;
+        if (hidden <= 0f) return drawWithHeaderBlur(canvas, child, drawingTime);
+        final int save = canvas.saveLayerAlpha(null, Math.round(255 * (1f - hidden)));
+        final boolean animating = drawWithHeaderBlur(canvas, child, drawingTime);
+        canvas.restoreToCount(save);
+        return animating;
+    }
+
+    private boolean drawWithHeaderBlur(Canvas canvas, View child, long drawingTime) {
         if (mHeaderEffect == null || child != getShowingLayout() || !canvas.isHardwareAccelerated()
                 || mBackgroundNormal == null || !mBackgroundNormal.hasShadeGlass()
                 || isHeadsUpState() || isChildInGroup()
@@ -5295,6 +5334,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         updateIfNeeded();
         super.updateGlass();
         updateBackgroundForGroupState();
+        updateGutsGlass();
         if (!LiquidGlass.isEnabled(mContext)) {
             resetGlassSwipeState();
             setSwipeNoHorizontalClip(false);
@@ -5745,6 +5785,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     @Override
     protected void setShouldBlurBehind() {
         super.setShouldBlurBehind();
+        updateGutsGlass();
 
         if (mChildrenContainer != null) {
             mChildrenContainer.setBundleHeaderShouldBlurBehind(shouldBlurBehind());

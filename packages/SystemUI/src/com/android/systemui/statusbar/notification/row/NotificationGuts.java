@@ -18,6 +18,7 @@ package com.android.systemui.statusbar.notification.row;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
@@ -27,6 +28,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.util.AttributeSet;
 import android.util.Log;
+import android.util.MathUtils;
 import android.view.View;
 import android.view.ViewAnimationUtils;
 import android.view.accessibility.AccessibilityEvent;
@@ -37,6 +39,7 @@ import androidx.annotation.Nullable;
 
 import com.android.app.animation.Interpolators;
 import com.android.internal.annotations.VisibleForTesting;
+import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.notification.stack.StackStateAnimator;
 
@@ -48,6 +51,8 @@ import com.google.android.material.focus.FocusRingDrawable;
 public class NotificationGuts extends FrameLayout {
     private static final String TAG = "NotificationGuts";
     private static final long CLOSE_GUTS_DELAY = 8000;
+    /** The part of the reveal over which the content of the card fades. */
+    private static final float CONTENT_FADE_FRACTION = 0.4f;
 
     private Drawable mBackground;
     private int mClipTopAmount;
@@ -56,6 +61,10 @@ public class NotificationGuts extends FrameLayout {
     private int mClipBottomAmount;
     private int mActualHeight;
     private boolean mExposed;
+    private boolean mOnGlass;
+    /** Only holds while {@link #mContentFade} runs. */
+    private float mContentHidden;
+    @Nullable private ValueAnimator mContentFade;
 
     private Handler mHandler;
     private Runnable mFalsingCheck;
@@ -198,7 +207,66 @@ public class NotificationGuts extends FrameLayout {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        draw(canvas, mBackground);
+        if (!mOnGlass) draw(canvas, mBackground);
+    }
+
+    /** On the glass of the card the guts have no background of their own. */
+    void setOnGlass(boolean onGlass) {
+        if (mOnGlass == onGlass) return;
+        mOnGlass = onGlass;
+        invalidate();
+        invalidateParent();
+    }
+
+    boolean isOnGlass() {
+        return mOnGlass;
+    }
+
+    /**
+     * How far the content of the card under the guts is faded out, from 0 to 1. It follows the
+     * state of the guts but for the fade itself, so nothing can stay hidden.
+     */
+    float getContentHidden() {
+        if (getVisibility() != VISIBLE) return 0f;
+        if (mContentFade != null && mContentFade.isStarted()) return mContentHidden;
+        return mExposed ? 1f : 0f;
+    }
+
+    /** Fades the content of the card out early in the opening, and back in late in the closing. */
+    private void fadeContent(boolean hide) {
+        final float from = getContentHidden();
+        cancelContentFade();
+        if (!isAttachedToWindow()) return;
+        final float to = hide ? 1f : 0f;
+        final float start = hide ? 0f : 1f - CONTENT_FADE_FRACTION;
+        mContentHidden = from;
+        mContentFade = ValueAnimator.ofFloat(0f, 1f);
+        mContentFade.setDuration(StackStateAnimator.ANIMATION_DURATION_STANDARD);
+        mContentFade.setInterpolator(Interpolators.LINEAR);
+        mContentFade.addUpdateListener(animation -> {
+            mContentHidden = MathUtils.lerp(from, to, MathUtils.saturate(
+                    (animation.getAnimatedFraction() - start) / CONTENT_FADE_FRACTION));
+            invalidateParent();
+        });
+        mContentFade.start();
+    }
+
+    private void cancelContentFade() {
+        if (mContentFade != null) {
+            mContentFade.cancel();
+            mContentFade = null;
+        }
+    }
+
+    /** The card draws its content, so it has to draw again when the fade moves on. */
+    private void invalidateParent() {
+        if (getParent() instanceof View parent) parent.invalidate();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        cancelContentFade();
     }
 
     private void draw(Canvas canvas, Drawable drawable) {
@@ -214,7 +282,9 @@ public class NotificationGuts extends FrameLayout {
     @Override
     protected void onFinishInflate() {
         super.onFinishInflate();
-        mBackground = mContext.getDrawable(R.drawable.notification_guts_bg).mutate();
+        // The colors of the card, so that the background matches the text on it.
+        mBackground = NotificationGlass.cardContext(mContext)
+                .getDrawable(R.drawable.notification_guts_bg).mutate();
         if (mBackground != null) {
             mBackground.setCallback(this);
         }
@@ -316,6 +386,7 @@ public class NotificationGuts extends FrameLayout {
 
     /** Animates in the guts view with a circular reveal. */
     private void animateOpen(int x, int y, @Nullable Runnable onAnimationEnd) {
+        fadeContent(/* hide= */ true);
         if (isAttachedToWindow()) {
             double horz = Math.max(getWidth() - x, x);
             double vert = Math.max(getHeight() - y, y);
@@ -338,6 +409,7 @@ public class NotificationGuts extends FrameLayout {
     /** Animates out the guts view with a circular reveal. */
     @VisibleForTesting
     void animateClose(int x, int y) {
+        fadeContent(/* hide= */ false);
         if (isAttachedToWindow()) {
             // Circular reveal originating at (x, y)
             if (x == -1 || y == -1) {
@@ -434,6 +506,7 @@ public class NotificationGuts extends FrameLayout {
         } else {
             mHandler.removeCallbacks(mFalsingCheck);
         }
+        if (wasExposed != mExposed) invalidateParent();
         if (wasExposed != mExposed && mGutsContent != null) {
             final View contentView = mGutsContent.getContentView();
             contentView.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
