@@ -3004,7 +3004,6 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                 public void onServiceStateChanged(@NonNull ServiceState serviceState) {
                     if (!mHasTelephonyCalling) return;
                     if (mAirplaneModeOn == null) {
-                        Log.d(TAG, "Service changed before actions created");
                         return;
                     }
                     final boolean inAirplaneMode =
