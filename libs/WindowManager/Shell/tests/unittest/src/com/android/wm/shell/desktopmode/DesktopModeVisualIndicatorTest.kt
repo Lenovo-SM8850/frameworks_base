@@ -24,6 +24,7 @@ import android.platform.test.annotations.DisableFlags
 import android.platform.test.annotations.EnableFlags
 import android.testing.AndroidTestingRunner
 import android.testing.TestableLooper.RunWithLooper
+import android.view.Display.DEFAULT_DISPLAY
 import android.view.SurfaceControl
 import androidx.test.filters.SmallTest
 import com.android.internal.policy.SystemBarUtils
@@ -830,6 +831,20 @@ class DesktopModeVisualIndicatorTest : ShellTestCase() {
                 displayController,
                 taskInfo.displayId,
             )
+        )
+    }
+
+    @Test
+    fun isLeftRightSplit_squareDisplay_countsAsLandscape() {
+        mContext.orCreateTestableResources.addOverride(
+            com.android.internal.R.bool.config_leftRightSplitInPortrait,
+            false,
+        )
+        whenever(displayLayout.width()).thenReturn(1600)
+        whenever(displayLayout.height()).thenReturn(1600)
+
+        assertTrue(
+            DesktopModeVisualIndicator.isLeftRightSplit(mContext, displayController, DEFAULT_DISPLAY)
         )
     }
 

@@ -95,6 +95,38 @@ class HandleDropZonesTest {
         assertEquals(Zone.FLOATING, pick(10f, 800f, allowSplit = false, allowMini = false).zone)
     }
 
+    @Test
+    fun sizes_phoneDisplays_keepEveryZoneReachable() {
+        // 1 px is 1 dp here, with the default 88 dp corner and 64 dp side band.
+        for ((width, height) in listOf(320 to 640, 640 to 320, 360 to 800, 800 to 360)) {
+            val sizes = HandleDropZones.sizes(width, height, corner = 88, splitEdge = 64)
+            fun zone(x: Int, y: Int) = HandleDropZones.pick(x.toFloat(), y.toFloat(), width,
+                height, PHONE_TOP, sizes, true, true).zone
+
+            assertEquals(Zone.MINI, zone(1, 1))
+            assertEquals(Zone.MINI, zone(width - 2, height - 2))
+            assertEquals(Zone.SPLIT_LEFT, zone(1, height / 2))
+            assertEquals(Zone.SPLIT_RIGHT, zone(width - 2, height / 2))
+            assertEquals(Zone.FULLSCREEN, zone(width / 2, 1))
+            assertEquals(Zone.FLOATING, zone(width / 2, height / 2))
+        }
+    }
+
+    @Test
+    fun sizes_smallDisplays_shrinkWithShortEdge() {
+        assertEquals(HandleDropZones.Sizes(64, 45), HandleDropZones.sizes(320, 640, 88, 64))
+        assertEquals(HandleDropZones.Sizes(64, 45), HandleDropZones.sizes(640, 320, 88, 64))
+        assertEquals(HandleDropZones.Sizes(72, 51), HandleDropZones.sizes(360, 800, 88, 64))
+        assertEquals(HandleDropZones.Sizes(72, 51), HandleDropZones.sizes(800, 360, 88, 64))
+    }
+
+    @Test
+    fun sizes_largeDisplays_unchanged() {
+        assertEquals(HandleDropZones.Sizes(88, 64), HandleDropZones.sizes(600, 960, 88, 64))
+        assertEquals(HandleDropZones.Sizes(88, 64), HandleDropZones.sizes(711, 1138, 88, 64))
+        assertEquals(HandleDropZones.Sizes(88, 64), HandleDropZones.sizes(1138, 711, 88, 64))
+    }
+
     private fun pickFloating(handleX: Float, handleY: Float) =
         HandleDropZones.pickFloating(handleX, handleY, WIDTH, TOP, FLOATING_ZONE_WIDTH)
 
@@ -130,6 +162,7 @@ class HandleDropZonesTest {
         const val WIDTH = 2560
         const val HEIGHT = 1600
         const val TOP = 100
+        const val PHONE_TOP = 48
         const val FLOATING_ZONE_WIDTH = 200
     }
 }

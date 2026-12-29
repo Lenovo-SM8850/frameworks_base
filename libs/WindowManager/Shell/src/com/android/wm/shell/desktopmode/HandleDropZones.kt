@@ -14,6 +14,16 @@ object HandleDropZones {
     data class Sizes(val corner: Int, val splitEdge: Int)
 
     /**
+     * [corner] and [splitEdge] shrunk where the short edge of the display is too small for them
+     * to leave a middle. The default sizes stay as they are from 448 dp up.
+     */
+    @JvmStatic
+    fun sizes(width: Int, height: Int, corner: Int, splitEdge: Int): Sizes {
+        val shortEdge = minOf(width, height)
+        return Sizes(minOf(corner, shortEdge / 5), minOf(splitEdge, shortEdge / 7))
+    }
+
+    /**
      * Corner squares win over the side bands and the top band. The side bands cover only the
      * height between the corners, and the top band only the width between them. Without minis
      * the side bands and the top band span the whole display, as before.

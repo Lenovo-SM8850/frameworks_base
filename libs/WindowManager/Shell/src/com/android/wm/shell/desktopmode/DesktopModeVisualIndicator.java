@@ -216,6 +216,8 @@ public class DesktopModeVisualIndicator {
         mVisualIndicatorViewContainer = new VisualIndicatorViewContainer(
                 desktopExecutor,
                 mainExecutor, builder, syncQueue, bubbleBoundsProvider, snapEventHandler);
+        mVisualIndicatorViewContainer.setTopBottomSplit(
+                previewsTopBottomSplit(dragStartState, isLeftRightSplit));
         mDisplayId = displayId;
         mTaskInfo = taskInfo;
         mDisplayController = displayController;
@@ -267,14 +269,23 @@ public class DesktopModeVisualIndicator {
         return displayLayout.pxToDp(display.getMaximumSizeDimension()) < SMALL_TABLET_MAX_EDGE_DP;
     }
 
-    private static boolean isLeftRightSplit(Context context, DisplayController displayController,
+    @VisibleForTesting
+    static boolean isLeftRightSplit(Context context, DisplayController displayController,
             int displayId) {
         DisplayLayout layout = displayController.getDisplayLayout(displayId);
-        boolean landscape = layout != null && layout.isLandscape();
+        // Same rule as SplitLayout: a square display counts as landscape.
+        boolean landscape = layout != null && layout.width() >= layout.height();
         boolean leftRightSplitInPortrait = SplitScreenUtils.allowLeftRightSplitInPortrait(
                 context.getResources());
         return SplitScreenUtils.isLeftRightSplit(leftRightSplitInPortrait,
-                /* isLargeScreen= */ true, landscape, displayId);
+                SplitScreenUtils.isLargeScreen(context.getResources().getConfiguration()),
+                landscape, displayId);
+    }
+
+    /** Handle drags preview the halves splitting will use; desktop snap stays left and right. */
+    @VisibleForTesting
+    static boolean previewsTopBottomSplit(DragStartState startState, boolean isLeftRightSplit) {
+        return DragStartState.isDragToDesktopStartState(startState) && !isLeftRightSplit;
     }
 
     /** Enables mini corner zones for app handle drags; the provider returns null to skip one. */
@@ -506,7 +517,7 @@ public class DesktopModeVisualIndicator {
     @NonNull
     private IndicatorType getHandleDropIndicator(int displayId, DisplayLayout layout,
             PointF inputCoordinates) {
-        final HandleDropZones.Sizes sizes = new HandleDropZones.Sizes(
+        final HandleDropZones.Sizes sizes = HandleDropZones.sizes(layout.width(), layout.height(),
                 mContext.getResources().getDimensionPixelSize(R.dimen.handle_zone_corner),
                 mContext.getResources().getDimensionPixelSize(R.dimen.handle_zone_split_edge));
         final boolean split = isSplitAllowedOnDisplay(displayId);

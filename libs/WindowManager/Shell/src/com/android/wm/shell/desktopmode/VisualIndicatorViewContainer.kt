@@ -86,6 +86,8 @@ constructor(
     private var indicatorLeash: SurfaceControl? = null
     @Volatile private var isReleased = false
     private var miniPreview = false
+    // The split indicators cover the top and bottom halves instead of the left and right ones.
+    var topBottomSplit = false
     private var miniOutline: WindowPreviewOutline? = null
     // TO_MINI_INDICATOR destination, drawn as a stroke-only foreground over the regular indicator.
     private val miniTarget = Rect()
@@ -262,6 +264,7 @@ constructor(
                         bubbleBoundsProvider,
                         displayId,
                         snapEventHandler,
+                        topBottomSplit,
                     )
                 if (BubbleFlagHelper.enableBubbleToFullscreen()) {
                     if (currentType.isBubbleType() || newType.isBubbleType()) {
@@ -333,6 +336,7 @@ constructor(
                     bubbleBoundsProvider,
                     displayId,
                     snapEventHandler,
+                    topBottomSplit,
                 )
             if (BubbleFlagHelper.enableBubbleToFullscreen()) {
                 animator = addBarIndicatorAnimation(animator, IndicatorType.NO_INDICATOR, type)
@@ -376,6 +380,7 @@ constructor(
                         bubbleBoundsProvider,
                         displayId,
                         snapEventHandler,
+                        topBottomSplit,
                     )
                 if (BubbleFlagHelper.enableBubbleToFullscreen()) {
                     animator =
@@ -623,6 +628,7 @@ constructor(
                 bubbleBoundsProvider: BubbleDropTargetBoundsProvider?,
                 displayId: Int,
                 snapEventHandler: SnapEventHandler,
+                topBottomSplit: Boolean = false,
             ): VisualIndicatorAnimator {
                 val endBounds =
                     getIndicatorBounds(
@@ -631,6 +637,7 @@ constructor(
                         bubbleBoundsProvider,
                         displayId,
                         snapEventHandler,
+                        topBottomSplit,
                     )
                 return fadeBoundsIn(view, endBounds)
             }
@@ -653,6 +660,7 @@ constructor(
                 bubbleBoundsProvider: BubbleDropTargetBoundsProvider?,
                 displayId: Int,
                 snapEventHandler: SnapEventHandler,
+                topBottomSplit: Boolean = false,
             ): VisualIndicatorAnimator {
                 val startBounds =
                     getIndicatorBounds(
@@ -661,6 +669,7 @@ constructor(
                         bubbleBoundsProvider,
                         displayId,
                         snapEventHandler,
+                        topBottomSplit,
                     )
                 return fadeBoundsOut(view, startBounds)
             }
@@ -696,6 +705,7 @@ constructor(
                 bubbleBoundsProvider: BubbleDropTargetBoundsProvider?,
                 displayId: Int,
                 snapEventHandler: SnapEventHandler,
+                topBottomSplit: Boolean = false,
             ): VisualIndicatorAnimator {
                 val startBounds =
                     getIndicatorBounds(
@@ -704,6 +714,7 @@ constructor(
                         bubbleBoundsProvider,
                         displayId,
                         snapEventHandler,
+                        topBottomSplit,
                     )
                 val endBounds =
                     getIndicatorBounds(
@@ -712,6 +723,7 @@ constructor(
                         bubbleBoundsProvider,
                         displayId,
                         snapEventHandler,
+                        topBottomSplit,
                     )
                 val animator = VisualIndicatorAnimator(view, startBounds, endBounds)
                 animator.interpolator = DecelerateInterpolator()
@@ -726,6 +738,7 @@ constructor(
                 bubbleBoundsProvider: BubbleDropTargetBoundsProvider?,
                 displayId: Int,
                 snapEventHandler: SnapEventHandler,
+                topBottomSplit: Boolean = false,
             ): Rect {
                 val desktopStableBounds = Rect()
                 layout.getStableBounds(desktopStableBounds)
@@ -753,6 +766,14 @@ constructor(
                         )
                     }
                     IndicatorType.TO_SPLIT_LEFT_INDICATOR -> {
+                        if (topBottomSplit) {
+                            return Rect(
+                                desktopStableBounds.left + padding,
+                                desktopStableBounds.top,
+                                desktopStableBounds.right - padding,
+                                desktopStableBounds.centerY() - padding / 2,
+                            )
+                        }
                         val currentLeftBounds = snapEventHandler.getLeftSnapBoundsIfTiled(displayId)
                         return Rect(
                             padding,
@@ -762,6 +783,14 @@ constructor(
                         )
                     }
                     IndicatorType.TO_SPLIT_RIGHT_INDICATOR -> {
+                        if (topBottomSplit) {
+                            return Rect(
+                                desktopStableBounds.left + padding,
+                                desktopStableBounds.centerY() + padding / 2,
+                                desktopStableBounds.right - padding,
+                                desktopStableBounds.bottom - padding,
+                            )
+                        }
                         val currentRightBounds =
                             snapEventHandler.getRightSnapBoundsIfTiled(displayId)
                         return Rect(

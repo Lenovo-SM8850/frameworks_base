@@ -19,6 +19,9 @@ package com.android.wm.shell.desktopmode
 import android.animation.AnimatorTestRule
 import android.app.ActivityManager
 import android.app.ActivityManager.RunningTaskInfo
+import android.content.Context
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
@@ -264,6 +267,68 @@ class VisualIndicatorViewContainerTest : ShellTestCase() {
         // Left bound is the same as whatever left bound snapEventHandler returned plus padding
         // in this case, the left bound of the right app is 1.
         assertThat(animator?.indicatorEndBounds).isEqualTo(Rect(1, 0, 1000, 1000))
+    }
+
+    @Test
+    fun splitBounds_topBottomSplit_coverTopAndBottomHalves() {
+        whenever(displayLayout.getStableBounds(any())).thenAnswer { i ->
+            (i.arguments.first() as Rect).set(0, 40, 400, 800)
+        }
+        fun bounds(type: DesktopModeVisualIndicator.IndicatorType) =
+            VisualIndicatorViewContainer.VisualIndicatorAnimator.getIndicatorBounds(
+                displayLayout, type, null, DEFAULT_DISPLAY, snapEventHandler,
+                topBottomSplit = true)
+
+        assertThat(bounds(DesktopModeVisualIndicator.IndicatorType.TO_SPLIT_LEFT_INDICATOR))
+            .isEqualTo(Rect(40, 40, 360, 400))
+        assertThat(bounds(DesktopModeVisualIndicator.IndicatorType.TO_SPLIT_RIGHT_INDICATOR))
+            .isEqualTo(Rect(40, 440, 360, 760))
+    }
+
+    @Test
+    fun fadeInIndicator_topBottomSplit_previewsTopHalf() {
+        val spyIndicator = setupSpyViewContainer()
+        spyIndicator.topBottomSplit = true
+        spyIndicator.fadeInIndicator(
+            displayLayout,
+            DesktopModeVisualIndicator.IndicatorType.TO_SPLIT_LEFT_INDICATOR,
+            DEFAULT_DISPLAY,
+        )
+        desktopExecutor.flushAll()
+        animatorTestRule.advanceTimeBy(200)
+
+        assertThat(spyIndicator.getIndicatorBounds()).isEqualTo(Rect(0, 0, 1000, 500))
+    }
+
+    @Test
+    fun previewsTopBottomSplit_onlyForHandleDragsOnTopBottomDisplays() {
+        for (state in DesktopModeVisualIndicator.DragStartState.values()) {
+            val handleDrag =
+                state == DesktopModeVisualIndicator.DragStartState.FROM_FULLSCREEN ||
+                    state == DesktopModeVisualIndicator.DragStartState.FROM_SPLIT
+            assertThat(DesktopModeVisualIndicator.previewsTopBottomSplit(state, false))
+                .isEqualTo(handleDrag)
+            assertThat(DesktopModeVisualIndicator.previewsTopBottomSplit(state, true)).isFalse()
+        }
+    }
+
+    @Test
+    fun isLeftRightSplit_leftRightInPortrait_appliesOnlyToLargeScreens() {
+        val resources = mock<Resources>()
+        val splitContext = mock<Context>()
+        whenever(splitContext.resources).thenReturn(resources)
+        whenever(resources.getBoolean(com.android.internal.R.bool.config_leftRightSplitInPortrait))
+            .thenReturn(true)
+        whenever(displayLayout.isLandscape).thenReturn(false)
+        fun leftRight(smallestWidthDp: Int): Boolean {
+            val config = Configuration().apply { smallestScreenWidthDp = smallestWidthDp }
+            whenever(resources.configuration).thenReturn(config)
+            return DesktopModeVisualIndicator.isLeftRightSplit(
+                splitContext, displayController, DEFAULT_DISPLAY)
+        }
+
+        assertThat(leftRight(360)).isFalse()
+        assertThat(leftRight(711)).isTrue()
     }
 
     @Test
