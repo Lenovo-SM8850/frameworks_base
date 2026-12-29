@@ -1549,6 +1549,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
             mMultiSplit.rejectRemote(remote);
             return;
         }
+        if (refuseGroupOffDefaultDisplay(request, remote)) return;
         mMultiSplit.startGroupWhenIdle(remote,
                 deadline -> startMultiSplitGroup(request, remote, instanceId, helper, deadline));
     }
@@ -1558,12 +1559,30 @@ public class StageCoordinator extends StageCoordinatorAbstract {
                 && !mIsExiting && mSplitTransitions.mPendingEnter == null;
     }
 
+    /** Both the live split root and the display launches currently target. */
+    private boolean isSplitOnDefaultDisplay() {
+        return mDisplayId == DEFAULT_DISPLAY && mSplitRootTaskInfo != null
+                && mSplitRootTaskInfo.displayId == DEFAULT_DISPLAY;
+    }
+
+    /** Judged on the requested size, so a larger group is not quietly cut down to a pair. */
+    private boolean refuseGroupOffDefaultDisplay(SplitGroupLaunch request,
+            @Nullable RemoteTransition remote) {
+        if (request == null || request.getMembers().size() < 3 || isSplitOnDefaultDisplay()) {
+            return false;
+        }
+        mMultiSplit.rejectRemote(remote);
+        handleUnsupportedSplitStart();
+        return true;
+    }
+
     private void startMultiSplitGroup(SplitGroupLaunch request, @Nullable RemoteTransition remote,
             InstanceId instanceId, MultiInstanceHelper helper, long deadline) {
         if (!canStartMultiSplitGroup()) {
             mMultiSplit.rejectRemote(remote);
             return;
         }
+        if (refuseGroupOffDefaultDisplay(request, remote)) return;
         SplitGroupLaunch launch = mMultiSplit.resolveGroup(request, helper);
         if (launch == null) {
             mMultiSplit.rejectRemote(remote);
@@ -2598,9 +2617,16 @@ public class StageCoordinator extends StageCoordinatorAbstract {
                         .filter(id -> id >= 0).toList();
     }
 
+    /** The picker never pulls a task or the split root over from another display. */
+    private boolean canPickForSplit(int sourceTaskId) {
+        final RunningTaskInfo source = mTaskOrganizer.getRunningTaskInfo(sourceTaskId);
+        return source != null && source.displayId == DEFAULT_DISPLAY && isSplitOnDefaultDisplay();
+    }
+
     @Nullable
     SplitScreenController.AppDragSlot getAddBelowSlot(int taskId) {
-        return mMultiSplit == null ? null : mMultiSplit.getAddSlot(taskId, canMutateSplit());
+        return mMultiSplit == null || !canPickForSplit(taskId)
+                ? null : mMultiSplit.getAddSlot(taskId, canMutateSplit());
     }
 
     @Nullable
@@ -2610,11 +2636,13 @@ public class StageCoordinator extends StageCoordinatorAbstract {
 
     @Nullable
     SplitScreenController.AppDragSlot getAddBelowSlotForValidation(int taskId) {
-        return mMultiSplit == null ? null : mMultiSplit.getBelowSlotForValidation(taskId);
+        return mMultiSplit == null || !canPickForSplit(taskId)
+                ? null : mMultiSplit.getBelowSlotForValidation(taskId);
     }
 
     @Nullable
     SplitScreenController.AppDragSlot getReplaceSplitSlot(int taskId) {
+        if (!canPickForSplit(taskId)) return null;
         if (isMultiSplitActive()) return mMultiSplit.getReplacementSlot(taskId);
         final int position = getSplitPosition(taskId);
         if (position == SPLIT_POSITION_UNDEFINED || !isSplitScreenVisible()) return null;

@@ -60,32 +60,38 @@ class SplitCapacityPolicyTest : ShellTestCase() {
     }
 
     @Test
-    fun capacity_readsRequestedDisplayAndUpdatesAfterConfigurationChanges() {
+    fun capacity_followsDefaultDisplaySizeAcrossConfigurationChanges() {
         val displays = mock(DisplayController::class.java)
         val small = displayContext(599, true)
         val large = displayContext(600, true)
         assumeTrue(ActivityTaskManager.supportsSplitScreenMultiWindow(large))
         `when`(displays.getDisplayContext(0)).thenReturn(small)
-        `when`(displays.getDisplayContext(7)).thenReturn(large)
         assertEquals(2, SplitCapacityPolicy.getSplitCapacity(displays, 0))
-        assertEquals(4, SplitCapacityPolicy.getSplitCapacity(displays, 7))
-        `when`(displays.getDisplayContext(7)).thenReturn(small)
-        assertEquals(2, SplitCapacityPolicy.getSplitCapacity(displays, 7))
+        `when`(displays.getDisplayContext(0)).thenReturn(large)
+        assertEquals(4, SplitCapacityPolicy.getSplitCapacity(displays, 0))
+        `when`(displays.getDisplayContext(0)).thenReturn(small)
+        assertEquals(2, SplitCapacityPolicy.getSplitCapacity(displays, 0))
+    }
+
+    @Test
+    fun capacity_otherDisplaysKeepTwoHoweverLarge() {
+        val displays = mock(DisplayController::class.java)
+        val large = displayContext(1200, true)
         `when`(displays.getDisplayContext(7)).thenReturn(large)
-        assertEquals(4, SplitCapacityPolicy.getSplitCapacity(displays, 7))
+        assertEquals(2, SplitCapacityPolicy.getSplitCapacity(displays, 7))
     }
 
     @Test
     fun capacity_disabledCapabilityKeepsTwoOnLargeDisplay() {
         val displays = mock(DisplayController::class.java)
-        `when`(displays.getDisplayContext(7)).thenReturn(displayContext(711, false))
-        assertEquals(2, SplitCapacityPolicy.getSplitCapacity(displays, 7))
+        `when`(displays.getDisplayContext(0)).thenReturn(displayContext(711, false))
+        assertEquals(2, SplitCapacityPolicy.getSplitCapacity(displays, 0))
     }
 
     @Test
     fun capacity_unknownDisplayFallsBackToTwo() {
         val displays = mock(DisplayController::class.java)
-        assertEquals(2, SplitCapacityPolicy.getSplitCapacity(displays, 9))
+        assertEquals(2, SplitCapacityPolicy.getSplitCapacity(displays, 0))
     }
 
     private fun displayContext(smallestWidth: Int, enabled: Boolean): TestableContext {

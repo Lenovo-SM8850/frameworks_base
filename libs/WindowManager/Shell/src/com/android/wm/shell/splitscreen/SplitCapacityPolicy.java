@@ -8,6 +8,7 @@ import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.os.Build;
 import android.os.SystemProperties;
+import android.view.Display;
 
 import com.android.wm.shell.R;
 import com.android.wm.shell.common.DisplayController;
@@ -19,6 +20,10 @@ public final class SplitCapacityPolicy {
 
     /** Reads the unsplit display context on every query, including after configuration changes. */
     public static int getSplitCapacity(DisplayController displays, int displayId) {
+        // Multi-app split stays on the default display.
+        if (displayId != Display.DEFAULT_DISPLAY) {
+            return 2;
+        }
         final Context displayContext = displays.getDisplayContext(displayId);
         if (displayContext == null) {
             return 2;

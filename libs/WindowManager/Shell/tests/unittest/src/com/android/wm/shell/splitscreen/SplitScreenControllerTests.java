@@ -828,6 +828,23 @@ public class SplitScreenControllerTests extends ShellTestCase {
     }
 
     @Test
+    public void recentAndInstanceReplacementLaunchNothingWithoutAnOfferedSlot() {
+        ActivityManager.RunningTaskInfo task = new ActivityManager.RunningTaskInfo();
+        task.taskId = 42;
+        task.displayId = DEFAULT_DISPLAY;
+        task.supportsMultiWindow = true;
+        SplitScreenController.AppDragSlot slot = new SplitScreenController.AppDragSlot(
+                0, -1, new Rect(0, 0, 1000, 800), new Rect(0, 0, 1000, 800), true);
+        // The coordinator offers no slot for an external split.
+        doReturn(true).when(mSplitScreenController).canMutateSplitTask(10);
+        assertFalse(mSplitScreenController.replaceSplitTask(task, slot, 10));
+        assertFalse(mSplitScreenController.replaceSplitTaskInstance(42, 10));
+        verify(mStageCoordinator, never()).replacePairTask(any(), any());
+        verify(mStageCoordinator, never()).startTaskInSplitSlot(any(), any());
+        verify(mStageCoordinator, never()).replaceSplitTaskInstance(anyInt(), any());
+    }
+
+    @Test
     public void floatingSplit_usesVisualCentreAndExistingInsertionApi() {
         ActivityManager.RunningTaskInfo task = new ActivityManager.RunningTaskInfo();
         task.taskId = 42;

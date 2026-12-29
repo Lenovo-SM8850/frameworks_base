@@ -1325,6 +1325,83 @@ public class StageCoordinatorTests extends ShellTestCase {
     }
 
     @Test
+    public void savedGroupOffTheDefaultDisplayLaunchesEvictsAndReparentsNothing()
+            throws Exception {
+        MultiSplitCoordinator multi = installMultiForLaunchTest();
+        doNothing().when(mStageCoordinator).handleUnsupportedSplitStart();
+        SplitGroupLaunch.Member member =
+                new SplitGroupLaunch.Member(mock(PendingIntent.class), null, 0);
+        SplitGroupLaunch request = new SplitGroupLaunch(SplitGroupLaunch.SECOND_HALF_SPLIT,
+                java.util.Collections.nCopies(3, member));
+        SplitGroupLaunch pair = new SplitGroupLaunch(SplitGroupLaunch.SECOND_HALF_SPLIT,
+                java.util.Collections.nCopies(2, member));
+
+        mSplitRootTaskInfo.displayId = DEFAULT_DISPLAY + 1;
+        mStageCoordinator.startMultiSplitGroup(request, mRemoteTransition, null, null);
+        verify(multi, never()).startGroupWhenIdle(any(), any());
+        mStageCoordinator.startMultiSplitGroup(pair, mRemoteTransition, null, null);
+        verify(multi).startGroupWhenIdle(eq(mRemoteTransition), any());
+
+        // The target leaves the default display while queued; the live root has not moved yet.
+        mSplitRootTaskInfo.displayId = DEFAULT_DISPLAY;
+        doAnswer(invocation -> {
+            mStageCoordinator.mDisplayId = DEFAULT_DISPLAY + 1;
+            ((java.util.function.LongConsumer) invocation.getArgument(1)).accept(Long.MAX_VALUE);
+            return null;
+        }).when(multi).startGroupWhenIdle(any(), any());
+        mStageCoordinator.startMultiSplitGroup(request, mRemoteTransition, null, null);
+
+        verify(multi, times(2)).rejectRemote(mRemoteTransition);
+        verify(mStageCoordinator, times(2)).handleUnsupportedSplitStart();
+        verify(multi, never()).resolveGroup(any(), any());
+        verify(multi, never()).exit(anyInt(), any());
+        verify(multi, never()).cancelGroupLaunch();
+        verify(multi, never()).forgetGroup(anyInt());
+        verify(mStageCoordinator, never()).startGroupMember(any(), any(), anyInt());
+        verify(mSplitScreenTransitions, never()).startEnterTransition(anyInt(), any(), any(),
+                any(), anyInt(), anyBoolean(), anyInt());
+        verify(mSplitLayout, never()).setDivideRatio(anyInt());
+    }
+
+    @Test
+    public void pickerPairSlot_needsSourceAndSplitRootOnTheDefaultDisplay() {
+        doReturn(true).when(mStageCoordinator).isSplitScreenVisible();
+        doReturn(SPLIT_POSITION_TOP_OR_LEFT).when(mStageCoordinator).getSplitPosition(mTaskId);
+        assertThat(mStageCoordinator.getReplaceSplitSlot(mTaskId)).isNotNull();
+
+        // The display changes between selection and commit.
+        mSplitRootTaskInfo.displayId = DEFAULT_DISPLAY + 1;
+        assertThat(mStageCoordinator.getReplaceSplitSlot(mTaskId)).isNull();
+        mRunningTaskInfo.displayId = DEFAULT_DISPLAY + 1;
+        mStageCoordinator.mDisplayId = DEFAULT_DISPLAY + 1;
+        assertThat(mStageCoordinator.getReplaceSplitSlot(mTaskId)).isNull();
+        mSplitRootTaskInfo.displayId = DEFAULT_DISPLAY;
+        mStageCoordinator.mDisplayId = DEFAULT_DISPLAY;
+        assertThat(mStageCoordinator.getReplaceSplitSlot(mTaskId)).isNull();
+    }
+
+    @Test
+    public void pickerMultiSlots_areNotAskedForOffTheDefaultDisplay() throws Exception {
+        MultiSplitCoordinator multi = installMultiSplitForRestoreTest();
+        SplitScreenController.AppDragSlot slot =
+                new SplitScreenController.AppDragSlot(0, -1, mBounds1, mBounds1, true);
+        when(multi.getAddSlot(eq(mTaskId), anyBoolean())).thenReturn(slot);
+        when(multi.getBelowSlotForValidation(mTaskId)).thenReturn(slot);
+        when(multi.getReplacementSlot(mTaskId)).thenReturn(slot);
+        assertThat(mStageCoordinator.getAddBelowSlot(mTaskId)).isSameInstanceAs(slot);
+        assertThat(mStageCoordinator.getAddBelowSlotForValidation(mTaskId)).isSameInstanceAs(slot);
+        assertThat(mStageCoordinator.getReplaceSplitSlot(mTaskId)).isSameInstanceAs(slot);
+
+        mSplitRootTaskInfo.displayId = DEFAULT_DISPLAY + 1;
+        assertThat(mStageCoordinator.getAddBelowSlot(mTaskId)).isNull();
+        assertThat(mStageCoordinator.getAddBelowSlotForValidation(mTaskId)).isNull();
+        assertThat(mStageCoordinator.getReplaceSplitSlot(mTaskId)).isNull();
+        verify(multi).getAddSlot(eq(mTaskId), anyBoolean());
+        verify(multi).getBelowSlotForValidation(mTaskId);
+        verify(multi).getReplacementSlot(mTaskId);
+    }
+
+    @Test
     public void savedGroupPairUsesPendingIntentAndRunningTask() {
         PendingIntent pending = mock(PendingIntent.class);
         Intent fillIn = new Intent("group");
