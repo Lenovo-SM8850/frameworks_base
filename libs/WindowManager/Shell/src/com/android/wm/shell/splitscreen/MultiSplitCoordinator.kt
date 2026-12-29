@@ -2240,7 +2240,7 @@ class MultiSplitCoordinator(
         val model = layout ?: return
         if (configuration.smallestScreenWidthDp < 600 || host.capacity() <= 2) {
             host.rootInfo()?.let { groups.clearDisplay(it.displayId) }
-            val keep = model.getLeaves().take(2)
+            val keep = leavesKeptOnShrink(model)
             stages.keys.toList().filter { id -> keep.none { it.id == id } }.forEach { id ->
                 stages.remove(id)?.let { stage ->
                     stage.evictAllChildren(wct)
@@ -2271,6 +2271,23 @@ class MultiSplitCoordinator(
         disposeDividers()
         syncDividers()
         publishGroup()
+    }
+
+    /** The focused app and its half-mate, else the other half's first app; in spatial order. */
+    private fun leavesKeptOnShrink(model: MultiSplitLayout): List<Leaf> {
+        val leaves = model.getLeaves()
+        val focused = leaves.firstOrNull { stages[it.id]?.isFocused == true }
+            ?: return leaves.take(2)
+        fun half(node: Node): List<Leaf> = when (node) {
+            is Leaf -> listOf(node)
+            is Split -> half(node.first) + half(node.second)
+        }
+        val first = half(model.root.first)
+        val second = half(model.root.second)
+        val own = if (focused in first) first else second
+        if (own.size > 1) return own
+        val neighbour = (if (focused in first) second else first).first()
+        return leaves.filter { it == focused || it == neighbour }
     }
 
     override fun insetsChanged(state: InsetsState) {

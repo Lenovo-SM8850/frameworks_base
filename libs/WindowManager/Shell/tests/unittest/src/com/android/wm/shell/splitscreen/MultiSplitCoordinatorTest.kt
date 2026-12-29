@@ -688,6 +688,66 @@ class MultiSplitCoordinatorTest : ShellTestCase() {
 
     @Test fun savedFourOpensWholeWithThreeFloatingWindows() = assertFourOpensBesideFloating(3)
 
+    private fun assertShrinkKeeps(shape: Int, focused: Int?, vararg expected: Int) {
+        openGroup(shape)
+        val byTask = (pair + spare).associateBy { it.topChildTaskId }
+        val opened = launch(shape).members.map { it.taskId }
+        focused?.let { whenever(byTask.getValue(it).isFocused).thenReturn(true) }
+        whenever(host.capacity()).thenReturn(2)
+        opened.forEach { org.mockito.Mockito.clearInvocations(byTask.getValue(it)) }
+        val wct = WindowContainerTransaction()
+        coordinator.onConfigurationChanged(
+            Configuration().apply { smallestScreenWidthDp = 599 }, wct)
+        assertThat(coordinator.publishGroup()!!.layout.getLeaves().map { it.taskId })
+            .containsExactlyElementsIn(expected.toList()).inOrder()
+        for (taskId in opened) {
+            if (taskId in expected) verify(byTask.getValue(taskId), never()).evictAllChildren(any())
+            else verify(byTask.getValue(taskId)).evictAllChildren(wct)
+        }
+        assertThat(wct.hierarchyOps.none {
+            it.type == WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_REMOVE_TASK
+        }).isTrue()
+    }
+
+    @Test fun shrinkOnePlusTwoKeepsFocusedSingleAndOtherFirst() =
+        assertShrinkKeeps(SplitGroupLaunch.SECOND_HALF_SPLIT, 10, 10, 20)
+    @Test fun shrinkOnePlusTwoKeepsPairFromItsFirst() =
+        assertShrinkKeeps(SplitGroupLaunch.SECOND_HALF_SPLIT, 20, 20, 30)
+    @Test fun shrinkOnePlusTwoKeepsPairFromItsSecond() =
+        assertShrinkKeeps(SplitGroupLaunch.SECOND_HALF_SPLIT, 30, 20, 30)
+    @Test fun shrinkTwoPlusOneKeepsPairFromItsFirst() =
+        assertShrinkKeeps(SplitGroupLaunch.FIRST_HALF_SPLIT, 10, 10, 30)
+    @Test fun shrinkTwoPlusOneKeepsPairFromItsSecond() =
+        assertShrinkKeeps(SplitGroupLaunch.FIRST_HALF_SPLIT, 30, 10, 30)
+    @Test fun shrinkTwoPlusOneKeepsFocusedSingleAfterOtherFirst() =
+        assertShrinkKeeps(SplitGroupLaunch.FIRST_HALF_SPLIT, 20, 10, 20)
+    @Test fun shrinkGridKeepsFirstHalfFromItsFirst() =
+        assertShrinkKeeps(SplitGroupLaunch.FOUR, 10, 10, 30)
+    @Test fun shrinkGridKeepsFirstHalfFromItsSecond() =
+        assertShrinkKeeps(SplitGroupLaunch.FOUR, 30, 10, 30)
+    @Test fun shrinkGridKeepsSecondHalfFromItsFirst() =
+        assertShrinkKeeps(SplitGroupLaunch.FOUR, 20, 20, 40)
+    @Test fun shrinkGridKeepsSecondHalfFromItsSecond() =
+        assertShrinkKeeps(SplitGroupLaunch.FOUR, 40, 20, 40)
+
+    @Test fun shrinkColumnsKeepsFirstColumnAndItsNeighbour() {
+        mContext.resources.configuration.smallestScreenWidthDp = 600
+        assertShrinkKeeps(SplitGroupLaunch.THREE_COLUMNS, 10, 10, 20)
+    }
+
+    @Test fun shrinkColumnsKeepsLaterColumnsFromTheMiddle() {
+        mContext.resources.configuration.smallestScreenWidthDp = 600
+        assertShrinkKeeps(SplitGroupLaunch.THREE_COLUMNS, 20, 20, 30)
+    }
+
+    @Test fun shrinkColumnsKeepsLaterColumnsFromTheLast() {
+        mContext.resources.configuration.smallestScreenWidthDp = 600
+        assertShrinkKeeps(SplitGroupLaunch.THREE_COLUMNS, 30, 20, 30)
+    }
+
+    @Test fun shrinkWithUnknownFocusKeepsTheFirstTwo() =
+        assertShrinkKeeps(SplitGroupLaunch.FOUR, null, 10, 30)
+
     private fun add(): AppDragSlot {
         // Existing group fixtures exercise the row topology; column entry has its own tests.
         val slot = coordinator.getSlots(0).filter { !it.occupied && !it.threeColumns }
