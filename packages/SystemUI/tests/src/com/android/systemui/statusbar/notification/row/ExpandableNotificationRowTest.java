@@ -28,6 +28,7 @@ import static com.google.common.truth.Truth.assertThat;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -66,6 +67,7 @@ import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.ImageView;
 
+import androidx.compose.runtime.State;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SmallTest;
 
@@ -78,6 +80,7 @@ import com.android.systemui.kosmos.KosmosJavaAdapter;
 import com.android.systemui.notifications.visualalerts.shared.PinnedStatus;
 import com.android.systemui.plugins.statusbar.NotificationMenuRowPlugin;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
+import com.android.systemui.qs.shared.style.LiquidGlass;
 import com.android.systemui.statusbar.SysuiStatusBarStateController;
 import com.android.systemui.statusbar.notification.AboveShelfChangedListener;
 import com.android.systemui.statusbar.notification.LaunchAnimationParameters;
@@ -105,6 +108,7 @@ import org.mockito.Mockito;
 import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
 
+import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
@@ -1970,6 +1974,48 @@ public class ExpandableNotificationRowTest extends SysuiTestCase {
     public void tearDown() throws Exception {
         TestableLooper.get(this).processAllMessages();
         Mockito.framework().clearInlineMocks();
+    }
+
+    @Test
+    public void gutsNotClipped_whenSquareAndGlassOff() throws Exception {
+        ExpandableNotificationRow row = mKosmos.createRow();
+        row.setActualHeight(500);
+        row.ensureGutsInflated();
+
+        withLiquidGlass(false, () -> {
+            assertEquals(0f, row.getTopCornerRadius(), 0f);
+            assertFalse(row.childNeedsClipping(row.getGuts()));
+        });
+    }
+
+    @Test
+    public void gutsClippedWithCardRadius_whenGlassOn() throws Exception {
+        ExpandableNotificationRow row = mKosmos.createRow();
+        row.setActualHeight(500);
+        row.ensureGutsInflated();
+        float radius = mContext.getResources().getDimensionPixelSize(
+                com.android.systemui.res.R.dimen.notification_corner_radius);
+
+        withLiquidGlass(true, () -> {
+            assertEquals(radius, row.getTopCornerRadius(), 0f);
+            assertEquals(radius, row.getBottomCornerRadius(), 0f);
+            assertTrue(row.childNeedsClipping(row.getGuts()));
+            assertNotNull(row.getCustomClipPath(row.getGuts()));
+        });
+    }
+
+    /** Runs {@code test} with Liquid Glass read as on or off, whatever is set. */
+    private void withLiquidGlass(boolean enabled, Runnable test) throws Exception {
+        Field field = LiquidGlass.class.getDeclaredField("state");
+        field.setAccessible(true);
+        Object previous = field.get(null);
+        State<Boolean> fake = () -> enabled;
+        field.set(null, fake);
+        try {
+            test.run();
+        } finally {
+            field.set(null, previous);
+        }
     }
 
     private void setDrawableIconsInImageView(CachingIconView icon, Drawable iconDrawable,

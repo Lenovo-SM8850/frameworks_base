@@ -314,6 +314,11 @@ public class NotificationBackgroundView extends View implements Dumpable,
                                 && LiquidGlassShade.isColorOsShade(getContext())));
     }
 
+    /** Whether the card is drawn as glass now. */
+    boolean isGlass() {
+        return mGlassCard;
+    }
+
     /** Whether the card is a plain see-through card resting in the shade, over its blur. */
     boolean hasShadeGlass() {
         return mIsBlurSupported && mGlassBlurAvailable && !mHeadsUpGlass && !mBlurHiddenInShelf

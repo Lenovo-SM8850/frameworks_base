@@ -23,7 +23,6 @@
     android:orientation="vertical"
     android:paddingTop="2dp"
     android:paddingBottom="2dp"
-    android:background="@color/materialColorSurfaceContainerHigh"
     android:theme="@style/Theme.SystemUI"
     >
 

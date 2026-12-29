@@ -16,6 +16,11 @@
 
 package com.android.systemui.statusbar.notification.row
 
+import android.animation.AnimatorTestRule
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.testing.TestableLooper
 import android.testing.TestableLooper.RunWithLooper
 import android.testing.ViewUtils
 import android.view.LayoutInflater
@@ -24,8 +29,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.systemui.res.R
 import com.android.systemui.SysuiTestCase
+import com.android.systemui.statusbar.notification.stack.StackStateAnimator
+import com.google.common.truth.Truth.assertThat
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mock
@@ -37,6 +45,8 @@ import org.mockito.MockitoAnnotations
 @RunWith(AndroidJUnit4::class)
 @RunWithLooper
 class NotificationGutsTest : SysuiTestCase() {
+
+    @get:Rule val animatorTestRule = AnimatorTestRule(this)
 
     private lateinit var guts: NotificationGuts
     private lateinit var gutsContentView: View
@@ -99,5 +109,64 @@ class NotificationGutsTest : SysuiTestCase() {
 
         verify(gutsContent).handleCloseControls(false, false)
         verify(gutsClosedListener).onGutsClosed(guts)
+    }
+
+    @Test
+    fun onGlass_noBackgroundDrawn() {
+        guts.actualHeight = SIZE
+        guts.layout(0, 0, SIZE, SIZE)
+        assertThat(Color.alpha(drawnCenterPixel())).isEqualTo(255)
+
+        guts.setOnGlass(true)
+
+        assertThat(Color.alpha(drawnCenterPixel())).isEqualTo(0)
+    }
+
+    @Test
+    fun contentHidden_followsOpenAndClose() {
+        guts.gutsContent = gutsContent
+        guts.visibility = View.VISIBLE
+        TestableLooper.get(this).processAllMessages()
+
+        guts.openControls(0, 0, false, null)
+        assertThat(guts.contentHidden).isEqualTo(0f)
+        finishAnimations()
+        assertThat(guts.contentHidden).isEqualTo(1f)
+
+        guts.closeControls(gutsContentView, false)
+        assertThat(guts.contentHidden).isEqualTo(1f)
+        finishAnimations()
+        assertThat(guts.contentHidden).isEqualTo(0f)
+    }
+
+    @Test
+    fun contentHidden_restoredWhenCloseIsInterruptedOrGutsRemoved() {
+        guts.gutsContent = gutsContent
+        guts.visibility = View.VISIBLE
+        TestableLooper.get(this).processAllMessages()
+        guts.openControls(0, 0, false, null)
+        finishAnimations()
+
+        guts.closeControls(gutsContentView, false)
+        guts.openControls(0, 0, false, null)
+        finishAnimations()
+        assertThat(guts.contentHidden).isEqualTo(1f)
+
+        guts.visibility = View.GONE
+        assertThat(guts.contentHidden).isEqualTo(0f)
+    }
+
+    private fun drawnCenterPixel(): Int {
+        val bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+        guts.draw(Canvas(bitmap))
+        return bitmap.getPixel(SIZE / 2, SIZE / 2)
+    }
+
+    private fun finishAnimations() {
+        animatorTestRule.advanceTimeBy(StackStateAnimator.ANIMATION_DURATION_STANDARD.toLong())
+    }
+
+    private companion object {
+        const val SIZE = 100
     }
 }
