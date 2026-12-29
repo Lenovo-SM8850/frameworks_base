@@ -2254,7 +2254,7 @@ public final class NotificationAttentionHelper {
         boolean isAvalancheActive() {
             mIsActive = (System.currentTimeMillis() - mLastAvalancheTriggerTimestamp
                     < mTimeoutAvalanche);
-            if (DEBUG) {
+            if (Log.isLoggable(TAG, Log.VERBOSE)) {
                 Log.i(TAG, "StrategyAvalanche: active " + mIsActive);
             }
             return mIsActive;
