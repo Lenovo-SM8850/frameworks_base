@@ -6,9 +6,12 @@
 package com.android.systemui.qs.panels.ui.compose
 
 import android.service.quicksettings.Tile.STATE_ACTIVE
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -167,6 +171,7 @@ internal fun ModularConnectivityCard(tiles: List<TileViewModel>, modifier: Modif
 @Composable
 private fun ConnectivityRow(tile: TileViewModel, modifier: Modifier = Modifier) {
     val resources = LocalResources.current
+    val interactionSource = remember { MutableInteractionSource() }
     val uiState by
         produceState(tile.currentState.toUiState(resources), tile, resources) {
             tile.state.collect { value = it.toUiState(resources) }
@@ -189,6 +194,8 @@ private fun ConnectivityRow(tile: TileViewModel, modifier: Modifier = Modifier) 
             modifier =
                 Modifier.fillMaxSize()
                     .combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
                         onClick = {
                             if (uiState.handlesToggleClick) tile.toggleClick()
                             else tile.mainClick(null)
@@ -198,7 +205,10 @@ private fun ConnectivityRow(tile: TileViewModel, modifier: Modifier = Modifier) 
                             else tile.settingsClick(null)
                         },
                     )
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 6.dp)
+                    .clip(LocalModularQsLook.current.cardShape)
+                    .indication(interactionSource, LocalIndication.current)
+                    .padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

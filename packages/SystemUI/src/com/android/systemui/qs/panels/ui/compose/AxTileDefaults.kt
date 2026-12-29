@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -182,6 +183,7 @@ fun AxLargeTileContent(
                             .background(chipColor, CircleShape)
                             .thenIf(isDualTarget) {
                                 Modifier.borderOnFocus(color = focusBorderColor, CircleShape.topEnd)
+                                    .clip(CircleShape)
                                     .combinedClickable(
                                         onClick = toggleClick!!,
                                         onLongClick = onLongClick,
@@ -305,6 +307,7 @@ private fun AxLargeTileIcon(
         modifier =
             modifier.background(chipColor, CircleShape).thenIf(toggleClick != null) {
                 Modifier.borderOnFocus(color = focusBorderColor, CircleShape.topEnd)
+                    .clip(CircleShape)
                     .combinedClickable(
                         onClick = toggleClick!!,
                         onLongClick = onLongClick,
