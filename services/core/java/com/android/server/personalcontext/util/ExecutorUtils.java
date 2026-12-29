@@ -16,8 +16,6 @@
 
 package com.android.server.personalcontext.util;
 
-import static android.text.TextUtils.formatSimple;
-
 import android.annotation.Hide;
 import android.os.Build;
 import android.util.Slog;
@@ -52,7 +50,6 @@ public final class ExecutorUtils {
 
     /** Returns {@code true} if the current thread is on the executor, otherwise {@code false}. */
     public static boolean isOnExecutorThread() {
-        Slog.d(TAG, formatSimple("Checked executor thread: %s", sExecutorThread.get()));
         return sExecutorThread.get();
     }
 
