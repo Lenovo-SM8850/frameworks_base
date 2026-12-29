@@ -61,6 +61,7 @@ import static com.android.server.wm.WindowStateAnimator.HAS_DRAWN;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -1265,6 +1266,51 @@ public class WindowTestsBase extends SystemServiceTestsBase {
     public void removeGlobalMinSizeRestriction() {
         mAtm.mRootWindowContainer.forAllDisplays(
                 displayContent -> displayContent.mMinSizeOfResizeableTaskDp = 1);
+    }
+
+    /** Simulates a device without the freeform feature that may support floating windows. */
+    void setFloatingWindowSupport(boolean supported) {
+        removeGlobalMinSizeRestriction();
+        mAtm.mSupportsFreeformWindowManagement = false;
+        mAtm.mSupportsFloatingWindows = supported;
+    }
+
+    /** Returns bounds for a floating window that lie well inside the default display. */
+    Rect getFloatingTestBounds() {
+        final Rect bounds = new Rect();
+        mDefaultDisplay.getStableRect(bounds);
+        bounds.inset(bounds.width() / 5, bounds.height() / 5);
+        return bounds;
+    }
+
+    static ActivityOptions createFloatingOptions(Rect bounds) {
+        final ActivityOptions options = ActivityOptions.makeBasic();
+        options.setLaunchFloatingWindow(true);
+        options.setLaunchBounds(bounds);
+        return options;
+    }
+
+    static void assertFloatingWindow(Task task, Rect requestedBounds) {
+        assertEquals(WINDOWING_MODE_FREEFORM, task.getWindowingMode());
+        assertTrue(task.isFloatingWindow());
+        assertTrue(task.isAlwaysOnTopRequested());
+        assertTrue(task.isDisablePip());
+        final Rect visible = new Rect();
+        task.getFloatingWindowBounds(visible);
+        assertEquals(requestedBounds.left, visible.left);
+        assertEquals(requestedBounds.top, visible.top);
+        assertEquals(requestedBounds.width(), visible.width(), 1f /* delta */);
+        assertEquals(requestedBounds.height(), visible.height(), 1f /* delta */);
+    }
+
+    /** Verifies that a refused request for a floating window left nothing on the task. */
+    static void assertOrdinaryFullscreen(Task task) {
+        assertTrue(task.isRootTask());
+        assertEquals(WINDOWING_MODE_FULLSCREEN, task.getWindowingMode());
+        assertFalse(task.hasFloatingWindowIdentity());
+        assertFalse(task.isAlwaysOnTopRequested());
+        assertFalse(task.isDisablePip());
+        assertTrue(task.getRequestedOverrideBounds().isEmpty());
     }
 
     /**

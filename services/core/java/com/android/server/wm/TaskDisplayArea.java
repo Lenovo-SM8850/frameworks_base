@@ -18,6 +18,7 @@ package com.android.server.wm;
 
 import static android.app.ActivityTaskManager.INVALID_TASK_ID;
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_HOME;
+import static android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD;
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_UNDEFINED;
 import static android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM;
 import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
@@ -908,15 +909,34 @@ final class TaskDisplayArea extends DisplayArea<WindowContainer> {
             // options.
             windowingMode = options.getLaunchWindowingMode();
         }
-        // Validate that our desired windowingMode will work under the current conditions.
-        // UNDEFINED windowing mode is a valid result and means that the new root task will inherit
-        // it's display's windowing mode.
-        windowingMode = validateWindowingMode(windowingMode, r, candidateTask);
+        final boolean floatingLaunch = options != null && options.getLaunchFloatingWindow()
+                && (activityType == ACTIVITY_TYPE_STANDARD
+                || activityType == ACTIVITY_TYPE_UNDEFINED);
+        if (candidateTask != null) {
+            candidateTask.mEnteringFloatingWindow = floatingLaunch && candidateTask.isResizeable();
+        }
+        try {
+            // A new task has no floating identity to validate yet, so the activity decides.
+            final boolean createsFloatingTask = floatingLaunch && candidateTask == null
+                    && windowingMode == WINDOWING_MODE_FREEFORM && supportsFloatingWindows()
+                    && r != null && r.supportsMultiWindowInDisplayArea(this);
+            if (!createsFloatingTask) {
+                // Validate that our desired windowingMode will work under the current conditions.
+                // UNDEFINED windowing mode is a valid result and means that the new root task will
+                // inherit it's display's windowing mode.
+                windowingMode = validateWindowingMode(windowingMode, r, candidateTask);
+            }
 
-        final boolean forceReparentLeafTaskToTda =
-                launchParams != null && launchParams.mIsRelaunchFromHomeToReparent;
-        return getOrCreateRootTask(windowingMode, activityType, onTop, candidateTask, sourceTask,
-                options, launchFlags, forceReparentLeafTaskToTda, originalCallerUid);
+            final boolean forceReparentLeafTaskToTda =
+                    launchParams != null && launchParams.mIsRelaunchFromHomeToReparent;
+            return getOrCreateRootTask(windowingMode, activityType, onTop, candidateTask,
+                    sourceTask, options, launchFlags, forceReparentLeafTaskToTda,
+                    originalCallerUid);
+        } finally {
+            if (candidateTask != null) {
+                candidateTask.mEnteringFloatingWindow = false;
+            }
+        }
     }
 
     @VisibleForTesting
@@ -1323,6 +1343,15 @@ final class TaskDisplayArea extends DisplayArea<WindowContainer> {
                 mAtmService.mSupportsPictureInPicture);
     }
 
+    /** Returns whether tasks can float here without the global freeform feature. */
+    boolean supportsFloatingWindows() {
+        return mAtmService.mSupportsFloatingWindows && mDisplayContent != null
+                && mDisplayContent.isDefaultDisplay
+                && mDisplayContent.getDefaultTaskDisplayArea() == this
+                && (mDisplayContent.mDwpcHelper == null || mDisplayContent.mDwpcHelper
+                        .isWindowingModeSupported(WINDOWING_MODE_FREEFORM));
+    }
+
     /**
      * Returns true if the {@code windowingMode} is supported based on other parameters passed in.
      *
@@ -1406,6 +1435,10 @@ final class TaskDisplayArea extends DisplayArea<WindowContainer> {
      */
     boolean isValidWindowingMode(int windowingMode, @Nullable ActivityRecord r, @Nullable Task task
     ) {
+        if (windowingMode == WINDOWING_MODE_FREEFORM && task != null
+                && task.canFloatInDisplayArea(this)) {
+            return true;
+        }
         // Make sure the windowing mode we are trying to use makes sense for what is supported.
         boolean supportsMultiWindow = mAtmService.mSupportsMultiWindow;
         boolean supportsFreeform = mAtmService.mSupportsFreeformWindowManagement;

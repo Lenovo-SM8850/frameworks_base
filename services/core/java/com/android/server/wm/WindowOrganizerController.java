@@ -803,6 +803,9 @@ class WindowOrganizerController extends IWindowOrganizerController.Stub
                             t.getTaskFragmentOrganizer());
                 }
             }
+            if (!mService.mSupportsFreeformWindowManagement) {
+                clearRefusedFloatingWindows(t);
+            }
             if (transition != null && transition.applyDisplayContentClearIfNeeded()) {
                 effects |= TRANSACT_EFFECTS_LIFECYCLE;
             }
@@ -842,6 +845,39 @@ class WindowOrganizerController extends IWindowOrganizerController.Stub
             mService.continueWindowLayout();
         }
         return effects;
+    }
+
+    /**
+     * Whether a task could float is only known after the hierarchy changes, e.g. for a task that
+     * leaves split-screen.
+     */
+    private void clearRefusedFloatingWindows(@NonNull WindowContainerTransaction t) {
+        for (Map.Entry<IBinder, WindowContainerTransaction.Change> entry
+                : t.getChanges().entrySet()) {
+            final WindowContainerTransaction.Change c = entry.getValue();
+            if (!requestsFloatingWindow(c)) continue;
+            final WindowContainer<?> wc = WindowContainer.fromBinder(entry.getKey());
+            final Task task = wc != null ? wc.asTask() : null;
+            if (task == null || !task.isAttached() || task.isFloatingWindow()) continue;
+            Slog.w(TAG, "Dropping unsupported request for a floating window: " + task);
+            task.clearRefusedFloatingWindow();
+            if ((c.getChangeMask() & CHANGE_HIDDEN) != 0 && c.getHidden()) {
+                task.setForceHidden(FLAG_FORCE_HIDDEN_FOR_TASK_ORG, false);
+            }
+            if ((c.getChangeMask()
+                    & WindowContainerTransaction.Change.CHANGE_FORCE_EXCLUDED_FROM_RECENTS) != 0) {
+                task.setForceExcludedFromRecents(false);
+            }
+            if ((c.getChangeMask() & CHANGE_INTERCEPT_BACK_PRESSED) != 0) {
+                mTaskOrganizerController.setInterceptBackPressedOnTaskRoot(task.mTaskId, false);
+            }
+        }
+    }
+
+    private static boolean requestsFloatingWindow(@NonNull WindowContainerTransaction.Change c) {
+        return (c.getChangeMask()
+                & WindowContainerTransaction.Change.CHANGE_FLOATING_WINDOW) != 0
+                && c.getFloatingWindow();
     }
 
     private int applyChanges(@NonNull WindowContainer<?> container,
@@ -1020,7 +1056,14 @@ class WindowOrganizerController extends IWindowOrganizerController.Stub
             tr.mWmService.mDragResizingSynchronizer.onWindowDecorationDrawn(tr, c.getSeqId(), wdt);
         }
 
-        int effects = applyChanges(tr, c);
+        int effects;
+        // The windowing mode is validated before the floating identity is set below.
+        tr.mEnteringFloatingWindow = requestsFloatingWindow(c);
+        try {
+            effects = applyChanges(tr, c);
+        } finally {
+            tr.mEnteringFloatingWindow = false;
+        }
         if ((c.getChangeMask() & WindowContainerTransaction.Change.CHANGE_HIDDEN) != 0) {
             if (tr.setForceHidden(FLAG_FORCE_HIDDEN_FOR_TASK_ORG, c.getHidden())) {
                 effects |= TRANSACT_EFFECTS_LIFECYCLE;

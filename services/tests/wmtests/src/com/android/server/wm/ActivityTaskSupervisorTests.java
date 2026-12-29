@@ -64,6 +64,7 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManagerInternal;
 import android.content.pm.ResolveInfo;
+import android.graphics.Rect;
 import android.os.Binder;
 import android.os.Build;
 import android.os.ConditionVariable;
@@ -926,6 +927,93 @@ public class ActivityTaskSupervisorTests extends WindowTestsBase {
         callback.onCollectStarted(true /* deferred */);
 
         verify(transition).abort();
+    }
+
+    @Test
+    public void testStartActivityFromRecents_floating_runningTask() {
+        setFloatingWindowSupport(true);
+        final Rect bounds = getFloatingTestBounds();
+        final Task task = new ActivityBuilder(mAtm).setCreateTask(true).build().getTask();
+
+        assertEquals(ActivityManager.START_TASK_TO_FRONT,
+                startFloatingFromRecents(task, bounds, null /* onActivityStart */));
+
+        assertFloatingWindow(task, bounds);
+    }
+
+    @Test
+    public void testStartActivityFromRecents_floating_restoredTask() {
+        setFloatingWindowSupport(true);
+        final Rect bounds = getFloatingTestBounds();
+        final Task task = createDetachedRecentTask(ActivityInfo.RESIZE_MODE_RESIZEABLE);
+
+        assertEquals(ActivityManager.START_SUCCESS, startFloatingFromRecents(task, bounds, () -> {
+            assertEquals(WINDOWING_MODE_FREEFORM, task.getWindowingMode());
+            assertTrue(task.isFloatingWindow());
+            assertTrue(task.isAlwaysOnTopRequested());
+            assertTrue(task.isDisablePip());
+            // The launch into this task is still to come and scales these bounds.
+            assertEquals(bounds, task.getBounds());
+        }));
+    }
+
+    @Test
+    public void testStartActivityFromRecents_floatingUnsupported_staysFullscreen() {
+        setFloatingWindowSupport(false);
+        final Task running = new ActivityBuilder(mAtm).setCreateTask(true).build().getTask();
+        final Task restored = createDetachedRecentTask(ActivityInfo.RESIZE_MODE_RESIZEABLE);
+
+        assertEquals(ActivityManager.START_TASK_TO_FRONT, startFloatingFromRecents(running,
+                getFloatingTestBounds(), null /* onActivityStart */));
+        assertOrdinaryFullscreen(running);
+
+        assertEquals(ActivityManager.START_SUCCESS, startFloatingFromRecents(restored,
+                getFloatingTestBounds(), () -> assertOrdinaryFullscreen(restored)));
+    }
+
+    @Test
+    public void testStartActivityFromRecents_floatingUnresizableTask_staysFullscreen() {
+        setFloatingWindowSupport(true);
+        final Task task = createDetachedRecentTask(ActivityInfo.RESIZE_MODE_UNRESIZEABLE);
+
+        assertEquals(ActivityManager.START_SUCCESS, startFloatingFromRecents(task,
+                getFloatingTestBounds(), () -> assertOrdinaryFullscreen(task)));
+    }
+
+    private Task createDetachedRecentTask(int resizeMode) {
+        final ActivityInfo info = new ActivityInfo();
+        info.applicationInfo = new ApplicationInfo();
+        info.applicationInfo.packageName = "com.android.test";
+        info.packageName = info.applicationInfo.packageName;
+        info.resizeMode = resizeMode;
+        final Task task = new TaskBuilder(mSupervisor).setTaskDisplayArea(null).setTaskId(123)
+                .setActivityInfo(info).build();
+        spyOn(mSupervisor.mRecentTasks);
+        doReturn(task).when(mSupervisor.mRecentTasks).getTask(task.mTaskId);
+        assertFalse(task.isAttached());
+        return task;
+    }
+
+    /**
+     * @param onActivityStart checks a task without activities when its activity would start. The
+     *                        task is removed afterwards because the start is mocked.
+     */
+    private int startFloatingFromRecents(Task task, Rect bounds, Runnable onActivityStart) {
+        final ActivityStartController startController = mAtm.getActivityStartController();
+        spyOn(startController);
+        doAnswer(invocation -> {
+            onActivityStart.run();
+            return ActivityManager.START_SUCCESS;
+        }).when(startController).startActivityInPackage(anyInt(),
+                anyInt(), anyInt(), any(), any(), any(), any(), any(),
+                any(), anyInt(), anyInt(), any(), anyInt(), any(), any(),
+                anyBoolean(), any(), anyBoolean());
+        doNothing().when(mAtm).moveTaskToFrontLocked(eq(null), eq(null), anyInt(), anyInt(),
+                any());
+
+        return mSupervisor.startActivityFromRecents(DEFAULT_CALLING_PID, DEFAULT_CALLING_UID,
+                task.mTaskId, new SafeActivityOptions(createFloatingOptions(bounds),
+                        Binder.getCallingPid(), Process.SYSTEM_UID));
     }
 
     @Test

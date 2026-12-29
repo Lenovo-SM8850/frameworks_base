@@ -45,6 +45,7 @@ import static com.android.server.wm.ActivityRecord.State.PAUSING;
 import static com.android.server.wm.ActivityRecord.State.RESUMED;
 import static com.android.server.wm.ActivityRecord.State.STOPPING;
 import static com.android.window.flags.Flags.FLAG_DEPRECATE_ACTIVITY_EMBEDDING_PERMISSION;
+import static com.android.window.flags.Flags.FLAG_ENABLE_INTERACTIVE_PICTURE_IN_PICTURE;
 import static com.android.window.flags.Flags.FLAG_ENABLE_RECENTS_WITH_ALWAYS_ON_TOP_TASKS_BUGFIX;
 import static com.android.window.flags.Flags.FLAG_ENABLE_SYS_DECORS_CALLBACKS_VIA_WM;
 import static com.android.window.flags.Flags.FLAG_SHELL_CONTROLLED_LAUNCH_PARAMS;
@@ -79,6 +80,7 @@ import android.app.ActivityManager;
 import android.app.ActivityManager.TaskDescription;
 import android.app.ActivityManagerInternal;
 import android.app.ActivityOptions;
+import android.app.ActivityTaskManager;
 import android.app.AppGlobals;
 import android.app.ApplicationExitInfo;
 import android.app.HandoffActivityData;
@@ -102,6 +104,7 @@ import android.content.pm.PackageManagerInternal;
 import android.content.pm.ParceledListSlice;
 import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.graphics.drawable.Icon;
@@ -1222,6 +1225,66 @@ public class ActivityTaskManagerServiceTests extends WindowTestsBase {
 
         assertFalse(activity.supportsMultiWindow());
         assertFalse(task.supportsMultiWindow());
+    }
+
+    @Test
+    @EnableFlags(FLAG_ENABLE_INTERACTIVE_PICTURE_IN_PICTURE)
+    public void testSupportsFloatingWindows() {
+        runWithFloatingWindowsSupported(resources -> {
+            final PackageManager pm = mContext.getPackageManager();
+            assertTrue(ActivityTaskManager.supportsFloatingWindows(mContext));
+
+            for (String feature : new String[] {PackageManager.FEATURE_LEANBACK,
+                    PackageManager.FEATURE_WATCH, PackageManager.FEATURE_AUTOMOTIVE}) {
+                doReturn(true).when(pm).hasSystemFeature(feature);
+                assertFalse(feature, ActivityTaskManager.supportsFloatingWindows(mContext));
+                doReturn(false).when(pm).hasSystemFeature(feature);
+            }
+
+            doReturn(true).when(pm).isSafeMode();
+            assertFalse(ActivityTaskManager.supportsFloatingWindows(mContext));
+            doReturn(false).when(pm).isSafeMode();
+
+            doReturn(true).when(ActivityManager::isLowRamDeviceStatic);
+            assertFalse(ActivityTaskManager.supportsFloatingWindows(mContext));
+            doReturn(false).when(ActivityManager::isLowRamDeviceStatic);
+
+            doReturn(false).when(resources).getBoolean(
+                    com.android.internal.R.bool.config_supportsMultiWindow);
+            assertFalse(ActivityTaskManager.supportsFloatingWindows(mContext));
+        });
+    }
+
+    @Test
+    @DisableFlags(FLAG_ENABLE_INTERACTIVE_PICTURE_IN_PICTURE)
+    public void testSupportsFloatingWindows_flagDisabled() {
+        runWithFloatingWindowsSupported(resources ->
+                assertFalse(ActivityTaskManager.supportsFloatingWindows(mContext)));
+    }
+
+    /** Runs the test with everything but the flag set up for floating windows. */
+    private void runWithFloatingWindowsSupported(Consumer<Resources> test) {
+        final MockitoSession session = mockitoSession()
+                .spyStatic(ActivityManager.class)
+                .strictness(Strictness.LENIENT)
+                .startMocking();
+        final Resources resources = Resources.getSystem();
+        spyOn(resources);
+        try {
+            final PackageManager pm = mContext.getPackageManager();
+            doReturn(false).when(pm).hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+            doReturn(false).when(pm).hasSystemFeature(PackageManager.FEATURE_WATCH);
+            doReturn(false).when(pm).hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE);
+            doReturn(false).when(pm).isSafeMode();
+            doReturn(false).when(ActivityManager::isLowRamDeviceStatic);
+            doReturn(false).when(ActivityManager::isMultiWindowForcedOn);
+            doReturn(true).when(resources).getBoolean(
+                    com.android.internal.R.bool.config_supportsMultiWindow);
+            test.accept(resources);
+        } finally {
+            Mockito.reset(resources);
+            session.finishMocking();
+        }
     }
 
     @Test

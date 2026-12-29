@@ -2914,6 +2914,78 @@ public class WindowOrganizerTests extends WindowTestsBase {
         assertTrue(transition.mParticipants.contains(task));
     }
 
+    @Test
+    public void testFloatingTransaction_rootTask() {
+        setFloatingWindowSupport(true);
+        final Rect bounds = getFloatingTestBounds();
+        final Task task = new TaskBuilder(mSupervisor).setCreateActivity(true).build();
+
+        mAtm.mWindowOrganizerController.applyTransaction(createFloatingTransaction(task, bounds));
+
+        assertFloatingWindow(task, bounds);
+        assertTrue(task.isForceExcludedFromRecents());
+    }
+
+    @Test
+    public void testFloatingTransaction_leavingSplit() {
+        setFloatingWindowSupport(true);
+        final Rect bounds = getFloatingTestBounds();
+        final Task task = createSplitTask();
+
+        mAtm.mWindowOrganizerController.applyTransaction(createFloatingTransaction(task, bounds));
+
+        assertTrue(task.isRootTask());
+        assertFloatingWindow(task, bounds);
+    }
+
+    @Test
+    public void testFloatingTransaction_unsupported_leavesNothing() {
+        setFloatingWindowSupport(false);
+
+        assertFloatingTransactionRefused();
+    }
+
+    @Test
+    public void testFloatingTransaction_displayPolicyVeto_leavesNothing() {
+        setFloatingWindowSupport(true);
+        spyOn(mDefaultDisplay.mDwpcHelper);
+        doReturn(false).when(mDefaultDisplay.mDwpcHelper)
+                .isWindowingModeSupported(WINDOWING_MODE_FREEFORM);
+
+        assertFloatingTransactionRefused();
+    }
+
+    private void assertFloatingTransactionRefused() {
+        final Task rootTask = new TaskBuilder(mSupervisor).setCreateActivity(true).build();
+        for (Task task : new Task[] {rootTask, createSplitTask()}) {
+            mAtm.mWindowOrganizerController.applyTransaction(
+                    createFloatingTransaction(task, getFloatingTestBounds())
+                            .setHidden(task.mRemoteToken.toWindowContainerToken(), true));
+
+            assertOrdinaryFullscreen(task);
+            assertFalse(task.isForceExcludedFromRecents());
+            assertFalse(task.isForceHidden());
+        }
+    }
+
+    private Task createSplitTask() {
+        return new TaskBuilder(mSupervisor).setParentTask(new TestSplitOrganizer(mAtm).mPrimary)
+                .setCreateActivity(true).build();
+    }
+
+    private static WindowContainerTransaction createFloatingTransaction(Task task, Rect bounds) {
+        final WindowContainerToken token = task.mRemoteToken.toWindowContainerToken();
+        return new WindowContainerTransaction()
+                .setWindowingMode(token, WINDOWING_MODE_FREEFORM)
+                .reparent(token, null /* parent */, true /* onTop */)
+                .setBounds(token, bounds)
+                .setAlwaysOnTop(token, true)
+                .setTaskForceExcludedFromRecents(token, true)
+                .setDisablePip(token, true)
+                .setFloatingWindow(token, true)
+                .setInterceptBackPressedOnTaskRoot(token, true);
+    }
+
     private TaskFragmentOrganizer createTaskFragmentOrganizer(
             @NonNull WindowContainerTransaction t, boolean isSystemOrganizer) {
         final TaskFragmentOrganizer organizer = new TaskFragmentOrganizer(Runnable::run);

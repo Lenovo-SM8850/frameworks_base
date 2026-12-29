@@ -31,6 +31,7 @@ import static android.app.ActivityManager.START_RETURN_LOCK_TASK_MODE_VIOLATION;
 import static android.app.ActivityManager.START_SUCCESS;
 import static android.app.ActivityManager.START_TASK_TO_FRONT;
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD;
+import static android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM;
 import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
 import static android.app.WindowConfiguration.WINDOWING_MODE_MULTI_WINDOW;
 import static android.app.WindowConfiguration.WINDOWING_MODE_PINNED;
@@ -2448,6 +2449,96 @@ public final class ActivityStarterTests extends ActivityStarterTestBase {
         // Verify that starting HOME is NOT canceled and source task is never moved to back.
         assertNotEquals(START_CANCELED, result);
         verify(sourceRecord.getRootTask(), never()).moveToBack(anyString(), any());
+    }
+
+    @Test
+    public void testFloatingLaunch_createsFreeformRootTask() {
+        setFloatingWindowSupport(true);
+        final ActivityStarter starter = prepareStarter(FLAG_ACTIVITY_NEW_TASK,
+                false /* mockGetRootTask */);
+        final ActivityRecord target = new ActivityBuilder(mAtm).build();
+
+        // The result is not handled here, so this is the mode the root task was created in.
+        startActivityInner(starter, target, null /* source */,
+                createFloatingOptions(getFloatingTestBounds()), null /* inTask */,
+                null /* inTaskFragment */);
+
+        assertEquals(WINDOWING_MODE_FREEFORM, target.getRootTask().getWindowingMode());
+    }
+
+    @Test
+    public void testFloatingLaunch_newTask() {
+        setFloatingWindowSupport(true);
+        final Rect bounds = getFloatingTestBounds();
+
+        assertFloatingWindow(launchNewTask(createFloatingOptions(bounds)), bounds);
+    }
+
+    @Test
+    public void testFloatingLaunch_existingFullscreenTask() {
+        setFloatingWindowSupport(true);
+        final Rect bounds = getFloatingTestBounds();
+        final ActivityRecord existing = new ActivityBuilder(mAtm).setCreateTask(true).build();
+        final Task task = existing.getTask();
+        final ActivityStarter starter = prepareStarter(FLAG_ACTIVITY_NEW_TASK,
+                false /* mockGetRootTask */);
+        starter.getIntent().setComponent(existing.mActivityComponent);
+        doReturn(existing).when(mRootWindowContainer).findTask(any(), any(), anyBoolean());
+
+        starter.setActivityOptions(new SafeActivityOptions(createFloatingOptions(bounds),
+                Binder.getCallingPid(), SYSTEM_UID)).execute();
+
+        assertFloatingWindow(task, bounds);
+    }
+
+    @Test
+    public void testFloatingLaunch_unsupported_launchesFullscreen() {
+        setFloatingWindowSupport(false);
+
+        assertOrdinaryFullscreen(launchNewTask(createFloatingOptions(getFloatingTestBounds())));
+    }
+
+    @Test
+    public void testFloatingLaunch_unsupportedWithFreeform_isNotFloating() {
+        setFloatingWindowSupport(false);
+        mAtm.mSupportsFreeformWindowManagement = true;
+
+        final Task task = launchNewTask(createFloatingOptions(getFloatingTestBounds()));
+
+        assertFalse(task.isFloatingWindow());
+        assertFalse(task.isAlwaysOnTopRequested());
+        assertFalse(task.isDisablePip());
+    }
+
+    @Test
+    public void testFloatingLaunch_displayPolicyVeto_launchesFullscreen() {
+        setFloatingWindowSupport(true);
+        spyOn(mDefaultDisplay.mDwpcHelper);
+        doReturn(false).when(mDefaultDisplay.mDwpcHelper)
+                .isWindowingModeSupported(WINDOWING_MODE_FREEFORM);
+
+        assertOrdinaryFullscreen(launchNewTask(createFloatingOptions(getFloatingTestBounds())));
+    }
+
+    @Test
+    public void testFreeformLaunch_onlyFloatingSupported_launchesFullscreen() {
+        setFloatingWindowSupport(true);
+        final ActivityOptions options = ActivityOptions.makeBasic();
+        options.setLaunchWindowingMode(WINDOWING_MODE_FREEFORM);
+        options.setLaunchBounds(getFloatingTestBounds());
+
+        assertOrdinaryFullscreen(launchNewTask(options));
+    }
+
+    private Task launchNewTask(ActivityOptions options) {
+        final ActivityRecord[] outActivity = new ActivityRecord[1];
+        prepareStarter(FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_MULTIPLE_TASK,
+                false /* mockGetRootTask */)
+                .setActivityOptions(new SafeActivityOptions(options, Binder.getCallingPid(),
+                        SYSTEM_UID))
+                .setOutActivity(outActivity)
+                .execute();
+        return outActivity[0].getTask();
     }
 
     private static void startActivityInner(ActivityStarter starter, ActivityRecord target,

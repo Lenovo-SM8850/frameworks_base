@@ -2165,7 +2165,8 @@ public class ActivityTaskSupervisor implements RecentTasks.Callbacks, OnRoleHold
 
         // Ensure that we aren't trying to move into a freeform root task without freeform support
         if (rootTask.getWindowingMode() == WINDOWING_MODE_FREEFORM
-                && !mService.mSupportsFreeformWindowManagement) {
+                && !mService.mSupportsFreeformWindowManagement
+                && !rootTask.canFloatInDisplayArea(rootTask.getDisplayArea())) {
             throw new IllegalArgumentException("Device doesn't support freeform, can not reparent"
                     + " task=" + task);
         }
@@ -3007,6 +3008,7 @@ public class ActivityTaskSupervisor implements RecentTasks.Callbacks, OnRoleHold
         final ActivityOptions activityOptions = options != null
                 ? options.getOptions(this)
                 : null;
+        mService.dropUnsupportedFloatingLaunch(activityOptions);
         boolean inChain;
         synchronized (mService.mGlobalLock) {
             final boolean isCallerRecents = mRecentTasks.isCallerRecents(callingUid);
@@ -3093,32 +3095,8 @@ public class ActivityTaskSupervisor implements RecentTasks.Callbacks, OnRoleHold
                             null /* displayChange */);
                 }
 
-                if (activityOptions != null && activityOptions.getLaunchFloatingWindow()
-                        && task.isResizeable() && task.isActivityTypeStandardOrUndefined()
-                        && task.getDisplayId() == android.view.Display.DEFAULT_DISPLAY) {
-                    if (!task.isRootTask()) task.reparent(task.getDisplayArea(), true);
-                    task.setWindowingMode(WINDOWING_MODE_FREEFORM);
-                    final boolean wasFloating = task.isFloatingWindow();
-                    task.setDisablePip(true);
-                    task.setAlwaysOnTop(true);
-                    task.setForceHidden(Task.FLAG_FORCE_HIDDEN_FOR_TASK_ORG, false);
-                    if (activityOptions.getLaunchBounds() != null) {
-                        final Rect bounds = new Rect(activityOptions.getLaunchBounds());
-                        final Rect stable = new Rect();
-                        task.getDisplayContent().getStableRect(stable);
-                        bounds.right = bounds.left + Math.min(stable.width(),
-                                Math.max(bounds.width(), task.mMinWidth));
-                        bounds.bottom = bounds.top + Math.min(stable.height(),
-                                Math.max(bounds.height(), task.mMinHeight));
-                        bounds.offset(Math.max(stable.left - bounds.left,
-                                Math.min(0, stable.right - bounds.right)),
-                                Math.max(stable.top - bounds.top,
-                                Math.min(0, stable.bottom - bounds.bottom)));
-                        task.setBounds(bounds);
-                        if (wasFloating) task.setFloatingWindowBounds(bounds,
-                                task.getFloatingWindowScale());
-                    }
-                    task.setFloatingWindow(true);
+                if (activityOptions != null && activityOptions.getLaunchFloatingWindow()) {
+                    task.applyFloatingLaunch(activityOptions, null /* defaultBounds */);
                 }
 
                 if (task.getRootTask() != null
@@ -3204,7 +3182,10 @@ public class ActivityTaskSupervisor implements RecentTasks.Callbacks, OnRoleHold
             }
             if (activityOptions != null) {
                 final int windowingMode = activityOptions.getLaunchWindowingMode();
-                if (windowingMode == WINDOWING_MODE_FREEFORM) {
+                // A task that could not float stays full screen, so the bounds are not for it.
+                final boolean refusedFloating = activityOptions.getLaunchFloatingWindow()
+                        && !mService.mSupportsFreeformWindowManagement && !task.isFloatingWindow();
+                if (windowingMode == WINDOWING_MODE_FREEFORM && !refusedFloating) {
                     task.setBounds(activityOptions.getLaunchBounds());
                 }
             }

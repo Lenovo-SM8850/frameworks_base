@@ -691,6 +691,8 @@ class Task extends TaskFragment {
     /** @see #isDisablePip() */
     private boolean mDisablePip;
     private boolean mFloatingWindow;
+    /** Set only while this task turns freeform to become a floating window. */
+    boolean mEnteringFloatingWindow;
     private float mFloatingWindowScale = 1f;
     private final Point mFloatingWindowPosition = new Point();
     /** Offset that keeps the task above the keyboard. The surface glides to it. */
@@ -5102,6 +5104,75 @@ class Task extends TaskFragment {
                 && getDisplayId() == android.view.Display.DEFAULT_DISPLAY;
     }
 
+    /**
+     * Returns whether this task can be freeform in {@code tda} because it is, or is about to be, a
+     * floating window. Unlike other freeform tasks it does not need the global freeform feature.
+     */
+    boolean canFloatInDisplayArea(@Nullable TaskDisplayArea tda) {
+        return (mFloatingWindow || mEnteringFloatingWindow) && !mCreatedByOrganizer
+                && tda != null && tda.supportsFloatingWindows()
+                && supportsMultiWindowInDisplayArea(tda);
+    }
+
+    /**
+     * Makes this task the floating window that {@code options} ask for, or leaves it as it is if it
+     * cannot float.
+     *
+     * @param defaultBounds bounds for a task that does not float yet, used if the options have none
+     */
+    void applyFloatingLaunch(@NonNull ActivityOptions options, @Nullable Rect defaultBounds) {
+        if (!isResizeable() || !isActivityTypeStandardOrUndefined()
+                || getDisplayId() != android.view.Display.DEFAULT_DISPLAY) {
+            return;
+        }
+        mEnteringFloatingWindow = true;
+        try {
+            if (!mAtmService.mSupportsFreeformWindowManagement
+                    && !canFloatInDisplayArea(getDisplayArea())) {
+                return;
+            }
+            if (!isRootTask()) reparent(getDisplayArea(), true);
+            setWindowingMode(WINDOWING_MODE_FREEFORM);
+        } finally {
+            mEnteringFloatingWindow = false;
+        }
+        setDisablePip(true);
+        final boolean wasFloating = isFloatingWindow();
+        if (options.getLaunchBounds() != null) {
+            final Rect bounds = new Rect(options.getLaunchBounds());
+            final Rect stable = new Rect();
+            getDisplayContent().getStableRect(stable);
+            bounds.right = bounds.left + Math.min(stable.width(),
+                    Math.max(bounds.width(), mMinWidth));
+            bounds.bottom = bounds.top + Math.min(stable.height(),
+                    Math.max(bounds.height(), mMinHeight));
+            bounds.offset(Math.max(stable.left - bounds.left,
+                    Math.min(0, stable.right - bounds.right)),
+                    Math.max(stable.top - bounds.top,
+                    Math.min(0, stable.bottom - bounds.bottom)));
+            setBounds(bounds);
+            if (wasFloating) {
+                setFloatingWindowBounds(new Rect(getBounds()), getFloatingWindowScale());
+            }
+        } else if (!wasFloating && defaultBounds != null && !defaultBounds.isEmpty()) {
+            setBounds(defaultBounds);
+        }
+        setFloatingWindow(true);
+        setForceHidden(FLAG_FORCE_HIDDEN_FOR_TASK_ORG, false);
+        setAlwaysOnTop(true);
+    }
+
+    /** Removes what a request to float left on this task, which could not become freeform. */
+    void clearRefusedFloatingWindow() {
+        setFloatingWindow(false, false);
+        setDisablePip(false);
+        setAlwaysOnTop(false);
+        if (getRequestedOverrideWindowingMode() == WINDOWING_MODE_FREEFORM) {
+            setWindowingMode(WINDOWING_MODE_UNDEFINED);
+        }
+        setBounds(null);
+    }
+
     void setFloatingWindow(boolean floating) {
         setFloatingWindow(floating, true);
     }
@@ -7063,7 +7134,10 @@ class Task extends TaskFragment {
         }
 
         if (canBeLaunchedOnDisplay(newParent.getDisplayId())) {
-            if (!newParent.isWindowingModeSupported(getRequestedOverrideWindowingMode())) {
+            final int windowingMode = getRequestedOverrideWindowingMode();
+            if (!newParent.isWindowingModeSupported(windowingMode)
+                    && !(windowingMode == WINDOWING_MODE_FREEFORM
+                    && canFloatInDisplayArea(newParent))) {
                 setWindowingMode(WINDOWING_MODE_UNDEFINED);
             }
             reparent(newParent, onTop ? POSITION_TOP : POSITION_BOTTOM);
@@ -7768,7 +7842,11 @@ class Task extends TaskFragment {
                 }
             }
 
-            if (!tda.isWindowingModeSupported(mWindowingMode,
+            // The caller has already validated the activity of a floating launch.
+            final boolean floatingLaunch = mWindowingMode == WINDOWING_MODE_FREEFORM
+                    && mActivityOptions != null && mActivityOptions.getLaunchFloatingWindow()
+                    && tda.supportsFloatingWindows();
+            if (!floatingLaunch && !tda.isWindowingModeSupported(mWindowingMode,
                     mAtmService.mSupportsMultiWindow,
                     mAtmService.mSupportsFreeformWindowManagement,
                     mAtmService.mSupportsPictureInPicture)) {

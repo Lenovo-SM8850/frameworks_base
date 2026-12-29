@@ -45,6 +45,8 @@ import android.util.Singleton;
 import android.view.RemoteAnimationDefinition;
 import android.window.SplashScreenView.SplashScreenViewParcelable;
 
+import com.android.window.flags.Flags;
+
 import java.util.List;
 
 /**
@@ -257,6 +259,21 @@ public class ActivityTaskManager {
         return (!ActivityManager.isLowRamDeviceStatic() || forceOn)
                 && Resources.getSystem().getBoolean(
                 com.android.internal.R.bool.config_supportsMultiWindow);
+    }
+
+    /**
+     * Returns whether tasks can be floating windows on this device. This needs neither the freeform
+     * feature nor desktop mode.
+     */
+    @Hide
+    public static boolean supportsFloatingWindows(Context context) {
+        final PackageManager pm = context.getPackageManager();
+        return Flags.enableInteractivePictureInPicture()
+                && supportsMultiWindow(context)
+                && !pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+                && !pm.hasSystemFeature(PackageManager.FEATURE_WATCH)
+                && !pm.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)
+                && !pm.isSafeMode();
     }
 
     /**

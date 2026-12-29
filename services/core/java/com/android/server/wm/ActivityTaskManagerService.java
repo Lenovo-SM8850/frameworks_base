@@ -52,6 +52,7 @@ import static android.app.HandoffFailureCode.HANDOFF_FAILURE_UNSUPPORTED_DEVICE;
 import static android.app.HandoffFailureCode.HANDOFF_FAILURE_UNSUPPORTED_TASK;
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_DREAM;
 import static android.app.WindowConfiguration.WINDOWING_MODE_PINNED;
+import static android.app.WindowConfiguration.WINDOWING_MODE_UNDEFINED;
 import static android.content.Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS;
 import static android.content.Intent.FLAG_ACTIVITY_NEW_TASK;
 import static android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION;
@@ -660,6 +661,8 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
     boolean mSupportsMultiWindow;
     boolean mSupportsSplitScreenMultiWindow;
     boolean mSupportsFreeformWindowManagement;
+    /** Whether tasks can float. Independent of {@link #mSupportsFreeformWindowManagement}. */
+    boolean mSupportsFloatingWindows;
     boolean mSupportsPictureInPicture;
     boolean mSupportsExpandedPictureInPicture;
     boolean mSupportsMultiDisplay;
@@ -968,6 +971,8 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
                         resolver, DEVELOPMENT_ENABLE_FREEFORM_WINDOWS_SUPPORT, 0) != 0;
 
         final boolean supportsMultiWindow = ActivityTaskManager.supportsMultiWindow(mContext);
+        final boolean supportsFloatingWindows =
+                ActivityTaskManager.supportsFloatingWindows(mContext);
         final boolean supportsPictureInPicture = supportsMultiWindow &&
                 mContext.getPackageManager().hasSystemFeature(FEATURE_PICTURE_IN_PICTURE);
         final boolean supportsExpandedPictureInPicture =
@@ -1030,6 +1035,7 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
                 mSupportsExpandedPictureInPicture = false;
                 mSupportsMultiDisplay = false;
             }
+            mSupportsFloatingWindows = supportsFloatingWindows && mSupportsMultiWindow;
             mWindowManager.mRoot.onSettingsRetrieved();
             // This happens before any activities are started, so we can change global configuration
             // in-place.
@@ -1048,6 +1054,19 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
 
     public WindowManagerGlobalLock getGlobalLock() {
         return mGlobalLock;
+    }
+
+    /** Makes a floating launch an ordinary one if this device cannot show floating windows. */
+    void dropUnsupportedFloatingLaunch(@Nullable ActivityOptions options) {
+        if (options == null || !options.getLaunchFloatingWindow()
+                || mSupportsFloatingWindows) {
+            return;
+        }
+        options.setLaunchFloatingWindow(false);
+        options.setLaunchWindowingMode(WINDOWING_MODE_UNDEFINED);
+        options.setReparentLeafTaskToTda(false);
+        options.setTaskAlwaysOnTop(false);
+        options.setLaunchBounds(null);
     }
 
     /** For test purpose only. */

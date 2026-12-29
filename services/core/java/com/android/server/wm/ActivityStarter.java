@@ -109,7 +109,6 @@ import android.app.WindowConfiguration;
 import android.content.ComponentName;
 import android.content.IIntentSender;
 import android.content.Intent;
-import android.graphics.Rect;
 import android.content.IntentSender;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ActivityInfo.WindowLayout;
@@ -1355,6 +1354,7 @@ class ActivityStarter {
         // Merge the two options bundles, while realCallerOptions takes precedence.
         ActivityOptions checkedOptions = options != null
                 ? options.getOptions(intent, aInfo, callerApp, mSupervisor) : null;
+        mService.dropUnsupportedFloatingLaunch(checkedOptions);
         final TaskDisplayArea suggestedLaunchDisplayArea = computeSuggestedLaunchDisplayArea(inTask,
                 null /* startActivity */, sourceRecord, checkedOptions, "earlyResolution");
 
@@ -1972,39 +1972,8 @@ class ActivityStarter {
 
         if (options != null && options.getLaunchFloatingWindow()) {
             final Task floatingTask = mLastStartActivityRecord.getTask();
-            if (floatingTask != null && floatingTask.isResizeable()
-                    && mLaunchParams.mWindowingMode == WINDOWING_MODE_FREEFORM
-                    && floatingTask.isActivityTypeStandardOrUndefined()
-                    && floatingTask.getDisplayId() == android.view.Display.DEFAULT_DISPLAY) {
-                if (!floatingTask.isRootTask()) {
-                    floatingTask.reparent(floatingTask.getDisplayArea(), true);
-                }
-                floatingTask.setWindowingMode(WINDOWING_MODE_FREEFORM);
-                floatingTask.setDisablePip(true);
-                final boolean wasFloating = floatingTask.isFloatingWindow();
-                if (options.getLaunchBounds() != null) {
-                    final Rect bounds = new Rect(options.getLaunchBounds());
-                    final Rect stable = new Rect();
-                    floatingTask.getDisplayContent().getStableRect(stable);
-                    bounds.right = bounds.left + Math.min(stable.width(),
-                            Math.max(bounds.width(), floatingTask.mMinWidth));
-                    bounds.bottom = bounds.top + Math.min(stable.height(),
-                            Math.max(bounds.height(), floatingTask.mMinHeight));
-                    bounds.offset(Math.max(stable.left - bounds.left,
-                            Math.min(0, stable.right - bounds.right)),
-                            Math.max(stable.top - bounds.top,
-                            Math.min(0, stable.bottom - bounds.bottom)));
-                    floatingTask.setBounds(bounds);
-                } else if (!wasFloating && !mLaunchParams.mBounds.isEmpty()) {
-                    floatingTask.setBounds(mLaunchParams.mBounds);
-                }
-                if (wasFloating && options.getLaunchBounds() != null) {
-                    floatingTask.setFloatingWindowBounds(new Rect(floatingTask.getBounds()),
-                            floatingTask.getFloatingWindowScale());
-                }
-                floatingTask.setFloatingWindow(true);
-                floatingTask.setForceHidden(Task.FLAG_FORCE_HIDDEN_FOR_TASK_ORG, false);
-                floatingTask.setAlwaysOnTop(true);
+            if (floatingTask != null && mLaunchParams.mWindowingMode == WINDOWING_MODE_FREEFORM) {
+                floatingTask.applyFloatingLaunch(options, mLaunchParams.mBounds);
             }
         }
 

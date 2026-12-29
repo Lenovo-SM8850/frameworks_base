@@ -185,6 +185,22 @@ public class TaskTests extends WindowTestsBase {
         assertEquals(1f, task.getTaskInfo().floatingWindowScale, .0001f);
     }
 
+    @Test
+    public void leavingFloatingWindow_clearsFloatingState() {
+        setFloatingWindowSupport(true);
+        final Rect bounds = getFloatingTestBounds();
+        final Task task = createTask(mDisplayContent);
+        task.applyFloatingLaunch(createFloatingOptions(bounds), null /* defaultBounds */);
+        assertFloatingWindow(task, bounds);
+
+        task.setWindowingMode(WINDOWING_MODE_FULLSCREEN);
+
+        assertEquals(WINDOWING_MODE_FULLSCREEN, task.getWindowingMode());
+        assertFalse(task.hasFloatingWindowIdentity());
+        assertFalse(task.isAlwaysOnTopRequested());
+        assertFalse(task.isDisablePip());
+    }
+
     private Task createFloatingImeTask() {
         mAtm.mSupportsFreeformWindowManagement = true;
         final Task task = createTask(mDisplayContent);
