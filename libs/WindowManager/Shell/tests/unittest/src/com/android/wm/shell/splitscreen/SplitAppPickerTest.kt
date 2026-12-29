@@ -35,7 +35,8 @@ class SplitAppPickerTest : ShellTestCase() {
     private var cancelled = 0
     private var selected = 0
 
-    private fun picker(hardwareKeyboard: Boolean = false, rtl: Boolean = false): SplitAppPicker {
+    private fun picker(hardwareKeyboard: Boolean = false, rtl: Boolean = false,
+        stable: Rect = this.stable, destination: Rect = this.destination): SplitAppPicker {
         windows.clear()
         val config = Configuration(mContext.resources.configuration).apply {
             setLocale(Locale.ENGLISH)
@@ -144,6 +145,40 @@ class SplitAppPickerTest : ShellTestCase() {
         assertThat(descendants(windows[1].first).filterIsInstance<EditText>().single().isFocused).isTrue()
         keyboard.close()
     }
+
+    @Test @UiThreadTest fun shortAreaShowsSearchCloseAndOneWholeRow() {
+        val density = mContext.resources.displayMetrics.density
+        // The second area is a landscape phone above its keyboard.
+        for ((width, height) in listOf(360 to 250, 480 to 96)) {
+            val area = Rect(0, 0, (width * density).toInt(), (height * density).toInt())
+            val picker = picker(stable = area, destination = area)
+            picker.bind((1..8).map { app("App $it", SplitPickerPolicy.Availability.AVAILABLE) })
+            val root = windows[1].first as ViewGroup
+            root.measure(View.MeasureSpec.makeMeasureSpec(area.width(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(area.height(), View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, area.width(), area.height())
+            fun bounds(view: View) = Rect(0, 0, view.width, view.height).also {
+                root.offsetDescendantRectToMyCoords(view, it)
+            }
+            val search = descendants(root).filterIsInstance<EditText>().single()
+            val row = descendants(root).filterIsInstance<android.widget.GridLayout>().single()
+                .getChildAt(0)
+            assertThat(area.contains(bounds(search))).isTrue()
+            assertThat(area.contains(bounds(row))).isTrue()
+            assertThat(Rect.intersects(bounds(search), bounds(row))).isFalse()
+            val close = descendants(root).filterIsInstance<android.widget.TextView>().single {
+                it.text.toString() ==
+                    it.context.getString(com.android.wm.shell.R.string.split_picker_close) &&
+                    it.isShownIn(root)
+            }
+            assertThat(area.contains(bounds(close))).isTrue()
+            picker.close()
+        }
+    }
+
+    private fun View.isShownIn(root: View): Boolean = visibility == View.VISIBLE &&
+        (this === root || (parent as? View)?.isShownIn(root) == true)
+
     @Test @UiThreadTest fun singleRecentUsesSameCellWidthAsAllAppsIncludingAfterSearchAndInRtl() {
         for (rtl in listOf(false, true)) {
             val picker = picker(rtl = rtl)

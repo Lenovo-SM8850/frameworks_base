@@ -61,6 +61,26 @@ object SplitPickerPolicy {
         val y = target.top.coerceIn(stable.top, stable.bottom - h)
         return Rect(x, y, x + w, y + h)
     }
+
+    /**
+     * What stays usable of the picker window, in its own coordinates. A window that passes the
+     * bottom of [visible], which ends at the keyboard, moves up and then loses its lower part.
+     */
+    fun usableBounds(panel: Rect, stableTop: Int, visible: Rect): Rect {
+        val top = panel.top.coerceAtMost(visible.bottom - panel.height()).coerceAtLeast(visible.top)
+        val bottom = (visible.bottom - top).coerceIn(0, panel.height())
+        return Rect(0, (stableTop - top).coerceIn(0, bottom), panel.width(), bottom)
+    }
+
+    enum class PanelLayout { FULL, COMPACT, SIDE_BY_SIDE }
+
+    /** [fullHeight] and [compactHeight] show one whole row of apps in their layout. */
+    fun panelLayout(width: Int, height: Int, fullHeight: Int, compactHeight: Int,
+        sideBySideWidth: Int): PanelLayout = when {
+            height >= fullHeight -> PanelLayout.FULL
+            height >= compactHeight || width < sideBySideWidth -> PanelLayout.COMPACT
+            else -> PanelLayout.SIDE_BY_SIDE
+        }
 }
 
 /** A session cannot outlive its exact group, destination, or controller generation. */

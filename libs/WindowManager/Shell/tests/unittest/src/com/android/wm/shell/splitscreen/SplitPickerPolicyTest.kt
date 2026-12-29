@@ -10,6 +10,7 @@ import android.testing.AndroidTestingRunner
 import androidx.test.filters.SmallTest
 import com.android.wm.shell.ShellTestCase
 import com.android.wm.shell.splitscreen.SplitPickerPolicy.Availability
+import com.android.wm.shell.splitscreen.SplitPickerPolicy.PanelLayout
 import com.android.wm.shell.splitscreen.SplitScreenController.AppDragSlot
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
@@ -94,6 +95,43 @@ class SplitPickerPolicyTest : ShellTestCase() {
         assertThat(SplitPickerPolicy.panelBounds(stable, Rect(900, 700, 1100, 900), 480, 560))
             .isEqualTo(Rect(520, 190, 1000, 750))
         assertThat(SplitPickerPolicy.panelBounds(stable, Rect(), 2000, 2000)).isEqualTo(stable)
+    }
+
+    /** Usable picker area in dp on a display with 24 dp bars, for a target in its lower half. */
+    private fun usable(width: Int, height: Int, keyboard: Int = 0): Rect {
+        val stable = Rect(0, 24, width, height - 24)
+        val panel = SplitPickerPolicy.panelBounds(stable, Rect(0, height / 2, width, height - 24),
+            480, 560)
+        return SplitPickerPolicy.usableBounds(panel, stable.top,
+            Rect(0, 0, width, height - keyboard))
+    }
+
+    private fun layout(area: Rect) =
+        SplitPickerPolicy.panelLayout(area.width(), area.height(), 280, 176, 416)
+
+    @Test fun pickerWithoutKeyboardUsesItsWholeWindow() {
+        assertThat(usable(320, 640)).isEqualTo(Rect(0, 0, 320, 560))
+        assertThat(usable(640, 320)).isEqualTo(Rect(0, 0, 480, 272))
+        assertThat(usable(711, 1138)).isEqualTo(Rect(0, 0, 480, 560))
+    }
+
+    @Test fun pickerAboveKeyboardStaysClearOfItAndOfTheStatusBar() {
+        assertThat(usable(320, 640, keyboard = 260)).isEqualTo(Rect(0, 24, 320, 380))
+        assertThat(usable(640, 320, keyboard = 200)).isEqualTo(Rect(0, 24, 480, 120))
+        // A window that still fits only moves up.
+        assertThat(usable(411, 914, keyboard = 300)).isEqualTo(Rect(0, 0, 411, 560))
+        assertThat(usable(711, 1138, keyboard = 360)).isEqualTo(Rect(0, 0, 480, 560))
+    }
+
+    @Test fun pickerLayoutFollowsTheUsableArea() {
+        assertThat(layout(Rect(0, 0, 360, 250))).isEqualTo(PanelLayout.COMPACT)
+        assertThat(layout(usable(320, 640, keyboard = 260))).isEqualTo(PanelLayout.FULL)
+        assertThat(layout(usable(640, 320))).isEqualTo(PanelLayout.COMPACT)
+        assertThat(layout(usable(640, 320, keyboard = 200))).isEqualTo(PanelLayout.SIDE_BY_SIDE)
+        assertThat(layout(usable(360, 800, keyboard = 300))).isEqualTo(PanelLayout.FULL)
+        assertThat(layout(usable(411, 914, keyboard = 300))).isEqualTo(PanelLayout.FULL)
+        assertThat(layout(usable(711, 1138, keyboard = 360))).isEqualTo(PanelLayout.FULL)
+        assertThat(layout(usable(1138, 711, keyboard = 330))).isEqualTo(PanelLayout.FULL)
     }
 
     private val member = SplitPickerSession.Member(10, Binder(), ComponentName("test", "App"))

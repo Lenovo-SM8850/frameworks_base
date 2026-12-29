@@ -11,6 +11,7 @@ import android.text.Editable
 import android.text.InputType
 import android.text.TextUtils
 import android.text.TextWatcher
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -31,12 +32,13 @@ import android.window.OnBackInvokedDispatcher
 import com.android.wm.shell.R
 import com.android.wm.shell.desktopmode.WindowPreviewOutline
 import com.android.wm.shell.shared.search.AppLabelSearch
+import com.android.wm.shell.splitscreen.SplitPickerPolicy.PanelLayout
 import java.text.Collator
 
 /** Inputful Shell panel, independently positioned from its inputless destination outline. */
 class SplitAppPicker(
     private val context: Context,
-    stable: Rect,
+    private val stable: Rect,
     destination: Rect,
     private val cancel: () -> Unit,
     private val select: (SplitPickerController.App) -> Unit,
@@ -61,19 +63,40 @@ class SplitAppPicker(
             }
             return super.dispatchKeyEvent(event)
         }
+        override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+            requestLayout()
+            return super.onApplyWindowInsets(insets)
+        }
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            // The window keeps its requested height while the keyboard cuts off its lower part.
+            val visible = Rect(stable)
+            if (isAttachedToWindow) getWindowVisibleDisplayFrame(visible)
+            val usable = usableBounds(visible)
+            arrange(usable)
+            super.onMeasure(widthMeasureSpec,
+                MeasureSpec.makeMeasureSpec(usable.bottom, MeasureSpec.EXACTLY))
+            setMeasuredDimension(measuredWidth, MeasureSpec.getSize(heightMeasureSpec))
+        }
     }
     private val outlineView = View(context)
     private val outline = WindowPreviewOutline(outlineView)
     private val search = EditText(context)
+    private val header = LinearLayout(context)
+    private val searchRow = LinearLayout(context)
+    private val compactClose = closeButton()
     private val content = LinearLayout(context)
+    private val scroll = ScrollView(context)
+    private var layout = PanelLayout.FULL
     private var entries = emptyList<SplitPickerController.App>()
+    private var loaded = false
     private var launching = false
     private var attached = false
     private val padding = px(R.dimen.split_picker_padding)
     private val panel = SplitPickerPolicy.panelBounds(stable, destination,
         px(R.dimen.split_picker_max_width), px(R.dimen.split_picker_max_height))
-    private val columns = (panel.width() / px(R.dimen.split_picker_cell_min_width)).coerceAtLeast(1)
-    private val cellWidth = ((panel.width() - 2 * padding) / columns).coerceAtLeast(1)
+    private val compactPadding = px(R.dimen.split_picker_cell_padding_vertical)
+    private var columns = (panel.width() / px(R.dimen.split_picker_cell_min_width)).coerceAtLeast(1)
+    private var cellWidth = ((panel.width() - 2 * padding) / columns).coerceAtLeast(1)
 
     init {
         val touchTarget = px(R.dimen.split_picker_touch_target)
@@ -84,24 +107,14 @@ class SplitAppPicker(
         root.elevation = res.getDimension(R.dimen.split_picker_elevation)
         root.setBackgroundResource(R.drawable.split_picker_background)
         root.clipToOutline = true
-        val header = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        root.isBaselineAligned = false
+        header.gravity = Gravity.CENTER_VERTICAL
         header.addView(label(R.style.SplitPickerTitle,
             context.getString(R.string.split_picker_title)).apply {
             minHeight = touchTarget
             isAccessibilityHeading = true
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(label(R.style.SplitPickerButton,
-            context.getString(R.string.split_picker_close)).apply {
-            val buttonPadding = px(R.dimen.split_picker_button_padding)
-            gravity = Gravity.CENTER
-            minWidth = touchTarget
-            minimumHeight = touchTarget
-            setPaddingRelative(buttonPadding, 0, buttonPadding, 0)
-            isFocusable = true
-            isClickable = true
-            setOnClickListener { cancel() }
-            setBackgroundResource(R.drawable.split_picker_button_background)
-        })
+        header.addView(closeButton())
         root.addView(header)
         search.hint = context.getString(R.string.split_picker_search)
         search.contentDescription = search.hint
@@ -117,7 +130,8 @@ class SplitAppPicker(
             context.getColor(com.android.internal.R.color.materialColorOnSurfaceVariant))
         search.setSingleLine()
         search.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-        search.imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        search.imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or
+            EditorInfo.IME_FLAG_NO_FULLSCREEN
         // Single-line text input sets a one-line height, so apply the minimum height after it.
         search.minHeight = px(R.dimen.split_picker_search_height)
         search.setOnEditorActionListener { _, action, _ ->
@@ -126,10 +140,16 @@ class SplitAppPicker(
                 true
             } else false
         }
-        root.addView(search, LinearLayout.LayoutParams(
+        searchRow.gravity = Gravity.CENTER_VERTICAL
+        searchRow.addView(search, LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        compactClose.visibility = View.GONE
+        searchRow.addView(compactClose)
+        root.addView(searchRow, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         content.orientation = LinearLayout.VERTICAL
-        root.addView(ScrollView(context).apply { addView(content) },
+        scroll.addView(content)
+        root.addView(scroll,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -138,6 +158,48 @@ class SplitAppPicker(
         })
         content.addView(label(R.style.SplitPickerBody,
             context.getString(R.string.split_picker_loading)))
+    }
+
+    private fun usableBounds(visible: Rect): Rect =
+        SplitPickerPolicy.usableBounds(panel, stable.top, visible)
+
+    /** Moves the existing views, so that the search field keeps its focus and the keyboard. */
+    private fun arrange(usable: Rect) {
+        val searchHeight = px(R.dimen.split_picker_search_height)
+        val cellHeight = px(R.dimen.split_picker_cell_min_height)
+        val sectionText = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP, SECTION_LINE_HEIGHT_SP, res.displayMetrics).toInt()
+        val next = SplitPickerPolicy.panelLayout(usable.width(), usable.height(),
+            fullHeight = px(R.dimen.split_picker_padding_top) + px(R.dimen.split_picker_touch_target) +
+                searchHeight + px(R.dimen.split_picker_section_padding_top) + sectionText +
+                px(R.dimen.split_picker_section_padding_bottom) + cellHeight + padding,
+            compactHeight = 2 * compactPadding + searchHeight + cellHeight,
+            sideBySideWidth = 4 * px(R.dimen.split_picker_cell_min_width))
+        val full = next == PanelLayout.FULL
+        root.setPadding(padding, usable.top +
+            (if (full) px(R.dimen.split_picker_padding_top) else compactPadding),
+            padding, if (full) padding else compactPadding)
+        if (next == layout) return
+        layout = next
+        val sideBySide = next == PanelLayout.SIDE_BY_SIDE
+        header.visibility = if (full) View.VISIBLE else View.GONE
+        compactClose.visibility = if (full) View.GONE else View.VISIBLE
+        root.orientation = if (sideBySide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        searchRow.layoutParams = if (sideBySide) {
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        } else {
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        scroll.layoutParams = if (sideBySide) {
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+        } else {
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val share = if (sideBySide) 2 else 1
+        columns = (panel.width() / share / px(R.dimen.split_picker_cell_min_width)).coerceAtLeast(1)
+        cellWidth = ((panel.width() - 2 * padding) / share / columns).coerceAtLeast(1)
+        if (loaded) render()
     }
 
     fun contains(x: Int, y: Int): Boolean {
@@ -182,6 +244,7 @@ class SplitAppPicker(
         if (!attached) return
         entries = apps
         launching = false
+        loaded = true
         render()
     }
 
@@ -197,10 +260,15 @@ class SplitAppPicker(
         val matcher = AppLabelSearch(res.configuration.locales[0])
         val filtered = entries.filter { matcher.matches(it.label, query) }
         val recent = filtered.filter { it.recentTaskId != null }.sortedBy { it.recentOrder }
-        if (recent.isNotEmpty()) section(R.string.split_picker_recent, recent)
         val collator = Collator.getInstance()
-        section(R.string.split_picker_all_apps,
-            filtered.sortedWith { a, b -> collator.compare(a.label, b.label) })
+        val sorted = filtered.sortedWith { a, b -> collator.compare(a.label, b.label) }
+        if (layout == PanelLayout.FULL) {
+            if (recent.isNotEmpty()) section(R.string.split_picker_recent, recent)
+            section(R.string.split_picker_all_apps, sorted)
+        } else {
+            // Headings would take the height of the only visible row.
+            grid(recent + sorted.filter { it.recentTaskId == null })
+        }
         if (filtered.isEmpty()) content.addView(label(R.style.SplitPickerBody,
             context.getString(
                 if (query.isEmpty()) R.string.split_picker_empty else R.string.split_picker_no_results)))
@@ -213,12 +281,18 @@ class SplitAppPicker(
             setPadding(0, px(R.dimen.split_picker_section_padding_top), 0,
                 px(R.dimen.split_picker_section_padding_bottom))
         })
+        grid(apps)
+    }
+
+    private fun grid(apps: List<SplitPickerController.App>) {
+        val oneLine = layout == PanelLayout.SIDE_BY_SIDE
         val grid = GridLayout(context).apply {
             columnCount = columns
             layoutDirection = res.configuration.layoutDirection
         }
         val cellPaddingHorizontal = px(R.dimen.split_picker_cell_padding_horizontal)
-        val cellPaddingVertical = px(R.dimen.split_picker_cell_padding_vertical)
+        val cellPaddingVertical = px(if (oneLine) R.dimen.split_picker_app_icon_label_gap
+            else R.dimen.split_picker_cell_padding_vertical)
         val iconSize = px(R.dimen.split_picker_app_icon_size)
         for ((index, app) in apps.withIndex()) {
             val available = app.availability == SplitPickerPolicy.Availability.AVAILABLE
@@ -228,7 +302,8 @@ class SplitAppPicker(
                 orientation = LinearLayout.VERTICAL
                 // Top-aligned so the icons of a row line up whatever the label length.
                 gravity = Gravity.CENTER_HORIZONTAL
-                minimumHeight = px(R.dimen.split_picker_cell_min_height)
+                minimumHeight = px(if (oneLine) R.dimen.split_picker_touch_target
+                    else R.dimen.split_picker_cell_min_height)
                 setPadding(cellPaddingHorizontal, cellPaddingVertical,
                     cellPaddingHorizontal, cellPaddingVertical)
                 isEnabled = available
@@ -247,7 +322,7 @@ class SplitAppPicker(
             }, LinearLayout.LayoutParams(iconSize, iconSize))
             cell.addView(label(R.style.SplitPickerLabel, app.label).apply {
                 gravity = Gravity.CENTER
-                maxLines = 2
+                maxLines = if (oneLine) 1 else 2
                 ellipsize = TextUtils.TruncateAt.END
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
@@ -297,7 +372,23 @@ class SplitAppPicker(
     private fun params(width: Int, height: Int, flags: Int) = LayoutParams(width, height,
         LayoutParams.TYPE_APPLICATION_OVERLAY, flags, PixelFormat.TRANSLUCENT).apply {
         privateFlags = privateFlags or LayoutParams.PRIVATE_FLAG_TRUSTED_OVERLAY
+        // Both windows are placed in display coordinates, which a cutout must not shift.
+        layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         title = context.getString(R.string.split_picker_title)
+    }
+
+    private fun closeButton() = label(R.style.SplitPickerButton,
+        context.getString(R.string.split_picker_close)).apply {
+        val touchTarget = px(R.dimen.split_picker_touch_target)
+        val buttonPadding = px(R.dimen.split_picker_button_padding)
+        gravity = Gravity.CENTER
+        minWidth = touchTarget
+        minimumHeight = touchTarget
+        setPaddingRelative(buttonPadding, 0, buttonPadding, 0)
+        isFocusable = true
+        isClickable = true
+        setOnClickListener { cancel() }
+        setBackgroundResource(R.drawable.split_picker_button_background)
     }
 
     private fun label(appearance: Int, value: CharSequence) = TextView(context).apply {
@@ -307,4 +398,9 @@ class SplitAppPicker(
     }
 
     private fun px(id: Int) = res.getDimensionPixelSize(id)
+
+    private companion object {
+        /** Line height of SplitPickerSection. */
+        const val SECTION_LINE_HEIGHT_SP = 20f
+    }
 }
