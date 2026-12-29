@@ -21,16 +21,27 @@ import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.util.time.systemClock
 
 var Kosmos.touchableBoundsViewModel: TouchableBoundsViewModel by Kosmos.Fixture {
-    TouchableBoundsViewModel(viewTreeObserver = null, clock = systemClock)
+    TouchableBoundsViewModel(
+        viewTreeObserver = null,
+        requestLayout = {},
+        clock = systemClock,
+    )
 }
 
 var Kosmos.touchableBoundsViewModelFactory: TouchableBoundsViewModel.Factory by Kosmos.Fixture {
     object : TouchableBoundsViewModel.Factory {
-        override fun create(viewTreeObserver: ViewTreeObserver?): TouchableBoundsViewModel {
+        override fun create(
+            viewTreeObserver: ViewTreeObserver?,
+            requestLayout: () -> Unit,
+        ): TouchableBoundsViewModel {
             return if (viewTreeObserver == null) {
                 touchableBoundsViewModel
             } else {
-                TouchableBoundsViewModel(viewTreeObserver = viewTreeObserver, clock = systemClock)
+                TouchableBoundsViewModel(
+                    viewTreeObserver = viewTreeObserver,
+                    requestLayout = requestLayout,
+                    clock = systemClock,
+                )
             }
         }
     }

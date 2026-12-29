@@ -48,7 +48,11 @@ class TouchableBoundsViewModelTest : SysuiTestCase() {
     private fun createViewModel(
         vto: ViewTreeObserver? = viewTreeObserver
     ): TouchableBoundsViewModel {
-        return TouchableBoundsViewModel(viewTreeObserver = vto, clock = fakeClock)
+        return TouchableBoundsViewModel(
+            viewTreeObserver = vto,
+            requestLayout = {},
+            clock = fakeClock,
+        )
     }
 
     @Test
