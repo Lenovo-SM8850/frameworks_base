@@ -222,16 +222,21 @@ constructor(
             configurationInteractor.onAnyConfigurationChange,
             repository.preferredBouncerInputSide,
         ) { _, _ ->
-            // always read the setting as that can change outside of this
-            // repository (tests/manual testing)
-            val preferredInputSide = repository.getPreferredInputSideSetting()
-            when {
-                preferredInputSide != null -> preferredInputSide
-                repository.isUserSwitcherEnabledInConfig -> BouncerInputSide.RIGHT
-                repository.isOneHandedBouncerSupportedInConfig -> BouncerInputSide.LEFT
-                else -> null
-            }
+            getPreferredBouncerInputSide()
         }
+
+    /** The current value of [preferredBouncerInputSide]. */
+    fun getPreferredBouncerInputSide(): BouncerInputSide? {
+        // always read the setting as that can change outside of this
+        // repository (tests/manual testing)
+        val preferredInputSide = repository.getPreferredInputSideSetting()
+        return when {
+            preferredInputSide != null -> preferredInputSide
+            repository.isUserSwitcherEnabledInConfig -> BouncerInputSide.RIGHT
+            repository.isOneHandedBouncerSupportedInConfig -> BouncerInputSide.LEFT
+            else -> null
+        }
+    }
 
     private val _onImeHiddenByUser = MutableSharedFlow<Unit>()
     /** Emits a [Unit] each time the IME (keyboard) is hidden by the user. */

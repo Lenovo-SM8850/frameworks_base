@@ -44,6 +44,7 @@ import com.android.systemui.authentication.shared.model.AuthenticationMethodMode
 import com.android.systemui.biometrics.data.repository.CameraInfo
 import com.android.systemui.biometrics.data.repository.fakeFacePropertyRepository
 import com.android.systemui.bouncer.domain.interactor.bouncerInteractor
+import com.android.systemui.bouncer.shared.model.BouncerInputSide
 import com.android.systemui.common.shared.model.Text
 import com.android.systemui.deviceentry.shared.FaceAuthUiEvent
 import com.android.systemui.flags.EnableSceneContainer
@@ -227,6 +228,15 @@ class BouncerOverlayContentViewModelTest : SysuiTestCase() {
             R.bool.config_enableBouncerUserSwitcher
         )
         testableContext.orCreateTestableResources.removeOverride(R.bool.can_use_one_handed_bouncer)
+    }
+
+    @Test
+    fun isInputPreferredOnLeftSide_hasCorrectValueOnFirstRead() {
+        val kosmos = testKosmos()
+        kosmos.bouncerInteractor.setPreferredBouncerInputSide(BouncerInputSide.LEFT)
+
+        // Not activated, as in the first composition of the bouncer.
+        assertThat(kosmos.bouncerOverlayContentViewModel.isInputPreferredOnLeftSide.value).isTrue()
     }
 
     @Test

@@ -202,7 +202,14 @@ constructor(
             }
         }
 
-    private val _isInputPreferredOnLeftSide = MutableStateFlow(false)
+    // Has the correct value from the start, or the input would switch sides as the bouncer comes in.
+    private val _isInputPreferredOnLeftSide =
+        MutableStateFlow(
+            (sideOfLastTouch(
+                bouncerInteractor.isOneHandedModeSupported.value,
+                bouncerInteractor.lastRecordedLockscreenTouchPosition.value,
+            ) ?: bouncerInteractor.getPreferredBouncerInputSide()) == BouncerInputSide.LEFT
+        )
     val isInputPreferredOnLeftSide = _isInputPreferredOnLeftSide.asStateFlow()
 
     /** Whether window blur is supported. */
@@ -354,21 +361,11 @@ constructor(
                         ::Pair,
                     )
                     .collect { (isOneHandedModeSupported, lastRecordedNotificationTouchPosition) ->
-                        if (
-                            isOneHandedModeSupported &&
-                                lastRecordedNotificationTouchPosition != null
-                        ) {
-                            bouncerInteractor.setPreferredBouncerInputSide(
-                                if (
-                                    lastRecordedNotificationTouchPosition <
-                                        applicationContext.resources.displayMetrics.widthPixels / 2
-                                ) {
-                                    BouncerInputSide.LEFT
-                                } else {
-                                    BouncerInputSide.RIGHT
-                                }
+                        sideOfLastTouch(
+                                isOneHandedModeSupported,
+                                lastRecordedNotificationTouchPosition,
                             )
-                        }
+                            ?.let { bouncerInteractor.setPreferredBouncerInputSide(it) }
                     }
             }
 
@@ -501,6 +498,18 @@ constructor(
             else -> null // No dialog to show.
         }
     }
+
+    /** The side of the last touch on the lockscreen, or `null` if it doesn't move the input. */
+    private fun sideOfLastTouch(
+        isOneHandedModeSupported: Boolean,
+        touchPosition: Float?,
+    ): BouncerInputSide? =
+        when {
+            !isOneHandedModeSupported || touchPosition == null -> null
+            touchPosition < applicationContext.resources.displayMetrics.widthPixels / 2 ->
+                BouncerInputSide.LEFT
+            else -> BouncerInputSide.RIGHT
+        }
 
     /**
      * Notifies that double tap gesture was detected on the bouncer.
