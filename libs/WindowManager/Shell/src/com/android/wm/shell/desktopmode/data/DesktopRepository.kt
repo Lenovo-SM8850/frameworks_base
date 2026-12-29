@@ -1218,6 +1218,15 @@ class DesktopRepository(
         updatePersistentRepository(displayId)
     }
 
+    /** Moves a task of the desk behind all its other tasks; no-op if it is not in the desk. */
+    fun moveTaskToBottomOfDesk(displayId: Int, deskId: Int, taskId: Int) {
+        val desk = desktopData.getDesk(deskId) ?: return
+        if (!desk.freeformTasksInZOrder.remove(taskId)) return
+        desk.freeformTasksInZOrder.add(taskId)
+        if (desk.transientDesk) return
+        updatePersistentRepository(displayId)
+    }
+
     /**
      * Minimizes the task for [taskId] and [displayId]'s active display.
      *

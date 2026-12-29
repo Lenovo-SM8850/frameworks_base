@@ -780,6 +780,45 @@ class DesksTransitionObserverTest : ShellTestCase() {
     }
 
     @Test
+    fun addTaskToDesk_notToTop_staysBehindAfterListenerMovedItUp() {
+        val transition = Binder()
+        repository.addDesk(DEFAULT_DISPLAY, deskId = 5)
+        listOf(2, 1).forEach {
+            repository.addTaskToDesk(DEFAULT_DISPLAY, 5, it, isVisible = true, taskBounds = null)
+        }
+        listOf(3, 4).forEach {
+            observer.addPendingTransition(
+                DeskTransition.AddTaskToDesk(
+                    transition,
+                    userId = repository.userId,
+                    displayId = DEFAULT_DISPLAY,
+                    deskId = 5,
+                    taskId = it,
+                    taskBounds = null,
+                    minimized = false,
+                    toTop = false,
+                )
+            )
+        }
+
+        observer.onTransitionReady(transition, TransitionInfo(TRANSIT_CHANGE, /* flags= */ 0))
+
+        assertThat(repository.getFreeformTasksIdsInDeskInZOrder(5))
+            .containsExactly(1, 2, 3, 4)
+            .inOrder()
+
+        // The task change listener moves every changed task to the front.
+        listOf(4, 3).forEach {
+            repository.addTaskToDesk(DEFAULT_DISPLAY, 5, it, isVisible = true, taskBounds = null)
+        }
+        observer.onTransitionFinished(transition)
+
+        assertThat(repository.getFreeformTasksIdsInDeskInZOrder(5))
+            .containsExactly(1, 2, 3, 4)
+            .inOrder()
+    }
+
+    @Test
     fun onTransitionFinish_deactivateDesk_updatesRepository() {
         val transition = Binder()
         val deskId = 5

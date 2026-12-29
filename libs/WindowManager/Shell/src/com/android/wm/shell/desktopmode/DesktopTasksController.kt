@@ -1589,45 +1589,54 @@ class DesktopTasksController(
         val limit =
             if (desktopConfig.maxTaskLimit > 0) desktopConfig.maxTaskLimit else Int.MAX_VALUE
 
-        // Visible tasks on the disconnected display to remain visible after merging desks.
-        val visibleTasksToMove = mutableListOf<Int>()
-        // Tasks from the disconnected display that should be minimized after merging desks.
-        // This is primarily minimized tasks from the disconnected display, but can also include
-        // visible tasks that exceed the task limit, depending on which desk is focused.
-        val minimizedTasksToMove = mutableListOf<Int>()
+        // Activation reorders the destination desk's own tasks, so it has to precede the moves.
+        updateDesksActivationOnDisconnectionForMerge(
+                destinationDeskId = destinationDeskId,
+                destinationDisplayId = destinationDisplayId,
+                userId = userId,
+                wct = wct,
+                toTop = disconnectedDeskToTop,
+                desktopRepository = desktopRepository,
+            )
+            ?.let { runOnTransitStartList.add(it) }
 
-        minimizedTasksToMove.addAll(disconnectedMinimizedTasks)
+        // A focused disconnected desk lands on top, so the limit cuts from the destination first.
+        val capacity =
+            if (disconnectedDeskToTop) limit
+            else (limit - destinationVisibleTasks.size).coerceAtLeast(0)
+        val visibleTasksToMove = disconnectedVisibleTasks.take(capacity)
+        val minimizedTasksToMove =
+            disconnectedMinimizedTasks + disconnectedVisibleTasks.drop(capacity)
 
         if (disconnectedDeskToTop) {
-            // If disconnected display's desk was focused, its tasks will be on top.
-            // Then the other desks, up to the task limit. Beyond that will be minimized.
-            val combined = disconnectedVisibleTasks + destinationVisibleTasks
-            val tasksToKeepVisibleInOrder = combined.take(limit).toSet()
-            val tasksToMinimizeInOrder = combined.drop(limit).toSet()
-
-            visibleTasksToMove.addAll(tasksToKeepVisibleInOrder.take(limit))
-            minimizedTasksToMove.addAll(
-                disconnectedVisibleTasks.filter { tasksToMinimizeInOrder.contains(it) }
-            )
-
-            val destinationTasksToMinimize = destinationVisibleTasks.filter {
-                tasksToMinimizeInOrder.contains(it)
-            }
-            for (taskId in destinationTasksToMinimize.reversed()) {
+            val kept = (limit - disconnectedVisibleTasks.size).coerceAtLeast(0)
+            for (taskId in destinationVisibleTasks.drop(kept).reversed()) {
                 val task = shellTaskOrganizer.getRunningTaskInfo(taskId) ?: continue
                 desksOrganizer.minimizeTask(wct, destinationDeskId, task)
+                runOnTransitStartList.add { transition ->
+                    desksTransitionObserver.addPendingTransition(
+                        DeskTransition.AddTaskToDesk(
+                            token = transition,
+                            userId = userId,
+                            displayId = destinationDisplayId,
+                            deskId = destinationDeskId,
+                            taskId = taskId,
+                            taskBounds = null,
+                            minimized = true,
+                            toTop = false,
+                        )
+                    )
+                }
             }
-        } else {
-            // Otherwise, we move the disconnected desk's tasks, minimizing once the
-            // task limit is reached.
-            val remainingCapacity = (limit - destinationVisibleTasks.size).coerceAtLeast(0)
-            visibleTasksToMove.addAll(disconnectedVisibleTasks.take(remainingCapacity))
-            minimizedTasksToMove.addAll(disconnectedVisibleTasks.drop(remainingCapacity))
         }
 
-        // The tasks from the disconnecting desk that need to be moved to the destination
-        // desk, ordered bottom->top
-        val tasksToMove = minimizedTasksToMove.reversed() + visibleTasksToMove.reversed()
+        // Each move lands on top of the previous one, or below it for an unfocused desk.
+        val tasksToMove =
+            if (disconnectedDeskToTop) {
+                minimizedTasksToMove.reversed() + visibleTasksToMove.reversed()
+            } else {
+                visibleTasksToMove + minimizedTasksToMove
+            }
 
         for (taskId in tasksToMove) {
             val task = shellTaskOrganizer.getRunningTaskInfo(taskId) ?: continue
@@ -1666,6 +1675,7 @@ class DesktopTasksController(
                         taskId = taskId,
                         taskBounds = newBounds,
                         minimized = minimized,
+                        toTop = disconnectedDeskToTop,
                     )
                 )
             }
@@ -1686,15 +1696,6 @@ class DesktopTasksController(
                 )
             )
         }
-        updateDesksActivationOnDisconnectionForMerge(
-                destinationDeskId = destinationDeskId,
-                destinationDisplayId = destinationDisplayId,
-                userId = userId,
-                wct = wct,
-                toTop = disconnectedDeskToTop,
-                desktopRepository = desktopRepository,
-            )
-            ?.let { runOnTransitStartList.add(it) }
     }
 
     /**

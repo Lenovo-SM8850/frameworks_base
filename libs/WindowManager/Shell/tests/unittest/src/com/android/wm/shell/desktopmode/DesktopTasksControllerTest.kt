@@ -10994,6 +10994,185 @@ class DesktopTasksControllerTest : ShellTestCase() {
         verify(taskSnapshotManager).takeTaskSnapshot(secondDisplayTask.taskId, true)
     }
 
+    @Test
+    @EnableFlags(
+        Flags.FLAG_ENABLE_DISPLAY_DISCONNECT_INTERACTION,
+        Flags.FLAG_ENABLE_DISPLAY_DISCONNECT_MERGE,
+    )
+    fun onDisplayDisconnect_merge_focusedDesk_landsOnTopInOrder() {
+        val merge = performTwoByTwoMerge(disconnectedFocused = true)
+
+        inOrder(desksOrganizer) {
+            merge.external.reversed().forEach {
+                verify(desksOrganizer)
+                    .moveTaskToDesk(any(), eq(0), eq(it), eq(false), eq(true))
+            }
+        }
+        verifyLocalTasksNotMoved(merge)
+        verify(desksOrganizer, never()).minimizeTask(any(), any(), any())
+        assertThat(merge.added.map { it.taskId })
+            .containsExactly(merge.external[1].taskId, merge.external[0].taskId)
+            .inOrder()
+        assertThat(merge.added.all { it.toTop && !it.minimized }).isTrue()
+    }
+
+    @Test
+    @EnableFlags(
+        Flags.FLAG_ENABLE_DISPLAY_DISCONNECT_INTERACTION,
+        Flags.FLAG_ENABLE_DISPLAY_DISCONNECT_MERGE,
+    )
+    fun onDisplayDisconnect_merge_unfocusedDesk_landsBelowInOrder() {
+        val merge = performTwoByTwoMerge(disconnectedFocused = false)
+
+        inOrder(desksOrganizer) {
+            merge.external.forEach {
+                verify(desksOrganizer)
+                    .moveTaskToDesk(any(), eq(0), eq(it), eq(false), eq(false))
+            }
+        }
+        verifyLocalTasksNotMoved(merge)
+        verify(desksOrganizer, never()).minimizeTask(any(), any(), any())
+        assertThat(merge.added.map { it.taskId })
+            .containsExactlyElementsIn(merge.external.map { it.taskId })
+            .inOrder()
+        assertThat(merge.added.none { it.toTop || it.minimized }).isTrue()
+    }
+
+    @Test
+    @EnableFlags(
+        Flags.FLAG_ENABLE_DISPLAY_DISCONNECT_INTERACTION,
+        Flags.FLAG_ENABLE_DISPLAY_DISCONNECT_MERGE,
+    )
+    fun onDisplayDisconnect_merge_focusedDeskOverLimit_minimizesLocalBack() {
+        val merge = performTwoByTwoMerge(disconnectedFocused = true, maxTaskLimit = 3)
+
+        verify(desksOrganizer).minimizeTask(any(), eq(0), eq(merge.local[1]))
+        verify(desksOrganizer, never()).minimizeTask(any(), eq(0), eq(merge.local[0]))
+        verifyLocalTasksNotMoved(merge)
+        assertThat(merge.added.filter { it.minimized }.map { it.taskId })
+            .containsExactly(merge.local[1].taskId)
+        assertThat(merge.added.single { it.minimized }.toTop).isFalse()
+    }
+
+    @Test
+    @EnableFlags(
+        Flags.FLAG_ENABLE_DISPLAY_DISCONNECT_INTERACTION,
+        Flags.FLAG_ENABLE_DISPLAY_DISCONNECT_MERGE,
+    )
+    fun onDisplayDisconnect_merge_unfocusedDeskOverLimit_minimizesIncoming() {
+        val merge = performTwoByTwoMerge(disconnectedFocused = false, maxTaskLimit = 3)
+
+        verify(desksOrganizer)
+            .moveTaskToDesk(any(), eq(0), eq(merge.external[0]), eq(false), eq(false))
+        verify(desksOrganizer)
+            .moveTaskToDesk(any(), eq(0), eq(merge.external[1]), eq(true), eq(false))
+        verify(desksOrganizer, never()).minimizeTask(any(), any(), any())
+        verifyLocalTasksNotMoved(merge)
+    }
+
+    @Test
+    @EnableFlags(
+        Flags.FLAG_ENABLE_DISPLAY_DISCONNECT_INTERACTION,
+        Flags.FLAG_ENABLE_DISPLAY_DISCONNECT_MERGE,
+    )
+    fun onDisplayDisconnect_merge_minimizedTaskStaysMinimized() {
+        val merge = performTwoByTwoMerge(disconnectedFocused = true, minimizedExternal = true)
+
+        val minimized = checkNotNull(merge.minimized)
+        verify(desksOrganizer)
+            .moveTaskToDesk(any(), eq(0), eq(minimized), eq(true), eq(false))
+        assertThat(merge.added.single { it.taskId == minimized.taskId }.minimized).isTrue()
+    }
+
+    @Test
+    @EnableFlags(
+        Flags.FLAG_ENABLE_DISPLAY_DISCONNECT_INTERACTION,
+        Flags.FLAG_ENABLE_DISPLAY_DISCONNECT_MERGE,
+    )
+    fun onDisplayDisconnect_merge_emptyDestination_keepsOrder() {
+        val merge = performTwoByTwoMerge(disconnectedFocused = true, emptyDestination = true)
+
+        assertThat(merge.added.map { it.taskId })
+            .containsExactly(merge.external[1].taskId, merge.external[0].taskId)
+            .inOrder()
+    }
+
+    @Test
+    @EnableFlags(
+        Flags.FLAG_ENABLE_DISPLAY_DISCONNECT_INTERACTION,
+        Flags.FLAG_ENABLE_DISPLAY_DISCONNECT_MERGE,
+    )
+    fun onDisplayDisconnect_merge_inactiveDestination_activatesBeforeMoving() {
+        val merge =
+            performTwoByTwoMerge(disconnectedFocused = true, destinationActive = false)
+
+        inOrder(desksOrganizer) {
+            verify(desksOrganizer).activateDesk(any(), eq(0), skipReorder = eq(false))
+            verify(desksOrganizer)
+                .moveTaskToDesk(any(), eq(0), eq(merge.external[0]), eq(false), eq(true))
+        }
+    }
+
+    private class Merge(
+        /** Destination tasks, front to back. */
+        val local: List<RunningTaskInfo>,
+        /** Visible disconnected tasks, front to back. */
+        val external: List<RunningTaskInfo>,
+        val minimized: RunningTaskInfo?,
+        val added: List<DeskTransition.AddTaskToDesk>,
+    )
+
+    private fun performTwoByTwoMerge(
+        disconnectedFocused: Boolean,
+        maxTaskLimit: Int = 0,
+        emptyDestination: Boolean = false,
+        destinationActive: Boolean = true,
+        minimizedExternal: Boolean = false,
+    ): Merge {
+        desktopConfig.maxTaskLimit = maxTaskLimit
+        taskRepository.addDesk(SECOND_DISPLAY, DISCONNECTED_DESK_ID)
+        taskRepository.setActiveDesk(SECOND_DISPLAY, DISCONNECTED_DESK_ID)
+        if (destinationActive) {
+            taskRepository.setActiveDesk(DEFAULT_DISPLAY, 0)
+        } else {
+            taskRepository.setDeskInactive(0)
+        }
+        val local =
+            if (emptyDestination) emptyList()
+            else List(2) { setUpFreeformTask(deskId = 0) }.reversed()
+        val minimized =
+            if (minimizedExternal) {
+                setUpFreeformTask(SECOND_DISPLAY, deskId = DISCONNECTED_DESK_ID).also {
+                    taskRepository.minimizeTaskInDesk(
+                        SECOND_DISPLAY,
+                        DISCONNECTED_DESK_ID,
+                        it.taskId,
+                    )
+                }
+            } else null
+        val external =
+            List(2) { setUpFreeformTask(SECOND_DISPLAY, deskId = DISCONNECTED_DESK_ID) }.reversed()
+
+        performDisplayDisconnectTransition(
+            transition = Binder(),
+            desktopSupportedOnDefaultDisplay = true,
+            taskOnSecondDisplayHasFocus = disconnectedFocused,
+            defaultDisplayTask = local.firstOrNull(),
+            secondDisplayTask = external.first(),
+        )
+
+        val captor = argumentCaptor<DeskTransition>()
+        verify(desksTransitionsObserver, atLeastOnce()).addPendingTransition(captor.capture())
+        val added = captor.allValues.filterIsInstance<DeskTransition.AddTaskToDesk>()
+        return Merge(local, external, minimized, added)
+    }
+
+    private fun verifyLocalTasksNotMoved(merge: Merge) {
+        merge.local.forEach {
+            verify(desksOrganizer, never()).moveTaskToDesk(any(), any(), eq(it), any(), any())
+        }
+    }
+
     private fun performDisplayDisconnectTransition(
         transition: IBinder,
         desktopSupportedOnDefaultDisplay: Boolean,

@@ -294,6 +294,21 @@ class DesktopRepositoryTest : ShellTestCase() {
     }
 
     @Test
+    fun moveTaskToBottomOfDesk_movesBehindOtherTasks() {
+        repo.addDesk(DEFAULT_DISPLAY, deskId = 2)
+        listOf(5, 6, 7).forEach {
+            repo.addTaskToDesk(DEFAULT_DISPLAY, 2, it, isVisible = true, TEST_TASK_BOUNDS)
+        }
+
+        repo.moveTaskToBottomOfDesk(DEFAULT_DISPLAY, deskId = 2, taskId = 7)
+        repo.moveTaskToBottomOfDesk(DEFAULT_DISPLAY, deskId = 2, taskId = 99)
+
+        assertThat(repo.getFreeformTasksIdsInDeskInZOrder(deskId = 2))
+            .containsExactly(6, 5, 7)
+            .inOrder()
+    }
+
+    @Test
     fun addTaskToDesk_visible_addsToVisible() {
         repo.addDesk(DEFAULT_DISPLAY, deskId = 2)
 

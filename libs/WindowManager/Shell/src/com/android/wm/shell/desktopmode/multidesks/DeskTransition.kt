@@ -165,6 +165,7 @@ sealed interface DeskTransition {
         val taskId: Int,
         val taskBounds: Rect?,
         val minimized: Boolean,
+        val toTop: Boolean = true,
     ) : DeskTransition {
         override fun copyWithToken(token: IBinder): DeskTransition = copy(token)
     }

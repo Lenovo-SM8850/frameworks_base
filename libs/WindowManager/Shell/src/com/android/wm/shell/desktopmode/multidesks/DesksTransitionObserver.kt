@@ -134,7 +134,11 @@ class DesksTransitionObserver(
      * swipe-to-home recents transition when there is no book-end transition.
      */
     fun onTransitionFinished(transition: IBinder) {
-        runningDesksTransitions.remove(transition)
+        // Task change listeners move every changed task to the front after [onTransitionReady].
+        runningDesksTransitions
+            .remove(transition)
+            ?.filterIsInstance<DeskTransition.AddTaskToDesk>()
+            ?.forEach(::applyTaskPlacement)
         deskTransitions.remove(transition)?.let { finishedDeskTransitions ->
             finishedDeskTransitions.forEach { deskTransition ->
                 if (deskTransition is DeskTransition.DeactivateDesk) {
@@ -340,6 +344,18 @@ class DesksTransitionObserver(
                 deskTransition.taskId,
             )
         }
+        applyTaskPlacement(deskTransition)
+    }
+
+    private fun applyTaskPlacement(deskTransition: DeskTransition.AddTaskToDesk) {
+        if (deskTransition.toTop) return
+        desktopUserRepositories
+            .getProfile(deskTransition.userId)
+            .moveTaskToBottomOfDesk(
+                deskTransition.displayId,
+                deskTransition.deskId,
+                deskTransition.taskId,
+            )
     }
 
     private fun handleIndependentDeskTransitionIfNeeded(info: TransitionInfo) {
