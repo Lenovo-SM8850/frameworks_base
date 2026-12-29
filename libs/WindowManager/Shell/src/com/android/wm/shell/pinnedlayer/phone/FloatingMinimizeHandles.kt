@@ -11,7 +11,9 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.icu.text.ListFormatter
 import android.os.Binder
+import android.os.Bundle
 import android.os.UserHandle
 import android.view.Display.DEFAULT_DISPLAY
 import android.view.Gravity
@@ -20,11 +22,17 @@ import android.view.View
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.WindowManagerPolicyConstants.NAV_BAR_MODE_GESTURAL
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import com.android.wm.shell.R
 import com.android.wm.shell.common.DisplayController
+import com.android.wm.shell.common.DisplayLayout
 import com.android.wm.shell.draganddrop.SidebarDragPolicy
 import com.android.wm.shell.windowdecor.FloatingDismissTarget
 import java.util.concurrent.Executor
@@ -45,7 +53,7 @@ class FloatingMinimizeHandles(
     private val canDragToSplit: (TaskInfo) -> Boolean = { false },
 ) {
     /** [view] is the touch area; it can reach further inward than the [icon] it contains. */
-    private data class Handle(val view: FrameLayout, val icon: ImageView,
+    private data class Handle(val view: FrameLayout, val icon: View,
         val params: WindowManager.LayoutParams) {
         // A view only reports attachment after its next traversal, so track it ourselves.
         var added = false
@@ -57,15 +65,21 @@ class FloatingMinimizeHandles(
         var label: CharSequence = ""
         var reachLeft = 0
         var reachRight = 0
+        /** How far [icon] extends left of the handle's own bounds. */
+        var iconInset = 0
         var touched = false
         var fade: Runnable? = null
         /** The current touch no longer drives anything; reset by the next one. */
         var ignoreGesture = false
+        var splitDragging = false
     }
     private val windowContext = context.createWindowContext(
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
     private val wm = windowContext.getSystemService(WindowManager::class.java)
     private val handles = mutableMapOf<Int, Handle>()
+    /** Handles standing in for all windows of an edge, by whether that is the right one. */
+    private val groups = mutableMapOf<Boolean, Handle>()
+    private var opened: FloatingMinimizeState.OpenGroup? = null
     private var users = setOf(UserHandle.myUserId())
     private var visible = true
     private val stableBounds = Rect()
@@ -85,6 +99,12 @@ class FloatingMinimizeHandles(
             @Deprecated("Deprecated in ComponentCallbacks")
             override fun onLowMemory() {}
         })
+        displayController.addDisplayWindowListener(
+            object : DisplayController.OnDisplaysChangedListener {
+                override fun onStableInsetsChanging(displayId: Int, oldLayout: DisplayLayout) {
+                    if (displayId == DEFAULT_DISPLAY) update()
+                }
+            })
     }
 
     private fun refreshAppearance(newConfig: Configuration) {
@@ -122,52 +142,128 @@ class FloatingMinimizeHandles(
         val wanted = wanted()
         val shown = wanted.filter { it.shown }
         handles.keys.toList().filter { id -> shown.none { it.taskId == id } }.forEach { id ->
-            handles.remove(id)?.let {
-                if (!it.added) return@let
-                it.added = false
-                if (draggedHandle === it) endDrag(it)
-                it.view.removeCallbacks(it.fade)
-                wm.removeViewImmediate(it.view)
-            }
+            handles.remove(id)?.let(::hide)
         }
-        val positions = positions(wanted)
-        val reach = windowContext.resources.getDimensionPixelSize(
-            R.dimen.floating_minimize_handle_touch_reach)
+        var arrangement = arrange(wanted)
+        if (opened?.let(arrangement::keeps) == false && handles.values.none(::isBusy)) {
+            clearOpened()
+            arrangement = arrange(wanted)
+        }
         shown.forEach { entry ->
             val task = taskForId(entry.taskId) ?: return@forEach
             val handle = handles.getOrPut(entry.taskId) { create(task) }
-            val bounds = handle.magnetBounds
-                ?: handle.dragBounds?.let { state.visibleDragBounds(it, handle.docked, stable) }
-                ?: positions.getValue(entry.taskId)
+            if (!isBusy(handle)) {
+                val group = opened?.takeIf {
+                    it.right == entry.right && arrangement.isGrouped(entry)
+                }
+                if (group == null && arrangement.isGrouped(entry)) {
+                    hide(handle)
+                    return@forEach
+                }
+                setFront(handle, group?.taskIds?.first() == entry.taskId)
+            }
+            val resting = arrangement.bounds.getValue(entry.taskId)
             if (handle.dragBounds == null) {
-                val resting = positions.getValue(entry.taskId)
-                val touch = state.touchBounds(entry, positions, reach)
-                handle.reachLeft = resting.left - touch.left
-                handle.reachRight = touch.right - resting.right
+                setReach(handle, resting, arrangement.touch.getValue(entry.taskId))
             }
-            if (handle.added) {
-                place(handle, bounds)
-            } else {
-                setBounds(handle, bounds)
-                wm.addView(handle.view, handle.params)
-                handle.added = true
-                wake(handle)
+            show(handle, handle.magnetBounds
+                ?: handle.dragBounds?.let { state.visibleDragBounds(it, handle.docked, stable) }
+                ?: resting)
+        }
+        for (right in listOf(false, true)) {
+            val members = arrangement.shown(right)
+            if (members.isEmpty() || opened?.right == right) {
+                groups.remove(right)?.let(::hide)
+                continue
             }
+            val handle = groups.getOrPut(right) { createGroup(right) }
+            bindGroup(handle, right, members)
+            val id = FloatingMinimizeState.groupId(right)
+            val resting = arrangement.bounds.getValue(id)
+            setReach(handle, resting, arrangement.touch.getValue(id))
+            show(handle, resting)
         }
     }
 
-    private fun positions(entries: List<FloatingMinimizeState.Entry>): Map<Int, Rect> {
-        val resources = windowContext.resources
-        return state.positions(entries, stableBounds, displayWidth, handleSize,
-            resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_peek),
-            resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_gap))
+    private fun setReach(handle: Handle, resting: Rect, touch: Rect) {
+        handle.reachLeft = resting.left - touch.left
+        handle.reachRight = touch.right - resting.right
     }
+
+    private fun show(handle: Handle, bounds: Rect) {
+        if (handle.added) {
+            place(handle, bounds)
+        } else {
+            setBounds(handle, bounds)
+            wm.addView(handle.view, handle.params)
+            handle.added = true
+            wake(handle)
+        }
+    }
+
+    private fun hide(handle: Handle) {
+        if (!handle.added) return
+        handle.added = false
+        handle.touched = false
+        if (draggedHandle === handle) endDrag(handle)
+        handle.view.removeCallbacks(handle.fade)
+        wm.removeViewImmediate(handle.view)
+    }
+
+    /** Whether a touch or a system drag still needs the window of [handle]. */
+    private fun isBusy(handle: Handle) = handle.splitDragging || draggedHandle === handle ||
+        handle.dragBounds != null
+
+    /** The first window of an opened group also receives Back and touches outside the group. */
+    private fun setFront(handle: Handle, front: Boolean) {
+        val flags = if (front) FRONT_FLAGS else FLAGS
+        if (handle.params.flags == flags) return
+        // Back is registered while attaching, so the window has to be added again.
+        hide(handle)
+        handle.params.flags = flags
+    }
+
+    private fun openGroup(right: Boolean) {
+        val taskIds = arrange(wanted()).shown(right).map { it.taskId }
+        if (taskIds.isEmpty()) return
+        opened = FloatingMinimizeState.OpenGroup(right, taskIds)
+        update()
+        handles[taskIds.first()]?.view?.let { it.post { it.requestAccessibilityFocus() } }
+    }
+
+    private fun closeGroup() {
+        if (opened == null || handles.values.any(::isBusy)) return
+        clearOpened()
+        update()
+    }
+
+    private fun clearOpened() {
+        if (opened == null) return
+        opened = null
+        // Handles that stay on the edge start fading again.
+        handles.values.filter { it.added }.forEach(::wake)
+    }
+
+    private fun isOpen(taskId: Int) = opened?.taskIds?.contains(taskId) == true
+
+    private fun area(): FloatingMinimizeState.Area {
+        val resources = windowContext.resources
+        return FloatingMinimizeState.Area(stableBounds, displayWidth, handleSize,
+            resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_peek),
+            resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_gap),
+            resources.getInteger(com.android.internal.R.integer.config_navBarInteractionMode) ==
+                NAV_BAR_MODE_GESTURAL)
+    }
+
+    private fun arrange(entries: List<FloatingMinimizeState.Entry>) = state.arrange(entries, area(),
+        windowContext.resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_touch_reach),
+        opened)
 
     /** Where the handle of [taskId] rests, or will rest once shown; null while handles are hidden. */
     fun getBounds(taskId: Int): Rect? {
         val wanted = wanted()
         if (stableBounds.isEmpty || wanted.none { it.taskId == taskId }) return null
-        return positions(wanted)[taskId]
+        return arrange(wanted).bounds[taskId]
     }
 
     /** Puts the icon at [bounds]; returns whether the window around it changed. */
@@ -175,7 +271,7 @@ class FloatingMinimizeHandles(
         val params = handle.params
         val left = bounds.left - handle.reachLeft
         val width = handle.reachLeft + bounds.width() + handle.reachRight
-        handle.icon.translationX = handle.reachLeft.toFloat()
+        handle.icon.translationX = (handle.reachLeft - handle.iconInset).toFloat()
         if (params.x == left && params.y == bounds.top &&
             params.width == width && params.height == bounds.height()) return false
         params.x = left
@@ -258,36 +354,50 @@ class FloatingMinimizeHandles(
         handle.magnetBounds = null
     }
 
-    private fun create(task: TaskInfo): Handle {
-        val view = FrameLayout(windowContext)
-        val icon = ImageView(windowContext)
-        icon.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        view.addView(icon, FrameLayout.LayoutParams(handleSize, handleSize,
-            Gravity.TOP or Gravity.LEFT))
+    /** A window for [icon]; [expand] makes it a collapsed group for accessibility services. */
+    private fun createWindow(icon: View, title: String, canFade: () -> Boolean,
+        expand: (() -> Unit)? = null): Handle {
         val params = WindowManager.LayoutParams(handleSize, handleSize,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, FLAGS,
             PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.LEFT
             token = Binder()
-            setTitle("Floating window handle ${task.taskId}")
+            setTitle(title)
             packageName = context.packageName
             setTrustedOverlay()
-            privateFlags = privateFlags or WindowManager.LayoutParams.SYSTEM_FLAG_SHOW_FOR_ALL_USERS
+            // Handles must not use up the Back exclusion that apps and the edge bar share.
+            privateFlags = privateFlags or
+                WindowManager.LayoutParams.SYSTEM_FLAG_SHOW_FOR_ALL_USERS or
+                WindowManager.LayoutParams.PRIVATE_FLAG_UNRESTRICTED_GESTURE_EXCLUSION
             setFitInsetsTypes(0)
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
+        val view = object : FrameLayout(windowContext) {
+            private val back = OnBackInvokedCallback { closeGroup() }
+
+            override fun onAttachedToWindow() {
+                super.onAttachedToWindow()
+                if (params.flags != FRONT_FLAGS) return
+                findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)
+            }
+
+            override fun onDetachedFromWindow() {
+                findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(back)
+                super.onDetachedFromWindow()
+            }
+
+            override fun onCloseSystemDialogs(reason: String?) {
+                closeGroup()
+            }
+        }
+        icon.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        view.addView(icon, FrameLayout.LayoutParams(handleSize, handleSize,
+            Gravity.TOP or Gravity.LEFT))
         view.isClickable = true
-        view.setOnClickListener { onRestore(task.taskId) }
-        var startX = 0f
-        var startY = 0f
         val handle = Handle(view, icon, params)
         handle.fade = Runnable {
-            if (!handle.touched && !view.isHovered && !view.isAccessibilityFocused &&
-                state.entries[task.taskId]?.fractionX == null) {
+            if (!handle.touched && !view.isHovered && !view.isAccessibilityFocused && canFade()) {
                 icon.animate().alpha(RESTING_ALPHA).setDuration(FADE_DURATION_MS)
             }
         }
@@ -306,7 +416,99 @@ class FloatingMinimizeHandles(
                     wake(handle)
                 }
             }
+
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                if (expand != null) info.addAction(AccessibilityAction.ACTION_EXPAND)
+            }
+
+            override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
+                if (expand == null || action != AccessibilityNodeInfo.ACTION_EXPAND) {
+                    return super.performAccessibilityAction(host, action, args)
+                }
+                expand()
+                return true
+            }
         }
+        return handle
+    }
+
+    private fun createGroup(right: Boolean): Handle {
+        val handle = createWindow(FrameLayout(windowContext),
+            "Floating window handles ${if (right) "right" else "left"}", canFade = { true },
+            expand = { openGroup(right) })
+        handle.view.setOnClickListener { openGroup(right) }
+        handle.view.setOnTouchListener { _, event ->
+            trackTouch(handle, event)
+            false
+        }
+        return handle
+    }
+
+    /** Stacks the latest handles of [members], the newest one in front at the handle's bounds. */
+    private fun bindGroup(handle: Handle, right: Boolean,
+        members: List<FloatingMinimizeState.Entry>) {
+        val size = handleSize
+        val step = windowContext.resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_gap)
+        val taskIds = members.map { it.taskId }
+        val stack = state.entries.keys.filter { it in taskIds }.takeLast(MAX_STACKED_ICONS)
+        val span = step * stack.lastIndex
+        val container = handle.icon as FrameLayout
+        container.layoutParams = container.layoutParams.also {
+            it.width = size + span
+            it.height = size
+        }
+        handle.iconInset = if (right) span else 0
+        container.removeAllViews()
+        stack.forEachIndexed { index, taskId ->
+            val behind = step * (stack.lastIndex - index)
+            val icon = ImageView(windowContext)
+            container.addView(icon, FrameLayout.LayoutParams(size, size,
+                Gravity.TOP or Gravity.LEFT))
+            style(icon)
+            // The handle of the window itself keeps its own drawable instance.
+            (handles[taskId]?.icon as? ImageView)?.drawable?.let {
+                icon.setImageDrawable(
+                    it.constantState?.newDrawable(windowContext.resources) ?: it)
+            }
+            icon.translationX = (if (right) span - behind else behind).toFloat()
+        }
+        val names = ListFormatter.getInstance(windowContext.resources.configuration.locales[0])
+            .format(taskIds.mapNotNull { handles[it]?.label })
+        handle.view.contentDescription =
+            "${windowContext.getString(R.string.floating_window_handle)}, $names"
+    }
+
+    private fun trackTouch(handle: Handle, event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                handle.touched = true
+                wake(handle)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                handle.touched = false
+                wake(handle)
+            }
+        }
+    }
+
+    /** Whether [event], which may have landed in another window, hit a handle of the open group. */
+    private fun hitsOpenGroup(event: MotionEvent): Boolean =
+        opened?.taskIds.orEmpty().mapNotNull { handles[it]?.params }.any {
+            Rect(it.x, it.y, it.x + it.width, it.y + it.height)
+                .contains(event.rawX.toInt(), event.rawY.toInt())
+        }
+
+    private fun create(task: TaskInfo): Handle {
+        val icon = ImageView(windowContext)
+        val handle = createWindow(icon, "Floating window handle ${task.taskId}", canFade = {
+            state.entries[task.taskId]?.fractionX == null && !isOpen(task.taskId)
+        })
+        val view = handle.view
+        val params = handle.params
+        view.setOnClickListener { onRestore(task.taskId) }
+        var startX = 0f
+        var startY = 0f
         icon.setImageDrawable(windowContext.getDrawable(android.R.drawable.sym_def_app_icon))
         setLabel(handle, task.baseActivity?.packageName.orEmpty())
         bind(task, handle)
@@ -314,16 +516,16 @@ class FloatingMinimizeHandles(
         var startTop = 0
         var startGeneration = 0
         var dragging = false
-        var splitDragging = false
         view.setOnDragListener { _, event ->
             when (event.action) {
-                DragEvent.ACTION_DRAG_STARTED -> splitDragging
+                DragEvent.ACTION_DRAG_STARTED -> handle.splitDragging
                 DragEvent.ACTION_DRAG_ENDED -> {
-                    if (splitDragging) {
-                        splitDragging = false
+                    if (handle.splitDragging) {
+                        handle.splitDragging = false
                         view.alpha = 1f
                         wake(handle)
                         handle.dragBounds = null
+                        clearOpened()
                         update()
                     }
                     true
@@ -345,16 +547,11 @@ class FloatingMinimizeHandles(
                 dx, (event.rawY - startY).roundToInt(), handle.docked)
         }
         view.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    handle.touched = true
-                    wake(handle)
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    handle.touched = false
-                    wake(handle)
-                }
+            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                if (!hitsOpenGroup(event)) closeGroup()
+                return@setOnTouchListener true
             }
+            trackTouch(handle, event)
             if (task.taskId !in state.entries) return@setOnTouchListener false
             if (event.actionMasked != MotionEvent.ACTION_DOWN && handle.ignoreGesture) {
                 return@setOnTouchListener true
@@ -371,7 +568,8 @@ class FloatingMinimizeHandles(
                     startX = event.rawX; startY = event.rawY
                     startLeft = params.x + handle.reachLeft; startTop = params.y
                     startGeneration = layoutGeneration; dragging = false
-                    handle.docked = state.entries.getValue(task.taskId).fractionX == null
+                    handle.docked = state.entries.getValue(task.taskId).fractionX == null &&
+                        !isOpen(task.taskId)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val wasDragging = dragging
@@ -382,7 +580,7 @@ class FloatingMinimizeHandles(
                             .putExtra(SidebarDragPolicy.EXTRA_MINIMIZED_TASK_DRAG, true)
                         val data = ClipData(handle.label, arrayOf(ClipDescription.MIMETYPE_APPLICATION_TASK),
                             ClipData.Item(intent))
-                        splitDragging = true
+                        handle.splitDragging = true
                         val started = try {
                             view.startDragAndDrop(data, View.DragShadowBuilder(icon), null,
                                 View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_OPAQUE)
@@ -390,12 +588,12 @@ class FloatingMinimizeHandles(
                         if (started) {
                             view.alpha = 0f
                         } else {
-                            splitDragging = false
+                            handle.splitDragging = false
                             // A failed split drag must not turn into a move or a dismissal.
                             handle.ignoreGesture = true
                         }
                     }
-                    if (dragging && !splitDragging && !handle.ignoreGesture) {
+                    if (dragging && !handle.splitDragging && !handle.ignoreGesture) {
                         handle.dragBounds = requestedBounds(event)
                         if (!wasDragging) {
                             beginDismissDrag(task.taskId, handle, event,
@@ -409,23 +607,24 @@ class FloatingMinimizeHandles(
                         scheduleDragFrame(handle)
                     }
                 }
-                MotionEvent.ACTION_UP -> if (!splitDragging) {
+                MotionEvent.ACTION_UP -> if (!handle.splitDragging) {
                     if (dragging) {
                         val requested = requestedBounds(event)
                         handle.dragBounds = requested
                         if (offerToDismissTarget(handle, event)) return@setOnTouchListener true
                         endDrag(handle)
                         val resources = windowContext.resources
-                        val onEdge = state.drop(task.taskId, requested, wanted(), stableBounds,
-                            displayWidth, handleSize,
-                            resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_peek),
-                            resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_gap),
+                        val area = area()
+                        val others = state.placed(wanted().filter { it.taskId != task.taskId }, area)
+                        val onEdge = state.drop(task.taskId, requested, others, area.stable,
+                            area.displayWidth, area.size, area.peek, area.gap,
                             resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_snap_distance))
                         if (onEdge) onEdgeDrop(state.entries.getValue(task.taskId))
+                        clearOpened()
                         update()
                     } else view.performClick()
                 }
-                MotionEvent.ACTION_CANCEL -> if (!splitDragging) {
+                MotionEvent.ACTION_CANCEL -> if (!handle.splitDragging) {
                     endDrag(handle)
                     update()
                 }
@@ -437,18 +636,8 @@ class FloatingMinimizeHandles(
 
     /** Applies themed resources now and replaces the icon and label once they are loaded. */
     private fun bind(task: TaskInfo, handle: Handle) {
-        val resources = windowContext.resources
-        val size = handleSize
-        val padding = resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_padding)
-        handle.icon.apply {
-            layoutParams = layoutParams.also {
-                it.width = size
-                it.height = size
-            }
-            background = windowContext.getDrawable(R.drawable.floating_minimize_handle_background)
-            elevation = resources.getDimension(R.dimen.floating_minimize_handle_elevation)
-            setPadding(padding, padding, padding, padding)
-        }
+        val image = handle.icon as ImageView
+        style(image)
         setLabel(handle, handle.label)
         val taskId = task.taskId
         val user = UserHandle.of(task.userId)
@@ -465,9 +654,26 @@ class FloatingMinimizeHandles(
             val label = title ?: info?.loadLabel(packageManager)
             mainExecutor.execute {
                 if (handles[taskId] !== handle) return@execute
-                icon?.let(handle.icon::setImageDrawable)
+                icon?.let(image::setImageDrawable)
                 label?.let { setLabel(handle, it) }
+                // The handle of a closed group shows the icons and names of its windows.
+                if (!handle.added) update()
             }
+        }
+    }
+
+    private fun style(icon: ImageView) {
+        val resources = windowContext.resources
+        val size = handleSize
+        val padding = resources.getDimensionPixelSize(R.dimen.floating_minimize_handle_padding)
+        icon.apply {
+            layoutParams = layoutParams.also {
+                it.width = size
+                it.height = size
+            }
+            background = windowContext.getDrawable(R.drawable.floating_minimize_handle_background)
+            elevation = resources.getDimension(R.dimen.floating_minimize_handle_elevation)
+            setPadding(padding, padding, padding, padding)
         }
     }
 
@@ -481,6 +687,16 @@ class FloatingMinimizeHandles(
         const val FADE_DELAY_MS = 3000L
         const val FADE_DURATION_MS = 300L
         const val RESTING_ALPHA = .6f
+        const val MAX_STACKED_ICONS = 3
+
+        const val FLAGS = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+        /** Keeps the keyboard of the window behind, which loses focus while a group is open. */
+        const val FRONT_FLAGS = FLAGS and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() or
+            WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
 
         const val APPEARANCE_CHANGES = ActivityInfo.CONFIG_LOCALE or
             ActivityInfo.CONFIG_LAYOUT_DIRECTION or ActivityInfo.CONFIG_UI_MODE or

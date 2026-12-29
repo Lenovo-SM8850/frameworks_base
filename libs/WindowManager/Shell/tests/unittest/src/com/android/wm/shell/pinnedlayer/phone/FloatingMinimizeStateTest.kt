@@ -210,7 +210,7 @@ class FloatingMinimizeStateTest {
         state.drop(2, Rect(25, 976, 73, 1024), state.entries.values.take(2),
             stable, 1200, 48, 24, 8, 48)
         assertThat(state.handleBounds(state.entries.getValue(2), stable, 1200, 48, 24).left)
-            .isEqualTo(32)
+            .isEqualTo(56)
         for (id in 3..6) state.drop(id, Rect(500, 500, 548, 548), state.entries.values.toList(),
             stable, 1200, 48, 24, 8, 48)
         val positions = state.positions(state.entries.values.toList(), stable, 1200, 48, 24, 8)
@@ -258,6 +258,214 @@ class FloatingMinimizeStateTest {
         assertThat(entry.fractionY).isEqualTo(.5f)
         state.move(1, false, .7f)
         assertThat(entry.fractionX).isNull()
+    }
+
+    private fun area(stable: Rect, displayWidth: Int, gestureNavigation: Boolean = true) =
+        FloatingMinimizeState.Area(stable, displayWidth, 48, 24, 8, gestureNavigation)
+
+    private fun stateWith(count: Int, right: Boolean = true) = FloatingMinimizeState().apply {
+        for (id in 1..count) minimize(id, 0, Rect(), right, .5f)
+        show((1..count).toList())
+    }
+
+    private fun FloatingMinimizeState.arrange(area: FloatingMinimizeState.Area,
+        open: FloatingMinimizeState.OpenGroup? = null) =
+        arrange(entries.values.toList(), area, 16, open)
+
+    private fun FloatingMinimizeState.isGrouped(area: FloatingMinimizeState.Area) =
+        arrange(area).shown(true).isNotEmpty()
+
+    /** Phone portrait, phone landscape and tablet portrait, all with gesture navigation. */
+    private val displays = listOf(area(Rect(0, 24, 320, 616), 320),
+        area(Rect(0, 24, 640, 296), 640), area(Rect(0, 24, 711, 1113), 711))
+
+    @Test fun placement_bareEdgesHideHalfOfTheHandle() {
+        displays.forEach { area ->
+            val state = FloatingMinimizeState()
+            state.minimize(1, 0, Rect(), false, .5f)
+            state.minimize(2, 0, Rect(), true, .5f)
+            val bounds = state.arrange(area).bounds
+            assertThat(bounds.getValue(1).left).isEqualTo(-24)
+            assertThat(bounds.getValue(2).left).isEqualTo(area.displayWidth - 24)
+        }
+    }
+
+    @Test fun placement_staysInsideSideBarAndCutoutOnEitherSide() {
+        // A 48 dp button bar on one side, a 32 dp cutout on the other.
+        listOf(Rect(32, 24, 592, 320), Rect(48, 24, 608, 320)).forEach { stable ->
+            val state = FloatingMinimizeState()
+            state.minimize(1, 0, Rect(), false, .5f)
+            state.minimize(2, 0, Rect(), true, .5f)
+            val arrangement = state.arrange(area(stable, 640, gestureNavigation = false))
+            val left = arrangement.bounds.getValue(1)
+            val right = arrangement.bounds.getValue(2)
+            assertThat(left.left).isEqualTo(stable.left)
+            assertThat(right.right).isEqualTo(stable.right)
+            arrangement.touch.values.forEach { assertThat(stable.contains(it)).isTrue() }
+        }
+    }
+
+    @Test fun placement_singleDockedHandleHasAFullTouchTargetThatFreeHandlesAvoid() {
+        displays.forEach { area ->
+            val state = stateWith(1)
+            state.minimize(2, 0, Rect(), true, .5f)
+            state.entries.getValue(2).fractionX = 1f
+            val arrangement = state.arrange(area)
+            val touch = arrangement.touch.getValue(1)
+            assertThat(area.displayWidth - touch.left).isEqualTo(48)
+            assertThat(Rect.intersects(arrangement.bounds.getValue(2), touch)).isFalse()
+        }
+    }
+
+    @Test fun placement_followsInsetsAcrossRotation() {
+        val state = stateWith(1)
+        val left = { area: FloatingMinimizeState.Area -> state.arrange(area).bounds.getValue(1).left }
+        assertThat(left(area(Rect(0, 24, 320, 592), 320, false))).isEqualTo(296)
+        assertThat(left(area(Rect(0, 24, 592, 320), 640, false))).isEqualTo(544)
+        assertThat(left(area(Rect(48, 24, 640, 320), 640, false))).isEqualTo(616)
+    }
+
+    @Test fun drop_snapsAsFarFromAnInsetEdgeAsFromABareOne() {
+        val state = stateWith(1)
+        val stable = Rect(32, 24, 592, 320)
+        fun drop(left: Int) = state.drop(1, Rect(left, 100, left + 48, 148),
+            state.entries.values.toList(), stable, 640, 48, 24, 8, 48)
+        assertThat(drop(80)).isTrue()
+        assertThat(state.entries.getValue(1).right).isFalse()
+        assertThat(drop(81)).isFalse()
+        assertThat(drop(495)).isFalse()
+        assertThat(drop(496)).isTrue()
+        assertThat(state.entries.getValue(1).right).isTrue()
+    }
+
+    @Test fun group_formsWhenGestureEdgeWouldBeMoreThanHalfTaken() {
+        val (portrait, landscape, tablet) = displays
+        // 592 dp of usable height: four handles take 192 dp, and the bar may take 104 dp more.
+        (1..4).forEach { assertThat(stateWith(it).isGrouped(portrait)).isFalse() }
+        fun withBar(count: Int, area: FloatingMinimizeState.Area, top: Int, bottom: Int) =
+            stateWith(count).apply {
+                occupied = Rect(area.displayWidth - 12, top, area.displayWidth, bottom)
+            }.isGrouped(area)
+        assertThat(withBar(4, portrait, 250, 354)).isFalse()
+        assertThat(withBar(4, portrait, 250, 355)).isTrue()
+        assertThat(withBar(3, portrait, 250, 355)).isFalse()
+        // 272 dp of usable height.
+        assertThat((1..4).map { stateWith(it).isGrouped(landscape) })
+            .containsExactly(false, false, true, true).inOrder()
+        assertThat((1..4).map { withBar(it, landscape, 130, 190) })
+            .containsExactly(false, true, true, true).inOrder()
+        (1..4).forEach {
+            assertThat(stateWith(it).isGrouped(tablet)).isFalse()
+            assertThat(withBar(it, tablet, 400, 600)).isFalse()
+        }
+    }
+
+    @Test fun group_withButtonsFormsOnlyWithoutRoomBesideTheBar() {
+        val landscape = area(Rect(0, 24, 592, 320), 640, gestureNavigation = false)
+        (1..4).forEach { assertThat(stateWith(it).isGrouped(landscape)).isFalse() }
+        // One handle fits above the bar and two below.
+        val grouped = (1..4).map { count ->
+            stateWith(count).apply { occupied = Rect(580, 100, 592, 200) }.isGrouped(landscape)
+        }
+        assertThat(grouped).containsExactly(false, false, false, true).inOrder()
+        // A bar on the other edge does not matter.
+        assertThat(stateWith(4).apply { occupied = Rect(0, 100, 12, 200) }.isGrouped(landscape))
+            .isFalse()
+    }
+
+    @Test fun group_leavesFreeHandlesAndTheOtherEdgeAlone() {
+        val landscape = displays[1]
+        val state = stateWith(3)
+        state.minimize(4, 0, Rect(), false, .5f)
+        state.minimize(5, 0, Rect(), true, .5f)
+        state.entries.getValue(5).fractionX = 1f
+        state.show(listOf(4, 5))
+        val arrangement = state.arrange(landscape)
+        assertThat(arrangement.shown(true).map { it.taskId }).containsExactly(1, 2, 3)
+        assertThat(arrangement.shown(false)).isEmpty()
+        val group = arrangement.touch.getValue(FloatingMinimizeState.groupId(true))
+        // Half of the handle is off screen; the rest of its touch area is still 48 dp wide.
+        assertThat(landscape.displayWidth - group.left).isEqualTo(48)
+        assertThat(group.height()).isEqualTo(48)
+        (1..3).forEach {
+            assertThat(arrangement.bounds.getValue(it))
+                .isEqualTo(arrangement.bounds.getValue(FloatingMinimizeState.groupId(true)))
+        }
+        assertThat(arrangement.bounds.getValue(4).left).isEqualTo(-24)
+        assertThat(Rect.intersects(arrangement.bounds.getValue(5), group)).isFalse()
+    }
+
+    @Test fun group_avoidsTheBar() {
+        val state = stateWith(3)
+        val bar = Rect(628, 130, 640, 190)
+        state.occupied = bar
+        val group = state.arrange(displays[1]).bounds.getValue(FloatingMinimizeState.groupId(true))
+        assertThat(group.bottom <= bar.top - 8 || group.top >= bar.bottom + 8).isTrue()
+    }
+
+    private fun assertSeparateInside(bounds: List<Rect>, stable: Rect) {
+        bounds.forEachIndexed { index, handle ->
+            assertThat(stable.contains(handle)).isTrue()
+            assertThat(handle.width()).isEqualTo(48)
+            assertThat(handle.height()).isEqualTo(48)
+            bounds.drop(index + 1).forEach { assertThat(Rect.intersects(handle, it)).isFalse() }
+        }
+    }
+
+    @Test fun openGroup_showsEveryHandleUntilOneIsRestored() {
+        val landscape = displays[1]
+        val state = stateWith(4)
+        state.occupied = Rect(628, 130, 640, 190)
+        val open = FloatingMinimizeState.OpenGroup(true,
+            state.arrange(landscape).shown(true).map { it.taskId })
+        val opened = state.arrange(landscape, open)
+        assertThat(opened.keeps(open)).isTrue()
+        val handles = open.taskIds.map { opened.bounds.getValue(it) }
+        assertThat(handles).hasSize(4)
+        assertSeparateInside(handles, landscape.stable)
+        handles.forEach { assertThat(Rect.intersects(it, state.occupied!!)).isFalse() }
+        // An opened handle takes touches exactly where it is drawn.
+        assertThat(open.taskIds.map { opened.touch.getValue(it) }).isEqualTo(handles)
+
+        state.remove(2)
+        assertThat(state.arrange(landscape, open).keeps(open)).isFalse()
+        assertThat(state.arrange(landscape).shown(true).map { it.taskId }).containsExactly(1, 3, 4)
+    }
+
+    @Test fun openGroup_waitingWindowKeepsTheGroupHandleAsItsPlace() {
+        val landscape = displays[1]
+        val state = stateWith(3)
+        val open = FloatingMinimizeState.OpenGroup(true, listOf(1, 2, 3))
+        state.minimize(4, 0, Rect(), true, .5f)
+        val opened = state.arrange(landscape, open)
+        assertThat(opened.keeps(open)).isTrue()
+        assertThat(opened.bounds.getValue(4))
+            .isEqualTo(opened.bounds.getValue(FloatingMinimizeState.groupId(true)))
+        state.show(listOf(4))
+        assertThat(state.arrange(landscape, open).keeps(open)).isFalse()
+    }
+
+    @Test fun openGroup_wrapsIntoColumnsOnShortDisplay() {
+        val state = stateWith(7)
+        val open = FloatingMinimizeState.OpenGroup(true, (1..7).toList())
+        val opened = state.arrange(displays[1], open)
+        val handles = open.taskIds.map { opened.bounds.getValue(it) }
+        assertSeparateInside(handles, displays[1].stable)
+        assertThat(handles.map { it.left }.distinct()).containsExactly(584, 528).inOrder()
+    }
+
+    @Test fun openGroup_followsRotationOrEndsWhenEveryHandleFits() {
+        val state = stateWith(4)
+        val open = FloatingMinimizeState.OpenGroup(true, listOf(1, 2, 3, 4))
+        val rotated = area(Rect(48, 24, 608, 296), 640)
+        listOf(displays[1], rotated).forEach { area ->
+            val arrangement = state.arrange(area, open)
+            assertThat(arrangement.keeps(open)).isTrue()
+            assertSeparateInside(open.taskIds.map { arrangement.bounds.getValue(it) }, area.stable)
+        }
+        val portrait = state.arrange(displays[0], open)
+        assertThat(portrait.keeps(open)).isFalse()
+        assertThat((1..4).map { portrait.bounds.getValue(it).left }.distinct()).containsExactly(296)
     }
 
     @Test fun rotation_keepsNormalizedPositionAndAcceptsRefittedBounds() {
