@@ -430,6 +430,8 @@ class DesktopTasksController(
 
     private var visualIndicator: DesktopModeVisualIndicator? = null
 
+    private var snapPicker: DesktopSnapPicker? = null
+
     /** The end transition of a drag to a mini window and its task; the mini state waits on it. */
     private var pendingMiniEntry: Pair<IBinder, RunningTaskInfo>? = null
 
@@ -639,6 +641,7 @@ class DesktopTasksController(
                     @RecentsTransitionState state: Int,
                     displayId: Int,
                 ) {
+                    if (RecentsTransitionStateListener.isRunning(state)) snapPicker?.dismiss()
                     val pending = pendingSplitSelect
                     if (pending != null && pending.displayId == displayId) {
                         if (RecentsTransitionStateListener.isRunning(state)) {
@@ -764,6 +767,11 @@ class DesktopTasksController(
         } else {
             dragToDesktopTransitionHandler.setSplitScreenController(controller)
         }
+    }
+
+    /** Offers a second window after a snap; a setter because the picker calls back into this. */
+    fun setSnapPicker(picker: DesktopSnapPicker) {
+        snapPicker = picker
     }
 
     /** Setter for PiP scheduler */
@@ -4882,6 +4890,35 @@ class DesktopTasksController(
         destinationDisplayId: Int,
         onAnimationStart: OnAnimationStartListener? = null,
     ): Boolean {
+        val isTiled =
+            tileToHalfScreen(
+                taskInfo,
+                currentDragBounds,
+                position,
+                resizeTrigger,
+                inputMethod,
+                destinationDisplayId,
+                onAnimationStart,
+            )
+        snapPicker?.onSnapped(
+            taskInfo.taskId,
+            taskInfo.userId,
+            destinationDisplayId,
+            if (position == SnapPosition.LEFT) DesktopSnapPicker.Half.LEFT
+            else DesktopSnapPicker.Half.RIGHT,
+        )
+        return isTiled
+    }
+
+    private fun tileToHalfScreen(
+        taskInfo: RunningTaskInfo,
+        currentDragBounds: Rect,
+        position: SnapPosition,
+        resizeTrigger: ResizeTrigger,
+        inputMethod: InputMethod,
+        destinationDisplayId: Int,
+        onAnimationStart: OnAnimationStartListener?,
+    ): Boolean {
         val repository = userRepositories.getProfile(taskInfo.userId)
         val deskId = repository.getDeskIdForTask(taskInfo.taskId)
         desktopModeEventLogger.logTaskResizingStarted(
@@ -4925,15 +4962,31 @@ class DesktopTasksController(
      * halves, these are independent and never part of a tiled pair.
      */
     fun snapToVerticalHalf(taskInfo: RunningTaskInfo, top: Boolean, inputMethod: InputMethod) {
-        val displayLayout = displayController.getDisplayLayout(taskInfo.displayId) ?: return
+        if (!resizeToVerticalHalf(taskInfo, top, inputMethod)) return
+        snapPicker?.onSnapped(
+            taskInfo.taskId,
+            taskInfo.userId,
+            taskInfo.displayId,
+            if (top) DesktopSnapPicker.Half.TOP else DesktopSnapPicker.Half.BOTTOM,
+        )
+    }
+
+    /** Returns false if the task cannot take that half. */
+    private fun resizeToVerticalHalf(
+        taskInfo: RunningTaskInfo,
+        top: Boolean,
+        inputMethod: InputMethod,
+    ): Boolean {
+        val displayLayout =
+            displayController.getDisplayLayout(taskInfo.displayId) ?: return false
         // The display may have turned since the menu offered the halves.
         val resources =
-            displayController.getDisplayContext(taskInfo.displayId)?.resources ?: return
-        if (!canSnapToVerticalHalf(displayLayout, taskInfo, resources)) return
+            displayController.getDisplayContext(taskInfo.displayId)?.resources ?: return false
+        if (!canSnapToVerticalHalf(displayLayout, taskInfo, resources)) return false
         val stableBounds = Rect().also { displayLayout.getStableBounds(it) }
         val destinationBounds = calculateVerticalHalfBounds(stableBounds, top)
         val currentBounds = taskInfo.configuration.windowConfiguration.bounds
-        if (destinationBounds == currentBounds) return
+        if (destinationBounds == currentBounds) return true
 
         val repository = userRepositories.getProfile(taskInfo.userId)
         val deskId = repository.getDeskIdForTask(taskInfo.taskId)
@@ -4968,6 +5021,49 @@ class DesktopTasksController(
             taskId = taskInfo.taskId,
             isUserResize = true,
         )
+        return true
+    }
+
+    /** Puts a window chosen in the snap picker into [half], restoring it first if minimized. */
+    fun placeInSnapHalf(
+        task: RunningTaskInfo,
+        half: DesktopSnapPicker.Half,
+        stillOffered: () -> Boolean,
+    ) {
+        val displayId = task.displayId
+        val deskId = userRepositories.getProfile(task.userId).getDeskIdForTask(task.taskId)
+        moveTaskToFront(task, unminimizeReason = UnminimizeReason.UNKNOWN)
+        transitions.runOnIdle {
+            val live = shellTaskOrganizer.getRunningTaskInfo(task.taskId) ?: return@runOnIdle
+            val repository = userRepositories.getProfile(live.userId)
+            if (live.displayId != displayId || deskId == null ||
+                repository.getActiveDeskId(displayId) != deskId ||
+                repository.getDeskIdForTask(live.taskId) != deskId || !stillOffered()
+            ) {
+                return@runOnIdle
+            }
+            // These do not offer the picker again.
+            when (half) {
+                DesktopSnapPicker.Half.LEFT, DesktopSnapPicker.Half.RIGHT -> {
+                    val left = half == DesktopSnapPicker.Half.LEFT
+                    tileToHalfScreen(
+                        live,
+                        live.configuration.windowConfiguration.bounds,
+                        if (left) SnapPosition.LEFT else SnapPosition.RIGHT,
+                        if (left) ResizeTrigger.SNAP_LEFT_MENU else ResizeTrigger.SNAP_RIGHT_MENU,
+                        InputMethod.UNKNOWN_INPUT_METHOD,
+                        live.displayId,
+                        onAnimationStart = null,
+                    )
+                }
+                DesktopSnapPicker.Half.TOP, DesktopSnapPicker.Half.BOTTOM ->
+                    resizeToVerticalHalf(
+                        live,
+                        half == DesktopSnapPicker.Half.TOP,
+                        InputMethod.UNKNOWN_INPUT_METHOD,
+                    )
+            }
+        }
     }
 
     /**
@@ -9273,6 +9369,7 @@ class DesktopTasksController(
     }
 
     override fun onUserChanged(newUserId: Int, userContext: Context) {
+        snapPicker?.dismiss()
         clearPendingSplitSelect()
         ProtoLog.v(
             WM_SHELL_DESKTOP_MODE,

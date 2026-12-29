@@ -13860,6 +13860,101 @@ class DesktopTasksControllerTest : ShellTestCase() {
                 )
         }
 
+    @Test
+    fun snapToHalfScreen_offersSecondWindow() {
+        val picker = mock<DesktopSnapPicker>()
+        controller.setSnapPicker(picker)
+        val task = setUpFreeformTask(bounds = TASK_BOUNDS)
+
+        controller.snapToHalfScreen(
+            task,
+            TASK_BOUNDS,
+            SnapPosition.LEFT,
+            ResizeTrigger.SNAP_LEFT_MENU,
+            InputMethod.TOUCH,
+            DEFAULT_DISPLAY,
+        )
+
+        verify(picker)
+            .onSnapped(task.taskId, task.userId, DEFAULT_DISPLAY, DesktopSnapPicker.Half.LEFT)
+    }
+
+    @Test
+    fun placeInSnapHalf_tilesWithoutOfferingAgain() {
+        val picker = mock<DesktopSnapPicker>()
+        controller.setSnapPicker(picker)
+        val task = setUpFreeformTask(bounds = TASK_BOUNDS)
+        mockStartLaunchTransition(transitionType = TRANSIT_TO_FRONT, taskId = task.taskId)
+        whenever(transitions.runOnIdle(any())).thenAnswer { (it.arguments[0] as Runnable).run() }
+
+        controller.placeInSnapHalf(task, DesktopSnapPicker.Half.RIGHT) { true }
+
+        verify(snapEventHandler)
+            .snapToHalfScreen(
+                eq(task),
+                any(),
+                eq(SnapPosition.RIGHT),
+                eq(DEFAULT_DISPLAY),
+                anyOrNull(),
+            )
+        verify(picker, never()).onSnapped(any(), any(), any(), any())
+    }
+
+    @Test
+    fun placeInSnapHalf_noLongerOffered_leavesRestored() =
+        assertNotPlacedInSnapHalf(stillOffered = false) {}
+
+    @Test
+    fun placeInSnapHalf_movedToAnotherDisplay_leavesRestored() =
+        assertNotPlacedInSnapHalf { task -> task.displayId = SECOND_DISPLAY }
+
+    @Test
+    fun placeInSnapHalf_movedToAnotherDesk_leavesRestored() =
+        assertNotPlacedInSnapHalf { task ->
+            taskRepository.addDesk(DEFAULT_DISPLAY, deskId = 5)
+            taskRepository.addTaskToDesk(DEFAULT_DISPLAY, 5, task.taskId, isVisible = true,
+                TASK_BOUNDS)
+            taskRepository.setActiveDesk(DEFAULT_DISPLAY, 5)
+        }
+
+    private fun assertNotPlacedInSnapHalf(
+        stillOffered: Boolean = true,
+        beforeIdle: (RunningTaskInfo) -> Unit,
+    ) {
+        val task = setUpFreeformTask(bounds = TASK_BOUNDS)
+        mockStartLaunchTransition(transitionType = TRANSIT_TO_FRONT, taskId = task.taskId)
+        var idle: Runnable? = null
+        whenever(transitions.runOnIdle(any())).thenAnswer {
+            idle = it.arguments[0] as Runnable
+            null
+        }
+
+        controller.placeInSnapHalf(task, DesktopSnapPicker.Half.RIGHT) { stillOffered }
+        beforeIdle(task)
+        idle!!.run()
+
+        verify(snapEventHandler, never())
+            .snapToHalfScreen(any(), any(), any(), anyInt(), anyOrNull())
+    }
+
+    @Test
+    fun recentsAndUserChange_dismissSnapPicker() {
+        val picker = mock<DesktopSnapPicker>()
+        controller.setSnapPicker(picker)
+        val listeners =
+            argumentCaptor<com.android.wm.shell.recents.RecentsTransitionStateListener>()
+        verify(recentsTransitionHandler, org.mockito.kotlin.atLeastOnce())
+            .addTransitionStateListener(listeners.capture())
+
+        listeners.allValues.forEach {
+            it.onTransitionStateChanged(TRANSITION_STATE_REQUESTED, DEFAULT_DISPLAY)
+        }
+        verify(picker).dismiss()
+
+        controller.onUserChanged(SECONDARY_USER_ID, context)
+        verify(picker, times(2)).dismiss()
+    }
+
     private fun setUpSplitScreenTask(displayId: Int = DEFAULT_DISPLAY): RunningTaskInfo {
         val task =
             createSplitScreenTask(displayId).apply {

@@ -42,6 +42,8 @@ class SplitAppPicker(
     destination: Rect,
     private val cancel: () -> Unit,
     private val select: (SplitPickerController.App) -> Unit,
+    /** Lists windows already open: each entry once, and too few to need a search. */
+    private val openWindows: Boolean = false,
 ) {
     private val wm = context.getSystemService(WindowManager::class.java)
     private val res = context.resources
@@ -143,6 +145,7 @@ class SplitAppPicker(
         searchRow.gravity = Gravity.CENTER_VERTICAL
         searchRow.addView(search, LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        if (openWindows) search.visibility = View.GONE
         compactClose.visibility = View.GONE
         searchRow.addView(compactClose)
         root.addView(searchRow, LinearLayout.LayoutParams(
@@ -229,7 +232,7 @@ class SplitAppPicker(
             attached = true
             outline.update(destination,
                 res.getDimension(R.dimen.desktop_mode_handle_menu_corner_radius))
-            if (res.configuration.keyboard != Configuration.KEYBOARD_NOKEYS &&
+            if (!openWindows && res.configuration.keyboard != Configuration.KEYBOARD_NOKEYS &&
                 res.configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO) {
                 search.requestFocus()
             } else root.requestFocus()
@@ -262,7 +265,9 @@ class SplitAppPicker(
         val recent = filtered.filter { it.recentTaskId != null }.sortedBy { it.recentOrder }
         val collator = Collator.getInstance()
         val sorted = filtered.sortedWith { a, b -> collator.compare(a.label, b.label) }
-        if (layout == PanelLayout.FULL) {
+        if (openWindows) {
+            if (recent.isNotEmpty()) grid(recent)
+        } else if (layout == PanelLayout.FULL) {
             if (recent.isNotEmpty()) section(R.string.split_picker_recent, recent)
             section(R.string.split_picker_all_apps, sorted)
         } else {

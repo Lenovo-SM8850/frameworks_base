@@ -117,6 +117,7 @@ import com.android.wm.shell.desktopmode.DesktopModeShellCommandHandler;
 import com.android.wm.shell.desktopmode.DesktopModeUiEventLogger;
 import com.android.wm.shell.desktopmode.DesktopRemoteListener;
 import com.android.wm.shell.desktopmode.DesktopScrimController;
+import com.android.wm.shell.desktopmode.DesktopSnapPicker;
 import com.android.wm.shell.desktopmode.DesktopTaskChangeListener;
 import com.android.wm.shell.desktopmode.DesktopTaskFocusSnapshotHandler;
 import com.android.wm.shell.desktopmode.DesktopTasksController;
@@ -997,8 +998,9 @@ public abstract class WMShellModule {
             Optional<PinnedLayerController> pinnedLayerController,
             IActivityTaskManager activityTaskManager,
             Optional<FullscreenHideAndRemoveTransitionHandler>
-                    fullscreenHideAndRemoveTransitionHandler) {
-        return new DesktopTasksController(
+                    fullscreenHideAndRemoveTransitionHandler,
+            @ShellBackgroundThread ShellExecutor bgExecutor) {
+        final DesktopTasksController controller = new DesktopTasksController(
                 context,
                 desktopAnimationConfiguration,
                 shellInit,
@@ -1074,6 +1076,11 @@ public abstract class WMShellModule {
                 taskExemptionChangeHandler,
                 activityTaskManager,
                 fullscreenHideAndRemoveTransitionHandler);
+        controller.setSnapPicker(new DesktopSnapPicker(context, shellTaskOrganizer,
+                displayController, desktopUserRepositories, snapController, transitions,
+                shellController, keyguardManager, lockTaskChangeListener, mainExecutor, bgExecutor,
+                controller::placeInSnapHalf));
+        return controller;
     }
 
     @WMSingleton
