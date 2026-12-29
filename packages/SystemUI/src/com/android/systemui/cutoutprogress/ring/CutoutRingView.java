@@ -947,6 +947,10 @@ public final class CutoutRingView extends View {
         if (sCfgFname && fname != null && (mDownloadCount <= 1 || geoPreview)) {
             String display = truncate(fname, sCfgFnameMaxChars, sCfgFnameTruncate);
             float[] pos = labelXY(sCfgFnamePos, pad, mFilenamePaint.getTextSize(), null);
+            if ("left".equals(sCfgFnamePos)) {
+                // The name is drawn from its left end, so end it at the ring.
+                pos[0] -= mFilenamePaint.measureText(display);
+            }
             mFilenamePaint.setColor(ringColor);
             mFilenamePaint.setAlpha(alpha);
             canvas.drawText(display, pos[0] + sCfgFnameOffXDp * mDp,
