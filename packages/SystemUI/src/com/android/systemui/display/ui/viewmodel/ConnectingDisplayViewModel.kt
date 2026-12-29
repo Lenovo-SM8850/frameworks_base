@@ -125,8 +125,8 @@ constructor(
         combine(
                 debouncedPendingDisplayFlow,
                 keyguardFlow,
-                concurrentDisplaysInProgressFlow,
                 kioskModeFlow,
+                concurrentDisplaysInProgressFlow,
             ) { pendingDisplay, isKeyguardShowing, isInKioskMode, concurrentDisplaysInProgress ->
                 if (pendingDisplay == null) {
                     dismissDialog()
@@ -162,7 +162,6 @@ constructor(
                                 onSaveChoiceChanged = { isChecked -> saveChoice = isChecked },
                                 onStartDesktopMode = {
                                     enableFor(DESKTOP, saveChoice = saveChoice)
-                                    handleA11y(isConnected = true)
                                 },
                                 onStartMirroring = { enableFor(MIRROR, saveChoice = saveChoice) },
                                 onCancel = {
@@ -180,10 +179,7 @@ constructor(
             val delegate =
                 delegateFactory.create(
                     rememberChoiceCheckBoxListener = { _, isChecked -> saveChoice = isChecked },
-                    onStartDesktopClickListener = {
-                        enableFor(DESKTOP, saveChoice = saveChoice)
-                        handleA11y(isConnected = true)
-                    },
+                    onStartDesktopClickListener = { enableFor(DESKTOP, saveChoice = saveChoice) },
                     onStartMirroringClickListener = { enableFor(MIRROR, saveChoice = saveChoice) },
                     onCancelClickListener = {
                         scope.launch(context = bgDispatcher) { ignore() }
@@ -226,8 +222,7 @@ constructor(
         if (isInExtendedMode) {
             if (isInKioskMode) {
                 pendingDisplay.enableForMirroring()
-            } else {
-                pendingDisplay.enableForDesktop()
+            } else if (pendingDisplay.enableForDesktop()) {
                 showExtendedDisplayConnectionToast()
             }
             return
@@ -247,8 +242,7 @@ constructor(
         // Auto-Connect based on saved preference
         when (pendingDisplay.connectionType) {
             DESKTOP -> {
-                pendingDisplay.enableForDesktop()
-                handleA11y(isConnected = true)
+                if (pendingDisplay.enableForDesktop()) handleA11y(isConnected = true)
             }
             MIRROR -> pendingDisplay.enableForMirroring()
             else -> Log.wtf(TAG, "Unexpected connectionType: ${pendingDisplay.connectionType}")
@@ -268,7 +262,11 @@ constructor(
         scope.launch(context = bgDispatcher) {
             if (saveChoice) updateConnectionPreference(connectionType)
             when (connectionType) {
-                DESKTOP -> applyConnectionChoice(enableMirroring = false)
+                DESKTOP -> {
+                    if (applyConnectionChoice(enableMirroring = false)) {
+                        withContext(coroutineContext) { handleA11y(isConnected = true) }
+                    }
+                }
                 MIRROR -> applyConnectionChoice(enableMirroring = true)
                 else -> Log.wtf(TAG, "Tried to enable display for unknown mode: $connectionType")
             }
@@ -277,14 +275,17 @@ constructor(
         dismissDialog()
     }
 
-    private suspend fun PendingDisplay.applyConnectionChoice(enableMirroring: Boolean) {
+    /** Returns whether the choice was applied. */
+    private suspend fun PendingDisplay.applyConnectionChoice(enableMirroring: Boolean): Boolean {
         if (setDisplayMirrorSetting(enableMirroring)) {
             // regardless of mirror setting, display should be enabled on successful update
             enable()
             withContext(coroutineContext) { connectedDisplays.add(id) }
+            return true
         } else {
             Log.w(TAG, "Failed to update display mirroring, so ignore display $id")
             ignore()
+            return false
         }
     }
 
