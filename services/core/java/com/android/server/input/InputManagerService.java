@@ -3965,6 +3965,9 @@ public class InputManagerService extends IInputManager.Stub
         if (displayId != Display.INVALID_DISPLAY && displayId != Display.DEFAULT_DISPLAY) {
             DisplayInfo displayInfo =
                     mDisplayManagerInternal.getDisplayInfo(displayId);
+            if (displayInfo == null) {
+                throw new IllegalArgumentException("Display " + displayId + " does not exist");
+            }
             // Explicit display association requires either the caller to own the display or if
             // it's from the system.
             if (callingUid != displayInfo.ownerUid && callingUid != Process.SYSTEM_UID

@@ -67,6 +67,7 @@ import android.util.ArrayMap;
 import android.util.Slog;
 import android.util.SparseIntArray;
 import android.view.Display;
+import android.view.DisplayInfo;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -187,8 +188,8 @@ class VirtualInputDeviceController {
             final InputDeviceDescriptor device = createDeviceInternal(
                     InputDeviceDescriptor.TYPE_KEYBOARD, deviceName, vendorId,
                     productId, deviceToken, displayId, phys, viewBehaviorConfig,
-                    () -> mNativeWrapper.openUinputKeyboard(deviceName, vendorId, productId, phys));
-            device.addCleanupTask(() -> mService.removeKeyboardLayoutAssociation(phys));
+                    () -> mNativeWrapper.openUinputKeyboard(deviceName, vendorId, productId, phys),
+                    () -> mService.removeKeyboardLayoutAssociation(phys));
             return new VirtualKeyboardDevice(device);
         } catch (DeviceCreationException e) {
             mService.removeKeyboardLayoutAssociation(phys);
@@ -365,7 +366,11 @@ class VirtualInputDeviceController {
                 return;
             }
             if (device.mDisplayId != displayId) {
-                setUniqueIdAssociation(displayId, device.getPhys());
+                if (!setUniqueIdAssociation(displayId, device.getPhys())) {
+                    Slog.w(TAG, "associateVirtualInputDeviceToDisplay: display " + displayId
+                            + " does not exist");
+                    return;
+                }
                 device.mDisplayId = displayId;
             }
         }
@@ -402,15 +407,20 @@ class VirtualInputDeviceController {
         return formatSimple("virtual%s:%d", type, sNextPhysId.getAndIncrement());
     }
 
-    private void setUniqueIdAssociation(int displayId, String phys) {
+    /** Returns false, changing nothing, if the display does not exist. */
+    private boolean setUniqueIdAssociation(int displayId, String phys) {
         if (displayId == Display.INVALID_DISPLAY) {
             mService.removeUniqueIdAssociationByPort(phys);
-            return;
+            return true;
         }
         DisplayManagerInternal displayManagerInternal =
                 LocalServices.getService(DisplayManagerInternal.class);
-        final String displayUniqueId = displayManagerInternal.getDisplayInfo(displayId).uniqueId;
-        mService.addUniqueIdAssociationByPort(phys, displayUniqueId);
+        final DisplayInfo displayInfo = displayManagerInternal.getDisplayInfo(displayId);
+        if (displayInfo == null) {
+            return false;
+        }
+        mService.addUniqueIdAssociationByPort(phys, displayInfo.uniqueId);
+        return true;
     }
 
     /**
@@ -732,10 +742,6 @@ class VirtualInputDeviceController {
             return mPhys;
         }
 
-        void addCleanupTask(CleanupTask item) {
-            mCleanupStack.add(item);
-        }
-
         void close() {
             mReadWriteLock.writeLock().lock();
             try {
@@ -798,6 +804,8 @@ class VirtualInputDeviceController {
     private final class BinderDeathRecipient implements IBinder.DeathRecipient {
 
         private final IBinder mDeviceToken;
+        @GuardedBy("mLock")
+        private boolean mDied;
 
         BinderDeathRecipient(IBinder deviceToken) {
             mDeviceToken = deviceToken;
@@ -809,7 +817,10 @@ class VirtualInputDeviceController {
             // quitting, which removes this death recipient. If this is invoked, the remote end
             // died, or they disposed of the object without properly unregistering.
             Slog.e(TAG, "Virtual input controller binder died");
-            unregisterInputDevice(mDeviceToken);
+            synchronized (mLock) {
+                mDied = true;
+                unregisterInputDevice(mDeviceToken);
+            }
         }
     }
 
@@ -939,6 +950,15 @@ class VirtualInputDeviceController {
             String deviceName, int vendorId, int productId, IBinder deviceToken, int displayId,
             String phys, AidlViewBehaviorConfig viewBehaviorConfig,
             Supplier<Long> deviceOpener) throws DeviceCreationException {
+        return createDeviceInternal(type, deviceName, vendorId, productId, deviceToken, displayId,
+                phys, viewBehaviorConfig, deviceOpener, /* ownerCleanup= */ null);
+    }
+
+    private InputDeviceDescriptor createDeviceInternal(@InputDeviceDescriptor.Type int type,
+            String deviceName, int vendorId, int productId, IBinder deviceToken, int displayId,
+            String phys, AidlViewBehaviorConfig viewBehaviorConfig,
+            Supplier<Long> deviceOpener, @Nullable CleanupTask ownerCleanup)
+            throws DeviceCreationException {
         if (!mThreadVerifier.isValidThread()) {
             throw new IllegalStateException(
                     "Virtual input device creation should happen on an auxiliary thread (e.g. "
@@ -963,7 +983,10 @@ class VirtualInputDeviceController {
                                     + "to have the INJECT_KEY_EVENTS or INJECT_EVENTS permission.");
                 }
             } else {
-                setUniqueIdAssociation(resolvedDisplayId, phys);
+                if (!setUniqueIdAssociation(resolvedDisplayId, phys)) {
+                    throw new DeviceCreationException(
+                            "Display " + resolvedDisplayId + " does not exist");
+                }
                 cleanupStack.add(() -> mService.removeUniqueIdAssociationByPort(phys));
             }
 
@@ -1004,20 +1027,30 @@ class VirtualInputDeviceController {
                     displayId, resolvedDisplayId, phys, deviceName, inputDeviceId,
                     deviceToken, cleanupStack);
             synchronized (mLock) {
+                // binderDied() had nothing to unregister if it ran before this.
+                if (binderDeathRecipient.mDied) {
+                    throw new DeviceCreationException(
+                            "Client died before virtual input device could be created.");
+                }
                 if (mInputDeviceDescriptors.containsKey(deviceToken)) {
                     throw new DeviceCreationException("Cannot create new virtual input device "
                             + "with an existing token.");
                 }
                 mInputDeviceDescriptors.put(deviceToken, device);
-            }
-            cleanupStack.add(() -> {
-                synchronized (mLock) {
-                    if (mInputDeviceDescriptors.remove(deviceToken) == null) {
-                        throw new IllegalStateException(
-                                "Failed to remove virtual input device with token: " + deviceToken);
+                // The cleanup stack must be complete before binderDied() can close the device.
+                cleanupStack.add(() -> {
+                    synchronized (mLock) {
+                        if (mInputDeviceDescriptors.remove(deviceToken) == null) {
+                            throw new IllegalStateException(
+                                    "Failed to remove virtual input device with token: "
+                                            + deviceToken);
+                        }
                     }
+                });
+                if (ownerCleanup != null) {
+                    cleanupStack.add(ownerCleanup);
                 }
-            });
+            }
 
             return device;
         } catch (Exception e) {
