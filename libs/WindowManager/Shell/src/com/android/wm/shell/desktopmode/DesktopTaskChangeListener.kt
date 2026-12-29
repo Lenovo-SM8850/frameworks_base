@@ -333,7 +333,7 @@ class DesktopTaskChangeListener(
                 isVisible = false,
                 taskInfo.configuration.windowConfiguration.bounds,
             )
-        } else {
+        } else if (isDesktopTask) {
             addTask(desktopRepository, taskInfo)
         }
     }
