@@ -66,6 +66,7 @@ import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.anyFloat
 import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
@@ -407,6 +408,38 @@ class DragAppHandleTransitionTest : ShellTestCase() {
         )
         verify(dragCancelCallback, never()).invoke()
         verify(dragEndCallback).invoke()
+    }
+
+    @Test
+    fun finishDragToDesktop_externalDisplay_entersDesk() {
+        val task = createTask()
+        startDrag(task)
+        task.displayId = SECONDARY_DISPLAY
+        var entered: IBinder? = null
+        whenever(desktopTasksController.prepareDragToDesk(eq(task), any()))
+            .thenReturn({ transition: IBinder -> entered = transition })
+
+        mDragAppHandleTransition.finishDragToDesktop(task)
+
+        val endTransition = testMixpatcher.wmStartedTransitions.last()
+        assertEquals(TRANSIT_DESKTOP_MODE_END_DRAG_TO_DESKTOP, endTransition.type)
+        assertEquals(endTransition.token, entered)
+        verify(desktopTasksController, never()).prepareDragToFloating(any(), any(), anyOrNull())
+    }
+
+    @Test
+    fun finishDragToDesktop_externalDisplayWithoutDesk_cancels() {
+        val task = createTask()
+        startDrag(task)
+        task.displayId = SECONDARY_DISPLAY
+
+        mDragAppHandleTransition.finishDragToDesktop(task)
+
+        assertEquals(
+            TRANSIT_DESKTOP_MODE_CANCEL_DRAG_TO_DESKTOP,
+            testMixpatcher.wmStartedTransitions.last().type,
+        )
+        verify(desktopTasksController, never()).prepareDragToFloating(any(), any(), anyOrNull())
     }
 
     @Test

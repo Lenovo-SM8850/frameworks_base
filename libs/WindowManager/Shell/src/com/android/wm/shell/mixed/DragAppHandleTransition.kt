@@ -316,6 +316,11 @@ constructor(
         }
         latencyTracker.onActionStart(LatencyTracker.ACTION_DESKTOP_MODE_ENTER_APP_HANDLE_DRAG)
         requestEnd { _ ->
+            // Floating windows exist on the default display only.
+            if (taskInfo.displayId != Display.DEFAULT_DISPLAY) {
+                finishDragToDesk(taskInfo)
+                return@requestEnd
+            }
             val wct = WindowContainerTransaction()
             val miniPrepared = miniCorner != null &&
                 desktopTasksController.prepareDragToMini(taskInfo, wct, miniCorner)
@@ -338,6 +343,27 @@ constructor(
                 LatencyTracker.ACTION_DESKTOP_MODE_ENTER_APP_HANDLE_DRAG,
             )
         }
+    }
+
+    private fun finishDragToDesk(taskInfo: ActivityManager.RunningTaskInfo) {
+        val wct = WindowContainerTransaction()
+        val runOnTransitStart = desktopTasksController.prepareDragToDesk(taskInfo, wct)
+        if (runOnTransitStart == null) {
+            latencyTracker.onActionCancel(LatencyTracker.ACTION_DESKTOP_MODE_ENTER_APP_HANDLE_DRAG)
+            cancelDrag()
+            return
+        }
+        val transition =
+            transitions.startMixpatcherTransition(
+                DesktopModeTransitionTypes.TRANSIT_DESKTOP_MODE_END_DRAG_TO_DESKTOP,
+                wct,
+                null, /* interest */
+            )
+        desktopTransitionPlanner.trackLatency(
+            transition,
+            LatencyTracker.ACTION_DESKTOP_MODE_ENTER_APP_HANDLE_DRAG,
+        )
+        runOnTransitStart(transition)
     }
 
     /** Finish the ongoing drag operation into fullscreen. */

@@ -2816,6 +2816,11 @@ class DesktopTasksController(
         visibleBounds: Rect?,
         miniCorner: FloatingMiniState.Corner?,
     ) {
+        // Floating windows exist on the default display only.
+        if (taskInfo.displayId != DEFAULT_DISPLAY) {
+            finalizeDragToDesk(taskInfo)
+            return
+        }
         val wct = WindowContainerTransaction()
         if (miniCorner != null && !dragToDesktopTransitionHandler.canFinishDragToDesktop) {
             dragToDesktopTransitionHandler.finishDragToDesktopTransition(wct)
@@ -2829,6 +2834,56 @@ class DesktopTasksController(
         val transition = dragToDesktopTransitionHandler.finishDragToDesktopTransition(wct)
         if (transition != null) endSessionForFloating(taskInfo)
         if (miniCorner != null) onMiniEntryStarted(taskInfo, miniCorner, miniPrepared, transition)
+    }
+
+    private fun finalizeDragToDesk(taskInfo: RunningTaskInfo) {
+        val wct = WindowContainerTransaction()
+        val runOnTransitStart = prepareDragToDesk(taskInfo, wct)
+        if (runOnTransitStart == null) {
+            latencyTracker.onActionCancel(LatencyTracker.ACTION_DESKTOP_MODE_ENTER_APP_HANDLE_DRAG)
+            // Not cancelDragToDesktop(), which would end the split of a split task.
+            dragToDesktopTransitionHandler.cancelDragToDesktopTransition(
+                DragToDesktopTransitionHandler.CancelState.STANDARD_CANCEL
+            )
+            return
+        }
+        val transition = dragToDesktopTransitionHandler.finishDragToDesktopTransition(wct)
+        if (transition == null) {
+            latencyTracker.onActionCancel(LatencyTracker.ACTION_DESKTOP_MODE_ENTER_APP_HANDLE_DRAG)
+            return
+        }
+        // Replaced by |IDesktopTaskListener#onActiveDeskChanged|.
+        if (!desktopState.enableMultipleDesktops) {
+            desktopRemoteListener.onEnterDesktopModeTransitionStarted(
+                DRAG_TO_DESKTOP_FINISH_ANIM_DURATION_MS.toInt()
+            )
+        }
+        runOnTransitStart(transition)
+    }
+
+    /**
+     * Adds the desk entry of a task dragged by its handle on an external display to [wct]. Returns
+     * the callback for the started transition, or null when the display cannot take the task.
+     */
+    fun prepareDragToDesk(
+        taskInfo: RunningTaskInfo,
+        wct: WindowContainerTransaction,
+    ): ((IBinder) -> Unit)? {
+        val displayId = taskInfo.displayId
+        if (
+            displayController.getDisplayLayout(displayId) == null ||
+                !desktopState.isDesktopModeSupportedOnDisplay(displayId)
+        ) {
+            return null
+        }
+        val deskId = getOrCreateDefaultDeskId(displayId, taskInfo.userId) ?: return null
+        exitSplitIfApplicable(wct, taskInfo)
+        return moveRunningTaskToDeskAndActivate(
+            task = taskInfo,
+            deskId = deskId,
+            wct = wct,
+            transitionSource = DesktopModeTransitionSource.TASK_DRAG,
+        )
     }
 
     fun prepareDragToMini(
@@ -8582,6 +8637,7 @@ class DesktopTasksController(
             val controller = pinnedLayerController.getOrNull()
             if (
                 controller != null &&
+                    taskInfo.displayId == DEFAULT_DISPLAY &&
                     (dragStartState == DragStartState.FROM_FULLSCREEN ||
                         dragStartState == DragStartState.FROM_SPLIT)
             ) {

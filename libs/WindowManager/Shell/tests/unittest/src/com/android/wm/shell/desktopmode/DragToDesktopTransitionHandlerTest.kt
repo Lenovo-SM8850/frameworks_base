@@ -200,6 +200,23 @@ class DragToDesktopTransitionHandlerTest : ShellTestCase() {
     }
 
     @Test
+    fun startDragToDesktop_splitTaskCancelledBeforeReady_startCancelTransition() {
+        val stage = createSplitStageChange()
+        performEarlyCancel(
+            springHandler,
+            DragToDesktopTransitionHandler.CancelState.STANDARD_CANCEL,
+            task = createSplitTask(),
+            splitStageChange = stage,
+        )
+        verify(transitions)
+            .startTransition(
+                eq(TRANSIT_DESKTOP_MODE_CANCEL_DRAG_TO_DESKTOP),
+                any(),
+                eq(springHandler),
+            )
+    }
+
+    @Test
     fun startDragToDesktop_cancelledBeforeReady_verifySplitLeftCancel() {
         performEarlyCancel(
             springHandler,
@@ -1429,8 +1446,9 @@ class DragToDesktopTransitionHandlerTest : ShellTestCase() {
     private fun performEarlyCancel(
         handler: DragToDesktopTransitionHandler,
         cancelState: DragToDesktopTransitionHandler.CancelState,
+        task: RunningTaskInfo = createTask(),
+        splitStageChange: TransitionInfo.Change? = null,
     ) {
-        val task = createTask()
         // Simulate transition is started and is ready to animate.
         val transition = startDragToDesktopTransition(handler, task, dragAnimator)
 
@@ -1442,6 +1460,7 @@ class DragToDesktopTransitionHandlerTest : ShellTestCase() {
                 createTransitionInfo(
                     type = TRANSIT_DESKTOP_MODE_START_DRAG_TO_DESKTOP,
                     draggedTask = task,
+                    splitStageChange = splitStageChange,
                 ),
             startTransaction = mock(),
             finishTransaction = mock(),

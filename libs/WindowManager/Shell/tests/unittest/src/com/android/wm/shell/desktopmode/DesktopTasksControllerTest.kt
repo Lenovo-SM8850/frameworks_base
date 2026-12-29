@@ -8525,6 +8525,95 @@ class DesktopTasksControllerTest : ShellTestCase() {
     }
 
     @Test
+    fun dragHandle_externalFullscreen_entersDeskOfThatDisplay() {
+        val transition = setUpExternalHandleDrag(deskId = 2)
+        val task = setUpFullscreenTask(displayId = SECOND_DISPLAY)
+
+        dropHandleOnDesktopZone(task)
+
+        verifyDeskEntry(transition, deskId = 2, task = task)
+        verify(splitScreenController, never()).prepareExitSplitScreen(any(), anyInt(), anyInt())
+    }
+
+    @Test
+    fun dragHandle_externalSplit_exitsSplitAndEntersDesk() {
+        val transition = setUpExternalHandleDrag(deskId = 2)
+        val task = setUpSplitScreenTask(displayId = SECOND_DISPLAY)
+
+        dropHandleOnDesktopZone(task)
+
+        verifyDeskEntry(transition, deskId = 2, task = task)
+        verify(splitScreenController)
+            .prepareExitSplitScreen(
+                any(),
+                anyInt(),
+                eq(SplitScreenController.EXIT_REASON_DESKTOP_MODE),
+            )
+    }
+
+    @Test
+    fun dragHandle_externalDisplayRemoved_cancels() {
+        setUpExternalHandleDrag(deskId = 2)
+        val task = setUpFullscreenTask(displayId = SECOND_DISPLAY)
+        whenever(displayController.getDisplayLayout(SECOND_DISPLAY)).thenReturn(null)
+
+        dropHandleOnDesktopZone(task)
+
+        verify(dragToDesktopTransitionHandler)
+            .cancelDragToDesktopTransition(
+                DragToDesktopTransitionHandler.CancelState.STANDARD_CANCEL
+            )
+        verify(dragToDesktopTransitionHandler, never()).finishDragToDesktopTransition(any())
+        verify(desksTransitionsObserver, never()).addPendingTransition(any())
+    }
+
+    @Test
+    fun dragHandle_externalMissingDesk_cancelsWithoutLeavingSplit() {
+        setUpExternalHandleDrag(deskId = null)
+        whenever(desksOrganizer.createDeskImmediate(eq(SECOND_DISPLAY), anyInt())).thenReturn(null)
+        val task = setUpSplitScreenTask(displayId = SECOND_DISPLAY)
+
+        dropHandleOnDesktopZone(task)
+
+        verify(dragToDesktopTransitionHandler)
+            .cancelDragToDesktopTransition(
+                DragToDesktopTransitionHandler.CancelState.STANDARD_CANCEL
+            )
+        verify(splitScreenController, never()).prepareExitSplitScreen(any(), anyInt(), anyInt())
+        verify(desksTransitionsObserver, never()).addPendingTransition(any())
+    }
+
+    private fun setUpExternalHandleDrag(deskId: Int?): IBinder {
+        desktopState.overrideDesktopModeSupportPerDisplay[SECOND_DISPLAY] = true
+        deskId?.let { taskRepository.addDesk(SECOND_DISPLAY, it) }
+        val transition = Binder()
+        whenever(dragToDesktopTransitionHandler.finishDragToDesktopTransition(any()))
+            .thenReturn(transition)
+        return transition
+    }
+
+    private fun dropHandleOnDesktopZone(task: RunningTaskInfo) {
+        val spyController = spy(controller)
+        whenever(spyController.getVisualIndicator()).thenReturn(desktopModeVisualIndicator)
+        whenever(desktopModeVisualIndicator.updateIndicatorType(anyOrNull(), eq(false)))
+            .thenReturn(DesktopModeVisualIndicator.IndicatorType.TO_DESKTOP_INDICATOR)
+
+        spyController.onDragPositioningEndThroughStatusBar(PointF(200f, 200f), task, mockSurface)
+    }
+
+    private fun verifyDeskEntry(transition: IBinder, deskId: Int, task: RunningTaskInfo) {
+        verify(desksTransitionsObserver)
+            .addPendingTransition(
+                argThat {
+                    this is DeskTransition.ActivateDeskWithTask &&
+                        this.token == transition &&
+                        this.deskId == deskId &&
+                        this.enterTaskId == task.taskId
+                }
+            )
+    }
+
+    @Test
     fun onDesktopDragMove_callVisualIndicatorUpdateScheduler() {
         val task = setUpFreeformTask()
         val spyController = spy(controller)

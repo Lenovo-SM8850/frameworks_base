@@ -597,12 +597,9 @@ sealed class DragToDesktopTransitionHandler(
                 // Do not do this in the cancel-early case though, since in that case nothing should
                 // happen on screen so the layering will remain the same as if no transition
                 // occurred.
-                if (
-                    change.taskInfo?.taskId == state.draggedTaskId &&
-                        state.cancelState != CancelState.STANDARD_CANCEL
-                ) {
-                    // We need access to the dragged task's change in both non-cancel and split
-                    // cancel cases.
+                if (change.taskInfo?.taskId == state.draggedTaskId) {
+                    // We need access to the dragged task's change in both non-cancel and cancel
+                    // cases.
                     state.draggedTaskChange = change
                 }
                 if (
