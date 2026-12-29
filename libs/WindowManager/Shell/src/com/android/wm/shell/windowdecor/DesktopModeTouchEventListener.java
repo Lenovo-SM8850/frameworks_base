@@ -930,9 +930,11 @@ public class DesktopModeTouchEventListener
                 }
                 final int dragPointerIdx = e.findPointerIndex(mDragPointerId);
 
-                final boolean inDesktopModeDisplay = mShellDesktopState
-                        .isEligibleWindowDropTarget(e.getDisplayId(), taskInfo.taskId);
-                // Floating windows move on their own display without a desktop session.
+                // Floating windows move on their own display without a desktop session, so they
+                // skip the eligibility query and its binder calls.
+                final boolean inDesktopModeDisplay = !taskInfo.isFloatingWindow
+                        && mShellDesktopState.isEligibleWindowDropTarget(
+                                e.getDisplayId(), taskInfo.taskId);
                 final boolean canMoveOnDisplay = taskInfo.isFloatingWindow
                         ? e.getDisplayId() == taskInfo.displayId : inDesktopModeDisplay;
                 // TODO: b/418651425 - Use a more specific pointer icon when available.

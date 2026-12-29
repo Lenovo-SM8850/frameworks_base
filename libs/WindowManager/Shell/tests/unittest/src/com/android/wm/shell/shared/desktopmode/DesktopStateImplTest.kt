@@ -17,6 +17,7 @@
 package com.android.wm.shell.shared.desktopmode
 
 import android.app.ActivityTaskManager
+import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.os.SystemProperties
 import android.platform.test.annotations.DisableFlags
@@ -43,6 +44,7 @@ import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.Mockito.verify
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
@@ -56,6 +58,7 @@ class DesktopStateImplTest : ShellTestCase() {
     private lateinit var mockitoSession: StaticMockitoSession
     private val displayManager: DisplayManager = mock()
     private val windowManager: WindowManager = mock()
+    private val windowManagerService: IWindowManager = mock()
     private val defaultDisplay: Display = mock()
     private val extendedDisplay: Display = mock()
 
@@ -84,6 +87,9 @@ class DesktopStateImplTest : ShellTestCase() {
 
         whenever(displayManager.displays).thenReturn(arrayOf(defaultDisplay, extendedDisplay))
         whenever(displayManager.getDisplay(Display.DEFAULT_DISPLAY)).thenReturn(defaultDisplay)
+        whenever(WindowManagerGlobal.getWindowManagerService()).thenReturn(windowManagerService)
+        // 711dp smallest width.
+        setInitialDisplayMetrics(widthPx = 1600, heightPx = 2560, densityDpi = 360)
         setEnforceDeviceRestriction(true)
         setEnterDesktopByDefaultOnFreeformDisplay(false)
 
@@ -434,10 +440,82 @@ class DesktopStateImplTest : ShellTestCase() {
     }
 
     @EnableFlags(Flags.FLAG_ENABLE_DESKTOP_WINDOWING_MODE)
+    @Test
+    fun isDesktopModeSupportedOnDisplay_internal360dp_returnsFalse() {
+        setInitialDisplayMetrics(widthPx = 1080, heightPx = 2400, densityDpi = 480)
+
+        assertThat(isDefaultDisplaySupported()).isFalse()
+    }
+
+    @EnableFlags(Flags.FLAG_ENABLE_DESKTOP_WINDOWING_MODE)
+    @Test
+    fun isDesktopModeSupportedOnDisplay_internal599dp_returnsFalse() {
+        setInitialDisplayMetrics(widthPx = 2000, heightPx = 1198, densityDpi = 320)
+
+        assertThat(isDefaultDisplaySupported()).isFalse()
+    }
+
+    @EnableFlags(Flags.FLAG_ENABLE_DESKTOP_WINDOWING_MODE)
+    @Test
+    fun isDesktopModeSupportedOnDisplay_internal600dp_returnsTrue() {
+        setInitialDisplayMetrics(widthPx = 2000, heightPx = 1200, densityDpi = 320)
+
+        assertThat(isDefaultDisplaySupported()).isTrue()
+    }
+
+    @EnableFlags(Flags.FLAG_ENABLE_DESKTOP_WINDOWING_MODE)
+    @Test
+    fun isDesktopModeSupportedOnDisplay_internal711dp_returnsTrue() {
+        assertThat(isDefaultDisplaySupported()).isTrue()
+    }
+
+    @EnableFlags(Flags.FLAG_ENABLE_DESKTOP_WINDOWING_MODE)
+    @Test
+    fun isDesktopModeSupportedOnDisplay_692dpWithLargerDisplaySize_returnsTrue() {
+        setInitialDisplayMetrics(widthPx = 1600, heightPx = 2560, densityDpi = 370)
+        // The current size, one display size step up.
+        whenever(defaultDisplay.minSizeDimensionDp).thenReturn(595f)
+
+        assertThat(isDefaultDisplaySupported()).isTrue()
+    }
+
+    @EnableFlags(
+        Flags.FLAG_ENABLE_DESKTOP_WINDOWING_MODE,
+        FLAG_ENABLE_DISPLAY_CONTENT_MODE_MANAGEMENT,
+    )
+    @Test
+    fun isDesktopModeSupportedOnDisplay_externalDisplayOnPhone_returnsTrue() {
+        setInitialDisplayMetrics(widthPx = 1080, heightPx = 2400, densityDpi = 480)
+        setDeviceEligibleForDesktopMode(true)
+        setCanInternalDisplayHostDesktops(true)
+        whenever(windowManager.isEligibleForDesktopMode(extendedDisplay.displayId)).thenReturn(true)
+        val desktopState = DesktopStateImpl(context)
+
+        assertThat(desktopState.canEnterDesktopMode).isTrue()
+        assertThat(desktopState.isDesktopModeSupportedOnDisplay(defaultDisplay)).isFalse()
+        assertThat(desktopState.isDesktopModeSupportedOnDisplay(extendedDisplay)).isTrue()
+    }
+
+    @EnableFlags(Flags.FLAG_ENABLE_DESKTOP_WINDOWING_MODE)
+    @Test
+    fun isFloatingWindowSupportedOnDisplay_internal360dp_returnsTrueWithoutDesktop() {
+        setFloatingWindowsSupported(true)
+        setInitialDisplayMetrics(widthPx = 1080, heightPx = 2400, densityDpi = 480)
+        setDeviceEligibleForDesktopMode(true)
+        setCanInternalDisplayHostDesktops(true)
+        val desktopState = DesktopStateImpl(context)
+
+        assertThat(desktopState.isFloatingWindowSupportedOnDisplay(Display.DEFAULT_DISPLAY))
+            .isTrue()
+        assertThat(desktopState.isDesktopModeSupportedOnDisplay(defaultDisplay)).isFalse()
+    }
+
+    @EnableFlags(Flags.FLAG_ENABLE_DESKTOP_WINDOWING_MODE)
     @DisableFlags(Flags.FLAG_ENABLE_DESKTOP_MODE_THROUGH_DEV_OPTION)
     @Test
     fun isFloatingWindowSupportedOnDisplay_noDesktopSupport_returnsTrue() {
         setFloatingWindowsSupported(true)
+        setInitialDisplayMetrics(widthPx = 1080, heightPx = 2400, densityDpi = 480)
         val desktopState = DesktopStateImpl(context)
 
         assertThat(desktopState.canEnterDesktopMode).isFalse()
@@ -474,6 +552,20 @@ class DesktopStateImplTest : ShellTestCase() {
 
     private fun setFloatingWindowsSupported(supported: Boolean) {
         whenever(ActivityTaskManager.supportsFloatingWindows(any())).thenReturn(supported)
+    }
+
+    private fun isDefaultDisplaySupported(): Boolean {
+        setDeviceEligibleForDesktopMode(true)
+        setCanInternalDisplayHostDesktops(true)
+        return DesktopStateImpl(context).isDesktopModeSupportedOnDisplay(defaultDisplay)
+    }
+
+    private fun setInitialDisplayMetrics(widthPx: Int, heightPx: Int, densityDpi: Int) {
+        doAnswer { it.getArgument<Point>(1).set(widthPx, heightPx) }
+            .whenever(windowManagerService)
+            .getInitialDisplaySize(eq(Display.DEFAULT_DISPLAY), any())
+        whenever(windowManagerService.getInitialDisplayDensity(Display.DEFAULT_DISPLAY))
+            .thenReturn(densityDpi)
     }
 
     private fun enableEnforceDeviceRestriction() {

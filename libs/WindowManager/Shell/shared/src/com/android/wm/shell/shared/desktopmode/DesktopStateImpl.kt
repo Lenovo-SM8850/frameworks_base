@@ -19,11 +19,15 @@ package com.android.wm.shell.shared.desktopmode
 import android.app.ActivityTaskManager
 import android.content.Context
 import android.content.pm.PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT
+import android.graphics.Point
 import android.hardware.display.DisplayManager
+import android.os.RemoteException
 import android.os.SystemProperties
 import android.provider.Settings
+import android.util.DisplayMetrics
 import android.view.Display
 import android.view.WindowManager
+import android.view.WindowManagerGlobal
 import android.window.DesktopExperienceFlags
 import android.window.DesktopModeFlags
 import com.android.internal.R
@@ -31,6 +35,7 @@ import com.android.internal.annotations.VisibleForTesting
 import com.android.window.flags.Flags
 import com.android.wm.shell.Flags.enableAppHandleOnFoldable
 import com.android.wm.shell.shared.bubbles.BubbleFlagHelper
+import kotlin.math.min
 
 @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
 class DesktopStateImpl(context: Context) : DesktopState {
@@ -107,9 +112,28 @@ class DesktopStateImpl(context: Context) : DesktopState {
     override fun isDesktopModeSupportedOnDisplay(display: Display): Boolean {
         if (!canEnterDesktopMode) return false
         if (!enforceDeviceRestrictions) return true
-        if (display.type == Display.TYPE_INTERNAL) return canInternalDisplayHostDesktops
+        if (display.type == Display.TYPE_INTERNAL) {
+            return canInternalDisplayHostDesktops && isLargeAtDefaultDensity(display.displayId)
+        }
         if (!DesktopExperienceFlags.ENABLE_DISPLAY_CONTENT_MODE_MANAGEMENT.isTrue) return false
         return windowManager?.isEligibleForDesktopMode(display.displayId) ?: false
+    }
+
+    // Same rule as DesktopModeHelper. The initial values ignore the display size setting.
+    private fun isLargeAtDefaultDensity(displayId: Int): Boolean {
+        val windowManagerService = checkNotNull(WindowManagerGlobal.getWindowManagerService())
+        val size = Point()
+        val densityDpi =
+            try {
+                windowManagerService.getInitialDisplaySize(displayId, size)
+                windowManagerService.getInitialDisplayDensity(displayId)
+            } catch (e: RemoteException) {
+                throw e.rethrowFromSystemServer()
+            }
+        // The density is -1 for a display that is gone.
+        return densityDpi > 0 &&
+            min(size.x, size.y) * DisplayMetrics.DENSITY_DEFAULT >=
+                WindowManager.LARGE_SCREEN_SMALLEST_SCREEN_WIDTH_DP * densityDpi
     }
 
     private val supportsFloatingWindows = ActivityTaskManager.supportsFloatingWindows(context)

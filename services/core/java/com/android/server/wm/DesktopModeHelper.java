@@ -18,11 +18,17 @@ package com.android.server.wm;
 
 import android.annotation.NonNull;
 import android.content.Context;
+import android.hardware.display.DisplayManagerInternal;
 import android.os.SystemProperties;
+import android.util.DisplayMetrics;
+import android.view.Display;
+import android.view.DisplayInfo;
+import android.view.WindowManager;
 import android.window.DesktopModeFlags;
 
 import com.android.internal.R;
 import com.android.internal.annotations.VisibleForTesting;
+import com.android.server.LocalServices;
 import com.android.window.flags.Flags;
 
 /**
@@ -72,7 +78,23 @@ public final class DesktopModeHelper {
      * Return {@code true} if the current device can hosts desktop sessions on its internal display.
      */
     public static boolean canInternalDisplayHostDesktops(@NonNull Context context) {
-        return context.getResources().getBoolean(R.bool.config_canInternalDisplayHostDesktops);
+        return canInternalDisplayHostDesktops(context, Display.DEFAULT_DISPLAY);
+    }
+
+    /** Same as above for the internal display {@code displayId}. */
+    static boolean canInternalDisplayHostDesktops(@NonNull Context context, int displayId) {
+        return context.getResources().getBoolean(R.bool.config_canInternalDisplayHostDesktops)
+                && isLargeAtDefaultDensity(displayId);
+    }
+
+    // Same rule as DesktopStateImpl. The non-override info ignores the display size setting.
+    private static boolean isLargeAtDefaultDensity(int displayId) {
+        final DisplayInfo info = new DisplayInfo();
+        LocalServices.getService(DisplayManagerInternal.class)
+                .getNonOverrideDisplayInfo(displayId, info);
+        return info.logicalDensityDpi > 0
+                && Math.min(info.logicalWidth, info.logicalHeight) * DisplayMetrics.DENSITY_DEFAULT
+                >= WindowManager.LARGE_SCREEN_SMALLEST_SCREEN_WIDTH_DP * info.logicalDensityDpi;
     }
 
     /**

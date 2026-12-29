@@ -616,6 +616,66 @@ class DesktopModeTouchEventListenerTest : ShellTestCase() {
     }
 
     @Test
+    fun floatingDrag_neverQueriesDesktopEligibility() {
+        val drag = dragAndRelease(floating = true, releaseDisplayId = DEFAULT_DISPLAY)
+
+        org.mockito.kotlin.verify(drag.shellDesktopState, org.mockito.kotlin.never())
+            .isEligibleWindowDropTarget(any(), any())
+    }
+
+    private class ReleasedDrag(
+        val task: ActivityManager.RunningTaskInfo,
+        val positioner: DragPositioningCallback,
+        val releaseHandled: Boolean,
+        val shellDesktopState: com.android.wm.shell.desktopmode.ShellDesktopState,
+    )
+
+    /** DOWN on the default display, MOVE on [moveDisplayId], then UP on [releaseDisplayId]. */
+    private fun dragAndRelease(floating: Boolean, releaseDisplayId: Int,
+        moveDisplayId: Int = DEFAULT_DISPLAY): ReleasedDrag {
+        val task = createAppHeaderTask(TASK_BOUNDS).apply {
+            isFloatingWindow = floating
+            displayId = DEFAULT_DISPLAY
+        }
+        val surface = mock<android.view.SurfaceControl>()
+        val decor = mock<WindowDecorationWrapper>()
+        whenever(decor.taskInfo).thenReturn(task)
+        whenever(decor.isAppHeader).thenReturn(true)
+        whenever(decor.taskSurface).thenReturn(surface)
+        whenever(decor.getValidDragArea(any())).thenReturn(Rect())
+        val moved = Rect(TASK_BOUNDS).apply { offset(250, 150) }
+        val positioner = mock<DragPositioningCallback>()
+        whenever(positioner.onDragPositioningStart(any(), any(), any(), any(), any()))
+            .thenReturn(Rect(TASK_BOUNDS))
+        whenever(positioner.onDragPositioningMove(any(), any(), any()))
+            .thenReturn(DragPositioningCallback.OnDragPositioningResult(moved))
+        whenever(positioner.onDragPositioningEnd(any(), any(), any())).thenReturn(moved)
+        val repository = mock<DesktopRepository>()
+        val repositories = mock<DesktopUserRepositories>()
+        whenever(repositories.getProfile(any())).thenReturn(repository)
+        val shellDesktopState = mock<com.android.wm.shell.desktopmode.ShellDesktopState>()
+        whenever(shellDesktopState.isEligibleWindowDropTarget(any(), any())).thenReturn(true)
+        val listener = DesktopModeTouchEventListener(mContext, task, positioner, { decor },
+            mockDesktopTasksController, mockTaskOperations, mock(), mockWindowDecorationActions,
+            repositories, mockWindowDecorationExclusionTracker, mock(), mock(), shellDesktopState,
+            mock(), { mock() }, null, mock(), mockPinnedLayerController)
+        val view = mock<android.view.View>()
+        whenever(view.id).thenReturn(
+            if (floating) R.id.caption_handle else R.id.desktop_mode_caption)
+        fun dispatch(action: Int, time: Long, x: Float, y: Float, displayId: Int): Boolean {
+            val event = MotionEvent.obtain(0, time, action, x, y, 0).apply {
+                source = InputDevice.SOURCE_MOUSE
+                setDisplayId(displayId)
+            }
+            return listener.handleMotionEvent(view, event).also { event.recycle() }
+        }
+        dispatch(MotionEvent.ACTION_DOWN, 0, 400f, 200f, DEFAULT_DISPLAY)
+        dispatch(MotionEvent.ACTION_MOVE, 200, 650f, 350f, moveDisplayId)
+        val handled = dispatch(MotionEvent.ACTION_UP, 400, 650f, 350f, releaseDisplayId)
+        return ReleasedDrag(task, positioner, handled, shellDesktopState)
+    }
+
+    @Test
     fun floatingUpAndCancelAfterDragDisabled_cancelPositionerWithoutCommit() {
         for (action in listOf(MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL)) {
             val task = createAppHeaderTask(TASK_BOUNDS).apply { isFloatingWindow = true }

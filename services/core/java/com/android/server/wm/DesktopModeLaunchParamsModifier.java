@@ -494,7 +494,8 @@ class DesktopModeLaunchParamsModifier extends DefaultLaunchParamsModifier {
     boolean isDesktopModeSupportedOnDisplay(@NonNull DisplayContent display) {
         if (!DesktopModeHelper.shouldEnforceDeviceRestrictions()) return true;
         if (display.getDisplayInfo().type == Display.TYPE_INTERNAL) {
-            return DesktopModeHelper.canInternalDisplayHostDesktops(mContext);
+            return DesktopModeHelper.canInternalDisplayHostDesktops(mContext,
+                    display.getDisplayId());
         }
         return display.isEligibleForDesktopMode();
     }

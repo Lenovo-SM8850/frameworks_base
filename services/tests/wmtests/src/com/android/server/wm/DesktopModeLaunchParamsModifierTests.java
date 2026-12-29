@@ -89,6 +89,7 @@ import android.platform.test.annotations.EnableFlags;
 import android.platform.test.annotations.Presubmit;
 import android.provider.Settings;
 import android.util.Size;
+import android.view.Display;
 import android.view.Gravity;
 import android.window.TransitionRequestInfo;
 
@@ -3205,6 +3206,19 @@ public class DesktopModeLaunchParamsModifierTests extends
         display.getDefaultTaskDisplayArea().setWindowingMode(windowingMode);
 
         return display;
+    }
+
+    @Test
+    public void testInternalDisplaySupport_usesTargetDisplay() {
+        doReturn(true).when(DesktopModeHelper::shouldEnforceDeviceRestrictions);
+        final DisplayContent display = createNewDisplay();
+        display.getDisplayInfo().type = Display.TYPE_INTERNAL;
+        doReturn(true).when(() -> DesktopModeHelper.canInternalDisplayHostDesktops(
+                any(), eq(Display.DEFAULT_DISPLAY)));
+        doReturn(false).when(() -> DesktopModeHelper.canInternalDisplayHostDesktops(
+                any(), eq(display.getDisplayId())));
+
+        assertFalse(mTarget.isDesktopModeSupportedOnDisplay(display));
     }
 
     private Task setUpActiveDeskRootTask(DisplayContent display) {
