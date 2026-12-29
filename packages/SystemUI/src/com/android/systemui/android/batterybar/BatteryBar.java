@@ -308,8 +308,9 @@ public class BatteryBar extends RelativeLayout implements Animatable, TunerServi
             mChargerLayout.setTranslationY(
                     MathUtils.lerp(getHeight(), mBatteryBarLayout.getHeight(), fraction));
         } else {
-            mChargerLayout.setTranslationX(
-                    MathUtils.lerp(getWidth(), mBatteryBarLayout.getWidth(), fraction));
+            // In right-to-left layouts the bar and the charger start at the right edge.
+            float distance = MathUtils.lerp(getWidth(), mBatteryBarLayout.getWidth(), fraction);
+            mChargerLayout.setTranslationX(isLayoutRtl() ? -distance : distance);
             mChargerLayout.setTranslationY(getTop());
         }
     }
