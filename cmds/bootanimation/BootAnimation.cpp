@@ -1959,10 +1959,11 @@ bool BootAnimation::playAnimation(const Animation& animation) {
                                 static_cast<float>(frame.trimHeight));
                     // A zip is authored for one aspect ratio but may run on any display.
                     // Fit its canvas inside the display at a uniform scale instead of
-                    // stretching it to the display's aspect ratio.
+                    // stretching it to the display's aspect ratio, and never enlarge it.
                     const float scale =
-                            fminf(static_cast<float>(display.width) / animation.width,
-                                  static_cast<float>(display.height) / animation.height);
+                            fminf(1.0f,
+                                  fminf(static_cast<float>(display.width) / animation.width,
+                                        static_cast<float>(display.height) / animation.height));
                     const float halfWidth = animation.width * scale / display.width;
                     const float halfHeight = animation.height * scale / display.height;
                     const GLfloat animationQuadPositions[] = {
