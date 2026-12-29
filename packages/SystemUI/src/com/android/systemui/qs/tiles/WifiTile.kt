@@ -116,7 +116,7 @@ constructor(
     override fun getLongClickIntent(): Intent = userActionInteractor.longClickIntent
 
     override fun handleUpdateState(state: QSTile.State?, arg: Any?) {
-        val model = arg as? WifiTileModel ?: return
+        val model = arg as? WifiTileModel ?: lastModel ?: return
         lastModel = model
         tileState = tileMapper.map(config, model)
 
