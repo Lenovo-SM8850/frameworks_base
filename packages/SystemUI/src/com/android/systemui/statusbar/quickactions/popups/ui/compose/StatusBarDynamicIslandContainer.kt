@@ -140,6 +140,9 @@ fun StatusBarDynamicIslandContainer(
                     cos &&
                         stackChips.size >= ISLAND_STACK_MIN_CARDS &&
                         stackChips.any { it.chipId == shownChip.chipId }
+            } else if (stacked && stackChips.none { it.chipId == shownChip.chipId }) {
+                // A call that rings while the stack is open is not one of its cards.
+                stacked = false
             }
             // A popup opened from the peek chip leaves the main chip where it is.
             if (peekOriginBounds == null && popupAnchorChip?.chipId != shownChip.chipId) {
