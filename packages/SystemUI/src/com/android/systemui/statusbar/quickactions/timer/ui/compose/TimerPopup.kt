@@ -3,6 +3,7 @@
 package com.android.systemui.statusbar.quickactions.timer.ui.compose
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,12 +16,14 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.systemui.common.ui.compose.Icon
+import com.android.systemui.cos.cosPress
 import com.android.systemui.statusbar.quickactions.timer.shared.model.TimerPopupModel
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.IslandAccents
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupActionChips
@@ -40,12 +43,20 @@ fun TimerPopup(
     // The card is dark in both themes, so the accent does not follow the theme.
     val accent = IslandAccents.Timer
     val onOpen = rememberPopupLaunchAction(model.onOpen)
+    val interactionSource = remember { MutableInteractionSource() }
     PopupSurface(
         shape = PopupShape,
         modifier =
             modifier
                 .widthIn(min = 300.dp, max = 360.dp)
-                .clickable(enabled = onOpen != null) { onOpen?.invoke() },
+                .cosPress(interactionSource, pressedScale = 0.97f)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    enabled = onOpen != null,
+                ) {
+                    onOpen?.invoke()
+                },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),

@@ -895,7 +895,8 @@ private fun PageDots(count: Int, index: Int, color: Color, onClick: () -> Unit) 
     val first = (index - visible / 2).coerceIn(0, count - visible)
     Row(
         modifier =
-            Modifier.clickable(onClick = onClick)
+            Modifier.clip(CircleShape)
+                .clickable(onClick = onClick)
                 .padding(horizontal = PageDotsTapPadding, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(PageDotSpacing),
         verticalAlignment = Alignment.CenterVertically,
