@@ -70,6 +70,16 @@ object FloatingWindowGeometry {
         return Presentation(shown, logicalBounds(shown, stable, fitted), fitted)
     }
 
+    /** First floating size on a display narrower than 600 dp, centered in [stable]. */
+    fun compactEntryBounds(stable: Rect): Rect {
+        val landscape = stable.width() > stable.height()
+        val width = (stable.width() * if (landscape) .5f else .85f).roundToInt()
+        val height = (stable.height() * if (landscape) .85f else .5f).roundToInt()
+        val left = stable.centerX() - width / 2
+        val top = stable.centerY() - height / 2
+        return Rect(left, top, left + width, top + height)
+    }
+
     private fun unchanged(start: Rect, logical: Rect, out: ScaledResize): ScaledResize {
         out.visible.set(start)
         out.logical.set(logical)

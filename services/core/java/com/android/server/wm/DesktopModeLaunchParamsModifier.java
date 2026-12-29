@@ -39,6 +39,7 @@ import android.graphics.Rect;
 import android.provider.Settings;
 import android.util.Slog;
 import android.view.Display;
+import android.view.WindowManager;
 
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.policy.DesktopModeCompatPolicy;
@@ -144,10 +145,17 @@ class DesktopModeLaunchParamsModifier extends DefaultLaunchParamsModifier {
                         Math.round(Math.min(stable.width(), stable.height()) * .72f));
                 final int minWidth = layout != null ? Math.max(0, layout.minWidth) : 0;
                 final int minHeight = layout != null ? Math.max(0, layout.minHeight) : 0;
-                final int width = Math.min(stable.width(),
-                        Math.max(minWidth, landscape ? longEdge : shortEdge));
-                final int height = Math.min(stable.height(),
-                        Math.max(minHeight, landscape ? shortEdge : longEdge));
+                final boolean compact = area.mDisplayContent.getConfiguration()
+                        .smallestScreenWidthDp
+                        < WindowManager.LARGE_SCREEN_SMALLEST_SCREEN_WIDTH_DP;
+                final int preferredWidth = compact
+                        ? Math.round(stable.width() * (landscape ? .50f : .85f))
+                        : landscape ? longEdge : shortEdge;
+                final int preferredHeight = compact
+                        ? Math.round(stable.height() * (landscape ? .85f : .50f))
+                        : landscape ? shortEdge : longEdge;
+                final int width = Math.min(stable.width(), Math.max(minWidth, preferredWidth));
+                final int height = Math.min(stable.height(), Math.max(minHeight, preferredHeight));
                 outParams.mBounds.set(stable.centerX() - width / 2,
                         stable.centerY() - height / 2, stable.centerX() + (width + 1) / 2,
                         stable.centerY() + (height + 1) / 2);

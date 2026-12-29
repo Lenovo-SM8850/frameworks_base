@@ -25,6 +25,7 @@ import android.util.Slog
 import android.util.SparseArray
 import android.util.TypedValue
 import android.view.Display.DEFAULT_DISPLAY
+import android.view.WindowManager
 import com.android.wm.shell.pinnedlayer.phone.FloatingWindowGeometry.displayAspect
 import android.window.TransitionRequestInfo
 import com.android.wm.shell.common.DisplayController
@@ -277,14 +278,26 @@ class PinnedLayerPresentationController(
             } else Rect(previous)
             if (bounds != null) return entryDestination(task, bounds, details, scale, landscape)
         }
-        val shortEdge = (max(details.layout.width(), details.layout.height()) * .30f).toInt()
-        val longEdge = max(shortEdge,
-            (min(details.layout.width(), details.layout.height()) * .72f).toInt())
-        val width = if (landscape) longEdge else shortEdge
-        val height = if (landscape) shortEdge else longEdge
-        val bounds = Rect(0, 0, width, height)
-        bounds.offset(stable.centerX() - width / 2, stable.centerY() - height / 2)
-        val fitted = if (hasCurrentAspect) {
+        val compact = min(details.layout.width(), details.layout.height()) <
+            WindowManager.LARGE_SCREEN_SMALLEST_SCREEN_WIDTH_DP *
+                details.context.resources.displayMetrics.density
+        val bounds = if (compact) FloatingWindowGeometry.compactEntryBounds(stable) else {
+            val shortEdge = (max(details.layout.width(), details.layout.height()) * .30f).toInt()
+            val longEdge = max(shortEdge,
+                (min(details.layout.width(), details.layout.height()) * .72f).toInt())
+            val width = if (landscape) longEdge else shortEdge
+            val height = if (landscape) shortEdge else longEdge
+            Rect(0, 0, width, height).apply {
+                offset(stable.centerX() - width / 2, stable.centerY() - height / 2)
+            }
+        }
+        // A compact entry keeps its own shape unless the app has one: a frame that does not fill
+        // the screen, or an orientation other than the display's.
+        val reshape = if (!compact) hasCurrentAspect else
+            landscape != (stable.width() > stable.height()) || hasCurrentAspect && !fromSplit &&
+                !current.isEmpty &&
+                (current.width() < stable.width() || current.height() < stable.height())
+        val fitted = if (reshape) {
             FloatingWindowGeometry.aspectBounds(bounds, stable, aspect,
                 (minWidth(task, details) * scale).toInt(),
                 (minHeight(task, details) * scale).toInt()) ?: bounds

@@ -18,6 +18,7 @@ package com.android.wm.shell.pinnedlayer.phone
 
 import android.app.TaskInfo
 import android.app.WindowConfiguration
+import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Rect
 import android.platform.test.annotations.EnableFlags
@@ -169,7 +170,8 @@ class PinnedLayerPresentationControllerTests : ShellTestCase() {
         assertThat(recovered.edge).isEqualTo(FloatingMiniState.Edge.NONE)
         assertThat(Rect(0, 100, 1080, 1870).contains(recovered.restore.bounds)).isTrue()
         assertThat(recovered.restore.bounds.width()).isGreaterThan(recovered.bounds.width())
-        assertThat(recovered.restore.scale).isEqualTo(FloatingWindowGeometry.DEFAULT_SCALE)
+        // 540 dp wide: the compact entry shows 85% of the width, more than the default scale fits.
+        assertThat(recovered.restore.scale).isWithin(.001f).of(.85f)
     }
 
     @Test
@@ -185,6 +187,7 @@ class PinnedLayerPresentationControllerTests : ShellTestCase() {
 
     @Test
     fun getPinEntryDestinationBounds_portrait_centeredAndSizedToDisplay() {
+        displayMetrics.density = 1.8f
         val bounds = requireNotNull(
             controller.getPinEntryDestinationBounds(createTaskInfo(Rect(0, 0, 500, 600)))
         )
@@ -232,6 +235,7 @@ class PinnedLayerPresentationControllerTests : ShellTestCase() {
 
     @Test
     fun getPinEntryDestinationBounds_landscape_usesSeparateGeometry() {
+        displayMetrics.density = 1.8f
         val task = createTaskInfo(Rect(100, 200, 700, 1000))
         task.baseActivity = android.content.ComponentName("test.floating", "Main")
         task.isFloatingWindow = true
@@ -733,6 +737,7 @@ class PinnedLayerPresentationControllerTests : ShellTestCase() {
 
     @Test
     fun newEntry_stepsAwayFromVisibleWindowAtDefaultPlace() {
+        displayMetrics.density = 1.8f
         val running = mutableListOf<TaskInfo>()
         val cascading = cascadingController(running)
         val task = createTaskInfo(Rect(0, 0, 500, 600))
@@ -741,7 +746,7 @@ class PinnedLayerPresentationControllerTests : ShellTestCase() {
 
         val second = requireNotNull(cascading.getPinEntryDestinationBounds(task))
 
-        assertThat(second).isEqualTo(Rect(first).apply { offset(96, 96) })
+        assertThat(second).isEqualTo(Rect(first).apply { offset(86, 86) })
         val info = android.content.pm.ActivityInfo()
         val component = android.content.ComponentName("test.cascade", "Main")
         running.clear()
@@ -750,7 +755,7 @@ class PinnedLayerPresentationControllerTests : ShellTestCase() {
         running += visibleFloatingTask(centred.bounds, 45)
         val next = requireNotNull(cascading.calculateAppEntry(component, 0,
             Display.DEFAULT_DISPLAY, info, null, 540, 985))
-        assertThat(next.bounds).isEqualTo(Rect(centred.bounds).apply { offset(96, 96) })
+        assertThat(next.bounds).isEqualTo(Rect(centred.bounds).apply { offset(86, 86) })
     }
 
     @Test
@@ -767,19 +772,20 @@ class PinnedLayerPresentationControllerTests : ShellTestCase() {
 
     @Test
     fun newEntry_wrapsInsideStableBounds() {
+        displayMetrics.density = 1.8f
         val running = mutableListOf<TaskInfo>()
         val cascading = cascadingController(running)
         val task = createTaskInfo(Rect(0, 0, 500, 600))
         val first = requireNotNull(cascading.getPinEntryDestinationBounds(task))
         for (step in 0..2) {
             running += visibleFloatingTask(
-                Rect(first).apply { offset(step * 96, step * 96) }, 45 + step)
+                Rect(first).apply { offset(step * 86, step * 86) }, 45 + step)
         }
 
         val next = requireNotNull(cascading.getPinEntryDestinationBounds(task))
 
         assertThat(next.left).isEqualTo(0)
-        assertThat(next.top).isEqualTo(first.top + 288)
+        assertThat(next.top).isEqualTo(first.top + 258)
         assertThat(Rect(0, 100, 1080, 1870).contains(next)).isTrue()
     }
 
@@ -999,6 +1005,62 @@ class PinnedLayerPresentationControllerTests : ShellTestCase() {
         whenever(displayLayout.height()).thenReturn(height)
         doAnswer { it.getArgument<Rect>(0).set(0, 0, width, height) }
             .`when`(displayLayout).getStableBounds(any())
+    }
+
+    @Test
+    fun firstSize_followsSmallestWidth() {
+        for ((display, expected) in listOf(
+            Rect(0, 0, 320, 640) to Rect(24, 160, 296, 480),
+            Rect(0, 0, 360, 800) to Rect(27, 200, 333, 600),
+            Rect(0, 0, 412, 915) to Rect(31, 228, 381, 686),
+            Rect(0, 0, 800, 360) to Rect(200, 27, 600, 333))) {
+            setDisplay(display.width(), display.height())
+            val task = createTaskInfo(Rect(display)).apply {
+                configuration.windowConfiguration.setWindowingMode(
+                    WindowConfiguration.WINDOWING_MODE_FULLSCREEN)
+            }
+            val entry = requireNotNull(controller.calculateEntryDestination(task))
+            assertWithMessage("$display").that(entry.bounds).isEqualTo(expected)
+        }
+        setDisplay(711, 1138)
+        val wide = requireNotNull(controller.calculateEntryDestination(createTaskInfo(Rect())))
+        assertThat(wide.bounds.width()).isEqualTo(341)
+        assertThat(wide.bounds.height()).isEqualTo(511)
+    }
+
+    @Test
+    fun compactFirstSize_keepsItsShapeForAPortraitAppWithShortStableArea() {
+        setDisplay(360, 640)
+        // The 85% x 50% box of this stable area is wider than it is tall.
+        doAnswer { it.getArgument<Rect>(0).set(0, 24, 360, 592) }
+            .`when`(displayLayout).getStableBounds(any())
+        val task = createTaskInfo(Rect(0, 0, 360, 640)).apply {
+            configuration.windowConfiguration.setWindowingMode(
+                WindowConfiguration.WINDOWING_MODE_FULLSCREEN)
+            configuration.orientation = Configuration.ORIENTATION_PORTRAIT
+        }
+        val entry = requireNotNull(controller.calculateEntryDestination(task))
+        assertThat(entry.bounds).isEqualTo(Rect(27, 166, 333, 450))
+    }
+
+    @Test
+    fun compactFirstSize_keepsFixedOrientationAndAppMinimum() {
+        setDisplay(800, 360)
+        val portrait = createTaskInfo(Rect()).apply {
+            topActivityRequestedOrientation =
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        val fixed = requireNotNull(controller.calculateEntryDestination(portrait))
+        assertThat(fixed.bounds.height()).isGreaterThan(fixed.bounds.width())
+        setDisplay(360, 800)
+        val minimum = createTaskInfo(Rect()).apply {
+            minWidth = 420
+            minHeight = 100
+        }
+        val entry = requireNotNull(controller.calculateEntryDestination(minimum))
+        assertThat(entry.bounds.width())
+            .isAtLeast((420 * FloatingWindowGeometry.DEFAULT_SCALE).toInt())
+        assertThat(Rect(0, 0, 360, 800).contains(entry.bounds)).isTrue()
     }
 
     @Test

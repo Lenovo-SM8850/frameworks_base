@@ -3190,6 +3190,38 @@ public class DesktopModeLaunchParamsModifierTests extends
                 .getUserMinAspectRatioOverrideCode();
     }
 
+    @Test
+    public void testFloatingLaunch_firstSizeFollowsSmallestWidth() {
+        setupDesktopModeLaunchParamsModifier();
+        final DisplayContent display =
+                mAtm.mRootWindowContainer.getDefaultTaskDisplayArea().mDisplayContent;
+        final ActivityOptions options = ActivityOptions.makeBasic();
+        options.setLaunchFloatingWindow(true);
+        final Rect stable = new Rect();
+        display.getStableRect(stable);
+        final boolean landscape = stable.width() > stable.height();
+
+        for (int smallestWidthDp : new int[] {320, 360, 412, 711}) {
+            display.getConfiguration().smallestScreenWidthDp = smallestWidthDp;
+            mResult.reset();
+
+            assertEquals(RESULT_DONE,
+                    new CalculateRequestBuilder().setTask(null).setOptions(options).calculate());
+
+            final int shortEdge = Math.round(Math.max(stable.width(), stable.height()) * .30f);
+            final int longEdge = Math.max(shortEdge,
+                    Math.round(Math.min(stable.width(), stable.height()) * .72f));
+            final int width = smallestWidthDp < 600
+                    ? Math.round(stable.width() * (landscape ? .50f : .85f))
+                    : Math.min(stable.width(), landscape ? longEdge : shortEdge);
+            final int height = smallestWidthDp < 600
+                    ? Math.round(stable.height() * (landscape ? .85f : .50f))
+                    : Math.min(stable.height(), landscape ? shortEdge : longEdge);
+            assertEquals(width, mResult.mBounds.width());
+            assertEquals(height, mResult.mBounds.height());
+        }
+    }
+
     private TestDisplayContent createDisplayContent(@Configuration.Orientation int orientation,
             @NonNull Rect displayBounds) {
         return createDisplayContent(orientation, displayBounds, WINDOWING_MODE_FULLSCREEN);
