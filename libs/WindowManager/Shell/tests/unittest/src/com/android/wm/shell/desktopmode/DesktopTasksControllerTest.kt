@@ -9785,6 +9785,40 @@ class DesktopTasksControllerTest : ShellTestCase() {
     }
 
     @Test
+    fun openInstance_fromExternalSplit_keepsDisplayAwarePath() {
+        desktopState.overrideDesktopModeSupportPerDisplay[SECOND_DISPLAY] = true
+        taskRepository.addDesk(SECOND_DISPLAY, deskId = 2)
+        val task = setUpSplitScreenTask(displayId = SECOND_DISPLAY)
+        whenever(splitScreenController.splitLeafTaskIds).thenReturn(listOf(task.taskId))
+        val requestedTask = setUpFreeformTask()
+
+        runOpenInstance(task, requestedTask.taskId)
+
+        verify(splitScreenController, never()).replaceSplitTaskInstance(anyInt(), anyInt())
+        verify(splitScreenController)
+            .startTask(eq(requestedTask.taskId), anyInt(), any(), anyOrNull())
+    }
+
+    @Test
+    fun openInstance_fromSplit_taskOnAnotherDisplay_isShownThere() {
+        setUpLandscapeDisplay()
+        desktopState.overrideDesktopModeSupportPerDisplay[SECOND_DISPLAY] = true
+        taskRepository.addDesk(SECOND_DISPLAY, deskId = 2)
+        val task = setUpSplitScreenTask()
+        whenever(splitScreenController.splitLeafTaskIds).thenReturn(listOf(task.taskId))
+        val requestedTask = setUpFreeformTask(displayId = SECOND_DISPLAY, deskId = 2)
+        mockStartLaunchTransition(
+            transitionType = TRANSIT_TO_FRONT,
+            taskId = requestedTask.taskId,
+        )
+
+        runOpenInstance(task, requestedTask.taskId)
+
+        verify(splitScreenController, never()).replaceSplitTaskInstance(anyInt(), anyInt())
+        verify(desksOrganizer).reorderTaskToFront(any(), eq(2), eq(requestedTask))
+    }
+
+    @Test
     fun newWindow_fromExternalSplit_keepsDisplayAwarePath() {
         desktopState.overrideDesktopModeSupportPerDisplay[SECOND_DISPLAY] = true
         taskRepository.addDesk(SECOND_DISPLAY, deskId = 2)

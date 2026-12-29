@@ -550,6 +550,8 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
     public boolean replaceSplitTaskInstance(int taskId, int sourceTaskId) {
         final AppDragSlot slot = getReplaceSplitSlot(sourceTaskId);
         if (slot == null || getSplitLeafTaskIds().contains(taskId)) return false;
+        final ActivityManager.RunningTaskInfo task = mTaskOrganizer.getRunningTaskInfo(taskId);
+        if (task != null && task.displayId != DEFAULT_DISPLAY) return false;
         return mStageCoordinator.replaceSplitTaskInstance(taskId, slot);
     }
 

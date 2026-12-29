@@ -5616,10 +5616,14 @@ class DesktopTasksController(
     /** Open an existing instance of an app. */
     fun openInstance(callingTask: RunningTaskInfo, requestedTaskId: Int) {
         val split = splitScreenController
-        if (split != null && callingTask.isMultiWindow &&
+        if (split != null && callingTask.displayId == DEFAULT_DISPLAY && callingTask.isMultiWindow &&
             split.splitLeafTaskIds.contains(callingTask.taskId)) {
             val selected = shellTaskOrganizer.getRunningTaskInfo(requestedTaskId)
-            if (split.splitLeafTaskIds.contains(requestedTaskId) &&
+            if (selected != null && selected.displayId != DEFAULT_DISPLAY) {
+                // A window on another display is shown there, not pulled into this split.
+                moveTaskToFront(selected,
+                    unminimizeReason = UnminimizeReason.APP_HANDLE_MENU_BUTTON)
+            } else if (split.splitLeafTaskIds.contains(requestedTaskId) &&
                 selected != null && (selected.isVisible || selected.isVisibleRequested)) {
                 val wct = WindowContainerTransaction().reorder(selected.token, true, true)
                 transitions.startTransition(TRANSIT_TO_FRONT, wct, null)

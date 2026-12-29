@@ -845,6 +845,24 @@ public class SplitScreenControllerTests extends ShellTestCase {
     }
 
     @Test
+    public void instanceReplacementLeavesATaskOnAnotherDisplayAlone() {
+        SplitScreenController.AppDragSlot slot = new SplitScreenController.AppDragSlot(
+                0, -1, new Rect(0, 0, 1000, 800), new Rect(0, 0, 1000, 800), true);
+        doReturn(slot).when(mSplitScreenController).getReplaceSplitSlot(10);
+        ActivityManager.RunningTaskInfo task = new ActivityManager.RunningTaskInfo();
+        task.taskId = 42;
+        task.displayId = DEFAULT_DISPLAY + 1;
+        when(mTaskOrganizer.getRunningTaskInfo(42)).thenReturn(task);
+
+        assertFalse(mSplitScreenController.replaceSplitTaskInstance(42, 10));
+        verify(mStageCoordinator, never()).replaceSplitTaskInstance(anyInt(), any());
+
+        task.displayId = DEFAULT_DISPLAY;
+        mSplitScreenController.replaceSplitTaskInstance(42, 10);
+        verify(mStageCoordinator).replaceSplitTaskInstance(42, slot);
+    }
+
+    @Test
     public void floatingSplit_usesVisualCentreAndExistingInsertionApi() {
         ActivityManager.RunningTaskInfo task = new ActivityManager.RunningTaskInfo();
         task.taskId = 42;
