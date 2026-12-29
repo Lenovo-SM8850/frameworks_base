@@ -74,9 +74,58 @@ class PinnedLayerPresentationController(
         val stable = rotatedStableBounds.remove(task.taskId)
             ?: getDisplayDetails(task.displayId)?.stableBounds() ?: return
         entryScales.remove(task.taskId)
-        val logical = FloatingWindowGeometry.logicalBounds(visible, stable, scale)
-        wct.setBounds(task.token, logical)
-            .setFloatingWindowPresentation(task.token, android.graphics.Point(visible.left, visible.top), scale)
+        val fit = FloatingWindowGeometry.presentation(visible, stable, scale)
+        wct.setBounds(task.token, fit.logical).setFloatingWindowPresentation(task.token,
+            android.graphics.Point(fit.visible.left, fit.visible.top), fit.scale)
+    }
+
+    private data class DisplayGeometry(val rotation: Int, val stable: Rect, val densityDpi: Int)
+    private var displayGeometry: DisplayGeometry? = null
+
+    /**
+     * Records the default display's geometry. Returns the previous stable area when it or the
+     * density changed without a rotation, which the display change transaction handles itself.
+     */
+    fun updateDisplayGeometry(): Rect? {
+        val details = getDisplayDetails(DEFAULT_DISPLAY) ?: return null
+        val next = DisplayGeometry(details.layout.rotation(), details.stableBounds(),
+            details.layout.densityDpi())
+        if (next.stable.isEmpty) return null
+        val previous = displayGeometry
+        displayGeometry = next
+        return previous?.takeIf { it.rotation == next.rotation && it != next }?.stable
+    }
+
+    /**
+     * Refits a normal floating window after the stable area moved from [oldStable], or only fits it
+     * inside when [oldStable] is null. Adds nothing to [wct] when it can stay as it is.
+     *
+     * @return its visible bounds, or null for a mini window or without geometry to fit.
+     */
+    fun refit(task: TaskInfo, oldStable: Rect?,
+        wct: android.window.WindowContainerTransaction): Rect? {
+        if (!task.isFloatingWindow || miniState.get(task.userId, task.taskId) != null) return null
+        val details = getDisplayDetails(task.displayId) ?: return null
+        val stable = details.stableBounds()
+        val current = task.floatingWindowRestoreBounds
+        if (stable.isEmpty || current.isEmpty) return null
+        val scale = task.floatingWindowScale
+        val moved = if (oldStable == null) current
+            else FloatingMiniState.refit(current, oldStable, stable)
+        val grow = maxOf(1f, (minWidth(task, details) * scale).toInt().toFloat() / moved.width(),
+            (minHeight(task, details) * scale).toInt().toFloat() / moved.height())
+        val fit = FloatingWindowGeometry.presentation(Rect(moved.left, moved.top,
+            moved.left + (moved.width() * grow).roundToInt(),
+            moved.top + (moved.height() * grow).roundToInt()), stable, scale)
+        val position = android.graphics.Point(fit.visible.left, fit.visible.top)
+        if (fit.scale != scale || fit.visible.width() != current.width() ||
+            fit.visible.height() != current.height()) {
+            wct.setBounds(task.token, fit.logical)
+                .setFloatingWindowPresentation(task.token, position, fit.scale)
+        } else if (fit.visible != current) {
+            wct.setFloatingWindowPresentation(task.token, position, scale)
+        }
+        return fit.visible
     }
 
     fun setManualOrientation(task: TaskInfo, landscape: Boolean, bounds: Rect) {
@@ -120,10 +169,13 @@ class PinnedLayerPresentationController(
         if (!task.isFloatingWindow) return null
         val details = getDisplayDetails(task.displayId) ?: return null
         val landscape = logical.width() <= logical.height()
-        return FloatingWindowGeometry.scaledAspectBounds(task.presentationBounds,
+        val start = task.presentationBounds
+        // Null when minimum sizes leave no other shape: the window would only be set as it is.
+        return FloatingWindowGeometry.scaledAspectBounds(start,
             logical, details.stableBounds(),
             displayAspect(details.layout.width(), details.layout.height(), landscape),
             task.floatingWindowScale, minWidth(task, details), minHeight(task, details))
+            ?.takeUnless { boundsMatch(it, start) }
     }
 
     /** Rotates geometry in the display WCT without changing a manually selected orientation. */
@@ -448,9 +500,12 @@ class PinnedLayerPresentationController(
         val minWidth = ((if (task.minWidth > 0) task.minWidth else defaultMin) * scale).toInt()
         val minHeight = ((if (task.minHeight > 0) task.minHeight else defaultMin) * scale).toInt()
         val sizeScale = if (fitLogical) scale else 1f
-        val width = bounds.width().coerceAtLeast(minWidth)
+        if (stable.isEmpty) return Rect(bounds)
+        // A window that no longer fits shrinks at its own ratio; app requests clamp per axis.
+        val source = if (fitLogical) bounds else FloatingWindowGeometry.inside(bounds, stable)
+        val width = source.width().coerceAtLeast(minWidth)
             .coerceAtMost((stable.width() * sizeScale).toInt().coerceAtLeast(1))
-        val height = bounds.height().coerceAtLeast(minHeight)
+        val height = source.height().coerceAtLeast(minHeight)
             .coerceAtMost((stable.height() * sizeScale).toInt().coerceAtLeast(1))
         val left = bounds.left.coerceIn(stable.left, stable.right - width)
         val top = bounds.top.coerceIn(stable.top, stable.bottom - height)

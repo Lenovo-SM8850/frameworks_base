@@ -1085,4 +1085,46 @@ class FloatingMiniControllerTest : ShellTestCase() {
             assertThat(entry.bounds).isEqualTo(Rect(8, 300, 368, 840))
         }
     }
+
+    private fun Harness.shrinkStable(): Rect {
+        val stable = Rect(0, 100, 900, 1900)
+        doAnswer { it.getArgument<Rect>(0).set(stable); null }
+            .whenever(layout).getStableBounds(any())
+        return stable
+    }
+
+    @Test fun refit_keepsMiniInItsCornerAndAddsNothingTwice() {
+        val h = Harness()
+        val entry = h.state.get(h.task.userId, h.task.taskId)!!
+        entry.bounds.set(832, 108, 1192, 648)
+        val stable = h.shrinkStable()
+        val wct = android.window.WindowContainerTransaction()
+
+        assertThat(h.controller.refit(h.task, Rect(0, 100, 1200, 1900), wct)).isTrue()
+
+        assertThat(entry.bounds).isEqualTo(Rect(532, 108, 892, 648))
+        assertThat(wct.changes[h.task.token.asBinder()]!!.floatingWindowPosition)
+            .isEqualTo(Point(532, 108))
+        assertThat(stable.contains(entry.restore.bounds)).isTrue()
+        val again = android.window.WindowContainerTransaction()
+        assertThat(h.controller.refit(h.task, stable, again)).isTrue()
+        assertThat(again.isEmpty).isTrue()
+    }
+
+    @Test fun refit_endsRunningDragAndIgnoresItsStaleRelease() {
+        val h = Harness()
+        val start = h.controller.beginDrag(h.task)
+        h.shrinkStable()
+        h.controller.refit(h.task, Rect(0, 100, 1200, 1900),
+            android.window.WindowContainerTransaction())
+        val entry = h.state.get(h.task.userId, h.task.taskId)!!
+        val fitted = Rect(entry.bounds)
+        val end = Rect(start).apply { offset(900, 900) }
+
+        h.controller.move(h.task, end)
+        assertThat(h.controller.onDragEnded(h.task, start, end)).isTrue()
+
+        assertThat(entry.bounds).isEqualTo(fitted)
+        assertThat(h.controller.isAnimating(h.task)).isFalse()
+    }
 }

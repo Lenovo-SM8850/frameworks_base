@@ -327,7 +327,7 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
             )
         }
         rotateBtn.isGone = !taskInfo.isFloatingWindow || taskInfo.displayId != DEFAULT_DISPLAY ||
-            rotateDescriptionId == 0
+            rotateDescriptionId == 0 || !windowDecorationActions.canRotateTask(taskInfo)
         rotateBtn.apply {
             imageTintList = style.buttonColor
             background = createFocusableBackgroundDrawable(color = style.hoverAndFocusColor, strokeWidth = focusStrokeWidth,

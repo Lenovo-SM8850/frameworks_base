@@ -989,8 +989,10 @@ class HandleMenuTest : ShellTestCase() {
         org.mockito.kotlin.doReturn(android.R.string.ok).whenever(resources)
             .getIdentifier("accessibility_rotate_button", "string", "com.android.systemui")
         val task = TestRunningTaskInfoBuilder().setWindowingMode(WINDOWING_MODE_FULLSCREEN).build()
+        val actions = mock<WindowDecorationActions>()
+        whenever(actions.canRotateTask(task)).thenReturn(true)
         val pill = WindowingPillView(context, mock())
-        pill.initialize(mock(), mock(), false, decorThemeUtilFactory, bubbleFeatureConfig) {}
+        pill.initialize(actions, mock(), false, decorThemeUtilFactory, bubbleFeatureConfig) {}
         listOf(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
@@ -1004,6 +1006,9 @@ class HandleMenuTest : ShellTestCase() {
             pill.bind(task, false)
             assertEquals(View.VISIBLE, pill.requireViewById<View>(R.id.rotate_window_button).visibility)
         }
+        whenever(actions.canRotateTask(task)).thenReturn(false)
+        pill.bind(task, false)
+        assertEquals(View.GONE, pill.requireViewById<View>(R.id.rotate_window_button).visibility)
     }
 
     @Test fun addBelowRow_rechecksDestinationAndDispatchesSharedAction() = runTest {

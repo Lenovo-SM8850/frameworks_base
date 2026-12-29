@@ -300,6 +300,10 @@ class MultiDisplayVeiledResizeTaskPositioner(
                 floatingObserverRegistered = true
             }
             windowDecoration.floatingWindowTransitionListener = ::cancelFloatingDragForTransition
+            if (task.displayId == android.view.Display.DEFAULT_DISPLAY) {
+                windowDecoration.pinnedLayerController?.setFloatingMotionCanceller(task.taskId,
+                    ::cancelFloatingMotionForRefit)
+            }
             taskOrganizer.applyTransaction(WindowContainerTransaction().setDragResizing(task.token, true))
             if (isResizing) {
                 val (minWidth, minHeight) = floatingMinimums()
@@ -1248,6 +1252,15 @@ class MultiDisplayVeiledResizeTaskPositioner(
             floatingObserverRegistered = false
         }
         windowDecoration.floatingWindowTransitionListener = null
+        windowDecoration.pinnedLayerController?.setFloatingMotionCanceller(
+            windowDecoration.taskInfo.taskId, null)
+    }
+
+    /** A committed resize keeps its transition; only a drag or inertia holds old stable bounds. */
+    private fun cancelFloatingMotionForRefit() {
+        if (floatingDragActive && pendingFloatingTransition == null) {
+            cancelFloatingDragForTransition()
+        }
     }
 
     private fun cancelFloatingDragForTransition() {

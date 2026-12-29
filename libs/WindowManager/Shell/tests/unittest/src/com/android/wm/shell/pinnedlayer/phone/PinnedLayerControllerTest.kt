@@ -1954,4 +1954,90 @@ class PinnedLayerControllerTest : ShellTestCase() {
         assertEquals("alpha:1.0", h.events.last())
         assertFalse(h.hiddenFlags().any { it })
     }
+
+    /** A pinned 750x600 window on the recorded 1920x1080 display. */
+    private fun pinForRefit(): RunningTaskInfo {
+        val task = setupTask(taskId = 201).apply {
+            isFloatingWindow = true
+            floatingWindowScale = .75f
+            positionInParent = android.graphics.Point(1100, 300)
+            floatingWindowPosition.set(1100, 300)
+            configuration.windowConfiguration.setBounds(Rect(0, 0, 1000, 800))
+        }
+        pinTask(task)
+        pinnedLayerController.onDisplayGeometryChanged()
+        org.mockito.Mockito.clearInvocations(shellTaskOrganizer)
+        return task
+    }
+
+    private fun changeStable(stable: Rect) {
+        val layout = requireNotNull(displayController.getDisplayLayout(DEFAULT_DISPLAY))
+        whenever(layout.getStableBounds(any())).thenAnswer {
+            it.getArgument<Rect>(0).set(stable)
+        }
+        pinnedLayerController.onDisplayGeometryChanged()
+    }
+
+    /** Visible bounds the single refit transaction gives [task]. */
+    private fun refitVisible(task: RunningTaskInfo): Rect {
+        val captor = argumentCaptor<WindowContainerTransaction>()
+        verify(shellTaskOrganizer).applyTransaction(captor.capture())
+        val change = requireNotNull(captor.firstValue.changes[task.token.asBinder()])
+        val size = change.configuration.windowConfiguration.bounds.takeUnless { it.isEmpty }
+            ?: task.configuration.windowConfiguration.bounds
+        val position = change.floatingWindowPosition
+        return Rect(position.x, position.y,
+            position.x + Math.round(size.width() * change.floatingWindowScale),
+            position.y + Math.round(size.height() * change.floatingWindowScale))
+    }
+
+    @Test fun stableShrinks_windowIsFittedAtItsRatio() {
+        val task = pinForRefit()
+        val stable = Rect(0, 100, 700, 900)
+        changeStable(stable)
+        val visible = refitVisible(task)
+        assertTrue(stable.contains(visible))
+        assertEquals(700, visible.width())
+        assertEquals(560, visible.height())
+    }
+
+    @Test fun stableChange_cancelsRunningMotionBeforeTheRefit() {
+        pinForRefit()
+        val events = mutableListOf<String>()
+        pinnedLayerController.setFloatingMotionCanceller(201) { events += "cancel" }
+        org.mockito.Mockito.doAnswer { events.add("refit"); null }
+            .`when`(shellTaskOrganizer).applyTransaction(any())
+        changeStable(DISPLAY_STABLE_BOUNDS)
+        assertTrue(events.isEmpty())
+        changeStable(Rect(0, 100, 700, 900))
+        assertEquals(listOf("cancel", "refit"), events)
+    }
+
+    @Test fun stableGrows_windowKeepsItsSizeAndRelativePlace() {
+        val task = pinForRefit()
+        changeStable(Rect(0, 100, 2560, 1500))
+        val visible = refitVisible(task)
+        assertEquals(750, visible.width())
+        assertEquals(600, visible.height())
+        assertTrue(visible.left > 1100)
+    }
+
+    @Test fun densityOnly_growsWindowToTheAppMinimum() {
+        val task = pinForRefit()
+        task.defaultMinSize = 220
+        context.resources.displayMetrics.density = 4f
+        val layout = requireNotNull(displayController.getDisplayLayout(DEFAULT_DISPLAY))
+        whenever(layout.densityDpi()).thenReturn(640)
+        pinnedLayerController.onDisplayGeometryChanged()
+        val visible = refitVisible(task)
+        assertEquals(825, visible.width())
+        assertEquals(660, visible.height())
+        assertTrue(DISPLAY_STABLE_BOUNDS.contains(visible))
+    }
+
+    @Test fun keyboardOnly_sameStableAreaStartsNoTransaction() {
+        pinForRefit()
+        changeStable(DISPLAY_STABLE_BOUNDS)
+        verify(shellTaskOrganizer, never()).applyTransaction(any())
+    }
 }

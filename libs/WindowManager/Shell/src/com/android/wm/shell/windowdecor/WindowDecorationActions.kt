@@ -33,6 +33,9 @@ interface WindowDecorationActions {
     /** Rotates the floating task presentation. */
     fun onRotate(taskInfo: RunningTaskInfo)
 
+    /** Whether rotating the floating task would give it another shape. */
+    fun canRotateTask(taskInfo: RunningTaskInfo): Boolean = false
+
     /** Whether the task can enter the minimized floating layer. */
     fun canMinimizeTask(taskInfo: RunningTaskInfo): Boolean = false
 

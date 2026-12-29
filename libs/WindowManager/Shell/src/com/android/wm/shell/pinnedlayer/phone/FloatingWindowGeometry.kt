@@ -32,13 +32,51 @@ object FloatingWindowGeometry {
             visible.height().toFloat() / stable.height())).coerceAtMost(1f)
     }
 
-    /** Fits logical geometry while preserving presentation size and aspect. */
+    /** [bounds] shrunk at its own ratio if larger than [stable], then moved inside it. */
+    fun inside(bounds: Rect, stable: Rect): Rect {
+        if (stable.isEmpty) return Rect(bounds)
+        val factor = minOf(1f, stable.width().toFloat() / bounds.width(),
+            stable.height().toFloat() / bounds.height())
+        val width = if (factor < 1f) (bounds.width() * factor).roundToInt()
+            .coerceIn(1, stable.width()) else bounds.width()
+        val height = if (factor < 1f) (bounds.height() * factor).roundToInt()
+            .coerceIn(1, stable.height()) else bounds.height()
+        val left = bounds.left.coerceIn(stable.left, stable.right - width)
+        val top = bounds.top.coerceIn(stable.top, stable.bottom - height)
+        return Rect(left, top, left + width, top + height)
+    }
+
+    /** Fits logical geometry into [stable] while preserving its aspect. */
     fun logicalBounds(visible: Rect, stable: Rect, scale: Float, out: Rect = Rect()): Rect {
-        val width = (visible.width() / scale).roundToInt().coerceIn(1, stable.width())
-        val height = (visible.height() / scale).roundToInt().coerceIn(1, stable.height())
+        if (stable.isEmpty) return out.apply { set(visible) }
+        val fullWidth = visible.width() / scale
+        val fullHeight = visible.height() / scale
+        val factor = minOf(1f, stable.width() / fullWidth, stable.height() / fullHeight)
+        val width = (fullWidth * factor).roundToInt().coerceIn(1, stable.width())
+        val height = (fullHeight * factor).roundToInt().coerceIn(1, stable.height())
         val left = visible.left.coerceIn(stable.left, stable.right - width)
         val top = visible.top.coerceIn(stable.top, stable.bottom - height)
         return out.apply { set(left, top, left + width, top + height) }
+    }
+
+    data class Presentation(val visible: Rect, val logical: Rect, val scale: Float)
+
+    /** Fits [visible] into [stable], raising [scale] as far as the logical size needs to fit too. */
+    fun presentation(visible: Rect, stable: Rect, scale: Float): Presentation {
+        if (stable.isEmpty) return Presentation(Rect(visible), Rect(visible), scale)
+        val shown = inside(visible, stable)
+        val fitted = max(scale, max(shown.width().toFloat() / stable.width(),
+            shown.height().toFloat() / stable.height())).coerceAtMost(1f)
+        return Presentation(shown, logicalBounds(shown, stable, fitted), fitted)
+    }
+
+    private fun unchanged(start: Rect, logical: Rect, out: ScaledResize): ScaledResize {
+        out.visible.set(start)
+        out.logical.set(logical)
+        out.scale = 1f
+        out.commitsBounds = false
+        out.atMinimum = false
+        return out
     }
 
     data class ScaledResize(val visible: Rect, val logical: Rect, var scale: Float,
@@ -48,13 +86,18 @@ object FloatingWindowGeometry {
         dx: Float, dy: Float, minWidth: Int, minHeight: Int,
         out: ScaledResize = ScaledResize(Rect(), Rect(), 1f, false),
         minimumScale: Float = MIN_SCALE, minimumVisibleShortSide: Int = 0): ScaledResize {
-        val visible = corner(start, stable, ctrl, dx, dy,
+        if (stable.isEmpty) return unchanged(start, logical, out)
+        val from = inside(start, stable)
+        val base = inside(logical, stable)
+        // A logical size that no longer fits has to be committed, whatever the drag asks for.
+        val oversized = base.width() != logical.width() || base.height() != logical.height()
+        val visible = corner(from, stable, ctrl, dx, dy,
             (minWidth * minimumScale).roundToInt(), (minHeight * minimumScale).roundToInt(), out.visible)
-        val requested = visible.width().toFloat() / logical.width()
+        val requested = visible.width().toFloat() / base.width()
         val scale = requested.coerceIn(minimumScale, 1f)
         val commit = requested < minimumScale - .001f || requested > 1.001f
         val bounds = if (commit) logicalBounds(visible, stable, scale, out.logical)
-            else out.logical.apply { set(logical) }
+            else out.logical.apply { set(base) }
         if (commit && requested < minimumScale && minimumVisibleShortSide > 0) {
             val shortest = min(bounds.width(), bounds.height())
             if (shortest < minimumVisibleShortSide) {
@@ -73,20 +116,20 @@ object FloatingWindowGeometry {
         }
         out.atMinimum = requested <= minimumScale + .001f
         // Integer visible widths can otherwise round the other axis past a stable edge.
-        val availableWidth = if (ctrl and CTRL_TYPE_LEFT != 0) start.right - stable.left
-            else stable.right - start.left
-        val availableHeight = if (ctrl and CTRL_TYPE_TOP != 0) start.bottom - stable.top
-            else stable.bottom - start.top
+        val availableWidth = if (ctrl and CTRL_TYPE_LEFT != 0) from.right - stable.left
+            else stable.right - from.left
+        val availableHeight = if (ctrl and CTRL_TYPE_TOP != 0) from.bottom - stable.top
+            else stable.bottom - from.top
         actualScale = minOf(actualScale, availableWidth.toFloat() / bounds.width(),
             availableHeight.toFloat() / bounds.height())
         // Keep the opposite corner fixed when display or app constraints clamp the result.
         val width = (bounds.width() * actualScale).roundToInt()
         val height = (bounds.height() * actualScale).roundToInt()
-        val left = if (ctrl and CTRL_TYPE_LEFT != 0) start.right - width else start.left
-        val top = if (ctrl and CTRL_TYPE_TOP != 0) start.bottom - height else start.top
+        val left = if (ctrl and CTRL_TYPE_LEFT != 0) from.right - width else from.left
+        val top = if (ctrl and CTRL_TYPE_TOP != 0) from.bottom - height else from.top
         out.visible.set(left, top, left + width, top + height)
         out.scale = actualScale
-        out.commitsBounds = commit
+        out.commitsBounds = commit || oversized
         return out
     }
 
@@ -96,9 +139,11 @@ object FloatingWindowGeometry {
         minWidth: Int, minHeight: Int, minimumScale: Float = MIN_SCALE,
         minimumVisibleShortSide: Int = 0,
         out: ScaledResize = ScaledResize(Rect(), Rect(), 1f, false)): ScaledResize {
-        val origin = Rect(start).apply { offsetTo(stable.left, stable.top) }
+        if (start.isEmpty || stable.isEmpty) return unchanged(start, logical, out)
+        val from = inside(start, stable)
+        val origin = Rect(from).apply { offsetTo(stable.left, stable.top) }
         val result = scaledCorner(origin, logical, stable, CTRL_TYPE_RIGHT or CTRL_TYPE_BOTTOM,
-            start.width() * (factor - 1f), start.height() * (factor - 1f),
+            from.width() * (factor - 1f), from.height() * (factor - 1f),
             minWidth, minHeight, out, minimumScale, minimumVisibleShortSide)
         val applied = result.visible.width().toFloat() / start.width()
         val left = (centerX + (start.left - startX) * applied).roundToInt()
@@ -166,13 +211,9 @@ object FloatingWindowGeometry {
             logical.width().toFloat() / logical.height()),
         reshapeSlop: Float = 0f): ScaledResize {
         if (start.isEmpty || logical.isEmpty || stable.isEmpty) {
-            out.visible.set(start)
-            out.logical.set(logical)
-            out.scale = 1f
-            out.commitsBounds = false
-            out.atMinimum = false
-            return out
+            return unchanged(start, logical, out)
         }
+        val from = inside(start, stable)
         val along = max(abs(dx), abs(dy))
         if (snap.reshaping == null && along > 0f && hypot(dx, dy) >= reshapeSlop) {
             snap.reshaping = min(abs(dx), abs(dy)) <= along * AXIS_DRAG_TANGENT
@@ -197,8 +238,8 @@ object FloatingWindowGeometry {
         }
         val left = ctrl and CTRL_TYPE_LEFT != 0
         val top = ctrl and CTRL_TYPE_TOP != 0
-        val requestedWidth = (start.width() + if (left) -dx else dx).coerceAtLeast(1f)
-        val requestedHeight = (start.height() + if (top) -dy else dy).coerceAtLeast(1f)
+        val requestedWidth = (from.width() + if (left) -dx else dx).coerceAtLeast(1f)
+        val requestedHeight = (from.height() + if (top) -dy else dy).coerceAtLeast(1f)
         val oldAspect = logical.width().toFloat() / logical.height()
         if (abs(ln(requestedWidth / requestedHeight / oldAspect)) < .02f &&
             abs(ln(snap.selectedAspect / oldAspect)) < .02f &&
@@ -206,8 +247,8 @@ object FloatingWindowGeometry {
             return scaledCorner(start, logical, stable, ctrl, dx, dy, minWidth, minHeight,
                 out, minimumScale, minimumVisibleShortSide)
         }
-        val availableWidth = if (left) start.right - stable.left else stable.right - start.left
-        val availableHeight = if (top) start.bottom - stable.top else stable.bottom - start.top
+        val availableWidth = if (left) from.right - stable.left else stable.right - from.left
+        val availableHeight = if (top) from.bottom - stable.top else stable.bottom - from.top
         val presets = aspectPresets(displayWidth, displayHeight, snap.originalAspect,
             landscape, minAspect, maxAspect).filter { ratio ->
                 ratio in low..high && min(availableHeight.toFloat(), availableWidth / ratio) >=
@@ -255,8 +296,8 @@ object FloatingWindowGeometry {
         }
         val visibleWidth = (w * scale).roundToInt()
         val visibleHeight = (h * scale).roundToInt()
-        val x = if (left) start.right - visibleWidth else start.left
-        val y = if (top) start.bottom - visibleHeight else start.top
+        val x = if (left) from.right - visibleWidth else from.left
+        val y = if (top) from.bottom - visibleHeight else from.top
         out.visible.set(x, y, x + visibleWidth, y + visibleHeight)
         out.logical.set(x.coerceIn(stable.left, stable.right - w),
             y.coerceIn(stable.top, stable.bottom - h), 0, 0)
@@ -278,9 +319,10 @@ object FloatingWindowGeometry {
 
     fun corner(start: Rect, stable: Rect, ctrl: Int, dx: Float, dy: Float,
         minWidth: Int, minHeight: Int, out: Rect = Rect()): Rect {
-        val w = start.width().toFloat()
-        val h = start.height().toFloat()
-        if (w <= 0 || h <= 0) return out.apply { set(start) }
+        if (start.isEmpty || stable.isEmpty) return out.apply { set(start) }
+        val from = inside(start, stable)
+        val w = from.width().toFloat()
+        val h = from.height().toFloat()
         val left = ctrl and CTRL_TYPE_LEFT != 0
         val top = ctrl and CTRL_TYPE_TOP != 0
         val dw = if (left) -dx else dx
@@ -292,31 +334,39 @@ object FloatingWindowGeometry {
             horizontal -> dw / w
             else -> dh / h
         }
-        val maxWidth = if (left) start.right - stable.left else stable.right - start.left
-        val maxHeight = if (top) start.bottom - stable.top else stable.bottom - start.top
+        val maxWidth = if (left) from.right - stable.left else stable.right - from.left
+        val maxHeight = if (top) from.bottom - stable.top else stable.bottom - from.top
         val maxScale = min(maxWidth / w, maxHeight / h).coerceAtLeast(0.01f)
         val minScale = max(minWidth / w, minHeight / h).coerceAtMost(maxScale)
         val s = scale.coerceIn(minScale, maxScale)
         val width = (w * s).roundToInt().coerceAtLeast(1)
         val height = (h * s).roundToInt().coerceAtLeast(1)
-        val x = if (left) start.right - width else start.left
-        val y = if (top) start.bottom - height else start.top
+        val x = if (left) from.right - width else from.left
+        val y = if (top) from.bottom - height else from.top
         return out.apply { set(x, y, x + width, y + height) }
     }
 
+    /**
+     * [start]'s area at [aspect], or at the nearest ratio whose minimum size still fits [stable].
+     * Null only when no ratio does.
+     */
     fun aspectBounds(start: Rect, stable: Rect, aspect: Float, minWidth: Int,
         minHeight: Int, centerX: Float = start.exactCenterX(),
         centerY: Float = start.exactCenterY()): Rect? {
         if (start.isEmpty || stable.isEmpty || !aspect.isFinite() || aspect <= 0f) return null
-        val width = sqrt(start.width().toFloat() * start.height() * aspect).coerceAtLeast(1f)
-        val height = width / aspect
+        val lowWidth = minWidth.coerceAtLeast(1)
+        val lowHeight = minHeight.coerceAtLeast(1)
+        if (lowWidth > stable.width() || lowHeight > stable.height()) return null
+        val ratio = aspect.coerceIn(lowWidth.toFloat() / stable.height(),
+            stable.width().toFloat() / lowHeight)
+        val width = sqrt(start.width().toFloat() * start.height() * ratio).coerceAtLeast(1f)
+        val height = width / ratio
         val maxScale = min(stable.width() / width, stable.height() / height)
-        val minScale = max(minWidth / width, minHeight / height)
-        if (minScale > maxScale) return null
-        val scale = 1f.coerceIn(minScale, maxScale)
-        val w = (width * scale).roundToInt().coerceIn(1, stable.width())
-        val h = (height * scale).roundToInt().coerceIn(1, stable.height())
-        if (w < minWidth || h < minHeight) return null
+        val minScale = max(lowWidth / width, lowHeight / height)
+        // At a limiting ratio the two bounds meet and may cross by a rounding error.
+        val scale = 1f.coerceAtMost(maxScale).coerceAtLeast(minScale)
+        val w = (width * scale).roundToInt().coerceIn(lowWidth, stable.width())
+        val h = (height * scale).roundToInt().coerceIn(lowHeight, stable.height())
         val x = (centerX - w / 2f).roundToInt().coerceIn(stable.left, stable.right - w)
         val y = (centerY - h / 2f).roundToInt().coerceIn(stable.top, stable.bottom - h)
         return Rect(x, y, x + w, y + h)

@@ -993,4 +993,47 @@ class PinnedLayerPresentationControllerTests : ShellTestCase() {
         assertThat(controller.originalAspect(task)).isWithin(.001f).of(.625f)
     }
 
+    private fun setDisplay(width: Int, height: Int) {
+        displayMetrics.density = 1f
+        whenever(displayLayout.width()).thenReturn(width)
+        whenever(displayLayout.height()).thenReturn(height)
+        doAnswer { it.getArgument<Rect>(0).set(0, 0, width, height) }
+            .`when`(displayLayout).getStableBounds(any())
+    }
+
+    @Test
+    fun failedRotation_stillFitsTheWindow() {
+        setRealPortraitDisplay()
+        val stable = Rect().also {
+            displayController.getDisplayLayout(Display.DEFAULT_DISPLAY)!!.getStableBounds(it)
+        }
+        val task = createTaskInfo(Rect(0, 0, 600, 900)).apply {
+            isFloatingWindow = true
+            floatingWindowScale = .75f
+            minWidth = 100
+            minHeight = 1500
+            positionInParent = android.graphics.Point(900, 200)
+            floatingWindowPosition.set(900, 200)
+        }
+        assertThat(controller.getRotationBounds(task, android.view.Surface.ROTATION_0,
+            android.view.Surface.ROTATION_90)).isNull()
+        val wct = android.window.WindowContainerTransaction()
+        val fitted = requireNotNull(controller.refit(task, null, wct))
+        assertThat(stable.contains(fitted)).isTrue()
+        assertThat(fitted.width().toFloat() / fitted.height()).isWithin(.005f).of(2f / 3)
+        assertThat(wct.changes[task.token.asBinder()]).isNotNull()
+    }
+
+    @Test
+    fun manualRotation_isRefusedWhenMinimumLeavesNoOtherShape() {
+        val task = createTaskInfo(Rect(0, 0, 1080, 1500)).apply {
+            isFloatingWindow = true
+            floatingWindowScale = 1f
+            minWidth = 1000
+            minHeight = 1500
+            positionInParent = android.graphics.Point(0, 100)
+            floatingWindowPosition.set(0, 100)
+        }
+        assertThat(controller.getManualRotationBounds(task)).isNull()
+    }
 }

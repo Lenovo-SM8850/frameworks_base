@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 class FloatingMiniState {
     data class Key(val userId: Int, val taskId: Int)
     data class Restore(val bounds: Rect, val logical: Rect, val scale: Float)
-    data class Entry(val restore: Restore, val bounds: Rect, var scale: Float,
+    data class Entry(var restore: Restore, val bounds: Rect, var scale: Float,
         var edge: Edge = Edge.NONE)
     enum class Edge { NONE, LEFT, RIGHT }
     enum class Corner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
@@ -98,19 +98,24 @@ class FloatingMiniState {
             left + (logical.width() * scale).roundToInt().coerceAtLeast(1),
             top + (logical.height() * scale).roundToInt().coerceAtLeast(1))
 
-        fun clamp(bounds: Rect, stable: Rect, margin: Int = 0): Rect = Rect(bounds).apply {
-            offsetTo(left.coerceIn(stable.left + margin,
-                maxOf(stable.left + margin, stable.right - margin - width())),
-                top.coerceIn(stable.top + margin,
-                maxOf(stable.top + margin, stable.bottom - margin - height())))
-        }
+        /** Inside [stable], keeping [margin] where there is room for it. */
+        fun clamp(bounds: Rect, stable: Rect, margin: Int = 0): Rect =
+            FloatingWindowGeometry.inside(bounds, stable).apply {
+                if (stable.isEmpty) return@apply
+                // Without room for the margin the window stays inside and gives the margin up.
+                val minLeft = minOf(stable.left + margin, stable.right - width())
+                val minTop = minOf(stable.top + margin, stable.bottom - height())
+                offsetTo(left.coerceIn(minLeft, maxOf(minLeft, stable.right - margin - width())),
+                    top.coerceIn(minTop, maxOf(minTop, stable.bottom - margin - height())))
+            }
 
-        fun snap(bounds: Rect, stable: Rect, corner: Corner, margin: Int): Rect = Rect(bounds).apply {
-            offsetTo(if (corner == Corner.TOP_LEFT || corner == Corner.BOTTOM_LEFT)
-                stable.left + margin else stable.right - margin - width(),
-                if (corner == Corner.TOP_LEFT || corner == Corner.TOP_RIGHT)
-                stable.top + margin else stable.bottom - margin - height())
-        }
+        fun snap(bounds: Rect, stable: Rect, corner: Corner, margin: Int): Rect =
+            clamp(Rect(bounds).apply {
+                offsetTo(if (corner == Corner.TOP_LEFT || corner == Corner.BOTTOM_LEFT)
+                    stable.left + margin else stable.right - margin - width(),
+                    if (corner == Corner.TOP_LEFT || corner == Corner.TOP_RIGHT)
+                    stable.top + margin else stable.bottom - margin - height())
+            }, stable)
 
         fun tidyBounds(window: Rect, mini: Rect, stable: Rect, margin: Int,
             occupied: List<Rect>, nearest: Boolean = false): Rect? {

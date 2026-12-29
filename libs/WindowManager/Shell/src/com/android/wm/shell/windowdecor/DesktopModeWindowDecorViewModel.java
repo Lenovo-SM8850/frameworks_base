@@ -2818,6 +2818,12 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
         }
 
         @Override
+        public boolean canRotateTask(@NonNull RunningTaskInfo taskInfo) {
+            return mViewModel.mPinnedLayerController != null
+                    && mViewModel.mPinnedLayerController.canRotateTask(taskInfo);
+        }
+
+        @Override
         public boolean canMinimizeTask(@NonNull RunningTaskInfo taskInfo) {
             return mViewModel.mPinnedLayerController != null
                     && mViewModel.mPinnedLayerController.canMinimizeTask(taskInfo,

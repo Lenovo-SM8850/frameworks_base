@@ -24,6 +24,8 @@ import android.content.pm.UserInfo
 import android.content.res.Configuration
 import com.android.wm.shell.common.MultitaskingWindowLimit
 import com.android.wm.shell.common.DisplayController
+import com.android.wm.shell.common.DisplayLayout
+import com.android.internal.annotations.VisibleForTesting
 import com.android.wm.shell.common.TaskStackListenerCallback
 import com.android.wm.shell.common.TaskStackListenerImpl
 import com.android.wm.shell.sysui.UserChangeListener
@@ -136,6 +138,12 @@ class PinnedLayerController(
     private var sidebarExecutor: com.android.wm.shell.common.ShellExecutor? = null
 
     private val pendingRotations = mutableMapOf<IBinder, Pair<Int, Rect>>()
+    // Expanded drags and inertia, which keep the stable area they started with.
+    private val motionCancellers = mutableMapOf<Int, () -> Unit>()
+
+    fun setFloatingMotionCanceller(taskId: Int, cancel: (() -> Unit)?) {
+        if (cancel == null) motionCancellers -= taskId else motionCancellers[taskId] = cancel
+    }
 
     fun isMini(task: TaskInfo): Boolean =
         presentationController.miniState.get(task.userId, task.taskId) != null
@@ -324,23 +332,53 @@ class PinnedLayerController(
             if (displayId == DEFAULT_DISPLAY && from != to) {
                 getPinnedTasks().forEach { task ->
                     if (miniInteractions?.rotate(task, from, to, wct) == true) return@forEach
-                    presentationController.getRotationBounds(task, from, to)?.let { bounds ->
+                    val bounds = presentationController.getRotationBounds(task, from, to)
+                    if (bounds != null) {
                         presentationController.applyPresentation(task, bounds, wct, task.floatingWindowScale)
                         minimizeState.entries[task.taskId]?.bounds?.set(bounds)
+                    } else {
+                        presentationController.refit(task, null, wct)?.let {
+                            minimizeState.entries[task.taskId]?.bounds?.set(it)
+                        }
                     }
                 }
+                presentationController.updateDisplayGeometry()
             }
         }
         displayController.addDisplayWindowListener(object : DisplayController.OnDisplaysChangedListener {
+            override fun onDisplayAdded(displayId: Int) {
+                if (displayId == DEFAULT_DISPLAY) onDisplayGeometryChanged()
+            }
+            override fun onStableInsetsChanging(displayId: Int, oldLayout: DisplayLayout) {
+                if (displayId == DEFAULT_DISPLAY) onDisplayGeometryChanged()
+            }
             override fun onDisplayConfigurationChanged(displayId: Int, configuration: Configuration) {
                 frameRates?.clearDisplay(displayId)
                 mainExecutor.execute { frameRates?.update() }
-                if (displayId == DEFAULT_DISPLAY) minimizeHandles?.update()
+                if (displayId == DEFAULT_DISPLAY) {
+                    onDisplayGeometryChanged()
+                    minimizeHandles?.update()
+                }
             }
             override fun onDisplayRemoved(displayId: Int) {
                 frameRates?.removeDisplay(displayId)
             }
         })
+    }
+
+    /** Refits every floating window when the stable area or density changed without a rotation. */
+    @VisibleForTesting
+    fun onDisplayGeometryChanged() {
+        val oldStable = presentationController.updateDisplayGeometry() ?: return
+        motionCancellers.values.toList().forEach { it() }
+        val wct = WindowContainerTransaction()
+        getPinnedTasks().filter { it.displayId == DEFAULT_DISPLAY }.forEach { task ->
+            val bounds = if (miniInteractions?.refit(task, oldStable, wct) == true) {
+                presentationController.miniState.get(task.userId, task.taskId)?.bounds
+            } else presentationController.refit(task, oldStable, wct)
+            bounds?.let { minimizeState.entries[task.taskId]?.bounds?.set(it) }
+        }
+        if (!wct.isEmpty) shellTaskOrganizer.applyTransaction(wct)
     }
 
     /** Without a requested side the handle keeps its own, or takes the one the user last chose. */
@@ -915,6 +953,9 @@ class PinnedLayerController(
         overflowTasks += minimizeOverflow(split, wct)
         if (!wct.isEmpty) shellTaskOrganizer.applyTransaction(wct)
     }
+
+    fun canRotateTask(task: TaskInfo): Boolean =
+        presentationController.getManualRotationBounds(task) != null
 
     fun rotateTask(task: TaskInfo): Boolean {
         val bounds = presentationController.getManualRotationBounds(task) ?: return false

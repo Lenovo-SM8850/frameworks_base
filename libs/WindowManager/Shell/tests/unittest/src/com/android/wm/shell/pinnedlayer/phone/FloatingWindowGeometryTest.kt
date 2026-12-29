@@ -67,8 +67,13 @@ class FloatingWindowGeometryTest {
         assertThat(fitted.width()).isAtLeast(300)
         assertThat(fitted.height()).isAtLeast(400)
         assertThat(abs(fitted.width().toFloat() / fitted.height() - 1.6f)).isLessThan(.005f)
+        // 1.6 cannot hold 600x1000 here; the nearest ratio that does is 1200 / 1000.
+        val nearest = requireNotNull(FloatingWindowGeometry.scaledAspectBounds(visible, logical,
+            stable, 1.6f, .75f, 600, 1000))
+        assertThat(nearest.width()).isEqualTo(900)
+        assertThat(nearest.height()).isEqualTo(750)
         assertThat(FloatingWindowGeometry.scaledAspectBounds(visible, logical, stable,
-            1.6f, .75f, 600, 1000)).isNull()
+            1.6f, .75f, 1300, 1000)).isNull()
     }
 
     @Test fun fixedOrientation_neverFlips() {
@@ -122,7 +127,11 @@ class FloatingWindowGeometryTest {
     @Test fun aspectFlip_rejectsMinimumSizeThatCannotFitTarget() {
         val stable = Rect(0, 0, 1200, 1920)
         val start = Rect(100, 100, 700, 1500)
-        assertThat(FloatingWindowGeometry.aspectBounds(start, stable, 1.6f, 600, 1000)).isNull()
+        assertThat(FloatingWindowGeometry.aspectBounds(start, stable, 1.6f, 1300, 1000)).isNull()
+        val nearest = requireNotNull(FloatingWindowGeometry.aspectBounds(
+            start, stable, 1.6f, 600, 1000))
+        assertThat(nearest.width()).isEqualTo(1200)
+        assertThat(nearest.height()).isEqualTo(1000)
         val fitting = requireNotNull(FloatingWindowGeometry.aspectBounds(
             start, stable, 1.6f, 600, 750))
         assertThat(fitting.width()).isAtLeast(600)
@@ -390,4 +399,45 @@ class FloatingWindowGeometryTest {
         assertThat(result.commitsBounds).isFalse()
     }
 
+    @Test fun oversizedLogical_keepsRatioAndRaisesScale() {
+        val stable = Rect(0, 0, 360, 700)
+        val visible = Rect(0, 0, 250, 300)
+        val fit = FloatingWindowGeometry.presentation(visible, stable, .5f)
+        assertThat(fit.visible).isEqualTo(visible)
+        assertThat(fit.logical).isEqualTo(Rect(0, 0, 360, 432))
+        assertThat(fit.scale).isWithin(.001f).of(250f / 360)
+        val resized = FloatingWindowGeometry.scaledCorner(visible, Rect(0, 0, 500, 600), stable,
+            CTRL_TYPE_RIGHT or CTRL_TYPE_BOTTOM, 0f, 0f, 100, 100)
+        assertThat(resized.logical).isEqualTo(Rect(0, 0, 360, 432))
+        assertThat(resized.visible).isEqualTo(visible)
+        assertThat(resized.commitsBounds).isTrue()
+    }
+
+    @Test fun rotatedStable_takesNearestRatioThatHoldsMinimum() {
+        val result = requireNotNull(FloatingWindowGeometry.aspectBounds(Rect(0, 0, 800, 360),
+            Rect(0, 0, 360, 800), 800f / 360, 220, 220))
+        assertThat(result.width()).isEqualTo(360)
+        assertThat(result.height()).isEqualTo(220)
+        assertThat(Rect(0, 0, 360, 800).contains(result)).isTrue()
+    }
+
+    @Test fun stableSmallerThanMinimum_neverThrowsOrLeavesIt() {
+        val stable = Rect(10, 20, 160, 170)
+        val start = Rect(0, 0, 400, 300)
+        val logical = Rect(0, 0, 500, 600)
+        val ctrl = CTRL_TYPE_RIGHT or CTRL_TYPE_BOTTOM
+        assertThat(FloatingWindowGeometry.aspectBounds(start, stable, 1f, 220, 220)).isNull()
+        assertThat(stable.contains(FloatingWindowGeometry.corner(start, stable, ctrl,
+            100f, 100f, 220, 220))).isTrue()
+        for (result in listOf(
+            FloatingWindowGeometry.scaledCorner(start, logical, stable, ctrl, 50f, 50f, 220, 220),
+            FloatingWindowGeometry.presetCorner(start, logical, stable, ctrl, -50f, 0f, 220, 220),
+            FloatingWindowGeometry.pinch(start, logical, stable, 1.5f, 100f, 100f, 100f, 100f,
+                220, 220))) {
+            assertThat(stable.contains(result.visible)).isTrue()
+            assertThat(stable.contains(result.logical)).isTrue()
+        }
+        assertThat(stable.contains(FloatingWindowGeometry.logicalBounds(start, stable, .5f)))
+            .isTrue()
+    }
 }

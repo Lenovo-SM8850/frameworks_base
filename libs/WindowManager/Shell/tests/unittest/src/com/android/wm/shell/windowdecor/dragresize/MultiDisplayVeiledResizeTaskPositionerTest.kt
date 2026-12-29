@@ -2035,6 +2035,42 @@ class MultiDisplayVeiledResizeTaskPositionerTest : ShellTestCase() {
     }
 
     @Test
+    fun floatingMove_refitCancellerDropsTheDragWithoutCommit() = runOnUiThread {
+        val pinned = mock<com.android.wm.shell.pinnedlayer.phone.PinnedLayerController>()
+        whenever(mockWindowDecoration.pinnedLayerController).thenReturn(pinned)
+        beginFloatingMove()
+        val cancel = argumentCaptor<() -> Unit>()
+        verify(pinned).setFloatingMotionCanceller(eq(TASK_ID), cancel.capture())
+
+        cancel.firstValue.invoke()
+
+        Assert.assertTrue(taskPositioner.isDragPositioningCancelled())
+        verify(pinned).setFloatingMotionCanceller(TASK_ID, null)
+        org.mockito.Mockito.clearInvocations(mockShellTaskOrganizer)
+        taskPositioner.onDragPositioningEnd(DISPLAY_ID_0, 1200f, 30f)
+        verify(mockShellTaskOrganizer, never()).applyTransaction(any())
+    }
+
+    @Test
+    fun floatingRelease_refitCancellerEndsTheInertia() = runOnUiThread {
+        val pinned = mock<com.android.wm.shell.pinnedlayer.phone.PinnedLayerController>()
+        whenever(mockWindowDecoration.pinnedLayerController).thenReturn(pinned)
+        stubFloatingCornerRadius()
+        val inertia = captureInertia()
+        beginFloatingMove()
+        val cancel = argumentCaptor<() -> Unit>()
+        verify(pinned).setFloatingMotionCanceller(eq(TASK_ID), cancel.capture())
+        taskPositioner.setReleaseVelocity(3000f, 0f)
+        taskPositioner.onDragPositioningEnd(DISPLAY_ID_0, 1000f, 30f)
+        Assert.assertEquals(1, inertia.starts)
+
+        cancel.firstValue.invoke()
+
+        Assert.assertFalse(taskPositioner.isReleaseDeferred())
+        verify(pinned).setFloatingMotionCanceller(TASK_ID, null)
+    }
+
+    @Test
     fun floatingMove_sameTaskTransitionCancelsEvenBeforePreviewFrame() = runOnUiThread {
         beginFloatingMove()
         val change = mock<TransitionInfo.Change>()

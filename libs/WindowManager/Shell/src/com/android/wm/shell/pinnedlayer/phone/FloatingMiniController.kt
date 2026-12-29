@@ -57,6 +57,8 @@ class FloatingMiniController(
     private val leashes = mutableMapOf<Int, SurfaceControl>()
     private val dragFrames = mutableMapOf<FloatingMiniState.Key, Frame>()
     private val frames = mutableMapOf<FloatingMiniState.Key, Frame>()
+    // Drags a display change ended; their release still carries the old geometry.
+    private val interrupted = mutableSetOf<FloatingMiniState.Key>()
     private var frameScheduled = false
     private val dragCallback = Choreographer.FrameCallback {
         frameScheduled = false
@@ -280,6 +282,7 @@ class FloatingMiniController(
         captionTravel: android.graphics.PointF? = null, velocityX: Float = 0f,
         velocityY: Float = 0f): Boolean {
         clearDrag(task)
+        if (interrupted.remove(key(task))) return true
         if (task.taskId !in leashes) return false
         val stable = stable(task)
         if (stable.isEmpty) return false
@@ -428,6 +431,7 @@ class FloatingMiniController(
 
     fun endTap(task: TaskInfo) {
         clearDrag(task)
+        interrupted.remove(key(task))
         if (organizer.getRunningTaskInfo(task.taskId)?.isFloatingWindow == true) {
             organizer.applyTransaction(WindowContainerTransaction().setDragResizing(task.token, false))
         }
@@ -457,11 +461,12 @@ class FloatingMiniController(
         val current = task.configuration.windowConfiguration.bounds
         if (current.isEmpty) return false
         val saved = entry.restore
-        val logical = if (current.width().toLong() * saved.logical.height() !=
+        val shaped = if (current.width().toLong() * saved.logical.height() !=
             saved.logical.width().toLong() * current.height()) {
             FloatingWindowGeometry.aspectBounds(saved.logical, stable,
                 current.width().toFloat() / current.height(), 1, 1) ?: return false
         } else saved.logical
+        val logical = fitLogical(shaped, stable)
         val restore = FloatingMiniState.Restore(saved.bounds, logical, saved.scale)
         val scale = minOf(1f, restore.scale, stable.width().toFloat() / restore.logical.width(),
             stable.height().toFloat() / restore.logical.height())
@@ -503,6 +508,7 @@ class FloatingMiniController(
     fun beginDrag(task: TaskInfo): Rect {
         cancel(task)
         clearDrag(task)
+        interrupted.remove(key(task))
         dragFrames[key(task)] = Frame(task).also { SurfaceFrameRate.setInteracting(it, true) }
         val entry = state.get(task.userId, task.taskId)
         val bounds = Rect(task.presentationBounds)
@@ -512,6 +518,7 @@ class FloatingMiniController(
     }
 
     fun move(task: TaskInfo, bounds: Rect) {
+        if (key(task) in interrupted) return
         val entry = state.get(task.userId, task.taskId) ?: return
         entry.bounds.set(bounds)
         val frame = dragFrames[key(task)] ?: return
@@ -633,7 +640,8 @@ class FloatingMiniController(
 
     fun cancel(task: TaskInfo) { cancel(task, true) }
 
-    private fun cancel(task: TaskInfo, restoreSurface: Boolean) {
+    private fun cancel(task: TaskInfo, restoreSurface: Boolean,
+        into: WindowContainerTransaction? = null) {
         pinches.remove(key(task))?.let { pinch ->
             pinch.animator.cancel()
             pinch.frame.rotation.cancel()
@@ -645,10 +653,11 @@ class FloatingMiniController(
             }
             clearDrag(task)
             if (organizer.getRunningTaskInfo(task.taskId)?.isFloatingWindow == true) {
-                val wct = WindowContainerTransaction().setDragResizing(task.token, false)
+                val wct = into ?: WindowContainerTransaction()
+                wct.setDragResizing(task.token, false)
                 if (restoreSurface) wct.setFloatingWindowPresentation(task.token,
                     Point(pinch.origin.left, pinch.origin.top), pinch.originScale)
-                organizer.applyTransaction(wct)
+                if (into == null) organizer.applyTransaction(wct)
             }
         }
         animations.remove(key(task))?.animator?.cancel()
@@ -661,6 +670,7 @@ class FloatingMiniController(
         clearDrag(task)
         state.remove(task.userId, task.taskId)
         pendingResize.remove(key(task))
+        interrupted.remove(key(task))
         if (entry != null && organizer.getRunningTaskInfo(task.taskId)?.isFloatingWindow == true) {
             val wct = WindowContainerTransaction().setDragResizing(task.token, false)
             if (animating) wct.setFloatingWindowPresentation(task.token,
@@ -779,15 +789,56 @@ class FloatingMiniController(
         }
     }
 
-    fun rotate(task: TaskInfo, from: Int, to: Int, wct: WindowContainerTransaction): Boolean {
-        if (pinches.containsKey(key(task))) cancel(task)
+    /** Ends whatever still moves [task] before the display geometry under it changes. */
+    private fun settle(task: TaskInfo, wct: WindowContainerTransaction) {
+        val dragging = !pinches.containsKey(key(task)) && dragFrames.containsKey(key(task))
+        if (pinches.containsKey(key(task))) cancel(task, true, wct)
         animations[key(task)]?.let { operation ->
-            cancel(task)
-            complete(operation)
+            cancel(task, true, wct)
+            complete(operation, wct)
             setPresentation(task, operation.target, operation.scale, operation.logical)
         }
+        if (dragging) {
+            clearDrag(task)
+            interrupted += key(task)
+            wct.setDragResizing(task.token, false)
+        }
+    }
+
+    private fun fitLogical(logical: Rect, stable: Rect): Rect =
+        if (logical.width() <= stable.width() && logical.height() <= stable.height()) logical
+        else FloatingWindowGeometry.inside(logical, stable)
+
+    /**
+     * Moves [entry] and its restore geometry from [oldStable] to [stable], keeping the corner or
+     * stash edge. Returns the task's new logical bounds, or null when they still fit.
+     */
+    private fun place(task: TaskInfo, entry: FloatingMiniState.Entry, oldStable: Rect,
+        stable: Rect, displayShortSide: Int): Rect? {
+        val current = task.configuration.windowConfiguration.bounds
+        val logical = fitLogical(current, stable)
+        val margin = (8 * density(task)).toInt()
+        val scale = FloatingMiniState.scale(logical, stable, displayShortSide, margin)
+        val corner = FloatingMiniState.corner(entry.bounds, oldStable, cornerThreshold(task))
+        val refitted = FloatingMiniState.refit(entry.bounds, oldStable, stable)
+        val sized = FloatingMiniState.sized(logical, scale, refitted.left, refitted.top)
+        val bounds = if (entry.edge != FloatingMiniState.Edge.NONE)
+            FloatingMiniState.stash(sized, stable, entry.edge, (28 * density(task)).toInt()) else
+            corner?.let { FloatingMiniState.snap(sized, stable, it, margin) }
+                ?: FloatingMiniState.clamp(sized, stable, margin)
+        val restore = entry.restore
+        val normal = FloatingWindowGeometry.presentation(
+            FloatingMiniState.refit(restore.bounds, oldStable, stable), stable, restore.scale)
+        entry.restore = FloatingMiniState.Restore(normal.visible,
+            fitLogical(restore.logical, stable), normal.scale)
+        entry.bounds.set(bounds)
+        entry.scale = scale
+        return logical.takeIf { it != current }
+    }
+
+    fun rotate(task: TaskInfo, from: Int, to: Int, wct: WindowContainerTransaction): Boolean {
+        settle(task, wct)
         val entry = state.get(task.userId, task.taskId) ?: return false
-        clearDrag(task)
         val context = displays.getDisplayContext(task.displayId) ?: return true
         val layout = displays.getDisplayLayout(task.displayId) ?: return true
         val old = DisplayLayout(layout).apply { rotateTo(context.resources, from) }
@@ -795,21 +846,31 @@ class FloatingMiniController(
         val oldStable = Rect().also(old::getStableBounds)
         val stable = Rect().also(next::getStableBounds)
         if (stable.isEmpty) return true
-        val scale = FloatingMiniState.scale(task.configuration.windowConfiguration.bounds,
-            stable, min(next.width(), next.height()), (8 * density(task)).toInt())
-        val corner = FloatingMiniState.corner(entry.bounds, oldStable, cornerThreshold(task))
-        val refitted = FloatingMiniState.refit(entry.bounds, oldStable, stable)
-        val sized = FloatingMiniState.sized(task.configuration.windowConfiguration.bounds, scale,
-            refitted.left, refitted.top)
-        val bounds = if (entry.edge != FloatingMiniState.Edge.NONE)
-            FloatingMiniState.stash(sized, stable, entry.edge, (28 * density(task)).toInt()) else
-            corner?.let { FloatingMiniState.snap(sized, stable, it, (8 * density(task)).toInt()) }
-                ?: FloatingMiniState.clamp(sized, stable, (8 * density(task)).toInt())
-        entry.restore.bounds.set(FloatingMiniState.refit(entry.restore.bounds, oldStable, stable))
-        entry.bounds.set(bounds)
-        entry.scale = scale
-        wct.setDragResizing(task.token, false)
-            .setFloatingWindowPresentation(task.token, Point(bounds.left, bounds.top), scale)
+        val logical = place(task, entry, oldStable, stable, min(next.width(), next.height()))
+        wct.setDragResizing(task.token, false).setFloatingWindowPresentation(task.token,
+            Point(entry.bounds.left, entry.bounds.top), entry.scale)
+        logical?.let { wct.setBounds(task.token, it) }
+        return true
+    }
+
+    /**
+     * Refits a mini window after the stable area moved from [oldStable] or the density changed,
+     * adding only what changes to [wct]. False leaves [task] to the normal window refit.
+     */
+    fun refit(task: TaskInfo, oldStable: Rect, wct: WindowContainerTransaction): Boolean {
+        settle(task, wct)
+        val entry = state.get(task.userId, task.taskId) ?: return false
+        val layout = displays.getDisplayLayout(task.displayId) ?: return true
+        val stable = stable(task)
+        if (stable.isEmpty) return true
+        val before = Rect(entry.bounds)
+        val beforeScale = entry.scale
+        val logical = place(task, entry, oldStable, stable, min(layout.width(), layout.height()))
+        if (logical != null || before != entry.bounds || beforeScale != entry.scale) {
+            wct.setFloatingWindowPresentation(task.token,
+                Point(entry.bounds.left, entry.bounds.top), entry.scale)
+            logical?.let { wct.setBounds(task.token, it) }
+        }
         return true
     }
 
@@ -826,7 +887,8 @@ class FloatingMiniController(
             setPresentation(this, bounds, scale, logical)
         }
 
-    private fun complete(operation: Operation) {
+    /** Commits [operation], in [into] when given and in its own transaction otherwise. */
+    private fun complete(operation: Operation, into: WindowContainerTransaction? = null) {
         val task = operation.task
         pendingResize.remove(key(task))
         state.get(task.userId, task.taskId)?.let {
@@ -834,11 +896,12 @@ class FloatingMiniController(
             it.scale = operation.scale
         }
         operation.finish()
-        val wct = WindowContainerTransaction().setDragResizing(task.token, false)
+        val wct = into ?: WindowContainerTransaction()
+        wct.setDragResizing(task.token, false)
             .setFloatingWindowPresentation(task.token,
                 Point(operation.target.left, operation.target.top), operation.scale)
         operation.logical?.let { wct.setBounds(task.token, it).reorder(task.token, true) }
-        organizer.applyTransaction(wct)
+        if (into == null) organizer.applyTransaction(wct)
         changed(updatedTask(task, operation.target, operation.scale, operation.logical))
     }
 

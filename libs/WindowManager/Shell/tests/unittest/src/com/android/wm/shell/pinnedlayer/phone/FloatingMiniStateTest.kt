@@ -232,4 +232,11 @@ class FloatingMiniStateTest {
         occupied.forEach { assertThat(Rect.intersects(target, it)).isFalse() }
     }
 
+    @Test fun clampAndSnap_shrinkOversizedBoundsAtTheirRatio() {
+        val area = Rect(0, 0, 360, 700)
+        val oversized = Rect(0, 0, 500, 600)
+        assertThat(FloatingMiniState.clamp(oversized, area, 8)).isEqualTo(Rect(0, 8, 360, 440))
+        assertThat(area.contains(FloatingMiniState.snap(oversized, area,
+            FloatingMiniState.Corner.BOTTOM_RIGHT, 8))).isTrue()
+    }
 }
