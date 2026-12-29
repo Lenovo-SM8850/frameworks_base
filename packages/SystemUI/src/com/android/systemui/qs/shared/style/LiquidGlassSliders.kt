@@ -39,7 +39,7 @@ object LiquidGlassSliders {
                             Settings.Secure.getIntForUser(
                                 resolver,
                                 SETTING,
-                                0,
+                                STYLE_IOS,
                                 UserHandle.USER_CURRENT,
                             ) == STYLE_IOS
                         }
