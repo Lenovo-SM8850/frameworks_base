@@ -45,6 +45,7 @@ import android.view.WindowManager.LayoutParams
 import android.view.WindowlessWindowManager
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.ScrollView
 import android.window.DesktopExperienceFlags
 import android.window.DesktopModeFlags
 import android.window.SurfaceSyncGroup
@@ -141,6 +142,8 @@ private constructor(
     private val marginMenuTop = loadDimensionPixelSize(R.dimen.desktop_mode_handle_menu_margin_top)
     private val marginMenuPadding =
         loadDimensionPixelSize(R.dimen.desktop_mode_handle_menu_padding_left_bottom_right)
+    // Shorter than the menu's content when the display has no room for all of it.
+    private var windowHeight = menuHeight + marginMenuPadding
 
     @VisibleForTesting var handleMenuViewContainer: AdditionalViewContainer? = null
 
@@ -295,7 +298,7 @@ private constructor(
                     x = x,
                     y = y,
                     width = menuWidth + 2 * marginMenuPadding,
-                    height = menuHeight + marginMenuPadding,
+                    height = windowHeight,
                     flags = lpFlags,
                     view = handleMenuView.rootView,
                     forciblyShownTypes =
@@ -316,7 +319,7 @@ private constructor(
                     x,
                     y,
                     menuWidth + 2 * marginMenuPadding,
-                    menuHeight + marginMenuPadding,
+                    windowHeight,
                     lpFlags,
                 )
             } else {
@@ -329,7 +332,7 @@ private constructor(
                     x,
                     y,
                     menuWidth + 2 * marginMenuPadding,
-                    menuHeight + marginMenuPadding,
+                    windowHeight,
                 )
             }
 
@@ -391,14 +394,15 @@ private constructor(
         val menuX: Int
         val menuY: Int
         val taskBounds = taskInfo.presentationBounds
+        val metrics = context.getSystemService(android.view.WindowManager::class.java)
+            .maximumWindowMetrics
+        val stable = Rect(metrics.bounds)
+        val insets = metrics.windowInsets.getInsetsIgnoringVisibility(systemBars())
+        stable.inset(insets)
         if (taskInfo.isFloatingWindow) {
-            val metrics = context.getSystemService(android.view.WindowManager::class.java)
-                .maximumWindowMetrics
-            val stable = Rect(metrics.bounds)
-            val insets = metrics.windowInsets.getInsetsIgnoringVisibility(systemBars())
-            stable.inset(insets)
             val width = menuWidth + 2 * marginMenuPadding
-            val height = menuHeight + marginMenuPadding
+            val height = minOf(menuHeight + marginMenuPadding, stable.height())
+            windowHeight = height
             val handleHeight = minOf(taskBounds.height(), (24 * context.resources.displayMetrics.density).toInt())
             val x = (taskBounds.centerX() - width / 2)
                 .coerceIn(stable.left, maxOf(stable.left, stable.right - width))
@@ -409,6 +413,8 @@ private constructor(
             handleMenuPosition.set(x.toFloat(), y.toFloat())
             return
         }
+        // Top of the space the menu position is relative to, on the display.
+        var originTop = 0
         val alignToStart =
             layoutResId == R.layout.desktop_mode_app_header ||
                 layoutResId == R.layout.desktop_mode_fullscreen_header
@@ -436,6 +442,7 @@ private constructor(
                         globalMenuPosition.y
                     }
             } else {
+                originTop = taskBounds.top
                 // Align the handle menu to the start of the header.
                 menuX =
                     if (context.isRtl()) {
@@ -458,12 +465,17 @@ private constructor(
                 menuX = globalMenuPosition.x
                 menuY = globalMenuPosition.y
             } else {
+                originTop = taskBounds.top
                 menuX = (taskBounds.width() / 2) - (menuWidth / 2)
                 menuY = captionY + marginMenuTop
             }
         }
+        val top = originTop + menuY
+        val span = fitMenu(top, menuHeight + marginMenuPadding, stable.top, stable.bottom)
+        windowHeight = span.height
+        globalMenuPosition.offset(0, span.top - top)
         // Handle Menu position setup.
-        handleMenuPosition.set(menuX.toFloat(), menuY.toFloat())
+        handleMenuPosition.set(menuX.toFloat(), (span.top - originTop).toFloat())
     }
 
     /** Whether [frame], in display coordinates, overlaps the shown menu. */
@@ -478,7 +490,7 @@ private constructor(
             placed.x,
             placed.y,
             placed.x + menuWidth + 2 * marginMenuPadding,
-            placed.y + menuHeight + marginMenuPadding,
+            placed.y + windowHeight,
         )
     }
 
@@ -491,12 +503,13 @@ private constructor(
     ) {
         handleMenuViewContainer?.let { container ->
             handleMenuView?.updateSplitScreenButtonOrientation(configuration)
-            val width = handleMenuView?.contentWidth ?: menuWidth
-            if (width != menuWidth) {
-                menuWidth = width
-                container.setSize(t, menuWidth + 2 * marginMenuPadding, menuHeight + marginMenuPadding)
-            }
+            val oldWidth = menuWidth
+            val oldHeight = windowHeight
+            menuWidth = handleMenuView?.contentWidth ?: menuWidth
             updateHandleMenuPillPositions(captionX, captionY)
+            if (menuWidth != oldWidth || windowHeight != oldHeight) {
+                container.setSize(t, menuWidth + 2 * marginMenuPadding, windowHeight)
+            }
             container.setPosition(t, handleMenuPosition.x, handleMenuPosition.y)
         }
     }
@@ -665,10 +678,19 @@ private constructor(
         private val decorThemeUtilFactory: DecorThemeUtil.Factory,
         bubbleFeatureConfig: BubbleFeatureConfig,
     ) : OnClickListener {
-        val rootView =
-            LayoutInflater.from(context)
-                .inflate(R.layout.desktop_mode_window_decor_handle_menu, null /* root */)
-                as ViewGroup
+        val rootView: ViewGroup =
+            ScrollView(context).apply {
+                clipChildren = false
+                clipToPadding = false
+                addView(
+                    LayoutInflater.from(context)
+                        .inflate(R.layout.desktop_mode_window_decor_handle_menu, null /* root */),
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ),
+                )
+            }
         // Insets for ripple effect of App Info Pill. and Windowing Pill. buttons
         val iconButtondrawableShiftInset =
             context.resources.getDimensionPixelSize(
@@ -806,8 +828,10 @@ private constructor(
             rootView.setOnTouchListener { _, event ->
                 if (event.actionMasked == ACTION_OUTSIDE) {
                     onOutsideTouchListener?.invoke(event.rawX, event.rawY)
+                    return@setOnTouchListener true
                 }
-                return@setOnTouchListener true
+                // The scroll view takes the rest.
+                return@setOnTouchListener false
             }
             ViewCompat.addOnUnhandledKeyEventListener(rootView) { _, event ->
                 if (
@@ -1185,6 +1209,17 @@ private constructor(
         private const val TAG = "HandleMenu"
         private const val SHOULD_SHOW_SCREENSHOT_BUTTON = false
         private const val SHOULD_SHOW_APP_INFO_BUTTON = true
+
+        /** Where a menu window goes vertically, on the display. */
+        @VisibleForTesting data class MenuSpan(val top: Int, val height: Int)
+
+        /** A menu that would pass the bottom edge moves up first; it only gets shorter after that. */
+        @VisibleForTesting
+        fun fitMenu(top: Int, height: Int, stableTop: Int, stableBottom: Int): MenuSpan {
+            if (top + height <= stableBottom) return MenuSpan(top, height)
+            val fitted = minOf(height, stableBottom - stableTop)
+            return MenuSpan(stableBottom - fitted, fitted)
+        }
 
         /**
          * Returns whether the aspect ratio button should be shown for the task. It usually means

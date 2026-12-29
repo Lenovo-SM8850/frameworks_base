@@ -54,6 +54,8 @@ import com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_BOT
 import com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_TOP_OR_LEFT
 import com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_UNDEFINED
 import com.android.wm.shell.splitscreen.SplitScreenController
+import com.android.wm.shell.windowdecor.HandleMenu.Companion.MenuSpan
+import com.android.wm.shell.windowdecor.HandleMenu.Companion.fitMenu
 import com.android.wm.shell.windowdecor.WindowDecoration2.SurfaceControlViewHostFactory
 import com.android.wm.shell.windowdecor.additionalviewcontainer.AdditionalSystemViewContainer
 import com.android.wm.shell.windowdecor.additionalviewcontainer.AdditionalViewHostViewContainer
@@ -761,6 +763,43 @@ class HandleMenuTest : ShellTestCase() {
         pill.bind(task, false)
         assertEquals(View.GONE, button.visibility)
         assertEquals(View.VISIBLE, pill.requireViewById<View>(R.id.fullscreen_button).visibility)
+    }
+
+    @Test
+    fun fitMenu_leavesAMenuThatFits() {
+        // Stable top and bottom in dp of 320x640, 360x800, 411x914 and 711x1138 displays.
+        for ((top, bottom) in listOf(24 to 616, 24 to 776, 24 to 890, 24 to 1114)) {
+            assertEquals(MenuSpan(4, 386), fitMenu(4, 386, top, bottom))
+        }
+    }
+
+    @Test
+    fun fitMenu_movesUpBeforeItGetsShorter() {
+        // Lower pane of a 360x800 display.
+        assertEquals(MenuSpan(390, 386), fitMenu(412, 386, 24, 776))
+        // 640x320 display, from its top edge and from its lower pane.
+        assertEquals(MenuSpan(24, 272), fitMenu(4, 386, 24, 296))
+        assertEquals(MenuSpan(24, 272), fitMenu(168, 386, 24, 296))
+    }
+
+    @Test
+    fun menuTallerThanItsWindow_scrollsToTheLastItem() = runTest {
+        createTaskInfo(WINDOWING_MODE_FREEFORM)
+        handleMenu = createAndShowHandleMenu()
+        val view = handleMenu.handleMenuView!!
+        val root = view.rootView
+        val width = view.contentWidth + 2 * MENU_PADDING
+        val height = mContext.resources.getDimensionPixelSize(
+            R.dimen.desktop_mode_handle_menu_windowing_pill_height)
+
+        root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, width, height)
+
+        assertThat(root.canScrollVertically(-1)).isFalse()
+        assertThat(root.canScrollVertically(1)).isTrue()
+        root.scrollTo(0, root.getChildAt(0).height)
+        assertThat(root.canScrollVertically(1)).isFalse()
     }
 
     @Test
