@@ -16,6 +16,7 @@
 
 package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
+import com.android.systemui.statusbar.quickactions.dynamicisland.media.shared.model.MediaControlChipModel
 import com.android.systemui.statusbar.quickactions.dynamicisland.media.ui.compose.RedesignedMediaPopup
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -29,17 +30,20 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -872,16 +876,13 @@ internal fun IslandPopupContent(
             Column(
                 modifier = cardModifier.then(cardClick),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 RedesignedMediaPopup(
                     model = model,
                     seekBarStyle = seekBarStyle,
                     modifier = cardModifier,
                 )
-                if (hasLyrics) {
-                    LyricsCard(model = model, modifier = cardModifier)
-                }
+                IslandLyrics(model = model, visible = hasLyrics, modifier = cardModifier)
             }
         }
         is PopupContentModel.ScreenRecord ->
@@ -905,6 +906,44 @@ internal fun IslandPopupContent(
         is PopupContentModel.SystemEvent ->
             SystemEventPopup(model = popupContent, modifier = cardModifier)
         PopupContentModel.None -> Unit
+    }
+}
+
+/** The lyrics under the player, which come later than the card and go between two tracks. */
+@Composable
+private fun IslandLyrics(model: MediaControlChipModel, visible: Boolean, modifier: Modifier) {
+    // What the card shows while it goes, when the lyrics are gone already.
+    val lastWithLyrics = remember { arrayOf(model) }
+    if (visible) lastWithLyrics[0] = model
+    val shownModel = lastWithLyrics[0]
+    val parentGlassAlpha = LocalIslandGlassAlpha.current
+    AnimatedVisibility(
+        visible = visible,
+        enter =
+            expandVertically(tween(320, easing = CosCardGrow), Alignment.Top) +
+                fadeIn(tween(220, delayMillis = 80)),
+        exit =
+            shrinkVertically(tween(260, easing = CosCardEase), Alignment.Top) +
+                fadeOut(tween(160)),
+    ) {
+        // The window blur does not fade with the content.
+        val presence by
+            transition.animateFloat(
+                transitionSpec = {
+                    if (targetState == EnterExitState.Visible) tween(220, delayMillis = 80)
+                    else tween(160)
+                },
+                label = "island lyrics presence",
+            ) {
+                if (it == EnterExitState.Visible) 1f else 0f
+            }
+        CompositionLocalProvider(
+            LocalIslandGlassAlpha provides { parentGlassAlpha() * presence }
+        ) {
+            Box(Modifier.padding(top = 8.dp)) {
+                LyricsCard(model = shownModel, modifier = modifier)
+            }
+        }
     }
 }
 
