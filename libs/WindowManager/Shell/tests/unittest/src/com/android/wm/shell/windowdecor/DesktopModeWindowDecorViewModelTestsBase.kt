@@ -331,6 +331,8 @@ open class DesktopModeWindowDecorViewModelTestsBase : ShellTestCase() {
                 mock(),
                 mock(),
             )
+        desktopModeWindowDecorViewModel.mFloatingPinchInputFactory =
+            Supplier<FloatingWindowPinchInput> { mock<FloatingWindowPinchInput>() }
         desktopModeWindowDecorViewModel.setSplitScreenController(mockSplitScreenController)
         desktopModeWindowDecorViewModel.setFreeformTaskTransitionStarter(
             mockFreeformTaskTransitionStarter

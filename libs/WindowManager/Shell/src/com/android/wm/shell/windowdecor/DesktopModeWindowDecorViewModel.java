@@ -265,7 +265,9 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
 
     /** Tasks that a transition hides and takes out of floating mode, until they are shown again. */
     private final SparseArray<RunningTaskInfo> mHiddenFloatingTasks = new SparseArray<>();
-    private FloatingWindowPinchInput mFloatingWindowPinchInput;
+    @VisibleForTesting
+    Supplier<FloatingWindowPinchInput> mFloatingPinchInputFactory;
+    private FloatingWindowPinchInput mFloatingPinchInput;
     private final Function<Integer, WindowDecorationWrapper> mWindowDecorationFinder =
             new Function<>() {
                 @Override
@@ -641,6 +643,8 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
                 this, appHandleNotifier, mMainImmediateScope);
         mShellController.addStatusBarHoverListener(this);
         mBubbleController = bubbleController;
+        mFloatingPinchInputFactory = () ->
+                new FloatingWindowPinchInput(mContext, mMainHandler, mWindowDecorByTaskId);
         desktopFirstListenerManager.ifPresent(manager -> manager.registerListener(this));
         shellInit.addInitCallback(this::onInit, this);
     }
@@ -700,6 +704,10 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
             mPinnedLayerController.setOnTaskRepositionAnimationListener(
                     new DesktopModeOnTaskRepositionAnimationListener()
             );
+            mPinnedLayerController.addMiniListener(task -> {
+                updateFloatingPinchInput();
+                return Unit.INSTANCE;
+            });
         }
         if (mPinnedLayerUiState != null) {
             mPinnedLayerUiState.setOnTaskResizeAnimationListener(
@@ -893,6 +901,7 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
         // Pass the current global focus status to avoid updates outside of a ShellTransition.
         decoration.relayout(
                 taskInfo, decoration.getHasGlobalFocus(), decoration.getExclusionRegion());
+        updateFloatingPinchInput();
         if (!taskInfo.isFloatingWindow) {
             mActivityOrientationChangeHandler.ifPresent(handler ->
                     handler.handleActivityOrientationChange(oldTaskInfo, taskInfo));
@@ -958,6 +967,7 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
                     mFocusTransitionObserver.hasGlobalFocus(taskInfo),
                     mGestureExclusionTracker.getExclusionRegion(taskInfo.displayId),
                     /* inSyncWithTransition= */ true, taskSurface);
+            updateFloatingPinchInput();
         }
     }
 
@@ -1067,6 +1077,40 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
         // issue CANCEL MotionEvents to touch listeners before its view host is released.
         // See b/327664694.
         mWindowDecorByTaskId.remove(taskInfo.taskId);
+        updateFloatingPinchInput();
+    }
+
+    /** Keeps the pinch monitor only while an expanded floating window is there to be pinched. */
+    private void updateFloatingPinchInput() {
+        final boolean needed = hasExpandedFloatingWindow();
+        if (needed && mFloatingPinchInput == null) {
+            mFloatingPinchInput = mFloatingPinchInputFactory.get();
+        } else if (!needed && mFloatingPinchInput != null) {
+            // The monitor's own event may have ended the window, so let that event finish first.
+            mMainHandler.post(this::closeUnusedFloatingPinchInput);
+        }
+    }
+
+    private void closeUnusedFloatingPinchInput() {
+        if (mFloatingPinchInput == null || hasExpandedFloatingWindow()) return;
+        final FloatingWindowPinchInput input = mFloatingPinchInput;
+        mFloatingPinchInput = null;
+        input.close();
+    }
+
+    private boolean hasExpandedFloatingWindow() {
+        for (int i = 0; i < mWindowDecorByTaskId.size(); i++) {
+            final WindowDecorationWrapper decoration = mWindowDecorByTaskId.valueAt(i);
+            final RunningTaskInfo taskInfo = decoration == null ? null : decoration.getTaskInfo();
+            if (taskInfo != null && taskInfo.isFloatingWindow
+                    && taskInfo.displayId == android.view.Display.DEFAULT_DISPLAY
+                    && (taskInfo.isVisible || taskInfo.isVisibleRequested)
+                    && (mPinnedLayerController == null
+                            || !mPinnedLayerController.isMini(taskInfo))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -2398,11 +2442,6 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
         windowDecoration.setCaptionListeners(
                 touchEventListener, touchEventListener, touchEventListener, touchEventListener);
         windowDecoration.setFloatingHandleListener(touchEventListener);
-        if (taskInfo.isFloatingWindow && taskInfo.displayId == android.view.Display.DEFAULT_DISPLAY
-                && taskSurface.isValid() && mFloatingWindowPinchInput == null) {
-            mFloatingWindowPinchInput = new FloatingWindowPinchInput(
-                    mContext, mMainHandler, mWindowDecorByTaskId);
-        }
         windowDecoration.setExclusionRegionListener(mExclusionRegionListener);
         windowDecoration.setDragPositioningCallback(taskPositioner);
         windowDecoration.addDragResizeListener(mDragEventListener);
@@ -2417,6 +2456,7 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
         windowDecoration.addOnTargetCornerRadiusChangedListener(
                 mOnTargetCornerRadiusChangedListener);
         if (!taskInfo.isFloatingWindow) initializeTiling(taskInfo);
+        updateFloatingPinchInput();
     }
 
     private boolean shouldLatchCurrentFocusState(RunningTaskInfo taskInfo) {

@@ -21,7 +21,7 @@ import com.android.wm.shell.pinnedlayer.phone.FloatingTidyGestureMonitor
 
 /** PiP-style gesture monitor: content input stays with the app unless a pinch starts on a handle. */
 class FloatingWindowPinchInput(private val context: Context, handler: Handler,
-    private val decorations: SparseArray<WindowDecorationWrapper>) {
+    private val decorations: SparseArray<WindowDecorationWrapper>) : AutoCloseable {
     private val inputManager = context.getSystemService(InputManager::class.java)
     private val keyguard = context.getSystemService(KeyguardManager::class.java)
     private val monitor = inputManager.monitorGestureInput("floating-pinch", DEFAULT_DISPLAY)
@@ -51,6 +51,13 @@ class FloatingWindowPinchInput(private val context: Context, handler: Handler,
                 finishInputEvent(event, decoration != null)
             }
         }
+    }
+
+    override fun close() {
+        decoration?.endFloatingPinch(true)
+        decoration = null
+        receiver.dispose()
+        monitor.dispose()
     }
 
     private fun onMotionEvent(event: MotionEvent) {
