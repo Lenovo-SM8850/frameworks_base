@@ -1716,6 +1716,28 @@ class MultiDisplayVeiledResizeTaskPositionerTest : ShellTestCase() {
         Assert.assertFalse(com.android.wm.shell.common.SurfaceFrameRate.isInteracting)
     }
 
+    @Test
+    fun floatingMove_releasedOnAnotherDisplayCancelsWithoutCommit() = runOnUiThread {
+        val pinned = mock<com.android.wm.shell.pinnedlayer.phone.PinnedLayerController>()
+        whenever(mockWindowDecoration.pinnedLayerController).thenReturn(pinned)
+        whenever(mockDesktopTasksController.getFloatingDropZone(any(), any(), any())).thenReturn(
+            DesktopTasksController.FloatingDropZone(Rect(0, 0, 100, 100), 0f))
+        val inertia = captureInertia()
+        beginFloatingMove()
+        org.mockito.Mockito.clearInvocations(mockShellTaskOrganizer)
+
+        taskPositioner.setReleaseVelocity(5000f, 0f)
+        val bounds = taskPositioner.onDragPositioningEnd(DISPLAY_ID_1, 1000f, 30f)
+
+        Assert.assertEquals(mockWindowDecoration.taskInfo.presentationBounds, bounds)
+        Assert.assertTrue(taskPositioner.isDragPositioningCancelled())
+        Assert.assertEquals(0, inertia.starts)
+        // Only the drag-resizing flag is cleared; no presentation or bounds commit follows.
+        verify(mockShellTaskOrganizer, times(1)).applyTransaction(any())
+        verify(mockTransitions, never()).startTransition(any(), any(), any())
+        verify(mockDesktopTasksController, never()).dropFloatingTaskInZone(any())
+        verify(pinned, never()).onDragEnded(any(), any(), any(), any(), any())
+    }
 
     private fun beginFloatingMove() {
         val task = mockWindowDecoration.taskInfo

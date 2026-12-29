@@ -613,6 +613,41 @@ class DesktopModeTouchEventListenerTest : ShellTestCase() {
 
     private companion object {
         private val TASK_BOUNDS = Rect(200, 200, 800, 600) // 600x400
+        private const val OTHER_DISPLAY = 2
+    }
+
+    @Test
+    fun floatingDrag_releasedOnAnotherDisplay_isCancelledWithoutCommitOrClick() {
+        val drag = dragAndRelease(floating = true, releaseDisplayId = OTHER_DISPLAY)
+
+        assertThat(drag.releaseHandled).isTrue()
+        verify(drag.positioner).onDragPositioningCancel()
+        org.mockito.kotlin.verify(drag.positioner, org.mockito.kotlin.never())
+            .onDragPositioningEnd(any(), any(), any())
+        org.mockito.kotlin.verify(mockPinnedLayerController, org.mockito.kotlin.never())
+            .onCaptionDragEnded(any(), any(), any(), any(), any())
+        org.mockito.kotlin.verify(mockPinnedLayerController, org.mockito.kotlin.never())
+            .onDragEnded(any(), any(), any(), any(), any())
+    }
+
+    @Test
+    fun floatingDrag_releasedOnOwnDisplay_commits() {
+        val drag = dragAndRelease(floating = true, releaseDisplayId = DEFAULT_DISPLAY)
+
+        verify(drag.positioner).onDragPositioningEnd(DEFAULT_DISPLAY, 650f, 350f)
+        org.mockito.kotlin.verify(drag.positioner, org.mockito.kotlin.never())
+            .onDragPositioningCancel()
+        verify(mockPinnedLayerController)
+            .onDragEnded(any(), eq(drag.task), eq(TASK_BOUNDS), any(), eq(DEFAULT_DISPLAY))
+    }
+
+    @Test
+    fun floatingTap_releasedOnAnotherDisplayAfterRefusedMove_isConsumed() {
+        val drag = dragAndRelease(floating = true, releaseDisplayId = OTHER_DISPLAY,
+            moveDisplayId = OTHER_DISPLAY)
+
+        assertThat(drag.releaseHandled).isTrue()
+        verify(drag.positioner).onDragPositioningCancel()
     }
 
     @Test
@@ -621,6 +656,17 @@ class DesktopModeTouchEventListenerTest : ShellTestCase() {
 
         org.mockito.kotlin.verify(drag.shellDesktopState, org.mockito.kotlin.never())
             .isEligibleWindowDropTarget(any(), any())
+    }
+
+    @Test
+    fun desktopDrag_releasedOnAnotherDisplay_stillEndsThere() {
+        val drag = dragAndRelease(floating = false, releaseDisplayId = OTHER_DISPLAY)
+
+        verify(drag.positioner).onDragPositioningEnd(OTHER_DISPLAY, 650f, 350f)
+        org.mockito.kotlin.verify(drag.positioner, org.mockito.kotlin.never())
+            .onDragPositioningCancel()
+        verify(mockDesktopTasksController)
+            .onDragPositioningEnd(eq(drag.task), any(), any(), any(), any(), any(), any())
     }
 
     private class ReleasedDrag(

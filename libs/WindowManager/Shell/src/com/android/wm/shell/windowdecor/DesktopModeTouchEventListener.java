@@ -1005,11 +1005,22 @@ public class DesktopModeTouchEventListener
             case MotionEvent.ACTION_CANCEL: {
                 final PointF releaseVelocity = finishFloatingCaptionVelocity(e);
                 mFloatingDragView = null;
-                if (taskInfo.isFloatingWindow
-                        && (!dragAllowed || e.getActionMasked() == ACTION_CANCEL)) {
+                // Coordinates of another display cannot place a floating window.
+                final boolean releasedElsewhere = e.getDisplayId() != taskInfo.displayId;
+                if (taskInfo.isFloatingWindow && (!dragAllowed
+                        || e.getActionMasked() == ACTION_CANCEL || releasedElsewhere)) {
+                    // A drag or a release on another display must not fall through to onClick.
+                    final boolean consumed = e.getActionMasked() == ACTION_UP
+                            && (releasedElsewhere || mIsDragging && dragAllowed);
                     mDragPositioningCallback.onDragPositioningCancel();
                     setIsDragging(decoration, false);
-                    return false;
+                    if (releasedElsewhere) {
+                        // Replaces the no-drop pointer left by the refused moves.
+                        updatePointerIcon(e, e.getActionIndex(), v.getViewRootImpl() != null
+                                ? v.getViewRootImpl().getInputToken() : null,
+                                PointerIcon.TYPE_ARROW);
+                    }
+                    return consumed;
                 }
                 final boolean wasDragging = mIsDragging;
                 if (wasDragging) {

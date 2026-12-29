@@ -695,6 +695,11 @@ class MultiDisplayVeiledResizeTaskPositioner(
             return Rect(repositionTaskBounds)
         }
         if (windowDecoration.taskInfo.isFloatingWindow) {
+            // Coordinates of another display cannot place a floating window.
+            if (displayId != windowDecoration.taskInfo.displayId) {
+                onDragPositioningCancel()
+                return Rect(repositionTaskBounds)
+            }
             if (isResizing) return endFloatingResize(x, y)
             if (consumeFloatingDismiss(MotionEvent.ACTION_UP, x, y)) {
                 floatingDismissPending = true
