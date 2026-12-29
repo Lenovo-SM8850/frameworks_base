@@ -154,7 +154,7 @@ public final class SpatialEffectController implements SensorEventListener {
 
     private void updateSensitivityScale() {
         float s = Math.max(0f, Math.min(100f, (float) mSensitivityPercent)) / 100f;
-        mSensitivityScale = 1.0f - 0.50f * (0.7f * s * s + 0.3f * s);
+        mSensitivityScale = 0.50f * (0.7f * s * s + 0.3f * s);
     }
 
     public void setSensitivity(int sensitivityPercent) {
