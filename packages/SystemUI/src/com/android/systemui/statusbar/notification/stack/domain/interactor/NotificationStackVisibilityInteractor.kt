@@ -28,6 +28,7 @@ import com.android.systemui.scene.domain.interactor.SceneBackInteractor
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.scene.shared.model.TransitionKeys.ToAlwaysOnDisplay
+import com.android.systemui.scene.shared.model.isSwipingBetweenShades
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.statusbar.notification.stack.ui.viewmodel.NotificationTransitionThresholds.EXPANSION_FOR_DELAYED_STACK_FADE_IN
 import com.android.systemui.statusbar.notification.stack.ui.viewmodel.NotificationTransitionThresholds.EXPANSION_FOR_MAX_SCRIM_ALPHA
@@ -122,6 +123,8 @@ constructor(
     ): Flow<Float> =
         when {
             currentScene.showsNotifications() -> flowOf(1f)
+            // The stack moves with its panel as it is.
+            transitionState.isSwipingBetweenShades() -> flowOf(1f)
             transitionState.isTransitioningFromOrTo(Overlays.NotificationsShade) ->
                 shadeInteractor.shadeExpansionFlow
             Overlays.NotificationsShade in currentOverlays -> flowOf(1f)

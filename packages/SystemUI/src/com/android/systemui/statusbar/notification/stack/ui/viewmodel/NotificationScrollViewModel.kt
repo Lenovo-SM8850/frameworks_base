@@ -51,6 +51,7 @@ import com.android.systemui.scene.domain.interactor.LegacySceneInteractor
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.scene.shared.model.isSwipingBetweenShades
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
@@ -97,7 +98,7 @@ class NotificationScrollViewModel
 constructor(
     dumpManager: DumpManager,
     @ShadeDisplayAware private val configuration: ConfigurationState,
-    placeholderStateStorage: NotificationPlaceholderStateStorage,
+    private val placeholderStateStorage: NotificationPlaceholderStateStorage,
     private val stackAppearanceInteractor: NotificationStackAppearanceInteractor,
     private val stackVisibilityInteractor: NotificationStackVisibilityInteractor,
     @NotificationStackVisibilityTableLog private val stackVisibilityTableLogger: TableLogBuffer,
@@ -346,7 +347,15 @@ constructor(
             shadeModeInteractor.shadeModeFlow
                 .flatMapLatest { shadeMode ->
                     when (shadeMode) {
-                        ShadeMode.Dual -> shadeInteractor.qsExpansionFlow
+                        ShadeMode.Dual ->
+                            combine(
+                                shadeInteractor.qsExpansionFlow,
+                                sceneInteractor.transitionStateFlow
+                                    .map { it.isSwipingBetweenShades() }
+                                    .distinctUntilChanged(),
+                            ) { qsExpansion, isSwiping ->
+                                if (isSwiping) 0f else qsExpansion
+                            }
                         else -> flowOf(0f)
                     }
                 }
@@ -531,13 +540,24 @@ constructor(
             }
             .dumpWhileCollecting("shadeScrimShape")
 
+    private val qsShapeOverStack: ObservableState<ShadeScrimShape?> =
+        combine(
+            stackAppearanceInteractor.qsPanelShapeInWindow,
+            placeholderStateStorage.isStackOverQs,
+        ) { shapeInWindow, isStackOverQs ->
+            shapeInWindow.takeUnless { isStackOverQs }
+        }
+
     /**
      * Gets an observable state for the qs scrim shape within the view coordinates, given the
      * [viewLeft] state.
      */
     fun getQsScrimShape(viewLeft: ObservableState<Int>): ObservableState<ShadeScrimShape?> =
-        combine(stackAppearanceInteractor.qsPanelShapeInWindow, viewLeft) { shapeInWindow, left ->
-            shapeInWindow?.copy(bounds = shapeInWindow.bounds.minus(leftOffset = left))
+        combine(qsShapeOverStack, viewLeft, stackOffsetX) { shapeInWindow, left, offsetX ->
+            // While the panels move sideways they are next to each other, never on top.
+            shapeInWindow
+                ?.takeIf { offsetX == 0f }
+                ?.copy(bounds = shapeInWindow.bounds.minus(leftOffset = left))
         }
 
     /** Flow of the scrim clipping radius. */
@@ -565,6 +585,10 @@ constructor(
 
     /** Vertical bounds of the top HUN. */
     val headsUpBounds: ObservableState<YSpace> = placeholderStateStorage.hunBounds
+
+    /** How far the panel of the notifications is from its place, sideways. */
+    val stackOffsetX: ObservableState<Float>
+        get() = placeholderStateStorage.stackOffsetX
 
     /** Alpha requested by the StackPlaceholder STL element. */
     val stackPlaceholderAlpha: ObservableState<Float> = placeholderStateStorage.stackAlpha

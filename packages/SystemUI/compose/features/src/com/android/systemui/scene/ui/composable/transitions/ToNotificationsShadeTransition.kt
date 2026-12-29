@@ -33,6 +33,7 @@ fun TransitionBuilder.toNotificationsShadeTransition(
     enableSharedElements: Boolean,
     shadeExpansionMotion: VerticalExpandContainerSpec,
     revealHaptics: ContainerRevealHaptics,
+    fadeScrim: Boolean = true,
 ) {
     spec = tween(durationMillis = (DefaultDuration * durationScale).inWholeMilliseconds.toInt())
 
@@ -49,7 +50,7 @@ fun TransitionBuilder.toNotificationsShadeTransition(
         fade(Notifications.Elements.StackPlaceholder)
         fade(Notifications.Elements.EmptyShadeContent)
     }
-    fractionRange(end = .5f) { fade(OverlayScrim.Elements.Scrim) }
+    if (fadeScrim) fractionRange(end = .5f) { fade(OverlayScrim.Elements.Scrim) }
 }
 
 private val DefaultDuration = 300.milliseconds

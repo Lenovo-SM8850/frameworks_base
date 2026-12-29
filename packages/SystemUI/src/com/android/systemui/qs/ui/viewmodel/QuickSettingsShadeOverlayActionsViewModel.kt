@@ -21,16 +21,20 @@ import com.android.compose.animation.scene.Swipe
 import com.android.compose.animation.scene.UserAction
 import com.android.compose.animation.scene.UserActionResult
 import com.android.compose.animation.scene.UserActionResult.HideOverlay
-import com.android.compose.animation.scene.UserActionResult.ShowOverlay
-import com.android.compose.animation.scene.UserActionResult.ShowOverlay.HideCurrentOverlays
+import com.android.compose.animation.scene.UserActionResult.ReplaceByOverlay
 import com.android.systemui.qs.panels.data.repository.AxQsSettingsRepository
 import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
+import com.android.systemui.scene.domain.interactor.LegacySceneInteractor
 import com.android.systemui.scene.shared.model.Overlays
+import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.scene.shared.model.TransitionKeys.SwipeBetweenShades
 import com.android.systemui.scene.ui.viewmodel.SceneContainerArea.BottomEdge
 import com.android.systemui.scene.ui.viewmodel.SceneContainerArea.TopEdgeStartHalf
 import com.android.systemui.scene.ui.viewmodel.UserActionsViewModel
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /** Models the UI state for the user actions for navigating to other scenes or overlays. */
@@ -39,11 +43,14 @@ class QuickSettingsShadeOverlayActionsViewModel
 constructor(
     private val editModeViewModel: EditModeViewModel,
     private val qsSettingsRepository: AxQsSettingsRepository,
+    private val sceneInteractor: LegacySceneInteractor,
 ) : UserActionsViewModel() {
 
     override suspend fun hydrateActions(setActions: (Map<UserAction, UserActionResult>) -> Unit) {
-        editModeViewModel.isEditingFlow
-            .map { isEditing ->
+        combine(
+                editModeViewModel.isEditingFlow,
+                sceneInteractor.currentScene.map { it == Scenes.Lockscreen }.distinctUntilChanged(),
+            ) { isEditing, isOnLockscreen ->
                 val hideQuickSettings = HideOverlay(Overlays.QuickSettingsShade)
                 buildMap {
                     if (isEditing) {
@@ -55,15 +62,17 @@ constructor(
                     } else {
                         put(Back, hideQuickSettings)
                         put(Swipe.Up, hideQuickSettings)
+                        if (!isOnLockscreen) {
+                            put(
+                                Swipe.End,
+                                ReplaceByOverlay(Overlays.NotificationsShade, SwipeBetweenShades),
+                            )
+                        }
                     }
 
                     put(
                         Swipe.Down(fromSource = TopEdgeStartHalf),
-                        ShowOverlay(
-                            Overlays.NotificationsShade,
-                            hideCurrentOverlays =
-                                HideCurrentOverlays.Some(Overlays.QuickSettingsShade),
-                        ),
+                        ReplaceByOverlay(Overlays.NotificationsShade),
                     )
                 }
             }

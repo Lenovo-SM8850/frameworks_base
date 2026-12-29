@@ -48,6 +48,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -122,7 +123,19 @@ constructor(
             .distinctUntilChanged()
 
     override val anyExpansion: StateFlow<Float> =
-        createAnyExpansionFlow(scope, shadeExpansionFlow, qsExpansionFlow)
+        sceneInteractor.transitionStateFlow
+            .map { state ->
+                state is ObservableTransitionState.Transition &&
+                    state.fromContent in SHADE_OVERLAYS &&
+                    state.toContent in SHADE_OVERLAYS
+            }
+            .distinctUntilChanged()
+            .flatMapLatest { isReplacingShade ->
+                // One shade takes the place of the other, the shade as a whole stays open.
+                if (isReplacingShade) flowOf(1f)
+                else combine(shadeExpansionFlow, qsExpansionFlow) { shade, qs -> maxOf(shade, qs) }
+            }
+            .stateIn(scope, SharingStarted.Eagerly, 0f)
 
     override val isAnyExpanded =
         anyExpansion.map { it > 0f }.stateIn(scope, SharingStarted.Eagerly, false)
@@ -154,6 +167,15 @@ constructor(
         return Overlays.Bouncer in sceneInteractor.currentOverlaysAsState
     }
 
+    /**
+     * Whether [shown] is the one shade overlay that is open, so that the other can take its place
+     * in one transition. Hiding and showing would take the blur and the scrim down in between.
+     */
+    private fun canReplaceShade(shown: OverlayKey, transitionKey: TransitionKey?): Boolean {
+        return transitionKey != Instant &&
+            sceneInteractor.currentOverlaysAsState.filter { it in SHADE_OVERLAYS } == listOf(shown)
+    }
+
     override fun expandNotificationsShade(loggingReason: String, transitionKey: TransitionKey?) {
         if (shadeModeInteractor.isDualShade) {
             if (isBouncerActive()) {
@@ -166,12 +188,23 @@ constructor(
                 return
             }
             // Hide all overlays that can not be displayed with the notifications overlay.
+            val replacesOtherShade = canReplaceShade(Overlays.QuickSettingsShade, transitionKey)
             notificationsMutuallyExclusiveOverlays.forEach {
+                if (replacesOtherShade && it == Overlays.QuickSettingsShade) return@forEach
                 sceneInteractor.hideOverlay(
                     overlay = it,
                     loggingReason = loggingReason,
                     transitionKey = transitionKey,
                 )
+            }
+            if (replacesOtherShade) {
+                sceneInteractor.replaceOverlay(
+                    from = Overlays.QuickSettingsShade,
+                    to = Overlays.NotificationsShade,
+                    loggingReason = loggingReason,
+                    transitionKey = transitionKey,
+                )
+                return
             }
             // Expand the notifications shade.
             sceneInteractor.showOverlay(
@@ -215,12 +248,23 @@ constructor(
                 return
             }
             // Hide all overlays that cannot be displayed with the quick settings overlays.
+            val replacesOtherShade = canReplaceShade(Overlays.NotificationsShade, transitionKey)
             qsMutuallyExclusiveOverlays.forEach {
+                if (replacesOtherShade && it == Overlays.NotificationsShade) return@forEach
                 sceneInteractor.hideOverlay(
                     overlay = it,
                     loggingReason = loggingReason,
                     transitionKey = transitionKey,
                 )
+            }
+            if (replacesOtherShade) {
+                sceneInteractor.replaceOverlay(
+                    from = Overlays.NotificationsShade,
+                    to = Overlays.QuickSettingsShade,
+                    loggingReason = loggingReason,
+                    transitionKey = transitionKey,
+                )
+                return
             }
             // Expand the quick settings shade.
             sceneInteractor.showOverlay(
@@ -620,4 +664,10 @@ constructor(
     private val SceneInteractor.hideAllOverlaysExceptBouncer: HideOverlayCommand
         get() =
             HideOverlayCommand.HideSome(currentOverlaysAsState.filter { it != Overlays.Bouncer })
+
+    private companion object {
+        /** The two sides of Dual Shade. */
+        val SHADE_OVERLAYS: Set<ContentKey> =
+            setOf(Overlays.NotificationsShade, Overlays.QuickSettingsShade)
+    }
 }

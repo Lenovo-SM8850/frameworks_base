@@ -41,6 +41,7 @@ import com.android.systemui.kosmos.runTest
 import com.android.systemui.kosmos.testScope
 import com.android.systemui.kosmos.useUnconfinedTestDispatcher
 import com.android.systemui.lifecycle.activateIn
+import com.android.systemui.notifications.ui.notificationPlaceholderStateStorage
 import com.android.systemui.notifications.visualalerts.headsup.data.repository.UnconfinedFakeHeadsUpRowRepository
 import com.android.systemui.notifications.visualalerts.shared.PinnedStatus
 import com.android.systemui.res.R
@@ -110,6 +111,27 @@ class NotificationScrollViewModelTest : SysuiTestCase() {
         assertThat(actual).isNotNull()
         notificationStackAppearanceInteractor.setQsPanelShapeInWindow(null)
         assertThat(actual).isNull()
+
+        disposable.dispose()
+    }
+
+    @Test
+    fun getQsPanelScrim_isNotCutOutWhileTheStackIsOverQs() = kosmos.runTest {
+        var actual: ShadeScrimShape? = null
+        val disposable =
+            underTest.getQsScrimShape(observableStateOf(0)).observe { shape -> actual = shape }
+        notificationStackAppearanceInteractor.setQsPanelShapeInWindow(
+            ShadeScrimShape(
+                bounds = ShadeScrimBounds(left = 10f, top = 0f, right = 710f, bottom = 600f),
+                topRadius = 0,
+                bottomRadius = 100,
+            )
+        )
+
+        notificationPlaceholderStateStorage.isStackOverQs.value = true
+        assertThat(actual).isNull()
+        notificationPlaceholderStateStorage.isStackOverQs.value = false
+        assertThat(actual).isNotNull()
 
         disposable.dispose()
     }

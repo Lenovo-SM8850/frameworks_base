@@ -21,30 +21,47 @@ import com.android.compose.animation.scene.Swipe
 import com.android.compose.animation.scene.UserAction
 import com.android.compose.animation.scene.UserActionResult
 import com.android.compose.animation.scene.UserActionResult.HideOverlay
-import com.android.compose.animation.scene.UserActionResult.ShowOverlay
-import com.android.compose.animation.scene.UserActionResult.ShowOverlay.HideCurrentOverlays
+import com.android.compose.animation.scene.UserActionResult.ReplaceByOverlay
+import com.android.systemui.scene.domain.interactor.LegacySceneInteractor
 import com.android.systemui.scene.shared.model.Overlays
+import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.scene.shared.model.TransitionKeys.SwipeBetweenShades
 import com.android.systemui.scene.ui.viewmodel.SceneContainerArea.TopEdgeEndHalf
 import com.android.systemui.scene.ui.viewmodel.UserActionsViewModel
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** Models the UI state for the user actions for navigating to other scenes or overlays. */
-class NotificationsShadeOverlayActionsViewModel @AssistedInject constructor() :
-    UserActionsViewModel() {
+class NotificationsShadeOverlayActionsViewModel
+@AssistedInject
+constructor(private val sceneInteractor: LegacySceneInteractor) : UserActionsViewModel() {
 
     override suspend fun hydrateActions(setActions: (Map<UserAction, UserActionResult>) -> Unit) {
-        setActions(
-            mapOf(
-                Swipe.Up to HideOverlay(Overlays.NotificationsShade),
-                Back to HideOverlay(Overlays.NotificationsShade),
-                Swipe.Down(fromSource = TopEdgeEndHalf) to
-                    ShowOverlay(
-                        Overlays.QuickSettingsShade,
-                        hideCurrentOverlays = HideCurrentOverlays.Some(Overlays.NotificationsShade),
-                    ),
-            )
-        )
+        sceneInteractor.currentScene
+            .map { it == Scenes.Lockscreen }
+            .distinctUntilChanged()
+            .collect { isOnLockscreen ->
+                setActions(
+                    buildMap {
+                        put(Swipe.Up, HideOverlay(Overlays.NotificationsShade))
+                        put(Back, HideOverlay(Overlays.NotificationsShade))
+                        put(
+                            Swipe.Down(fromSource = TopEdgeEndHalf),
+                            ReplaceByOverlay(Overlays.QuickSettingsShade),
+                        )
+                        // The lock screen has the notifications too, they can't move out with the
+                        // panel.
+                        if (!isOnLockscreen) {
+                            put(
+                                Swipe.Start,
+                                ReplaceByOverlay(Overlays.QuickSettingsShade, SwipeBetweenShades),
+                            )
+                        }
+                    }
+                )
+            }
     }
 
     @AssistedFactory

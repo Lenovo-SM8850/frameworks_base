@@ -23,8 +23,7 @@ import androidx.test.filters.SmallTest
 import com.android.compose.animation.scene.Back
 import com.android.compose.animation.scene.Swipe
 import com.android.compose.animation.scene.UserActionResult.HideOverlay
-import com.android.compose.animation.scene.UserActionResult.ShowOverlay
-import com.android.compose.animation.scene.UserActionResult.ShowOverlay.HideCurrentOverlays
+import com.android.compose.animation.scene.UserActionResult.ReplaceByOverlay
 import com.android.systemui.Flags.FLAG_DUAL_SHADE
 import com.android.systemui.Flags.FLAG_SCENE_CONTAINER
 import com.android.systemui.SysuiTestCase
@@ -34,7 +33,10 @@ import com.android.systemui.kosmos.runTest
 import com.android.systemui.kosmos.testScope
 import com.android.systemui.kosmos.useUnconfinedTestDispatcher
 import com.android.systemui.lifecycle.activateIn
+import com.android.systemui.scene.domain.interactor.sceneInteractor
 import com.android.systemui.scene.shared.model.Overlays
+import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.scene.shared.model.TransitionKeys
 import com.android.systemui.scene.ui.viewmodel.SceneContainerArea
 import com.android.systemui.shade.domain.interactor.enableDualShade
 import com.android.systemui.shade.ui.viewmodel.notificationsShadeOverlayActionsViewModelFactory
@@ -100,9 +102,7 @@ class NotificationsShadeOverlayActionsViewModelTest : SysuiTestCase() {
             enableDualShade(wideLayout = true)
 
             val action = actions?.get(Swipe.Down(fromSource = SceneContainerArea.TopEdgeEndHalf))
-            assertThat((action as ShowOverlay).overlay).isEqualTo(Overlays.QuickSettingsShade)
-            assertThat((action.hideCurrentOverlays as HideCurrentOverlays.Some).overlays)
-                .containsExactly(Overlays.NotificationsShade)
+            assertThat((action as ReplaceByOverlay).overlay).isEqualTo(Overlays.QuickSettingsShade)
         }
 
     @Test
@@ -111,8 +111,24 @@ class NotificationsShadeOverlayActionsViewModelTest : SysuiTestCase() {
             enableDualShade(wideLayout = false)
 
             val action = actions?.get(Swipe.Down(fromSource = SceneContainerArea.TopEdgeEndHalf))
-            assertThat((action as ShowOverlay).overlay).isEqualTo(Overlays.QuickSettingsShade)
-            assertThat((action.hideCurrentOverlays as HideCurrentOverlays.Some).overlays)
-                .containsExactly(Overlays.NotificationsShade)
+            assertThat((action as ReplaceByOverlay).overlay).isEqualTo(Overlays.QuickSettingsShade)
+        }
+
+    @Test
+    fun sideways_unlocked_swipesToTheOtherShade() =
+        kosmos.runTest {
+            sceneInteractor.snapToScene(Scenes.Gone, "test")
+
+            val action = actions?.get(Swipe.Start) as ReplaceByOverlay
+            assertThat(action.overlay).isEqualTo(Overlays.QuickSettingsShade)
+            assertThat(action.transitionKey).isEqualTo(TransitionKeys.SwipeBetweenShades)
+        }
+
+    @Test
+    fun sideways_onLockscreen_doesNothing() =
+        kosmos.runTest {
+            sceneInteractor.snapToScene(Scenes.Lockscreen, "test")
+
+            assertThat(actions?.get(Swipe.Start)).isNull()
         }
 }

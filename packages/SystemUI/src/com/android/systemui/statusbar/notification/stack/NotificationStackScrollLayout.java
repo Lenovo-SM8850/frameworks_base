@@ -4373,8 +4373,11 @@ public class NotificationStackScrollLayout
                     // This is the ONLY place mSendingTouchesToSceneFramework can become true.
                     mSendingTouchesToSceneFramework = handled;
                     mGestureReachedScroller = false;
-                    mDownOnCard = !onKeyguard() && getChildAtPosition(ev.getX(), ev.getY())
-                            instanceof ExpandableNotificationRow;
+                    ExpandableView downChild = getChildAtPosition(ev.getX(), ev.getY(),
+                            false /* requireMinHeight */, false /* ignoreDecors */,
+                            true /* ignoreWidth */);
+                    mDownOnCard = !onKeyguard() && downChild != null
+                            && !(downChild instanceof EmptyShadeView);
                     mCardDownX = ev.getX();
                     mCardDownY = ev.getY();
 
@@ -4407,8 +4410,9 @@ public class NotificationStackScrollLayout
             if (!mInterceptingDisabled && mSendingTouchesToSceneFramework && mDownOnCard
                     && ev.getActionMasked() == MotionEvent.ACTION_MOVE) {
                 // A sideways drag on a card dismisses it. The swipe helper claims it only after
-                // its own, larger slop, by which time the COS shade switch had started to slide
-                // the panels over, so they jumped aside and back.
+                // its own, larger slop, by which time the swipe between the shades had started to
+                // slide the panels over, so they jumped aside and back. The buttons of the footer
+                // and the headers would move along with the finger and be clicked.
                 float dx = Math.abs(ev.getX() - mCardDownX);
                 if (dx > mTouchSlop * 0.8f && dx > Math.abs(ev.getY() - mCardDownY)) {
                     claimTouchFromSceneFramework(ev);

@@ -1397,4 +1397,34 @@ class ShadeInteractorSceneContainerImplTest : SysuiTestCase() {
         assertThat(currentScene).isEqualTo(initialScene)
         assertThat(sceneInteractor.currentOverlaysAsState).contains(overlay)
     }
+
+    @Test
+    @EnableFlags(FLAG_DUAL_SHADE)
+    fun anyExpansion_replacingOneShadeByTheOther_staysExpanded() = kosmos.runTest {
+        enableDualShade()
+        val anyExpansion by collectLastValue(underTest.anyExpansion)
+        val qsExpansion by collectLastValue(underTest.qsExpansionFlow)
+        val progress = MutableStateFlow(0f)
+        sceneInteractor.setTransitionState(
+            flowOf(
+                Transition.ReplaceOverlay(
+                    fromOverlay = Overlays.NotificationsShade,
+                    toOverlay = Overlays.QuickSettingsShade,
+                    currentScene = Scenes.Gone,
+                    currentOverlays = flowOf(setOf(Overlays.NotificationsShade)),
+                    progress = progress,
+                    isInitiatedByUserInput = true,
+                    isUserInputOngoing = flowOf(true),
+                    previewProgress = flowOf(0f),
+                    isInPreviewStage = flowOf(false),
+                )
+            )
+        )
+
+        for (value in listOf(0f, .25f, .5f, .75f, 1f)) {
+            progress.value = value
+            assertThat(qsExpansion).isEqualTo(value)
+            assertThat(anyExpansion).isEqualTo(1f)
+        }
+    }
 }

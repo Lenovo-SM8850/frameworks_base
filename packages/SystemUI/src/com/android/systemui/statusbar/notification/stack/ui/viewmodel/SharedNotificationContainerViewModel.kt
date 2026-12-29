@@ -106,6 +106,7 @@ import com.android.systemui.scene.domain.interactor.LegacySceneInteractor
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.scene.shared.model.isSwipingBetweenShades
 import com.android.systemui.shade.LargeScreenHeaderHelper
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
@@ -604,14 +605,28 @@ constructor(
                             combine(
                                     headsUpNotificationInteractor.get().isHeadsUpOrAnimatingAway,
                                     shadeInteractor.isNotificationsExpanded,
-                                    ::Pair,
+                                    sceneInteractor.transitionStateFlow
+                                        .map { it.isSwipingBetweenShades() }
+                                        .distinctUntilChanged(),
+                                    ::Triple,
                                 )
                                 .transformLatestConflated {
-                                    (isHeadsUpOrAnimatingAway, isNotificationsExpanded) ->
+                                    (
+                                        isHeadsUpOrAnimatingAway,
+                                        isNotificationsExpanded,
+                                        isSwipingBetweenShades) ->
                                     if (isHeadsUpOrAnimatingAway) {
                                         // Ensure HUNs will be visible in QS shade (at least
                                         // while unlocked)
                                         emit(1f)
+                                    } else if (isSwipingBetweenShades) {
+                                        // The stack moves out with its panel. It is gone just before
+                                        // the end, where it goes back to its place.
+                                        emitAll(
+                                            shadeInteractor.qsExpansionFlow.map {
+                                                if (it > SWIPED_OUT_FRACTION) 0f else 1f
+                                            }
+                                        )
                                     } else {
                                         // On a narrow screen, the QS shade overlaps with
                                         // lockscreen notifications. Fade them out as the QS
@@ -1303,3 +1318,6 @@ constructor(
         @VisibleForTesting const val PUSHBACK_SCALE = 0.05f
     }
 }
+
+/** From here on what is left of the stack on the screen is too narrow to be seen. */
+private const val SWIPED_OUT_FRACTION = .98f

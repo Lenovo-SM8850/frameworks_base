@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.dimensionResource
@@ -46,6 +47,7 @@ import com.android.compose.animation.scene.UserActionResult
 import com.android.compose.lifecycle.DisposableEffectWithLifecycle
 import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
 import com.android.compose.modifiers.animateContentSizeNoClip
+import com.android.compose.modifiers.onUnplaced
 import com.android.compose.modifiers.thenIf
 import com.android.compose.ui.graphics.ContainerState
 import com.android.compose.ui.graphics.container
@@ -149,7 +151,11 @@ constructor(
         }
 
         DisposableEffectWithLifecycle(Unit) {
-            onDispose { viewModel.onShadeOverlayBoundsChanged(null) }
+            onDispose {
+                viewModel.onShadeOverlayBoundsChanged(null)
+                placeholderViewModel.setStackOffsetX(0f)
+                placeholderViewModel.setStackOverQs(false)
+            }
         }
 
         LaunchedEffectWithLifecycle(Unit) { viewModel.detectIsShadeTouchable() }
@@ -226,7 +232,24 @@ constructor(
 
                 Column(
                     modifier =
-                        Modifier.focusRequester(focusRequester)
+                        // The stack is a view of its own, it has to follow the panel.
+                        Modifier.drawBehind {
+                                val panel = NotificationsShade.Elements.Panel
+                                val x = panel.currentOffset()?.x
+                                val restX = panel.targetOffset(contentKey)?.x
+                                placeholderViewModel.setStackOffsetX(
+                                    if (x == null || restX == null) 0f else x - restX
+                                )
+                                // Only the quick settings that open now are over the stack.
+                                placeholderViewModel.setStackOverQs(
+                                    !layoutState.isTransitioning(to = Overlays.QuickSettingsShade)
+                                )
+                            }
+                            .onUnplaced {
+                                placeholderViewModel.setStackOffsetX(0f)
+                                placeholderViewModel.setStackOverQs(false)
+                            }
+                            .focusRequester(focusRequester)
                             .focusable()
                             .semantics { paneTitle = accessibilityTitle }
                             .sysuiResTag("notifications_container")

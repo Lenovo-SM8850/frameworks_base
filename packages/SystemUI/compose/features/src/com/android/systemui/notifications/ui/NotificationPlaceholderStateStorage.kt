@@ -104,6 +104,12 @@ constructor(
 
     fun getShadeMediaBounds(): YSpace = shadeMediaBounds.value
 
+    /** How far the panel of the notifications is from its place, sideways. */
+    val stackOffsetX = SynchronouslyObservableState(0f)
+
+    /** Whether the notifications are opening over the quick settings that were open. */
+    val isStackOverQs = SynchronouslyObservableState(false)
+
     /** Alpha requested by the StackPlaceholder STL element. */
     val stackAlpha: SynchronouslyObservableStateMap<ContentKey, Float?, Float> =
         SynchronouslyObservableStateMap { contentKeyToValuesMap ->
@@ -141,6 +147,8 @@ constructor(
         pw.println("stackBounds: $stackBounds")
         pw.println("hunBounds: $hunBounds")
         pw.println("shadeMediaBounds: $shadeMediaBounds")
+        pw.println("stackOffsetX: $stackOffsetX")
+        pw.println("isStackOverQs: $isStackOverQs")
         pw.println("stackAlpha: $stackAlpha")
         pw.println("stackScale: $stackScale")
     }

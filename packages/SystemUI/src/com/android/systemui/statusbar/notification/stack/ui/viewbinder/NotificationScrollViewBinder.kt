@@ -17,6 +17,7 @@
 package com.android.systemui.statusbar.notification.stack.ui.viewbinder
 
 import android.util.Log
+import android.view.View
 import com.android.app.tracing.coroutines.flow.collectLatestTraced
 import com.android.app.tracing.coroutines.flow.collectTraced
 import com.android.app.tracing.coroutines.launchTraced as launch
@@ -209,6 +210,12 @@ constructor(
                         viewModel.headsUpBounds.observe { hunBounds ->
                             view.setHeadsUpTop(hunBounds.top)
                             view.setHeadsUpBottom(hunBounds.bottom)
+                        }
+                    )
+                    register(
+                        viewModel.stackOffsetX.observe { offsetX ->
+                            // The burn-in protection moves the view itself.
+                            (view.asView().parent as? View)?.translationX = offsetX
                         }
                     )
                     register(

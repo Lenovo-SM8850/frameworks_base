@@ -16,6 +16,7 @@
 
 package com.android.systemui.scene.shared.model
 
+import com.android.compose.animation.scene.ObservableTransitionState
 import com.android.compose.animation.scene.TransitionKey
 
 /**
@@ -46,4 +47,11 @@ object TransitionKeys {
      * A scene transition that happens on a mouse click or tap event, as opposed to a swipe event.
      */
     val ClickTriggeredTransition = TransitionKey("ClickTriggeredTransition")
+
+    /** A sideways swipe from one side of Dual Shade to the other. */
+    val SwipeBetweenShades = TransitionKey("SwipeBetweenShades")
 }
+
+/** Whether the two sides of Dual Shade are moving sideways, one out and the other in. */
+fun ObservableTransitionState.isSwipingBetweenShades(): Boolean =
+    this is ObservableTransitionState.Transition && key == TransitionKeys.SwipeBetweenShades

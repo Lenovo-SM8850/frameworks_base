@@ -19,11 +19,12 @@ package com.android.systemui.shade.ui.viewmodel
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.Kosmos.Fixture
 import com.android.systemui.notifications.ui.viewmodel.NotificationsShadeOverlayActionsViewModel
+import com.android.systemui.scene.domain.interactor.sceneInteractor
 
 val Kosmos.notificationsShadeOverlayActionsViewModelFactory by Fixture {
     object : NotificationsShadeOverlayActionsViewModel.Factory {
         override fun create(): NotificationsShadeOverlayActionsViewModel {
-            return NotificationsShadeOverlayActionsViewModel()
+            return NotificationsShadeOverlayActionsViewModel(sceneInteractor)
         }
     }
 }
