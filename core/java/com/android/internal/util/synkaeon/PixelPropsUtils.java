@@ -294,16 +294,10 @@ public final class PixelPropsUtils {
             final boolean isTablet = isDeviceTablet(context);
             Map<String, Object> resolvedProps = null;
             try {
-                // Quick Share's Phenotype gates only accept some models, so GMS always gets
-                // the newest phone for Mosey, whichever model or form factor is picked
-                final boolean moseySpoofEnabled = sPpTargets != null
-                        && sPpTargets.contains("com.google.android.mosey");
-                final String newestPhone = PixelDeviceRepository.getDefaultPhoneCodename();
-                final String codename = (packageName.equals(PACKAGE_GMS) && moseySpoofEnabled)
-                        ? newestPhone
-                        : (sPpModel != null && !sPpModel.isEmpty()
-                                ? sPpModel
-                                : (isTablet ? "tangorpro" : newestPhone));
+                final String codename = (sPpModel != null && !sPpModel.isEmpty())
+                        ? sPpModel
+                        : (isTablet ? "tangorpro"
+                                : PixelDeviceRepository.getDefaultPhoneCodename());
                 final PixelDeviceRepository.PixelProfile profile =
                         PixelDeviceRepository.getProfileByCodename(
                                 context, codename, isTablet);
