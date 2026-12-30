@@ -30,16 +30,24 @@ public final class SplitCapacityPolicy {
         }
         final Resources resources = displayContext.getResources();
         return getSplitCapacity(resources.getConfiguration(),
+                resources.getBoolean(R.bool.config_enableMultiAppSplitOnSmallScreens),
                 resources.getBoolean(R.bool.config_enableMultiAppSplit)
                         || (Build.IS_DEBUGGABLE && SystemProperties.getBoolean(
                                 "persist.wm.debug.multi_split", false)),
                 ActivityTaskManager.supportsSplitScreenMultiWindow(displayContext));
     }
 
-    /** The size gate is mandatory even when the multi-app capability is enabled. */
+    /** A large screen follows the capability. A smaller one also needs its own config. */
     public static int getSplitCapacity(Configuration unsplitConfiguration,
-            boolean multiAppSplitEnabled, boolean splitSupported) {
-        return multiAppSplitEnabled && splitSupported
-                && SplitScreenUtils.isLargeScreen(unsplitConfiguration) ? 4 : 2;
+            boolean smallScreensAllowed, boolean multiAppSplitEnabled, boolean splitSupported) {
+        return multiAppSplitEnabled && splitSupported && (smallScreensAllowed
+                || SplitScreenUtils.isLargeScreen(unsplitConfiguration)) ? 4 : 2;
+    }
+
+    /** Whether a display below the large screen size may show more than two apps too. */
+    public static boolean isAllowedOnSmallScreens(DisplayController displays, int displayId) {
+        final Context displayContext = displays.getDisplayContext(displayId);
+        return displayContext != null && displayContext.getResources().getBoolean(
+                R.bool.config_enableMultiAppSplitOnSmallScreens);
     }
 }

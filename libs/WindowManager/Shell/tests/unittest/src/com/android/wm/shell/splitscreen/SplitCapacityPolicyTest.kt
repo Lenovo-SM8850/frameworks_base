@@ -27,10 +27,12 @@ class SplitCapacityPolicyTest : ShellTestCase() {
             for (enabled in listOf(false, true)) {
                 for (supported in listOf(false, true)) {
                     val config = Configuration().apply { smallestScreenWidthDp = width }
-                    assertEquals(
-                        if (width >= 600 && enabled && supported) 4 else 2,
-                        SplitCapacityPolicy.getSplitCapacity(config, enabled, supported),
-                    )
+                    for (small in listOf(false, true)) {
+                        assertEquals(
+                            if ((small || width >= 600) && enabled && supported) 4 else 2,
+                            SplitCapacityPolicy.getSplitCapacity(config, small, enabled, supported),
+                        )
+                    }
                 }
             }
         }
@@ -47,16 +49,16 @@ class SplitCapacityPolicyTest : ShellTestCase() {
                 screenWidthDp = 300
                 screenHeightDp = 400
             }
-            assertEquals(4, SplitCapacityPolicy.getSplitCapacity(config, true, true))
+            assertEquals(4, SplitCapacityPolicy.getSplitCapacity(config, false, true, true))
             config.smallestScreenWidthDp = 599
             config.screenWidthDp = 1200
-            assertEquals(2, SplitCapacityPolicy.getSplitCapacity(config, true, true))
+            assertEquals(2, SplitCapacityPolicy.getSplitCapacity(config, false, true, true))
         }
     }
 
     @Test
-    fun capacity_shellCapabilityDefaultsToDisabled() {
-        assertFalse(mContext.resources.getBoolean(R.bool.config_enableMultiAppSplit))
+    fun capacity_smallScreensDefaultToDisabled() {
+        assertFalse(mContext.resources.getBoolean(R.bool.config_enableMultiAppSplitOnSmallScreens))
     }
 
     @Test

@@ -2255,7 +2255,10 @@ class MultiSplitCoordinator(
         insertion?.let { rollbackInsertion(it, "Configuration changed", wct) }
         cancelDrag()
         val model = layout ?: return
-        if (configuration.smallestScreenWidthDp < 600 || host.capacity() <= 2) {
+        val tooSmall = configuration.smallestScreenWidthDp < 600 && host.rootInfo()?.let {
+            SplitCapacityPolicy.isAllowedOnSmallScreens(displays, it.displayId)
+        } != true
+        if (tooSmall || host.capacity() <= 2) {
             host.rootInfo()?.let { groups.clearDisplay(it.displayId) }
             val keep = leavesKeptOnShrink(model)
             stages.keys.toList().filter { id -> keep.none { it.id == id } }.forEach { id ->
