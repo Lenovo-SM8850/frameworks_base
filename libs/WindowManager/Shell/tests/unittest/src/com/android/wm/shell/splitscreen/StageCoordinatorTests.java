@@ -1285,11 +1285,14 @@ public class StageCoordinatorTests extends ShellTestCase {
         SplitGroupLaunch request = mock(SplitGroupLaunch.class);
         when(multi.isBusy()).thenReturn(true);
         mStageCoordinator.startMultiSplitGroup(request, mRemoteTransition, null, null);
-        verify(multi).rejectRemote(mRemoteTransition);
+        // Waiting for or rejecting a busy coordinator is startGroupWhenIdle's decision.
+        verify(multi).startGroupWhenIdle(eq(mRemoteTransition), any());
+        verify(multi, never()).rejectRemote(any());
         when(multi.isBusy()).thenReturn(false);
         mStageCoordinator.onKeyguardStateChanged(true, false);
         mStageCoordinator.startMultiSplitGroup(request, mRemoteTransition, null, null);
-        verify(multi, times(2)).rejectRemote(mRemoteTransition);
+        verify(multi).rejectRemote(mRemoteTransition);
+        verify(multi).startGroupWhenIdle(any(), any());
         verify(multi, never()).resolveGroup(any(), any());
         verify(multi, never()).exit(anyInt(), any());
     }

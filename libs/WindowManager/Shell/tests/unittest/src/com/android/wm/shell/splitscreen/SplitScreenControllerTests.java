@@ -759,7 +759,8 @@ public class SplitScreenControllerTests extends ShellTestCase {
         when(intent.getIntent()).thenReturn(createStartIntent("notificationActivity"));
         Bundle options = new Bundle();
         mSplitScreenController.startPendingIntent(intent, mContext.getUserId(), null, options);
-        verify(intent).send(eq(mContext), eq(0), isNull(), isNull(), isNull(), isNull(), eq(options));
+        verify(intent).send(eq(mSpiedContext), eq(0), isNull(), isNull(), isNull(), isNull(),
+                eq(options));
         verify(mStageCoordinator, never()).startIntent(any(), any(), anyInt(), any(), any(), any(),
                 anyInt());
     }

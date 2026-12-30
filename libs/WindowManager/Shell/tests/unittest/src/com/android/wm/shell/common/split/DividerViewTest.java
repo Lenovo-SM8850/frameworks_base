@@ -615,7 +615,7 @@ public class DividerViewTest extends ShellTestCase {
         configuration.unset();
         configuration.orientation = ORIENTATION_LANDSCAPE;
         configuration.windowConfiguration.setRotation(0);
-        configuration.windowConfiguration.setBounds(new Rect(0, 0, 1080, 2160));
+        configuration.windowConfiguration.setBounds(new Rect(0, 0, 2560, 1600));
         return configuration;
     }
     @Test

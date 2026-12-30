@@ -16,6 +16,7 @@ import org.mockito.kotlin.eq
 import org.mockito.kotlin.times
 import org.mockito.kotlin.never
 import org.mockito.kotlin.atLeastOnce
+import org.mockito.kotlin.doReturn
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Rect
@@ -461,6 +462,16 @@ class MultiSplitCoordinatorTest : ShellTestCase() {
         assertThat(started).isFalse()
     }
 
+    @Test fun blockedCoordinatorRejectsGroupInsteadOfStarting() {
+        coordinator.setKeyguard(true)
+        assertThat(coordinator.isBusy).isTrue()
+        val remote = mock<IRemoteTransition>()
+        var started = false
+        coordinator.startGroupWhenIdle(RemoteTransition(remote)) { started = true }
+        assertThat(started).isFalse()
+        verify(remote).onTransitionConsumed(any(), eq(true))
+    }
+
     private fun finishGroupStep(transition: Binder) {
         coordinator.onTransitionFinished(transition, false)
         val idle = argumentCaptor<Runnable>()
@@ -642,7 +653,8 @@ class MultiSplitCoordinatorTest : ShellTestCase() {
         whenever(split.rootBounds).thenReturn(Rect(0, 0, 1000, 700))
         whenever(split.dividerSize).thenReturn(10)
         // A left inset of 40 moves the middle target right, leaving 475 for the second half.
-        whenever(split.getSnapDividerPosition(SNAP_TO_2_50_50)).thenReturn(515)
+        // doReturn: whenever() would run setup's answer and stub its last mock call instead.
+        doReturn(515).whenever(split).getSnapDividerPosition(SNAP_TO_2_50_50)
         val member = organizer.getRunningTaskInfo(20)!!
         member.minWidth = 475
         assertThat(coordinator.fitsGroup(launch(SplitGroupLaunch.FIRST_HALF_SPLIT))).isTrue()
@@ -1269,6 +1281,7 @@ class MultiSplitCoordinatorTest : ShellTestCase() {
         add()
         val group = groups.get(10)!!
         val remote = mock<IRemoteTransition>()
+        whenever(remote.asBinder()).thenReturn(Binder())
         assertThat(coordinator.restorePair(group.firstRepresentative, group.secondRepresentative,
             null, null, RemoteTransition(remote))).isTrue()
         val callback = mock<Transitions.TransitionFinishCallback>()
