@@ -496,7 +496,7 @@ class PinnedLayerHandlerTests : ShellTestCase() {
         whenever(presentationController.getPinEntryDestinationBounds(any(), anyInt()))
             .thenReturn(bounds)
 
-        val wct = pinnedLayerHandler.handleRequest(transition, requestInfo)
+        val wct = requireNotNull(pinnedLayerHandler.handleRequest(transition, requestInfo))
 
         val actualBounds =
             wct?.changes
