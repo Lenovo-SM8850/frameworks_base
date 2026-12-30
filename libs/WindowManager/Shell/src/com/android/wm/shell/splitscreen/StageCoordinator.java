@@ -57,6 +57,7 @@ import static com.android.wm.shell.shared.TransitionUtil.isHomeOrRecentsTransiti
 import static com.android.wm.shell.shared.TransitionUtil.isOpeningMode;
 import static com.android.wm.shell.shared.TransitionUtil.isOpeningType;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.FLAG_IS_DIVIDER_BAR;
+import static com.android.wm.shell.shared.split.SplitScreenConstants.KEY_EXTRA_NEW_PAIR;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.NOT_IN_SPLIT;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_10_90;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_50_50;
@@ -1176,8 +1177,11 @@ public class StageCoordinator extends StageCoordinatorAbstract {
     void startTasks(int taskId1, @Nullable Bundle options1, int taskId2, @Nullable Bundle options2,
             @SplitPosition int splitPosition, @PersistentSnapPosition int snapPosition,
             @Nullable RemoteTransition remoteTransition, InstanceId instanceId) {
-        if (mMultiSplit != null && mMultiSplit.restorePair(taskId1, taskId2, options1, options2,
-                remoteTransition)) return;
+        // A saved pair may hold the same two apps that stand for a larger split in Recents.
+        final boolean newPair = taskId2 != INVALID_TASK_ID && options1 != null
+                && options1.getBoolean(KEY_EXTRA_NEW_PAIR);
+        if (mMultiSplit != null && !newPair && mMultiSplit.restorePair(taskId1, taskId2, options1,
+                options2, remoteTransition)) return;
         final WindowContainerTransaction wct = new WindowContainerTransaction();
         if (isMultiSplitActive()) {
             if (!mMultiSplit.preparePairLaunch(wct, remoteTransition)) return;

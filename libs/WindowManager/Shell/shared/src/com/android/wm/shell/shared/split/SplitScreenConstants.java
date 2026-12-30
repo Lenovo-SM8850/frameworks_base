@@ -37,6 +37,9 @@ public class SplitScreenConstants {
     /** Key for passing in widget intents when invoking split from launcher workspace. */
     public static final String KEY_EXTRA_WIDGET_INTENT = "key_extra_widget_intent";
 
+    /** Key in the first task's options for a pair that must not bring back a larger split. */
+    public static final String KEY_EXTRA_NEW_PAIR = "key_extra_new_pair";
+
     ///////////////
     // IMPORTANT for the following SPLIT_POSITION and SNAP_TO constants:
     // These int values must not be changed -- they are persisted to user-defined app pairs, and
