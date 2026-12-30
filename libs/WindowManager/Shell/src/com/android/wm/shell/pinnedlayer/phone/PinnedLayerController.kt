@@ -651,6 +651,8 @@ class PinnedLayerController(
                 clearedTask: Boolean, wasVisible: Boolean) {
                 if (keyguardShowing || recentsRunning || overviewShowing ||
                     task.displayId != DEFAULT_DISPLAY) return
+                // A split that takes a minimized window reports it here before the organizer does.
+                if (!task.isFloatingWindow) return
                 val current = shellTaskOrganizer.getRunningTaskInfo(task.taskId) ?: return
                 if (isMini(current) && current.taskId !in minimizedTasks) {
                     miniInteractions?.restore(current)
