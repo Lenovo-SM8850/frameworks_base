@@ -8326,9 +8326,10 @@ public final class ActivityThread extends ClientTransactionHandler
     }
 
     /**
-     * Makes Build.VERSION.INCREMENTAL agree with Build.FINGERPRINT in the GMS processes.
-     * PackageManager reads ro.build.version.incremental to notice an OTA, so a build that
-     * overrides its fingerprint can't change the property itself.
+     * Sets Build.VERSION.INCREMENTAL in the GMS processes to the value that belongs to the
+     * overridden fingerprint: ro.build.version.incremental_for_gms, or the incremental in
+     * Build.FINGERPRINT when the device does not set it. PackageManager reads
+     * ro.build.version.incremental to notice an OTA, so the property itself can't change.
      */
     private static void alignGmsIncremental(AppBindData data) {
         final String gms = "com.google.android.gms";
@@ -8337,14 +8338,19 @@ public final class ActivityThread extends ClientTransactionHandler
                 && !"com.google.android.gms.unstable".equals(data.processName))) {
             return;
         }
-        // brand/product/device:release/id/incremental:type/tags
-        final String[] parts = Build.FINGERPRINT.split("[/:]");
-        if (parts.length != 8 || parts[5].equals(Build.VERSION.INCREMENTAL)) return;
+        String incremental = SystemProperties.get("ro.build.version.incremental_for_gms");
+        if (incremental.isEmpty()) {
+            // brand/product/device:release/id/incremental:type/tags
+            final String[] parts = Build.FINGERPRINT.split("[/:]");
+            if (parts.length != 8) return;
+            incremental = parts[5];
+        }
+        if (incremental.equals(Build.VERSION.INCREMENTAL)) return;
         try {
             final Field field = Build.VERSION.class.getDeclaredField("INCREMENTAL");
             // Reflection refuses to write a static final field.
             final int offset = (int) Field.class.getMethod("getOffset").invoke(field);
-            Unsafe.getUnsafe().putObject(Build.VERSION.class, offset, parts[5]);
+            Unsafe.getUnsafe().putObject(Build.VERSION.class, offset, incremental);
         } catch (ReflectiveOperationException e) {
             Slog.w(TAG, "Failed to align the GMS incremental", e);
         }
