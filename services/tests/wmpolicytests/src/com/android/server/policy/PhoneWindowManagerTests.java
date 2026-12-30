@@ -69,10 +69,13 @@ import android.app.DreamManager;
 import android.bluetooth.BluetoothProfile;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
+import android.database.ContentObserver;
+import android.hardware.display.DisplayManager;
 import android.hardware.display.DisplayManagerInternal;
 import android.hardware.input.InputManager;
 import android.hardware.input.KeyGestureEvent;
@@ -115,6 +118,8 @@ import com.android.server.wm.DisplayPolicy;
 import com.android.server.wm.DisplayRotation;
 import com.android.server.wm.WindowManagerInternal;
 import com.android.window.flags.Flags;
+
+import lineageos.providers.LineageSettings;
 
 import org.junit.After;
 import org.junit.Before;
@@ -206,9 +211,23 @@ public class PhoneWindowManagerTests {
         mMockitoSession = mockitoSession()
                 .mockStatic(SystemProperties.class)
                 .mockStatic(ActivityTaskManager.class)
+                // The Lineage settings provider is out of reach of the test process.
+                .mockStatic(LineageSettings.System.class)
+                .mockStatic(LineageSettings.Secure.class)
                 .strictness(Strictness.LENIENT)
                 .startMocking();
         when(ActivityTaskManager.getService()).thenReturn(mIActivityTaskManager);
+        doAnswer(invocation -> invocation.getArgument(1)).when(
+                () -> SystemProperties.get(any(), any()));
+        doAnswer(invocation -> invocation.getArgument(2)).when(
+                () -> LineageSettings.System.getIntForUser(any(), any(), anyInt(), anyInt()));
+        doAnswer(invocation -> invocation.getArgument(2)).when(
+                () -> LineageSettings.Secure.getIntForUser(any(), any(), anyInt(), anyInt()));
+
+        final ContentResolver resolver = mContext.getContentResolver();
+        spyOn(resolver);
+        doNothing().when(resolver).registerContentObserver(any(), anyBoolean(),
+                any(ContentObserver.class), anyInt());
 
         mOffsettableClock = new OffsettableClock.Stopped();
 
@@ -221,6 +240,8 @@ public class PhoneWindowManagerTests {
         mLocalServiceKeeperRule.overrideLocalService(ActivityTaskManagerInternal.class,
                 mAtmInternal);
         mPhoneWindowManager.mActivityTaskManagerInternal = mAtmInternal;
+        mLocalServiceKeeperRule.overrideLocalService(DisplayManagerInternal.class,
+                mDisplayManagerInternal);
         mLocalServiceKeeperRule.overrideLocalService(DreamManagerInternal.class,
                 mDreamManagerInternal);
         mLocalServiceKeeperRule.overrideLocalService(InputManagerInternal.class,
@@ -277,7 +298,6 @@ public class PhoneWindowManagerTests {
     }
 
     @Test
-    @RequiresFlagsEnabled(com.android.server.display.feature.flags.Flags.FLAG_SEPARATE_TIMEOUTS)
     public void testFinishedWakingUp_withoutPendingGroup() {
         mPhoneWindowManager.finishedWakingUp(DEFAULT_DISPLAY_GROUP, 0 /* reason */);
 
@@ -285,7 +305,6 @@ public class PhoneWindowManagerTests {
     }
 
     @Test
-    @RequiresFlagsEnabled(com.android.server.display.feature.flags.Flags.FLAG_SEPARATE_TIMEOUTS)
     public void testFinishedGoingToSleep_withoutPendingGroup() {
         mPhoneWindowManager.finishedGoingToSleep(DEFAULT_DISPLAY_GROUP, 0 /* reason */);
 
@@ -561,7 +580,8 @@ public class PhoneWindowManagerTests {
                         time,
                         keyCode,
                         /* isDown= */ true,
-                        /* keyEventFlags= */ 0);
+                        /* keyEventFlags= */ 0,
+                        /* withProximityCheck= */ false);
     }
 
     @Test
@@ -583,7 +603,8 @@ public class PhoneWindowManagerTests {
                         time,
                         KEYCODE_POWER,
                         /* isDown= */ false,
-                        /* keyEventFlags= */ 0);
+                        /* keyEventFlags= */ 0,
+                        /* withProximityCheck= */ false);
     }
 
     @Test
@@ -609,7 +630,8 @@ public class PhoneWindowManagerTests {
                         time,
                         KEYCODE_STEM_CROWN,
                         /* isDown= */ true,
-                        /* keyEventFlags= */ 0);
+                        /* keyEventFlags= */ 0,
+                        /* withProximityCheck= */ false);
     }
 
     @Test
@@ -658,7 +680,7 @@ public class PhoneWindowManagerTests {
     @Test
     public void testInterceptKeyBeforeQueueing_invalidDisplay_useTopFocusedDisplay() {
         initPhoneWindowManager();
-        final int keyCode = KeyEvent.KEYCODE_BACK;
+        final int keyCode = KeyEvent.KEYCODE_ENTER;
         final long time = 100L;
         final int topFocusedDisplayId = 2;
 
@@ -678,7 +700,8 @@ public class PhoneWindowManagerTests {
                         time,
                         keyCode,
                         true,
-                        0);
+                        0,
+                        /* withProximityCheck= */ false);
     }
 
     /**
@@ -714,7 +737,8 @@ public class PhoneWindowManagerTests {
                             time,
                             keyCode,
                             true,
-                            0);
+                            0,
+                            /* withProximityCheck= */ false);
 
             // reset mock for next iteration
             reset(mWindowWakeUpPolicy);
@@ -749,7 +773,8 @@ public class PhoneWindowManagerTests {
                             time,
                             keyCode,
                             true,
-                            0);
+                            0,
+                            /* withProximityCheck= */ false);
 
             // reset mock for next iteration
             reset(mWindowWakeUpPolicy);
@@ -1039,6 +1064,11 @@ public class PhoneWindowManagerTests {
         mPhoneWindowManager.mDisplayManagerInternal = mDisplayManagerInternal;
         mDisplayInfo.type = displayType;
         when(mDisplayManagerInternal.getDisplayInfo(anyInt())).thenReturn(mDisplayInfo);
+
+        final Display display = mock(Display.class);
+        when(display.getType()).thenReturn(displayType);
+        mPhoneWindowManager.mDisplayManager = mock(DisplayManager.class);
+        when(mPhoneWindowManager.mDisplayManager.getDisplay(anyInt())).thenReturn(display);
     }
 
     private class TestInjector extends PhoneWindowManager.Injector {

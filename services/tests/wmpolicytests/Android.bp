@@ -61,6 +61,7 @@ android_test {
         "android.test.base.stubs.system",
         "android.test.mock.stubs.system",
         "android.test.runner.stubs.system",
+        "org.lineageos.platform.internal",
     ],
 
     defaults: [
