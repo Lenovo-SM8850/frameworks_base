@@ -53,6 +53,8 @@ interface DisplayBackGestureHandler {
 
     fun setEdgeHapticEnabled(enabled: Boolean)
 
+    fun setAppSwitcherHint(shown: Boolean, animate: Boolean)
+
     fun setBatchingEnabled(enabled: Boolean)
 
     fun pilferPointers()
@@ -146,6 +148,9 @@ constructor(
     override fun setBackArrowVisibility(enabled: Boolean) = edgeBackPlugin.setBackArrowVisibility(enabled)
 
     override fun setEdgeHapticEnabled(enabled: Boolean) = edgeBackPlugin.setEdgeHapticEnabled(enabled)
+
+    override fun setAppSwitcherHint(shown: Boolean, animate: Boolean) =
+        edgeBackPlugin.setAppSwitcherHint(shown, animate)
 
     override fun setBatchingEnabled(enabled: Boolean) =
         inputEventReceiver.setBatchingEnabled(enabled)

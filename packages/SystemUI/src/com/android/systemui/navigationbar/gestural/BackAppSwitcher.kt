@@ -21,10 +21,7 @@ import android.util.Log
 import android.view.Display
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
-import android.view.View
 import android.view.WindowManager
-import com.android.systemui.animation.ActivityTransitionAnimator
-import com.android.systemui.animation.DelegateActivityTransitionController
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
@@ -48,7 +45,6 @@ constructor(
     @Application private val context: Context,
     @Main private val mainHandler: Handler,
     @Background private val bgExecutor: Executor,
-    private val transitionAnimator: ActivityTransitionAnimator,
 ) {
     class App(val taskId: Int, val label: String, val icon: Drawable, val preview: Bitmap?)
 
@@ -68,6 +64,8 @@ constructor(
     fun isEnabled() = style != STYLE_OFF
 
     fun isLoading() = loading
+
+    fun hasApps() = apps.isNotEmpty()
 
     /** Loads the apps, so that they are there when the window opens. */
     fun prepare() {
@@ -202,49 +200,31 @@ constructor(
 
     private fun launch(view: BackAppSwitcherView) {
         val taskId = view.chosenApp.taskId
-        val source = view.launch()
-        // The window must not stay when the system never starts the animation
-        mainHandler.postDelayed({ remove(view) }, LAUNCH_TIMEOUT_MS)
-        try {
-            val controller =
-                ActivityTransitionAnimator.Controller.fromView(source)?.let {
-                    LaunchController(it, view)
+        view.launch()
+        val animation = BackAppLaunchAnimation(view, mainHandler)
+        mainHandler.postDelayed({ animation.cancelIfNotStarted() }, LAUNCH_TIMEOUT_MS)
+        val options = createActivityOptions(Display.DEFAULT_DISPLAY, animation.transition, null)
+        // Not on the main thread, it would hold up the animation
+        bgExecutor.execute {
+            val result =
+                try {
+                    start(taskId, options)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Could not open task $taskId", e)
+                    ActivityManager.START_CANCELED
                 }
-            transitionAnimator.startIntentWithAnimation(controller) { adapter ->
-                start(taskId, createActivityOptions(Display.DEFAULT_DISPLAY, adapter))
+            if (
+                result != ActivityManager.START_TASK_TO_FRONT &&
+                    result != ActivityManager.START_SUCCESS
+            ) {
+                mainHandler.post { animation.cancelIfNotStarted() }
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Could not open task $taskId", e)
-            view.close()
         }
     }
 
     @SuppressLint("MissingPermission")
     private fun start(taskId: Int, options: Bundle) =
         ActivityTaskManager.getService().startActivityFromRecents(taskId, options)
-
-    /** Removes the window when the app has grown out of the icon. */
-    private inner class LaunchController(
-        controller: ActivityTransitionAnimator.Controller,
-        private val view: BackAppSwitcherView,
-    ) : DelegateActivityTransitionController(controller) {
-        override fun onIntentStarted(willAnimate: Boolean) {
-            delegate.onIntentStarted(willAnimate)
-            if (!willAnimate) view.close()
-        }
-
-        override fun onTransitionAnimationEnd(isExpandingFullyAbove: Boolean) {
-            delegate.onTransitionAnimationEnd(isExpandingFullyAbove)
-            // Let the animator take its views out of the window first
-            view.visibility = View.INVISIBLE
-            mainHandler.post { remove(view) }
-        }
-
-        override fun onTransitionAnimationCancelled(newKeyguardOccludedState: Boolean?) {
-            delegate.onTransitionAnimationCancelled(newKeyguardOccludedState)
-            view.close()
-        }
-    }
 
     private fun layoutParams() =
         WindowManager.LayoutParams(
@@ -282,6 +262,6 @@ constructor(
 
         const val MAX_APPS = 3
         private const val MAX_TASKS = 12
-        private const val LAUNCH_TIMEOUT_MS = 2500L
+        private const val LAUNCH_TIMEOUT_MS = 1200L
     }
 }

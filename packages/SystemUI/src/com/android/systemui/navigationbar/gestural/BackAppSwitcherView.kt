@@ -27,8 +27,7 @@ import android.widget.TextView
 import com.android.internal.R
 import com.android.internal.graphics.ColorUtils
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
-import com.android.systemui.animation.LaunchableView
-import com.android.systemui.animation.LaunchableViewDelegate
+import com.android.internal.policy.ScreenDecorationsUtils
 import com.android.systemui.navigationbar.gestural.BackAppSwitcher.App
 import com.android.systemui.navigationbar.gestural.BackAppSwitcher.Companion.STYLE_CAPSULE
 import com.android.systemui.navigationbar.gestural.BackAppSwitcher.Companion.STYLE_CARDS
@@ -76,10 +75,14 @@ class BackAppSwitcherView(
     private val rect = RectF()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var blur: BackgroundBlurDrawable? = null
+    private var backdropBlur: BackgroundBlurDrawable? = null
+    private var labelBlurs: List<BackgroundBlurDrawable> = emptyList()
+    private var backdropAlpha = 0f
     private var panelRadius = 0f
     private var panelAlpha = 0f
 
-    private val tiles: List<LaunchableImageView> = slots.map(::createTile)
+    private var tileRadius = 0f
+    private val tiles: List<ImageView> = slots.map(::createTile)
     private val labels: List<TextView> = slots.map(::createLabel)
 
     private var anchorY = startY
@@ -89,6 +92,17 @@ class BackAppSwitcherView(
     private var launching = false
     private var closing = false
     private var lastFrameNanos = 0L
+    private var isRunning = false
+
+    // The window of the app on its way to the full screen
+    private val growth = Spring(0f, 210f, 0.93f)
+    private val growFrom = RectF()
+    private val growTo = RectF()
+    private var growFromRadius = 0f
+    private var growSeconds = 0f
+    private var onGrow: ((RectF, Float, Float) -> Unit)? = null
+    private var onGrown: (() -> Unit)? = null
+    private val screenRadius = ScreenDecorationsUtils.getWindowCornerRadius(context)
 
     val chosenApp: App
         get() = slots[slot]
@@ -113,6 +127,7 @@ class BackAppSwitcherView(
             isCancelled = cancel
             cancelled.target = if (cancel) 1f else 0f
             tick()
+            run()
         }
         val position = firstSlot + (y - anchorY) / STEP.dp
         // Changes a bit after the half, so that it does not jump between two apps
@@ -121,15 +136,40 @@ class BackAppSwitcherView(
             if (next != slot) {
                 slot = next
                 if (!isCancelled) tick()
+                run()
             }
         }
     }
 
-    /** Everything but the chosen app goes away. Returns the view that grows into the app. */
-    fun launch(): View {
+    /** Everything but the chosen app and the blur behind it goes away. */
+    fun launch() {
         launching = true
         opened.target = 0f
-        return tiles[slot]
+        run()
+    }
+
+    /**
+     * Grows from the chosen tile to [bounds]. [onFrame] gets the place, the corner radius and the
+     * alpha of the app for each frame.
+     */
+    fun grow(bounds: RectF, onFrame: (RectF, Float, Float) -> Unit, onEnd: () -> Unit) {
+        val tile = tiles[slot]
+        val width = tile.width * tile.scaleX
+        val height = tile.height * tile.scaleY
+        val centerX = tile.translationX + tile.width / 2f
+        val centerY = tile.translationY + tile.height / 2f
+        growFrom.set(
+            centerX - width / 2,
+            centerY - height / 2,
+            centerX + width / 2,
+            centerY + height / 2,
+        )
+        growFromRadius = tileRadius * tile.scaleX
+        growTo.set(bounds)
+        growth.target = 1f
+        onGrow = onFrame
+        onGrown = onEnd
+        run()
     }
 
     fun close() {
@@ -137,18 +177,45 @@ class BackAppSwitcherView(
         closing = true
         opened.target = 0f
         appeared.forEach { it.target = 0f }
+        run()
+    }
+
+    /** Nothing is left to see, the window goes at once. */
+    fun finishClosing() {
+        stop()
+        onClosed(this)
     }
 
     private fun tick() = performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (canBlur) blur = viewRootImpl?.createBackgroundBlurDrawable()
-        Choreographer.getInstance().postFrameCallback(this)
+        val root = viewRootImpl
+        if (canBlur && root != null) {
+            // The same radius for all of them, the compositor then only blurs once
+            backdropBlur = root.createBackgroundBlurDrawable()
+            if (style != STYLE_PREVIEWS) blur = root.createBackgroundBlurDrawable()
+            if (style == STYLE_CAPSULE || style == STYLE_FAN) {
+                labelBlurs = labels.map { root.createBackgroundBlurDrawable() }
+            }
+        }
+        run()
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        stop()
+    }
+
+    private fun run() {
+        if (isRunning || !isAttachedToWindow) return
+        isRunning = true
+        lastFrameNanos = 0L
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    private fun stop() {
+        isRunning = false
         Choreographer.getInstance().removeFrameCallback(this)
     }
 
@@ -173,12 +240,65 @@ class BackAppSwitcherView(
             }
         }
         if (width > 0) update()
+        if (onGrow != null && stepGrowth(seconds)) return
         if (closing && opened.value < 0.02f) {
-            onClosed(this)
+            finishClosing()
+            return
+        }
+        // Nothing moves while the finger rests, so there is nothing to draw
+        if (width > 0 && onGrow == null && isSettled()) {
+            isRunning = false
             return
         }
         Choreographer.getInstance().postFrameCallback(this)
     }
+
+    private fun isSettled() =
+        opened.isAtRest &&
+            cancelled.isAtRest &&
+            highlight.isAtRest &&
+            slots.indices.all {
+                (launching && it == slot) || (appeared[it].isAtRest && chosen[it].isAtRest)
+            }
+
+    /** Returns true when the app is there. */
+    private fun stepGrowth(seconds: Float): Boolean {
+        growth.step(seconds)
+        growSeconds += seconds
+        val part = growth.value.coerceIn(0f, 1f)
+        val done = part > 0.998f
+        val progress = if (done) 1f else part
+        rect.set(
+            lerp(growFrom.left, growTo.left, progress),
+            lerp(growFrom.top, growTo.top, progress),
+            lerp(growFrom.right, growTo.right, progress),
+            lerp(growFrom.bottom, growTo.bottom, progress),
+        )
+        // The app comes in over the tile, which grows with it below
+        val appAlpha = (growSeconds / FADE_SECONDS).coerceIn(0f, 1f)
+        val tile = tiles[slot]
+        if (appAlpha < 1f) {
+            val scale = rect.width() / tile.width
+            tile.pivotX = tile.width / 2f
+            tile.pivotY = 0f
+            tile.scaleX = scale
+            tile.scaleY = scale
+            tile.translationX = rect.centerX() - tile.width / 2f
+            tile.translationY = rect.top
+        } else {
+            tile.alpha = 0f
+        }
+        onGrow?.invoke(rect, lerp(growFromRadius, screenRadius, progress), appAlpha)
+        if (!done) return false
+        val end = onGrown
+        onGrow = null
+        onGrown = null
+        stop()
+        end?.invoke()
+        return true
+    }
+
+    private fun lerp(from: Float, to: Float, part: Float) = from + (to - from) * part
 
     private fun update() {
         val open = opened.value.coerceAtLeast(0f)
@@ -190,6 +310,13 @@ class BackAppSwitcherView(
             STYLE_PREVIEWS -> updatePreviews(shown)
         }
         panelAlpha = shown.coerceIn(0f, 1f)
+        // Stays behind the app while it grows and goes when there is little left to see of it
+        backdropAlpha =
+            if (launching) {
+                backdropAlpha.coerceAtMost(1f - ((growth.value - 0.55f) / 0.4f).coerceIn(0f, 1f))
+            } else {
+                panelAlpha
+            }
         invalidate()
     }
 
@@ -247,8 +374,6 @@ class BackAppSwitcherView(
     }
 
     private fun updatePreviews(shown: Float) {
-        panel.set(0f, 0f, width.toFloat(), height.toFloat())
-        panelRadius = 0f
         val tile = tiles[0]
         val margin = tile.height / 2f + 32.dp
         val centerY = anchorY.coerceIn(margin, (height - margin).coerceAtLeast(margin))
@@ -338,27 +463,37 @@ class BackAppSwitcherView(
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (panelAlpha <= 0f) return
-        canvas.drawColor(alpha(Color.BLACK, 0.28f * panelAlpha))
-
-        val color = alpha(surface, (if (blur != null) 0.62f else 0.96f) * panelAlpha)
-        val blurDrawable = blur
-        if (blurDrawable != null) {
-            blurDrawable.setColor(color)
-            blurDrawable.setBlurRadius((BLUR.dp * panelAlpha).roundToInt())
-            blurDrawable.setCornerRadius(panelRadius)
-            blurDrawable.alpha = (255 * panelAlpha).roundToInt()
-            blurDrawable.setBounds(
-                panel.left.roundToInt(),
-                panel.top.roundToInt(),
-                panel.right.roundToInt(),
-                panel.bottom.roundToInt(),
+        if (backdropAlpha > 0f) {
+            val strength = if (style == STYLE_PREVIEWS) 1f else 0.7f
+            rect.set(0f, 0f, width.toFloat(), height.toFloat())
+            drawGlass(
+                canvas,
+                backdropBlur,
+                rect,
+                0f,
+                alpha(Color.BLACK, (if (backdropBlur != null) 0.24f else 0.4f) * backdropAlpha),
+                strength * backdropAlpha,
             )
-            blurDrawable.draw(canvas)
-        } else {
-            paint.color = color
-            canvas.drawRoundRect(panel, panelRadius, panelRadius, paint)
         }
+        if (panelAlpha <= 0f) return
+        labelBlurs.forEachIndexed { i, labelBlur ->
+            val label = labels[i]
+            if (label.alpha > 0f) {
+                // The label scales from its edge
+                val labelWidth = label.width * label.scaleX
+                val labelHeight = label.height * label.scaleY
+                val left = label.translationX + label.pivotX * (1f - label.scaleX)
+                val top = label.translationY + label.pivotY * (1f - label.scaleY)
+                rect.set(left, top, left + labelWidth, top + labelHeight)
+                val color = alpha(surface, GLASS_ALPHA * label.alpha)
+                drawGlass(canvas, labelBlur, rect, labelHeight / 2, color, label.alpha)
+            } else {
+                labelBlur.alpha = 0
+            }
+        }
+        if (style == STYLE_PREVIEWS) return
+        val glass = if (blur != null) GLASS_ALPHA else 0.96f
+        drawGlass(canvas, blur, panel, panelRadius, alpha(surface, glass * panelAlpha), panelAlpha)
 
         if (style != STYLE_CARDS && style != STYLE_CAPSULE) return
         val scale = panel.height() / (ROW.dp * slots.size + 2 * PADDING.dp)
@@ -372,14 +507,42 @@ class BackAppSwitcherView(
         canvas.drawRoundRect(rect, half, half, paint)
     }
 
-    private fun createTile(app: App): LaunchableImageView {
-        val view = LaunchableImageView(context)
+    /** A blur of what is below the window with a color on top, or only the color without blur. */
+    private fun drawGlass(
+        canvas: Canvas,
+        drawable: BackgroundBlurDrawable?,
+        bounds: RectF,
+        radius: Float,
+        @ColorInt color: Int,
+        strength: Float,
+    ) {
+        if (drawable == null) {
+            paint.color = color
+            canvas.drawRoundRect(bounds, radius, radius, paint)
+            return
+        }
+        drawable.setColor(color)
+        drawable.setBlurRadius(BLUR.dp.roundToInt())
+        drawable.setCornerRadius(radius)
+        drawable.alpha = (255 * strength).roundToInt().coerceIn(0, 255)
+        drawable.setBounds(
+            bounds.left.roundToInt(),
+            bounds.top.roundToInt(),
+            bounds.right.roundToInt(),
+            bounds.bottom.roundToInt(),
+        )
+        drawable.draw(canvas)
+    }
+
+    private fun createTile(app: App): ImageView {
+        val view = ImageView(context)
         val preview = app.preview
         if (style == STYLE_PREVIEWS) {
             val tileWidth = (screen.width() * 0.42f).coerceAtMost(220.dp)
             val tileHeight = (tileWidth * 1.5f).coerceAtMost(screen.height() * 0.5f)
             view.layoutParams = LayoutParams(tileWidth.roundToInt(), tileHeight.roundToInt())
-            view.background = rounded(surface, 28.dp)
+            tileRadius = 28.dp
+            view.background = rounded(surface, tileRadius)
             view.clipToOutline = true
             if (preview != null && preview.width > 0) {
                 // The top of the app at the full width
@@ -397,7 +560,7 @@ class BackAppSwitcherView(
             val size = (if (style == STYLE_FAN) 60.dp else ICON.dp).roundToInt()
             view.layoutParams = LayoutParams(size, size)
             // The app grows out of this shape
-            view.background = rounded(surface, size / 2f)
+            tileRadius = size / 2f
             view.scaleType = ImageView.ScaleType.FIT_CENTER
             view.setImageDrawable(app.icon)
         }
@@ -418,7 +581,8 @@ class BackAppSwitcherView(
                 maxWidth = (CARD_WIDTH.dp - ROW.dp - 2 * PADDING.dp - 14.dp).roundToInt()
             } else {
                 maxWidth = 150.dp.roundToInt()
-                background = rounded(surface, 20.dp)
+                // The others get their glass in onDraw, this one lies on a preview
+                if (style == STYLE_PREVIEWS || !canBlur) background = rounded(surface, 20.dp)
                 setPadding(16.dp.roundToInt(), 9.dp.roundToInt(), 16.dp.roundToInt(), 9.dp.roundToInt())
             }
             layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
@@ -450,6 +614,9 @@ class BackAppSwitcherView(
 
         var target = start
 
+        val isAtRest: Boolean
+            get() = abs(target - value) < 0.0015f && abs(velocity) < 0.02f
+
         fun step(seconds: Float) {
             val part = seconds / STEPS
             repeat(STEPS) {
@@ -463,17 +630,6 @@ class BackAppSwitcherView(
         }
     }
 
-    /** The launch animation hides the view and needs [LaunchableView] to do that. */
-    class LaunchableImageView(context: Context) : ImageView(context), LaunchableView {
-        private val delegate =
-            LaunchableViewDelegate(this, superSetVisibility = { super.setVisibility(it) })
-
-        override fun setShouldBlockVisibilityChanges(block: Boolean) =
-            delegate.setShouldBlockVisibilityChanges(block)
-
-        override fun setVisibility(visibility: Int) = delegate.setVisibility(visibility)
-    }
-
     private companion object {
         /** Movement of the finger from one app to the next */
         const val STEP = 52
@@ -482,7 +638,9 @@ class BackAppSwitcherView(
         const val PADDING = 8
         const val CARD_WIDTH = 224
         const val CAPSULE_WIDTH = 80
-        const val BLUR = 28
+        const val BLUR = 24
+        const val GLASS_ALPHA = 0.58f
+        const val FADE_SECONDS = 0.09f
         const val FAN_ANGLE = 48f
     }
 }

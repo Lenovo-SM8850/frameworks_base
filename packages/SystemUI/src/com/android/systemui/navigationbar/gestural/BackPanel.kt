@@ -1,5 +1,6 @@
 package com.android.systemui.navigationbar.gestural
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
@@ -10,6 +11,7 @@ import android.graphics.RectF
 import android.util.MathUtils.min
 import android.util.PathParser
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import androidx.dynamicanimation.animation.FloatPropertyCompat
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
@@ -131,6 +133,12 @@ class BackPanel(context: Context, private val latencyTracker: LatencyTracker) : 
         )
 
     var triggerLongSwipe = false
+
+    private val recentsIconPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
 
     private val allAnimatedFloat =
         setOf(
@@ -501,6 +509,8 @@ class BackPanel(context: Context, private val latencyTracker: LatencyTracker) : 
             arrowBackgroundPaint.apply { alpha = (255 * backgroundAlpha.pos).toInt() },
         )
 
+        if (recentsIcon > 0f) drawRecentsIcon(canvas, backgroundWidth / 2)
+
         val dx = arrowLength.pos
         val dy = arrowHeight.pos
 
@@ -523,7 +533,8 @@ class BackPanel(context: Context, private val latencyTracker: LatencyTracker) : 
         val arrowMode = resources.getInteger(R.integer.config_backGestureArrowMode)
         val arrowPaint =
             arrowPaint.apply {
-                alpha = (255 * min(arrowAlpha.pos, backgroundAlpha.pos)).toInt()
+                alpha =
+                    (255 * min(arrowAlpha.pos, backgroundAlpha.pos) * (1f - recentsIcon)).toInt()
                 style = if (arrowMode == ARROW_MODE_FILL) Paint.Style.FILL else Paint.Style.STROKE
             }
         val path =
@@ -541,6 +552,56 @@ class BackPanel(context: Context, private val latencyTracker: LatencyTracker) : 
         }
 
         if (DEBUG) drawDebugInfo?.invoke(canvas)
+    }
+
+    /** How much of the arrow has turned into the icon of the recent apps, from 0 to 1. */
+    private var recentsIcon = 0f
+    private var recentsIconAnimator: ValueAnimator? = null
+
+    fun showRecentsIcon(shown: Boolean, animate: Boolean = true) {
+        val target = if (shown) 1f else 0f
+        recentsIconAnimator?.cancel()
+        if (!animate) {
+            recentsIcon = target
+            invalidate()
+            return
+        }
+        recentsIconAnimator =
+            ValueAnimator.ofFloat(recentsIcon, target).apply {
+                duration = 120
+                interpolator = DecelerateInterpolator()
+                addUpdateListener {
+                    recentsIcon = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+    }
+
+    /** A card with the edge of the next one beside it, in the middle of the background. */
+    private fun drawRecentsIcon(canvas: Canvas, centerX: Float) {
+        val unit = resources.displayMetrics.density
+        recentsIconPaint.color = arrowPaint.color
+        recentsIconPaint.strokeWidth = 2f * unit
+        recentsIconPaint.alpha =
+            (255 * min(arrowAlpha.pos, backgroundAlpha.pos) * recentsIcon).toInt()
+        canvas.save()
+        canvas.translate(centerX, 0f)
+        val size = 0.6f + 0.4f * recentsIcon
+        canvas.scale(size, size)
+        canvas.drawRoundRect(
+            -7f * unit,
+            -7f * unit,
+            3f * unit,
+            7f * unit,
+            2.5f * unit,
+            2.5f * unit,
+            recentsIconPaint,
+        )
+        // Slides out from behind the card
+        val x = (3f + 4f * recentsIcon) * unit
+        canvas.drawLine(x, -4.5f * unit, x, 4.5f * unit, recentsIconPaint)
+        canvas.restore()
     }
 
     fun startTrackingShowBackArrowLatency() {

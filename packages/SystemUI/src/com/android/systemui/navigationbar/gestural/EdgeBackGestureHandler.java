@@ -159,10 +159,16 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
     private static final String BACK_GESTURE_APP_SWITCHER =
             "system:" + Settings.System.BACK_GESTURE_APP_SWITCHER;
 
-    // How long the finger has to stay in place until the last apps are loaded and shown
-    private static final long APP_SWITCHER_PREPARE_MS = 90;
-    private static final long APP_SWITCHER_SHOW_MS = 330;
-    private static final long APP_SWITCHER_RETRY_MS = 40;
+    private static final String BACK_GESTURE_APP_SWITCHER_DELAY =
+            "system:" + Settings.System.BACK_GESTURE_APP_SWITCHER_DELAY;
+
+    // Loads the last apps early, the time until they show can be short
+    private static final long APP_SWITCHER_PREPARE_MS = 25;
+    private static final long APP_SWITCHER_RETRY_MS = 16;
+    // Part of the time after which the arrow turns into the icon of the recent apps
+    private static final float APP_SWITCHER_HINT_PART = 0.35f;
+    // Same default as in the settings
+    private static final int APP_SWITCHER_DEFAULT_DELAY_MS = 180;
     // There is no app to leave, or it must not be left
     private static final long APP_SWITCHER_BLOCKING_FLAGS =
             QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING
@@ -377,6 +383,9 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
     private boolean mIsAppSwitcherShown;
     private final Runnable mPrepareAppSwitcher;
     private final Runnable mShowAppSwitcher = this::showAppSwitcher;
+    private final Runnable mHintAppSwitcher = () -> setAppSwitcherHint(true, true /* animate */);
+    private int mAppSwitcherDelay = APP_SWITCHER_DEFAULT_DELAY_MS;
+    private boolean mIsAppSwitcherHinted;
 
     private final NavigationEdgeBackPlugin.BackCallback mBackCallback =
             new NavigationEdgeBackPlugin.BackCallback() {
@@ -744,6 +753,7 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
         mTunerService.addTunable(this, BACK_GESTURE_HAPTIC);
         mTunerService.addTunable(this, NAVIGATION_BAR_TRIPLE_TAP_FREEFORM);
         mTunerService.addTunable(this, BACK_GESTURE_APP_SWITCHER);
+        mTunerService.addTunable(this, BACK_GESTURE_APP_SWITCHER_DELAY);
     }
 
     /**
@@ -974,6 +984,9 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
             mTripleTapDetector.reset();
         } else if (BACK_GESTURE_APP_SWITCHER.equals(key)) {
             mAppSwitcher.setStyle(TunerService.parseInteger(newValue, 0));
+        } else if (BACK_GESTURE_APP_SWITCHER_DELAY.equals(key)) {
+            mAppSwitcherDelay = Math.max(60, Math.min(1000,
+                    TunerService.parseInteger(newValue, APP_SWITCHER_DEFAULT_DELAY_MS)));
         }
     }
 
@@ -1304,6 +1317,7 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
             }
 
             mIsTrackpadThreeFingerSwipe = isTrackpadThreeFingerSwipe(ev);
+            setAppSwitcherHint(false, false /* animate */);
 
             // Verify if this is in within the touch region and we aren't in immersive mode, and
             // either the bouncer is showing or the notification panel is hidden
@@ -1450,24 +1464,46 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
                 && (mSysUiFlags & APP_SWITCHER_BLOCKING_FLAGS) == 0;
         if (!canHold) {
             if (mIsHoldTracked) {
-                mIsHoldTracked = false;
-                handler.removeCallbacks(mPrepareAppSwitcher);
-                handler.removeCallbacks(mShowAppSwitcher);
+                stopHold();
                 mAppSwitcher.forget();
+                setAppSwitcherHint(false, ev.getActionMasked() != MotionEvent.ACTION_DOWN);
             }
             return;
         }
         mLastPoint.set(ev.getX(), ev.getY());
         if (mIsHoldTracked && Math.hypot(ev.getX() - mHoldPoint.x, ev.getY() - mHoldPoint.y)
-                <= mViewConfiguration.getScaledTouchSlop()) {
+                <= 1.5f * mViewConfiguration.getScaledTouchSlop()) {
             return;
         }
+        final boolean isFirst = !mIsHoldTracked;
+        handler.removeCallbacks(mHintAppSwitcher);
+        handler.removeCallbacks(mShowAppSwitcher);
         mIsHoldTracked = true;
         mHoldPoint.set(mLastPoint);
+        setAppSwitcherHint(false, true /* animate */);
+        // The apps stay the same until the end of the gesture
+        if (isFirst) handler.postDelayed(mPrepareAppSwitcher, APP_SWITCHER_PREPARE_MS);
+        handler.postDelayed(mHintAppSwitcher, (long) (mAppSwitcherDelay * APP_SWITCHER_HINT_PART));
+        handler.postDelayed(mShowAppSwitcher, mAppSwitcherDelay);
+    }
+
+    private void stopHold() {
+        final Handler handler = mUiThreadContext.getHandler();
+        mIsHoldTracked = false;
         handler.removeCallbacks(mPrepareAppSwitcher);
+        handler.removeCallbacks(mHintAppSwitcher);
         handler.removeCallbacks(mShowAppSwitcher);
-        handler.postDelayed(mPrepareAppSwitcher, APP_SWITCHER_PREPARE_MS);
-        handler.postDelayed(mShowAppSwitcher, APP_SWITCHER_SHOW_MS);
+    }
+
+    private void setAppSwitcherHint(boolean shown, boolean animate) {
+        // Without an app to go to, it is still the back gesture
+        if (shown && !mAppSwitcher.isLoading() && !mAppSwitcher.hasApps()) return;
+        if (shown == mIsAppSwitcherHinted) return;
+        final DisplayBackGestureHandler displayBackGestureHandler =
+                mDisplayBackGestureHandlers.get(mMainDisplayId);
+        if (displayBackGestureHandler == null) return;
+        mIsAppSwitcherHinted = shown;
+        displayBackGestureHandler.setAppSwitcherHint(shown, animate);
     }
 
     private void showAppSwitcher() {
@@ -1479,9 +1515,10 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
         }
         if (!mAllowGesture || displayBackGestureHandler == null
                 || !mAppSwitcher.show(mIsOnLeftEdge, mLastPoint.x, mLastPoint.y)) {
+            setAppSwitcherHint(false, true /* animate */);
             return;
         }
-        mIsHoldTracked = false;
+        stopHold();
         mIsAppSwitcherShown = true;
         // The app below must not see the rest, and lifting the finger must not go back
         displayBackGestureHandler.pilferPointers();

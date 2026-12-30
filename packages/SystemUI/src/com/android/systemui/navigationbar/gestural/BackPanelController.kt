@@ -678,6 +678,9 @@ constructor(
         backArrowVisibility = enabled
     }
 
+    /** The gesture is about to show the recent apps instead of going back. */
+    fun setAppSwitcherHint(shown: Boolean, animate: Boolean) = mView.showRecentsIcon(shown, animate)
+
     override fun setEdgeHapticEnabled(enabled: Boolean) {
         edgeHapticEnabled = enabled
     }
