@@ -81,4 +81,10 @@ oneway interface IDesktopTaskListener {
      * If `oldDefaultDesk` is -1, it means a desk was not the default on the display.
      */
     void onDefaultDeskChanged(int displayId, int newDefaultDesk, int oldDefaultDesk);
+
+    /**
+     * Called when the desktop session of the default display starts or ends. Home and fullscreen
+     * apps can cover its desk without ending it.
+     */
+    void onDesktopSessionChanged(boolean enabled);
 }

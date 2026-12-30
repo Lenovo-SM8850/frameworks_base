@@ -21,7 +21,9 @@ import com.android.wm.shell.common.ShellExecutor
 import com.android.wm.shell.common.SingleInstanceRemoteListener
 import com.android.wm.shell.dagger.DynamicOverride
 import com.android.wm.shell.dagger.WMSingleton
+import com.android.wm.shell.desktopmode.data.DesktopRepository
 import com.android.wm.shell.desktopmode.data.DesktopRepository.DeskChangeListener
+import com.android.wm.shell.desktopmode.data.DesktopRepository.DesktopSessionListener
 import com.android.wm.shell.desktopmode.data.DesktopRepository.VisibleTasksListener
 import com.android.wm.shell.protolog.ShellProtoLogGroup.WM_SHELL_DESKTOP_MODE
 import com.android.wm.shell.recents.RecentsTransitionStateTracker
@@ -71,8 +73,9 @@ constructor(
         userId: Int,
     ) {
         remoteListener = remoteDesktopTaskListener
-        if (!::deskChangeListener.isInitialized) deskChangeListener = createDeskChangeListener()
-        with(userRepositories.getProfile(userId)) {
+        val repository = userRepositories.getProfile(userId)
+        deskChangeListener = createDeskChangeListener(repository)
+        with(repository) {
             addDeskChangeListener(deskChangeListener, mainExecutor)
             addVisibleTasksListener(visibleTasksListener, mainExecutor)
         }
@@ -146,8 +149,14 @@ constructor(
         }
     }
 
-    private fun createDeskChangeListener(): DeskChangeListener =
-        object : DeskChangeListener {
+    private fun createDeskChangeListener(repository: DesktopRepository): DeskChangeListener =
+        object : DesktopSessionListener {
+            override fun onDesktopSessionChanged() {
+                remoteListener?.call { l ->
+                    l.onDesktopSessionChanged(repository.isDefaultDesktopSessionEnabled)
+                }
+            }
+
             override fun onDeskAdded(displayId: Int, deskId: Int) {
                 ProtoLog.v(
                     WM_SHELL_DESKTOP_MODE,

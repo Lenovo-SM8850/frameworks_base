@@ -9865,6 +9865,9 @@ class DesktopTasksController(
                     canCreateDesks,
                 )
                 l.onListenerConnected(displayState, canCreateDesks)
+                l.onDesktopSessionChanged(
+                    c.userRepositories.getProfile(userId).isDefaultDesktopSessionEnabled
+                )
             }
         }
 
