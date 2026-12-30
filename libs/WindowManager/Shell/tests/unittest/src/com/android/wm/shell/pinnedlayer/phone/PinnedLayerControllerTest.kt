@@ -75,6 +75,7 @@ import kotlin.test.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.anyFloat
 import org.mockito.Mock
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
@@ -1222,7 +1223,8 @@ class PinnedLayerControllerTest : ShellTestCase() {
 
     private fun assertAppDepartureLeavesFloating(mode: Int) {
         val task = setupTask(bounds = Rect(100, 200, 900, 800), taskId = 201).apply { isFloatingWindow = true }
-        pinTask(task)
+        val pinTransition = pinTask(task)
+        pinnedLayerController.onTransitionFinished(pinTransition, /* aborted= */ false)
         task.configuration.windowConfiguration.setAlwaysOnTop(false)
         task.isVisible = false
         val info = TransitionInfo(mode, FLAG_NONE).apply {
@@ -1680,7 +1682,7 @@ class PinnedLayerControllerTest : ShellTestCase() {
         }
     }
 
-    private fun pinTask(task: RunningTaskInfo) {
+    private fun pinTask(task: RunningTaskInfo): IBinder {
         val transition = mock<IBinder>()
         val transitionInfo = TransitionInfo(TRANSIT_CHANGE, FLAG_NONE)
 
@@ -1692,6 +1694,7 @@ class PinnedLayerControllerTest : ShellTestCase() {
             startTransaction,
             finishTransaction,
         )
+        return transition
     }
 
     private fun WindowContainerTransaction.findBoundsChange(task: RunningTaskInfo): Rect? =

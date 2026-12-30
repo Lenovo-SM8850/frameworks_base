@@ -79,6 +79,7 @@ import org.mockito.Mock
 import org.mockito.Mockito.anyInt
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
@@ -491,16 +492,21 @@ class PinnedLayerHandlerTests : ShellTestCase() {
         val transition = mock<IBinder>()
         val callback = mock<IRemoteCallback>()
         val requestInfo = setupWindowingLayerTransition(WINDOWING_LAYER_PINNED, callback)
-        val transitionInfo = TransitionInfo(TRANSIT_CHANGE, FLAG_NONE)
+        val task = requireNotNull(requestInfo.triggerTask)
         val bounds = Rect(100, 100, 200, 200)
         whenever(presentationController.getPinEntryDestinationBounds(any(), anyInt()))
             .thenReturn(bounds)
+        whenever(presentationController.entryScale(task)).thenReturn(1f)
+        doAnswer {
+            it.getArgument<WindowContainerTransaction>(2).setBounds(task.token, bounds)
+            Unit
+        }.whenever(presentationController).applyPresentation(eq(task), eq(bounds), any(), eq(1f))
 
         val wct = requireNotNull(pinnedLayerHandler.handleRequest(transition, requestInfo))
 
+        verify(presentationController).applyPresentation(eq(task), eq(bounds), any(), eq(1f))
         val actualBounds =
-            wct?.changes
-                ?.get(requestInfo.triggerTask!!.token.asBinder())
+            wct.changes[task.token.asBinder()]
                 ?.configuration
                 ?.windowConfiguration
                 ?.bounds
@@ -597,6 +603,8 @@ class PinnedLayerHandlerTests : ShellTestCase() {
             startTransaction,
             finishTransaction,
         )
+        pinnedLayerController.onTransitionFinished(pinTransition, aborted = false)
+        assertTrue(pinnedLayerController.isPinned(TASK_ID_0))
         pinnedLayerHandler.handleRequest(closeTransition, closeRequestInfo)
         pinnedLayerController.onTransitionReady(
             closeTransition,
@@ -761,6 +769,8 @@ class PinnedLayerHandlerTests : ShellTestCase() {
             startTransaction,
             finishTransaction,
         )
+        pinnedLayerController.onTransitionFinished(pinTransition, aborted = false)
+        assertTrue(pinnedLayerController.isPinned(TASK_ID_0))
 
         // Then unpin it by switching layer
         pinnedLayerHandler.handleRequest(normalLayerTransition, normalLayerRequestInfo)
