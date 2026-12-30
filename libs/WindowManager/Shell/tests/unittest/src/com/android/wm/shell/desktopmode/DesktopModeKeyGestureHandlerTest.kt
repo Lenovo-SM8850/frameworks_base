@@ -27,6 +27,7 @@ import android.hardware.input.InputManager
 import android.hardware.input.InputManager.KeyGestureEventHandler
 import android.hardware.input.KeyGestureEvent
 import android.os.IBinder
+import android.platform.test.annotations.DisableFlags
 import android.platform.test.annotations.EnableFlags
 import android.testing.AndroidTestingRunner
 import android.view.Display.DEFAULT_DISPLAY
@@ -38,6 +39,7 @@ import com.android.dx.mockito.inline.extended.ExtendedMockito.doAnswer
 import com.android.dx.mockito.inline.extended.ExtendedMockito.mockitoSession
 import com.android.dx.mockito.inline.extended.StaticMockitoSession
 import com.android.testing.wm.util.MockToken
+import com.android.window.flags.Flags.FLAG_DISABLE_DESKTOP_WINDOWING_FULL_IMMERSIVE
 import com.android.window.flags.Flags.FLAG_ENABLE_DESKTOP_WINDOWING_MODE
 import com.android.wm.shell.RootTaskDisplayAreaOrganizer
 import com.android.wm.shell.ShellTaskOrganizer
@@ -346,6 +348,7 @@ class DesktopModeKeyGestureHandlerTest : ShellTestCase() {
     }
 
     @Test
+    @DisableFlags(FLAG_DISABLE_DESKTOP_WINDOWING_FULL_IMMERSIVE)
     fun keyGestureToggleFreeformWindowSize_fullImmersive_doesNothing() {
         val task = setUpDesktopTask()
         task.isFocused = true
@@ -362,7 +365,7 @@ class DesktopModeKeyGestureHandlerTest : ShellTestCase() {
         keyGestureEventHandler.handleKeyGestureEvent(event, null)
         testExecutor.flushAll()
 
-        verify(desktopTasksController, never()).toggleDesktopTaskSize(any(), any())
+        verify(desktopTasksController, never()).toggleDesktopTaskSize(any(), any(), anyOrNull())
     }
 
     @Test

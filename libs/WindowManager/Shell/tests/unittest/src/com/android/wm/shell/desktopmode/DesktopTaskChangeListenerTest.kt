@@ -220,6 +220,7 @@ class DesktopTaskChangeListenerTest : ShellTestCase() {
     fun onTaskOpening_pinDesktopTask_removeTaskFromRepo() {
         val task = createFreeformTask(bounds = TASK_BOUNDS).apply { isVisible = false }
         whenever(desktopUserRepositories.current.isActiveTask(task.taskId)).thenReturn(true)
+        whenever(desksOrganizer.getDeskIdFromTaskInfo(task)).thenReturn(null)
         whenever(pinnedController.isPinned(task.taskId)).thenReturn(true)
 
         desktopTaskChangeListener.onTaskOpening(task)
@@ -341,6 +342,7 @@ class DesktopTaskChangeListenerTest : ShellTestCase() {
     fun onTaskChanging_taskIsPinned_removeTaskFromRepo() {
         val task = createFreeformTask(bounds = TASK_BOUNDS).apply { isVisible = false }
         whenever(desktopUserRepositories.current.isActiveTask(task.taskId)).thenReturn(true)
+        whenever(desksOrganizer.getDeskIdFromTaskInfo(task)).thenReturn(null)
         whenever(pinnedController.isPinned(task.taskId)).thenReturn(true)
 
         desktopTaskChangeListener.onTaskChanging(task)
@@ -439,6 +441,7 @@ class DesktopTaskChangeListenerTest : ShellTestCase() {
     fun onTaskMovingToFront_taskIsPinned_removeTaskFromRepo() {
         val task = createFreeformTask(bounds = TASK_BOUNDS).apply { isVisible = false }
         whenever(desktopUserRepositories.current.isActiveTask(task.taskId)).thenReturn(true)
+        whenever(desksOrganizer.getDeskIdFromTaskInfo(task)).thenReturn(null)
         whenever(pinnedController.isPinned(task.taskId)).thenReturn(true)
 
         desktopTaskChangeListener.onTaskMovingToFront(task)

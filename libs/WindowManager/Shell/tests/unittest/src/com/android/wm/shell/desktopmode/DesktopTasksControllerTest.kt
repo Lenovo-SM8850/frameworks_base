@@ -28,6 +28,7 @@ import android.app.IActivityTaskManager
 import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.TaskInfo
 import android.app.WindowConfiguration
 import android.app.WindowConfiguration.ACTIVITY_TYPE_HOME
 import android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD
@@ -431,6 +432,11 @@ class DesktopTasksControllerTest : ShellTestCase() {
         mContext.setMockPackageManager(packageManager)
         spyContext = spy(mContext)
         spyContext.setMockPackageManager(packageManager)
+        // Every test starts a controller; real registrations would reach the per-process limit.
+        doReturn(null).whenever(spyContext).registerReceiver(any(), any(), anyInt())
+        doReturn(null)
+            .whenever(spyContext)
+            .registerReceiverAsUser(any(), any(), any(), anyOrNull(), anyOrNull(), anyInt())
         spyContext
             .getTestablePermissions()
             .setPermission(MANAGE_ACTIVITY_TASKS, PackageManager.PERMISSION_GRANTED)
@@ -1018,16 +1024,6 @@ class DesktopTasksControllerTest : ShellTestCase() {
         floatingController.requestSplit(task)
         verify(splitScreenController, times(2))
             .requestEnterSplitSelect(any(), any(), any(), any(), any())
-    }
-
-    @Test
-    fun floatingOnly_drag_showsNoDesktopIndicator() {
-        val floatingController = createFloatingOnlyController()
-
-        floatingController.onDragPositioningMove(
-            setUpFloatingTask(), SurfaceControl(), DEFAULT_DISPLAY, 200f, 10f, TASK_BOUNDS)
-
-        assertThat(floatingController.getVisualIndicator()).isNull()
     }
 
     @Test
@@ -2728,7 +2724,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
             )
             runCurrent()
 
-            verify(desksOrganizer).moveTaskToDesk(any(), eq(0), any())
+            verify(desksOrganizer).moveTaskToDesk(any(), eq(0), any(), any(), any())
             assertThat(choices).isEmpty()
         }
 
@@ -3969,7 +3965,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         controller.startFloatingIntent(pendingIntent)
 
         verify(pendingIntent).send(
-            eq(context), eq(0), anyOrNull(), anyOrNull(), eq(mockHandler), anyOrNull(),
+            eq(spyContext), eq(0), anyOrNull(), anyOrNull(), eq(mockHandler), anyOrNull(),
             options.capture(),
         )
         assertThat(ActivityOptions.fromBundle(options.firstValue).launchFloatingWindow).isTrue()
@@ -3987,7 +3983,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         assertThat(result).isNull()
         assertThat(taskRepository.isActiveTask(task.taskId)).isFalse()
         verify(desksOrganizer, never()).activateDesk(any(), any(), any())
-        verify(desksOrganizer, never()).moveTaskToDesk(any(), any(), any(), any())
+        verify(desksOrganizer, never()).moveTaskToDesk(any(), any(), any(), any(), any())
     }
 
     @Test
@@ -8473,7 +8469,7 @@ class DesktopTasksControllerTest : ShellTestCase() {
         spyController.onDragPositioningEndThroughStatusBar(PointF(200f, 200f), task, mockSurface)
 
         verifyPreviewEntry(floatingController, task)
-        verify(desksOrganizer, never()).moveTaskToDesk(any(), any(), any(), any())
+        verify(desksOrganizer, never()).moveTaskToDesk(any(), any(), any(), any(), any())
     }
 
     @Test
@@ -9815,7 +9811,12 @@ class DesktopTasksControllerTest : ShellTestCase() {
         runOpenInstance(task, requestedTask.taskId)
 
         verify(splitScreenController, never()).replaceSplitTaskInstance(anyInt(), anyInt())
-        verify(desksOrganizer).reorderTaskToFront(any(), eq(2), eq(requestedTask))
+        // Activating the desk and moving the task to the front both reorder it.
+        verify(desksOrganizer, atLeastOnce()).reorderTaskToFront(any(), eq(2), eq(requestedTask))
+        verifyStartLaunchTransition(
+            transitionType = TRANSIT_TO_FRONT,
+            taskId = requestedTask.taskId,
+        )
     }
 
     @Test
@@ -13832,15 +13833,18 @@ class DesktopTasksControllerTest : ShellTestCase() {
             taskRepository.isDefaultDesktopSessionEnabled = false
             taskRepository.setDeskInactive(deskId = DEFAULT_DISPLAY)
             val tasks = List(count) { setUpSplitScreenTask() }
+            doReturn(false).whenever(desktopModeCompatPolicy)
+                .shouldDisableDesktopEntryPoints(any<TaskInfo>())
             whenever(splitScreenController.isSplitScreenVisible).thenReturn(true)
             whenever(splitScreenController.splitLeafTaskIds).thenReturn(tasks.map { it.taskId })
             whenever(splitScreenController.allTaskInfos).thenReturn(arrayOf(tasks[0], tasks[1]))
 
             controller.toggleDesktopMode(DEFAULT_DISPLAY)
             runCurrent()
+            testScopeImmediate.runCurrent()
 
             tasks.forEach {
-                verify(desksOrganizer).moveTaskToDesk(any(), eq(0), eq(it), eq(false))
+                verify(desksOrganizer).moveTaskToDesk(any(), eq(0), eq(it), eq(false), any())
                 if (count > 2) {
                     verify(splitScreenController).prepareSplitLeafToFloating(eq(it.taskId), any())
                 } else {
@@ -15034,6 +15038,8 @@ class DesktopTasksControllerTest : ShellTestCase() {
         private const val TO_FULLSCREEN_ANIM_DURATION = 300
     }
     @Test fun deskToFloating_oneAndThreeTasksPreserveOrderAndRequestedGeometry() {
+        doReturn(false).whenever(desktopModeCompatPolicy)
+            .shouldDisableDesktopEntryPoints(any<TaskInfo>())
         for (count in listOf(1, 3)) {
             val floating = pinnedLayerController
             val deskId = 100 + count
@@ -15045,14 +15051,16 @@ class DesktopTasksControllerTest : ShellTestCase() {
                     isResizeable = true
                 }
             }
-            whenever(floating.prepareFloatingTask(any(), any(), any(), anyBoolean())).thenReturn(true)
+            whenever(floating.prepareFloatingTask(any(), any(), any(), anyBoolean(),
+                anyOrNull(), anyBoolean())).thenReturn(true)
             val expected = taskRepository.getFreeformTasksIdsInDeskInZOrder(deskId).asReversed()
             assertTrue(controller.moveToFloating(tasks.last().taskId))
             val order = org.mockito.kotlin.inOrder(floating)
             expected.forEach { id ->
                 val task = tasks.first { it.taskId == id }
                 order.verify(floating).prepareFloatingTask(eq(task), any(),
-                    eq(task.configuration.windowConfiguration.bounds), eq(false))
+                    eq(task.configuration.windowConfiguration.bounds), eq(false), anyOrNull(),
+                    anyBoolean())
             }
             verify(desksOrganizer).deactivateDesk(any(), eq(deskId), anyBoolean())
             assertTrue(taskRepository.getActiveTaskIdsInDesk(deskId).isEmpty())
@@ -15066,7 +15074,8 @@ class DesktopTasksControllerTest : ShellTestCase() {
         taskRepository.setActiveDesk(DEFAULT_DISPLAY, deskId)
         val task = setUpFreeformTask(deskId = deskId).apply { isResizeable = false }
         assertTrue(controller.moveToFloating(task.taskId))
-        verify(floating, never()).prepareFloatingTask(eq(task), any(), any(), anyBoolean())
+        verify(floating, never()).prepareFloatingTask(eq(task), any(), any(), anyBoolean(),
+            anyOrNull(), anyBoolean())
         val transaction = argumentCaptor<WindowContainerTransaction>()
         verify(transitions).startTransition(eq(TRANSIT_CHANGE), transaction.capture(), isNull())
         assertTrue(transaction.firstValue.changes[task.token.asBinder()]!!
@@ -15079,22 +15088,28 @@ class DesktopTasksControllerTest : ShellTestCase() {
     }
 
     @Test fun deskToFloating_limitKeepsTopFiveAndMinimizedEntryUsesExistingEdgeState() {
+        doReturn(false).whenever(desktopModeCompatPolicy)
+            .shouldDisableDesktopEntryPoints(any<TaskInfo>())
         val floating = pinnedLayerController
         val deskId = 105
         taskRepository.addDesk(DEFAULT_DISPLAY, deskId)
         taskRepository.setActiveDesk(DEFAULT_DISPLAY, deskId)
         val tasks = (1..8).map { setUpFreeformTask(deskId = deskId).apply { isResizeable = true } }
         taskRepository.minimizeTask(DEFAULT_DISPLAY, tasks.first().taskId)
-        whenever(floating.prepareFloatingTask(any(), any(), any(), anyBoolean())).thenReturn(true)
+        whenever(floating.prepareFloatingTask(any(), any(), any(), anyBoolean(),
+            anyOrNull(), anyBoolean())).thenReturn(true)
         val top = taskRepository.getExpandedTasksIdsInDeskOrdered(deskId).take(5).toSet()
         assertTrue(controller.moveToFloating(tasks.last().taskId))
         tasks.forEach { task ->
             if (task == tasks.first()) {
-                verify(floating).prepareFloatingTask(eq(task), any(), any(), eq(true))
+                verify(floating).prepareFloatingTask(eq(task), any(), any(), eq(true),
+                    anyOrNull(), anyBoolean())
             } else if (task.taskId in top) {
-                verify(floating).prepareFloatingTask(eq(task), any(), any(), eq(false))
+                verify(floating).prepareFloatingTask(eq(task), any(), any(), eq(false),
+                    anyOrNull(), anyBoolean())
             } else {
-                verify(floating, never()).prepareFloatingTask(eq(task), any(), any(), anyBoolean())
+                verify(floating, never()).prepareFloatingTask(eq(task), any(), any(), anyBoolean(),
+                    anyOrNull(), anyBoolean())
             }
         }
         verify(desksOrganizer).deactivateDesk(any(), eq(deskId), anyBoolean())

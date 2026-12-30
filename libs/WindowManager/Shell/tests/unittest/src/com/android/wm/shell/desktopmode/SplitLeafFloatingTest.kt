@@ -64,6 +64,7 @@ class SplitLeafFloatingTest {
         inject("lockTaskChangeListener", mock<LockTaskChangeListener>())
         inject("keyguardManager", mock<KeyguardManager>())
         inject("desktopModeCompatPolicy", mock<DesktopModeCompatPolicy>())
+        inject("desktopState", mock<ShellDesktopState>())
         inject("pinnedLayerController", java.util.Optional.of(floating))
         whenever(split.isTaskInSplitScreen(task.taskId)).thenReturn(true)
         whenever(split.allTaskInfos).thenReturn(arrayOf(task))

@@ -319,7 +319,8 @@ class VisualIndicatorViewContainerTest : ShellTestCase() {
         whenever(splitContext.resources).thenReturn(resources)
         whenever(resources.getBoolean(com.android.internal.R.bool.config_leftRightSplitInPortrait))
             .thenReturn(true)
-        whenever(displayLayout.isLandscape).thenReturn(false)
+        whenever(displayLayout.width()).thenReturn(1600)
+        whenever(displayLayout.height()).thenReturn(2560)
         fun leftRight(smallestWidthDp: Int): Boolean {
             val config = Configuration().apply { smallestScreenWidthDp = smallestWidthDp }
             whenever(resources.configuration).thenReturn(config)

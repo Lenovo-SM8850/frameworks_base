@@ -134,6 +134,8 @@ class AppDragHandlerTest : ShellTestCase() {
     @Test
     fun onDragEnded_hasDropped() {
         whenever(dragLayout.hasDropped()).thenReturn(true)
+        val data = DragTestUtils.createAppClipData(MIMETYPE_APPLICATION_SHORTCUT)
+        perDisplay.dragSession = DragSession(activityTaskManager, null, data, 0)
         perDisplay.activeDragCount = 1
 
         val dragEvent = mock<DragEvent>()
