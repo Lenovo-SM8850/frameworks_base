@@ -128,7 +128,9 @@ constructor(
             .asSequence()
             .filter {
                 it.taskId != current &&
-                    it.activityType == WindowConfiguration.ACTIVITY_TYPE_STANDARD &&
+                    // Undefined for the tasks of before a restart, until they are opened again
+                    (it.activityType == WindowConfiguration.ACTIVITY_TYPE_STANDARD ||
+                        it.activityType == WindowConfiguration.ACTIVITY_TYPE_UNDEFINED) &&
                     (it.displayId == Display.DEFAULT_DISPLAY ||
                         it.displayId == Display.INVALID_DISPLAY)
             }
