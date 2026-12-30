@@ -3245,10 +3245,11 @@ public class DesktopModeLaunchParamsModifierTests extends
         doReturn(true).when(DesktopModeHelper::shouldEnforceDeviceRestrictions);
         final DisplayContent display = createNewDisplay();
         display.getDisplayInfo().type = Display.TYPE_INTERNAL;
+        final int displayId = display.getDisplayId();
         doReturn(true).when(() -> DesktopModeHelper.canInternalDisplayHostDesktops(
                 any(), eq(Display.DEFAULT_DISPLAY)));
         doReturn(false).when(() -> DesktopModeHelper.canInternalDisplayHostDesktops(
-                any(), eq(display.getDisplayId())));
+                any(), eq(displayId)));
 
         assertFalse(mTarget.isDesktopModeSupportedOnDisplay(display));
     }
