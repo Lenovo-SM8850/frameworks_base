@@ -7101,6 +7101,14 @@ public final class Settings {
         public static final String BACK_GESTURE_HEIGHT = "back_gesture_height";
 
         /**
+         * Holding the back gesture shows the last apps to switch to
+         * 0 = off, 1 = cards, 2 = capsule, 3 = fan, 4 = previews
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String BACK_GESTURE_APP_SWITCHER = "back_gesture_app_switcher";
+
+        /**
          * Whether to show the battery info on the lockscreen while charging
          * @hide
          */

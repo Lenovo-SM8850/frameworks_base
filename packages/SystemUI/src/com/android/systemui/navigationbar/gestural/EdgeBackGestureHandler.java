@@ -156,6 +156,21 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
             Settings.Secure.BACK_GESTURE_HAPTIC;
     private static final String NAVIGATION_BAR_TRIPLE_TAP_FREEFORM =
             "system:" + Settings.System.NAVIGATION_BAR_TRIPLE_TAP_FREEFORM;
+    private static final String BACK_GESTURE_APP_SWITCHER =
+            "system:" + Settings.System.BACK_GESTURE_APP_SWITCHER;
+
+    // How long the finger has to stay in place until the last apps are loaded and shown
+    private static final long APP_SWITCHER_PREPARE_MS = 90;
+    private static final long APP_SWITCHER_SHOW_MS = 330;
+    private static final long APP_SWITCHER_RETRY_MS = 40;
+    // There is no app to leave, or it must not be left
+    private static final long APP_SWITCHER_BLOCKING_FLAGS =
+            QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING
+                    | QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING_OCCLUDED
+                    | QuickStepContract.SYSUI_STATE_BOUNCER_SHOWING
+                    | QuickStepContract.SYSUI_STATE_NOTIFICATION_PANEL_EXPANDED
+                    | QuickStepContract.SYSUI_STATE_QUICK_SETTINGS_EXPANDED
+                    | QuickStepContract.SYSUI_STATE_SCREEN_PINNING;
 
     private static final int MAX_NUM_LOGGED_PREDICTIONS = 10;
     private static final int MAX_NUM_LOGGED_GESTURES = 10;
@@ -354,6 +369,15 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
     private boolean mIsTripleTapFreeformEnabled;
     private final NavHandleTripleTapDetector mTripleTapDetector;
 
+    private final BackAppSwitcher mAppSwitcher;
+    private final PointF mHoldPoint = new PointF();
+    private final PointF mLastPoint = new PointF();
+    private boolean mIsHoldTracked;
+    // The rest of the gesture belongs to the app switcher
+    private boolean mIsAppSwitcherShown;
+    private final Runnable mPrepareAppSwitcher;
+    private final Runnable mShowAppSwitcher = this::showAppSwitcher;
+
     private final NavigationEdgeBackPlugin.BackCallback mBackCallback =
             new NavigationEdgeBackPlugin.BackCallback() {
                 @Override
@@ -520,8 +544,11 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
             JavaAdapter javaAdapter,
             DisplayManager displayManager,
             DisplayBackGestureHandlerImpl.Factory displayBackGestureHandlerFactory,
-            DesktopState desktopState) {
+            DesktopState desktopState,
+            BackAppSwitcher appSwitcher) {
         mContext = context;
+        mAppSwitcher = appSwitcher;
+        mPrepareAppSwitcher = appSwitcher::prepare;
         mMainDisplayId = context.getDisplayId();
         mTripleTapDetector = new NavHandleTripleTapDetector(context);
         mUiThreadContext = uiThreadContext;
@@ -716,6 +743,7 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
         mTunerService.addTunable(this, BACK_GESTURE_ARROW);
         mTunerService.addTunable(this, BACK_GESTURE_HAPTIC);
         mTunerService.addTunable(this, NAVIGATION_BAR_TRIPLE_TAP_FREEFORM);
+        mTunerService.addTunable(this, BACK_GESTURE_APP_SWITCHER);
     }
 
     /**
@@ -944,6 +972,8 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
             mIsTripleTapFreeformEnabled =
                 TunerService.parseIntegerSwitch(newValue, false);
             mTripleTapDetector.reset();
+        } else if (BACK_GESTURE_APP_SWITCHER.equals(key)) {
+            mAppSwitcher.setStyle(TunerService.parseInteger(newValue, 0));
         }
     }
 
@@ -1241,6 +1271,20 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
             return;
         }
 
+        if (mIsAppSwitcherShown && ev.getDisplayId() == mMainDisplayId) {
+            if (action == MotionEvent.ACTION_DOWN) {
+                // The end of the last gesture got lost
+                mIsAppSwitcherShown = false;
+                mAppSwitcher.onTouch(MotionEvent.ACTION_CANCEL, ev.getX(), ev.getY());
+            } else {
+                mAppSwitcher.onTouch(action, ev.getX(), ev.getY());
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    mIsAppSwitcherShown = false;
+                }
+                return;
+            }
+        }
+
         if (mIsTripleTapFreeformEnabled && mInGestureNavMode
                 && ev.getDisplayId() == mMainDisplayId
                 && mTripleTapDetector.onTouch(ev, displayBackGestureHandler.getDisplaySize(),
@@ -1394,6 +1438,63 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
                 }
             }
         }
+        trackHold(ev);
+    }
+
+    /** Waits for the finger to stay in place during a back gesture. */
+    private void trackHold(MotionEvent ev) {
+        final Handler handler = mUiThreadContext.getHandler();
+        final boolean canHold = ev.getActionMasked() == MotionEvent.ACTION_MOVE
+                && mAllowGesture && mThresholdCrossed && !mIsTrackpadThreeFingerSwipe
+                && mAppSwitcher.isEnabled() && ev.getDisplayId() == mMainDisplayId
+                && (mSysUiFlags & APP_SWITCHER_BLOCKING_FLAGS) == 0;
+        if (!canHold) {
+            if (mIsHoldTracked) {
+                mIsHoldTracked = false;
+                handler.removeCallbacks(mPrepareAppSwitcher);
+                handler.removeCallbacks(mShowAppSwitcher);
+                mAppSwitcher.forget();
+            }
+            return;
+        }
+        mLastPoint.set(ev.getX(), ev.getY());
+        if (mIsHoldTracked && Math.hypot(ev.getX() - mHoldPoint.x, ev.getY() - mHoldPoint.y)
+                <= mViewConfiguration.getScaledTouchSlop()) {
+            return;
+        }
+        mIsHoldTracked = true;
+        mHoldPoint.set(mLastPoint);
+        handler.removeCallbacks(mPrepareAppSwitcher);
+        handler.removeCallbacks(mShowAppSwitcher);
+        handler.postDelayed(mPrepareAppSwitcher, APP_SWITCHER_PREPARE_MS);
+        handler.postDelayed(mShowAppSwitcher, APP_SWITCHER_SHOW_MS);
+    }
+
+    private void showAppSwitcher() {
+        final DisplayBackGestureHandler displayBackGestureHandler =
+                mDisplayBackGestureHandlers.get(mMainDisplayId);
+        if (mAllowGesture && mAppSwitcher.isLoading()) {
+            mUiThreadContext.getHandler().postDelayed(mShowAppSwitcher, APP_SWITCHER_RETRY_MS);
+            return;
+        }
+        if (!mAllowGesture || displayBackGestureHandler == null
+                || !mAppSwitcher.show(mIsOnLeftEdge, mLastPoint.x, mLastPoint.y)) {
+            return;
+        }
+        mIsHoldTracked = false;
+        mIsAppSwitcherShown = true;
+        // The app below must not see the rest, and lifting the finger must not go back
+        displayBackGestureHandler.pilferPointers();
+        if (mBackAnimation != null) {
+            mBackAnimation.setTriggerBack(false);
+            mBackAnimation.setTriggerLongSwipe(false);
+        }
+        final long now = SystemClock.uptimeMillis();
+        final MotionEvent cancelEv = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL,
+                mLastPoint.x, mLastPoint.y, 0 /* metaState */);
+        cancelEv.setDisplayId(mMainDisplayId);
+        cancelGesture(cancelEv);
+        cancelEv.recycle();
     }
 
 
