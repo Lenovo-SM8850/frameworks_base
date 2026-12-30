@@ -220,6 +220,7 @@ public class SystemServicesTestRule implements TestRule {
                 .mockStatic(DisplayControl.class, mockStubOnly)
                 .mockStatic(LockGuard.class, mockStubOnly)
                 .mockStatic(Watchdog.class, mockStubOnly)
+                .mockStatic(AxSandboxService.class, mockStubOnly)
                 .spyStatic(DesktopModeHelper.class)
                 .spyStatic(DesktopModeBoundsCalculator.class)
                 .strictness(Strictness.LENIENT)
@@ -238,6 +239,9 @@ public class SystemServicesTestRule implements TestRule {
 
     private void setUpSystemCore() {
         doReturn(mock(Watchdog.class)).when(Watchdog::getInstance);
+        // The service is only created by the real ActivityTaskManagerService lifecycle.
+        final AxSandboxService sandboxService = mock(AxSandboxService.class);
+        doReturn(sandboxService).when(AxSandboxService::get);
         doAnswer(invocation -> {
             if ("addOnPropertiesChangedListener".equals(invocation.getMethod().getName())) {
                 // Exclude CONSTRAIN_DISPLAY_APIS because ActivityRecord#sConstrainDisplayApisConfig
@@ -723,6 +727,11 @@ public class SystemServicesTestRule implements TestRule {
             // allow background activity starts by default
             doReturn(true).when(this).isBackgroundActivityStartsEnabled();
             doNothing().when(this).updateCpuStats();
+            // The per-app aspect ratio settings are only loaded with the system providers.
+            doReturn(false).when(this).shouldForceLongScreen(any());
+            doReturn(-1f).when(this).overrideMaxAspectRatio(any(), anyInt());
+            doAnswer(invocation -> invocation.getArgument(0)).when(this)
+                    .getCutoutMode(anyInt(), any(), anyInt(), anyInt());
 
             // AppOpsService
             final AppOpsManager aos = mock(AppOpsManager.class);
