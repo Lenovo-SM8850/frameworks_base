@@ -296,8 +296,7 @@ public final class PixelPropsUtils {
             try {
                 final String codename = (sPpModel != null && !sPpModel.isEmpty())
                         ? sPpModel
-                        : (isTablet ? "tangorpro"
-                                : PixelDeviceRepository.getDefaultPhoneCodename());
+                        : PixelDeviceRepository.getDefaultCodename(isTablet);
                 final PixelDeviceRepository.PixelProfile profile =
                         PixelDeviceRepository.getProfileByCodename(
                                 context, codename, isTablet);
@@ -314,7 +313,7 @@ public final class PixelPropsUtils {
                 final PixelDeviceRepository.PixelProfile fallback =
                         PixelDeviceRepository.getProfileByCodename(
                                 context,
-                                isTablet ? "tangorpro" : PixelDeviceRepository.getDefaultPhoneCodename(),
+                                PixelDeviceRepository.getDefaultCodename(isTablet),
                                 isTablet);
                 resolvedProps = fallback != null
                         ? propsFromProfile(fallback) : new HashMap<>();

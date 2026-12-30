@@ -249,6 +249,11 @@ public final class PixelDeviceRepository {
                     "tangorpro"
             ));
 
+    // Defaults for large screens, newest first, updated like GENERATION_ORDER. No tablet
+    // followed the Pixel Tablet, while new foldables keep getting the latest features.
+    private static final List<String> LARGE_SCREEN_ORDER = Collections.unmodifiableList(
+            Arrays.asList("yogi", "rango", "comet", "felix", "tangorpro"));
+
     // Device picker order, newest generation first (Pro XL, Pro, Fold, base, then a-series
     // within a generation). Display order only: it never filters what fetchFromNetwork()
     // returns, and a codename missing here is simply listed after the ranked ones.
@@ -558,21 +563,22 @@ public final class PixelDeviceRepository {
             )));
 
     /**
-     * Returns the newest ranked codename present in [available], per GENERATION_ORDER.
+     * Returns the newest ranked codename present in [available], per GENERATION_ORDER,
+     * or per LARGE_SCREEN_ORDER if [isTablet].
      * Unranked/unrecognized codenames (e.g. a not-yet-confirmed Pixel 11 tier) are
      * never auto-selected as default — add them to GENERATION_ORDER once confirmed.
      */
-    public static String getDefaultPhoneCodename(List<PixelProfile> available) {
+    public static String getDefaultCodename(List<PixelProfile> available, boolean isTablet) {
         Set<String> present = new HashSet<>();
         for (PixelProfile p : available) present.add(p.codename);
-        for (String c : GENERATION_ORDER) {
+        for (String c : isTablet ? LARGE_SCREEN_ORDER : GENERATION_ORDER) {
             if (present.contains(c)) return c;
         }
-        return "kodiak";
+        return isTablet ? "yogi" : "kodiak";
     }
 
-    public static String getDefaultPhoneCodename() {
-        return getDefaultPhoneCodename(FALLBACK_PROFILES);
+    public static String getDefaultCodename(boolean isTablet) {
+        return getDefaultCodename(FALLBACK_PROFILES, isTablet);
     }
 
     // Hardcoded fallback profiles — only used when network fails AND cache is empty
@@ -581,6 +587,9 @@ public final class PixelDeviceRepository {
         List<PixelProfile> f = new ArrayList<>();
         f.add(new PixelProfile("kodiak",    "Pixel 11 Pro XL",   "google", "kodiak",    "kodiak",
                 "google/kodiak/kodiak:17/CP4A.261205.008.B2/16937301:user/release-keys",
+                "CP4A.261205.008.B2", "2026-12-05", 0L, null, false));
+        f.add(new PixelProfile("yogi",      "Pixel 11 Pro Fold", "google", "yogi",      "yogi",
+                "google/yogi/yogi:17/CP4A.261205.008.B2/16937301:user/release-keys",
                 "CP4A.261205.008.B2", "2026-12-05", 0L, null, false));
         f.add(new PixelProfile("mustang",   "Pixel 10 Pro XL",   "google", "mustang",   "mustang",
                 "google/mustang/mustang:17/CP4A.261205.008.B3/16940461:user/release-keys",
@@ -1004,7 +1013,7 @@ public final class PixelDeviceRepository {
 
     /**
      * Returns a single stable profile by codename from cache.
-     * Falls back to kodiak (mobile) or tangorpro (tablet) if not found.
+     * Falls back to the default for the screen size if not found.
      * Safe to call from any thread.
      */
     public static PixelProfile getProfileByCodename(Context context, String codename,
@@ -1015,7 +1024,7 @@ public final class PixelDeviceRepository {
                 cached = readCache(context, STABLE_CACHE_KEY);
                 sMemoryCache = cached;
             }
-            String defaultCodename = isTablet ? "tangorpro" : "kodiak";
+            String defaultCodename = getDefaultCodename(isTablet);
             PixelProfile result = findByCodename(cached, codename);
             if (result == null) result = findByCodename(FALLBACK_PROFILES, codename);
             if (result == null) result = findByCodename(cached, defaultCodename);
@@ -1023,7 +1032,7 @@ public final class PixelDeviceRepository {
             return result;
         } catch (Exception e) {
             Log.w(TAG, "getProfileByCodename failed, using fallback: " + e.getMessage());
-            return findByCodename(FALLBACK_PROFILES, isTablet ? "tangorpro" : "kodiak");
+            return findByCodename(FALLBACK_PROFILES, getDefaultCodename(isTablet));
         }
     }
 
