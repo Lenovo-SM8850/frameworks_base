@@ -483,7 +483,8 @@ public class PipBoundsAlgorithmTest extends ShellTestCase {
     @Test
     public void adjustNormalBoundsToFitMenu_widthAndHeightTooSmall() {
         final Rect normalBounds = new Rect(0, 0, 350, 280);
-        final Size minMenuSize = new Size(396, 292);
+        // Keep the adjusted size at exactly 5:4 before display-dependent rescaling.
+        final Size minMenuSize = new Size(400, 292);
         mPipBoundsState.setAspectRatio(
                 ((float) normalBounds.width()) / ((float) normalBounds.height()));
 
@@ -499,7 +500,9 @@ public class PipBoundsAlgorithmTest extends ShellTestCase {
     public void transformBoundsToAspectRatio_freeFloatingPipEnabled_boundsNotSnapped() {
         // When free-floating PiP is enabled, the bounds should not be snapped to an edge.
         when(mPipDesktopState.isFreeFloatingPipEnabled()).thenReturn(true);
-        final Rect bounds = new Rect(100, 100, 200, 200); // A rect not at the edge
+        final Rect insetBounds = mPipDisplayLayoutState.getInsetBounds();
+        final Rect bounds = new Rect(0, 0, 100, 100);
+        bounds.offsetTo(insetBounds.centerX() - 50, insetBounds.centerY() - 50);
         final Rect expectedBounds = new Rect(bounds);
         final float aspectRatio = 1.0f;
 

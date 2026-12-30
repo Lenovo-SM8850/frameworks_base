@@ -19,6 +19,7 @@ package com.android.wm.shell;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import android.os.Build;
 import android.testing.AndroidTestingRunner;
 import android.testing.TestableLooper;
 
@@ -71,6 +72,11 @@ public class ShellInitTest extends ShellTestCase {
     @Test
     public void testNoInitCallbacksAfterInit_expectException() {
         mImpl.init();
+        if (!Build.isDebuggable()) {
+            mImpl.addInitCallback(() -> fail("Late callback ran after init"), new Object());
+            mImpl.init();
+            return;
+        }
         try {
             mImpl.addInitCallback(() -> {}, new Object());
             fail("Expected exception when adding callback after init");

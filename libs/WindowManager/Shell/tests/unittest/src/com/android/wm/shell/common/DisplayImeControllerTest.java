@@ -93,6 +93,9 @@ public class DisplayImeControllerTest extends ShellTestCase {
 
     @Before
     public void setUp() throws Exception {
+        if (Looper.myLooper() == null) {
+            Looper.prepare();
+        }
         MockitoAnnotations.initMocks(this);
         mExecutor = spy(Runnable::run);
         when(mDisplayController.getDisplayLayout(anyInt())).thenReturn(mDisplayLayout);
@@ -118,14 +121,12 @@ public class DisplayImeControllerTest extends ShellTestCase {
 
     @Test
     public void insetsControlChanged_schedulesNoWorkOnExecutor() {
-        Looper.prepare();
         mPerDisplay.insetsControlChanged(insetsStateWithIme(false), insetsSourceControl());
         verifyNoMoreInteractions(mExecutor);
     }
 
     @Test
     public void insetsChanged_schedulesNoWorkOnExecutor() {
-        Looper.prepare();
         mPerDisplay.insetsChanged(insetsStateWithIme(false));
         verifyNoMoreInteractions(mExecutor);
     }
@@ -144,7 +145,6 @@ public class DisplayImeControllerTest extends ShellTestCase {
 
     @Test
     public void insetsControlChanged_updateImeSourceControl() {
-        Looper.prepare();
         mPerDisplay.insetsControlChanged(insetsStateWithIme(false), insetsSourceControl());
         assertNotNull(mPerDisplay.mImeSourceControl);
 
@@ -166,7 +166,6 @@ public class DisplayImeControllerTest extends ShellTestCase {
 
     @Test
     public void setImeInsetsUpdatesPaused_dispatchUpdatesOnUnpause() {
-        Looper.prepare();
         mPerDisplay.setImeInsetsUpdatesPaused(true /* paused */);
 
         InsetsState state = insetsStateWithIme(true /* visible */);
@@ -184,7 +183,6 @@ public class DisplayImeControllerTest extends ShellTestCase {
 
     @Test
     public void insetsControlChanged_retryAnimationIfLeashReady() {
-        Looper.prepare();
         var mockPp = mock(DisplayImeController.ImePositionProcessor.class);
         mDisplayImeController.addPositionProcessor(mockPp);
 
@@ -203,7 +201,6 @@ public class DisplayImeControllerTest extends ShellTestCase {
             android.view.inputmethod.Flags.FLAG_RESTART_DISPLAY_IME_ANIMATION_ON_LEASH_CHANGE)
     @Test
     public void insetsControlChanged_retryAnimationIfLeashChanged() {
-        Looper.prepare();
 
         // Request IME visible. Animation won't start because no leash.
         mPerDisplay.setImeInputTargetRequestedVisibility(true, ImeTracker.Token.empty());
@@ -226,7 +223,6 @@ public class DisplayImeControllerTest extends ShellTestCase {
             android.view.inputmethod.Flags.FLAG_DISPLAY_IME_CONTROLLER_ANIMATION_LIBERATION)
     @Test
     public void setImeInputTargetRequestedVisibility_hideWithNullLeash_startsAnimation() {
-        Looper.prepare();
         var mockPp = mock(DisplayImeController.ImePositionProcessor.class);
         mDisplayImeController.addPositionProcessor(mockPp);
 
@@ -249,7 +245,6 @@ public class DisplayImeControllerTest extends ShellTestCase {
             android.view.inputmethod.Flags.FLAG_DISPLAY_IME_CONTROLLER_ANIMATION_LIBERATION)
     @Test
     public void setImeInputTargetRequestedVisibility_showWithNullLeash_doesNotStartAnimation() {
-        Looper.prepare();
         var mockPp = mock(DisplayImeController.ImePositionProcessor.class);
         mDisplayImeController.addPositionProcessor(mockPp);
 
@@ -270,7 +265,6 @@ public class DisplayImeControllerTest extends ShellTestCase {
             android.view.inputmethod.Flags.FLAG_DISPLAY_IME_CONTROLLER_ANIMATION_LIBERATION)
     @Test
     public void insetsControlChanged_hideAnimationWithNullLeash_doesNotCancelAnimation() {
-        Looper.prepare();
         var mockPp = mock(DisplayImeController.ImePositionProcessor.class);
         mDisplayImeController.addPositionProcessor(mockPp);
 
@@ -294,7 +288,6 @@ public class DisplayImeControllerTest extends ShellTestCase {
             android.view.inputmethod.Flags.FLAG_DISPLAY_IME_CONTROLLER_ANIMATION_LIBERATION)
     @Test
     public void insetsControlChanged_showAnimationWithNullLeash_cancelsAnimation() {
-        Looper.prepare();
         var mockPp = mock(DisplayImeController.ImePositionProcessor.class);
         mDisplayImeController.addPositionProcessor(mockPp);
         InOrder inOrder = inOrder(mockPp);
@@ -320,7 +313,6 @@ public class DisplayImeControllerTest extends ShellTestCase {
     @EnableFlags(Flags.FLAG_DISPLAY_IME_CONTROLLER_CONFIGURABLE_ANIMATION_DURATION_FOR_TESTING)
     @Test
     public void animationDuration_defaultsToStaticFieldsWhenNoOverride() {
-        Looper.prepare();
 
         mPerDisplay.insetsControlChanged(insetsStateWithIme(false), insetsSourceControl());
 
@@ -357,7 +349,6 @@ public class DisplayImeControllerTest extends ShellTestCase {
     @EnableFlags(Flags.FLAG_DISPLAY_IME_CONTROLLER_CONFIGURABLE_ANIMATION_DURATION_FOR_TESTING)
     @Test
     public void animationDuration_canBeOverriddenBySystemProperties() {
-        Looper.prepare();
 
         mPerDisplay.insetsControlChanged(insetsStateWithIme(false), insetsSourceControl());
 
@@ -397,7 +388,6 @@ public class DisplayImeControllerTest extends ShellTestCase {
     @DisableFlags(Flags.FLAG_DISPLAY_IME_CONTROLLER_CONFIGURABLE_ANIMATION_DURATION_FOR_TESTING)
     @Test
     public void animationDuration_cannotBeOverriddenBySystemPropertiesWhenFlagDisabled() {
-        Looper.prepare();
 
         mPerDisplay.insetsControlChanged(insetsStateWithIme(false), insetsSourceControl());
 
