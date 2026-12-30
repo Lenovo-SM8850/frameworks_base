@@ -780,6 +780,8 @@ class FullscreenHeaderController(
     }
 
     private fun shouldEnableLayoutMenu(animatingTaskResizeOrReposition: Boolean): Boolean {
+        // Without the windowing options, only the immersive option is left.
+        if (!Flags.enableConsolidatedWindowOptions() && !taskInfo.requestingImmersive) return false
         val inImmersiveAndRequesting = inFullImmersive && taskInfo.requestingImmersive
         return !animatingTaskResizeOrReposition && !inImmersiveAndRequesting
     }
