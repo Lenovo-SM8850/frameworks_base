@@ -2693,6 +2693,10 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         return mMultiSplit != null && mMultiSplit.startTask(task, slot);
     }
 
+    boolean startTaskInSplitSlot(int taskId, SplitScreenController.AppDragSlot slot) {
+        return mMultiSplit != null && mMultiSplit.startTask(taskId, slot);
+    }
+
     boolean startSidebarIntent(PendingIntent intent, Intent fillIn, Bundle options,
             SplitScreenController.AppDragSlot slot) {
         return mMultiSplit != null && mMultiSplit.startIntent(intent, fillIn, options, slot);

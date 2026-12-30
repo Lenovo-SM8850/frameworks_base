@@ -334,9 +334,13 @@ class SidebarDragPolicy(
             // Use a fresh options bundle: floating flags never enter a split transaction.
             val floatingTask = snapshot?.existing?.takeIf { it.isFloatingWindow && slot.leafId >= 0 }
             if (app.taskId >= 0 || floatingTask != null) {
-                val task = floatingTask ?: tasks.getTasks(100, false)
-                    .firstOrNull { it.taskId == app.taskId } ?: return false
-                if (slot.leafId >= 0) return controller.startTaskInSplitSlot(task, slot)
+                if (slot.leafId >= 0) {
+                    val task = floatingTask ?: tasks.getTasks(100, false)
+                        .firstOrNull { it.taskId == app.taskId }
+                    // The taskbar also shows recent tasks that no longer run.
+                    return if (task != null) controller.startTaskInSplitSlot(task, slot)
+                        else controller.startTaskInSplitSlot(app.taskId, slot)
+                }
                 controller.startTask(app.taskId, slot.position, options.toBundle(), null)
                 return true
             }

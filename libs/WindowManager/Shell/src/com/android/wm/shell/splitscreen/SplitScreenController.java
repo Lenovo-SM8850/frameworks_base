@@ -518,6 +518,11 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
         return mStageCoordinator.startTaskInSplitSlot(task, slot);
     }
 
+    /** Starts a recent task that no longer runs in the slot. */
+    public boolean startTaskInSplitSlot(int taskId, AppDragSlot slot) {
+        return mStageCoordinator.startTaskInSplitSlot(taskId, slot);
+    }
+
     @Nullable
     public AppDragSlot getReplaceSplitSlot(int taskId) {
         return canMutateSplitTask(taskId) ? mStageCoordinator.getReplaceSplitSlot(taskId) : null;
