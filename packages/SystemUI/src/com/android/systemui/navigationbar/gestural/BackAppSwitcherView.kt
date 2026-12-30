@@ -65,11 +65,11 @@ class BackAppSwitcherView(
     private val accent = context.getColor(R.color.materialColorPrimaryContainer)
     private val onAccent = context.getColor(R.color.materialColorOnPrimaryContainer)
 
-    private val opened = Spring(0f, 240f, 0.8f)
+    private val opened = Spring(0f, 420f, 0.8f)
     private val cancelled = Spring(0f, 300f, 0.9f)
     private val highlight = Spring(firstSlot.toFloat(), 420f, 0.7f)
-    private val appeared = slots.map { Spring(0f, 260f, 0.66f) }
-    private val chosen = slots.map { Spring(0f, 420f, 0.62f) }
+    private val appeared = slots.map { Spring(0f, 480f, 0.68f) }
+    private val chosen = slots.map { Spring(0f, 520f, 0.64f) }
 
     private val panel = RectF()
     private val rect = RectF()
@@ -89,6 +89,9 @@ class BackAppSwitcherView(
     private val cancelDistance = min(28.dp, edgeDistance(startX) * 0.6f)
     private val startDistance = edgeDistance(startX)
     private var slot = firstSlot
+    /** Where the highlight goes: the chosen app, pulled a bit towards the finger. */
+    private var follow = firstSlot.toFloat()
+    private var fanCenterY = 0f
     private var launching = false
     private var closing = false
     private var lastFrameNanos = 0L
@@ -139,11 +142,18 @@ class BackAppSwitcherView(
                 run()
             }
         }
+        // Gives a little with the finger, also past the first and the last app
+        val pulled = slot + (position - slot).coerceIn(-0.6f, 0.6f) * MAGNET
+        if (abs(pulled - follow) > 0.01f) {
+            follow = pulled
+            run()
+        }
     }
 
     /** Everything but the chosen app and the blur behind it goes away. */
     fun launch() {
         launching = true
+        follow = slot.toFloat()
         opened.target = 0f
         run()
     }
@@ -227,11 +237,11 @@ class BackAppSwitcherView(
 
         opened.step(seconds)
         cancelled.step(seconds)
-        highlight.target = slot.toFloat()
+        highlight.target = follow
         highlight.step(seconds)
         slots.indices.forEach {
             // The app under the finger comes first
-            if (!closing && opened.value > 0.12f * abs(it - firstSlot)) appeared[it].target = 1f
+            if (!closing && opened.value > 0.08f * abs(it - firstSlot)) appeared[it].target = 1f
             chosen[it].target = if (it == slot && !isCancelled && !closing) 1f else 0f
             // The icon that turns into the app has to stay where it is
             if (!launching || it != slot) {
@@ -320,6 +330,9 @@ class BackAppSwitcherView(
         invalidate()
     }
 
+    /** 1 for the app under the highlight, 0 one app away from it. */
+    private fun nearness(index: Int) = (1f - abs(index - highlight.value)).coerceIn(0f, 1f)
+
     private fun updateRows(open: Float, shown: Float, panelWidth: Float) {
         val panelHeight = ROW.dp * slots.size + 2 * PADDING.dp
         val top = rowsTop(panelHeight)
@@ -334,18 +347,26 @@ class BackAppSwitcherView(
         // Grows from the side of the finger
         setPanel(inset + slide, top, panelWidth, panelHeight, scale, 32.dp)
 
+        val isCapsule = style == STYLE_CAPSULE
         slots.indices.forEach { i ->
-            val center = top + PADDING.dp + ROW.dp * (i + 0.5f)
             val appear = appeared[i].value
             val choose = chosen[i].value
-            val x = inset + PADDING.dp + ROW.dp / 2 + slide - 24.dp * (1f - appear)
-            place(tiles[i], x, center, 0.88f + 0.12f * choose, appear * shown, i)
+            val near = nearness(i)
+            // The rows open up from the one under the finger
+            val center =
+                top + PADDING.dp + ROW.dp * (i + 0.5f) -
+                    22.dp * (i - firstSlot) * (1f - appear)
+            val push = (if (isCapsule) 10.dp else 4.dp) * near
+            val x = inset + PADDING.dp + ROW.dp / 2 + slide + push - 28.dp * (1f - appear)
+            val size = if (isCapsule) 0.8f + 0.34f * near else 0.86f + 0.14f * near
+            val visibility = appear * shown * (0.7f + 0.3f * near)
+            place(tiles[i], x, center, size * (0.6f + 0.4f * appear), visibility, i)
 
             val label = labels[i]
             if (style == STYLE_CARDS) {
-                val color = ColorUtils.blendARGB(onSurface, onAccent, choose.coerceIn(0f, 1f))
+                val color = ColorUtils.blendARGB(onSurface, onAccent, near)
                 label.setTextColor(color)
-                placeLabel(label, x + ROW.dp / 2 + 2.dp, center, 1f, appear * shown, i)
+                placeLabel(label, x + ROW.dp / 2 + 2.dp, center, 1f, visibility, i)
             } else {
                 val visible = choose.coerceAtLeast(0f)
                 val start = inset + panelWidth + 12.dp - 24.dp * (1f - visible)
@@ -356,22 +377,29 @@ class BackAppSwitcherView(
 
     private fun updateFan(open: Float, shown: Float) {
         val margin = 160.dp
-        val centerY = anchorY.coerceIn(margin, (height - margin).coerceAtLeast(margin))
+        fanCenterY = anchorY.coerceIn(margin, (height - margin).coerceAtLeast(margin))
         val size = 2 * 186.dp
-        setPanel(-size / 2, centerY - size / 2, size, size, 0.3f + 0.7f * open, size / 2, true)
+        setPanel(-size / 2, fanCenterY - size / 2, size, size, 0.3f + 0.7f * open, size / 2, true)
         slots.indices.forEach { i ->
             val appear = appeared[i].value
             val choose = chosen[i].value
-            val angle = Math.toRadians((FAN_ANGLE * (i - firstSlot)).toDouble()).toFloat()
-            val radius = (126.dp + 12.dp * choose) * appear
+            val near = nearness(i)
+            // Opens like a hand fan, from the middle
+            val angle = fanAngle(i - firstSlot) * appear.coerceIn(0f, 1.1f)
+            val radius = (FAN_RADIUS.dp + 20.dp * near) * (0.35f + 0.65f * appear)
             val x = cos(angle) * radius
-            val y = centerY + sin(angle) * radius
-            place(tiles[i], x, y, 0.4f + 0.45f * appear + 0.15f * choose, appear * shown, i)
+            val y = fanCenterY + sin(angle) * radius
+            val scale = 0.5f + 0.35f * appear + 0.2f * near
+            place(tiles[i], x, y, scale, appear * shown * (0.7f + 0.3f * near), i)
             val visible = choose.coerceAtLeast(0f)
-            val start = x + 40.dp - 20.dp * (1f - visible)
+            val start = x + 44.dp - 20.dp * (1f - visible)
             placeLabel(labels[i], start, y, 0.85f + 0.15f * visible, visible * shown, i)
         }
     }
+
+    private fun fanAngle(steps: Float) = Math.toRadians((FAN_ANGLE * steps).toDouble()).toFloat()
+
+    private fun fanAngle(steps: Int) = fanAngle(steps.toFloat())
 
     private fun updatePreviews(shown: Float) {
         val tile = tiles[0]
@@ -383,20 +411,25 @@ class BackAppSwitcherView(
             val appear = appeared[i].value
             val offset = if (launching && i == slot) 0f else i - highlight.value
             val distance = abs(offset).coerceAtMost(1.6f)
-            val x = inset + tile.width / 2f - 64.dp * (1f - appear) - 10.dp * distance
-            val y = centerY + offset * tile.height * 0.52f
+            val x =
+                inset + tile.width / 2f - 64.dp * (1f - appear) - 22.dp * distance +
+                    12.dp * (1f - distance.coerceAtMost(1f))
+            val y = centerY + offset * tile.height * 0.5f * (0.5f + 0.5f * appear)
             place(
                 tiles[i],
                 x,
                 y,
-                (1.04f - 0.22f * distance) * (0.7f + 0.3f * appear),
+                (1.06f - 0.24f * distance) * (0.7f + 0.3f * appear),
                 appear * shown,
                 i,
             )
+            // A wheel of cards
+            tiles[i].rotationX = (-14f * offset).coerceIn(-22f, 22f)
             tiles[i].translationZ = 12.dp * (2f - distance)
-            tiles[i].imageAlpha = (255 * (1f - 0.4f * distance.coerceAtMost(1f))).roundToInt()
+            tiles[i].imageAlpha = (255 * (1f - 0.45f * distance.coerceAtMost(1f))).roundToInt()
 
             val visible = chosen[i].value.coerceAtLeast(0f)
+            tiles[i].foreground?.alpha = (255 * visible).roundToInt().coerceIn(0, 255)
             labels[i].translationZ = 40.dp
             val start = inset + 14.dp
             val bottom = centerY + tile.height / 2f - 30.dp
@@ -495,15 +528,33 @@ class BackAppSwitcherView(
         val glass = if (blur != null) GLASS_ALPHA else 0.96f
         drawGlass(canvas, blur, panel, panelRadius, alpha(surface, glass * panelAlpha), panelAlpha)
 
+        val highlightAlpha = panelAlpha * (1f - cancelled.value.coerceIn(0f, 1f))
+        if (style == STYLE_FAN) {
+            // A disc that travels along the arc, behind the chosen icon
+            val appear = appeared[slot].value.coerceIn(0f, 1f)
+            val angle = fanAngle(highlight.value - firstSlot)
+            val radius = (FAN_RADIUS + 20).dp * (0.35f + 0.65f * appear)
+            val x = cos(angle) * radius
+            paint.color = alpha(accent, highlightAlpha * appear)
+            canvas.drawCircle(
+                if (fromLeft) x else width - x,
+                fanCenterY + sin(angle) * radius,
+                38.dp * appear,
+                paint,
+            )
+        }
         if (style != STYLE_CARDS && style != STYLE_CAPSULE) return
         val scale = panel.height() / (ROW.dp * slots.size + 2 * PADDING.dp)
         val inset = PADDING.dp * scale
-        // Flattens a bit while it moves
-        val squeeze = min(0.16f, abs(highlight.velocity) * 0.012f) * ROW.dp / 2
+        // Stretches like a drop: the side it comes from lags behind
+        val stretch = min(0.4f, abs(highlight.velocity) * 0.045f) * ROW.dp * scale
         val center = panel.top + inset + ROW.dp * scale * (highlight.value + 0.5f)
-        val half = (ROW.dp / 2 - 2.dp - squeeze) * scale
-        rect.set(panel.left + inset, center - half, panel.right - inset, center + half)
-        paint.color = alpha(accent, panelAlpha * (1f - cancelled.value.coerceIn(0f, 1f)))
+        val half = (ROW.dp / 2 - 2.dp) * scale
+        val above = if (highlight.velocity > 0) stretch else 0f
+        val below = if (highlight.velocity < 0) stretch else 0f
+        val side = inset + stretch * 0.12f
+        rect.set(panel.left + side, center - half - above, panel.right - side, center + half + below)
+        paint.color = alpha(accent, highlightAlpha)
         canvas.drawRoundRect(rect, half, half, paint)
     }
 
@@ -544,6 +595,12 @@ class BackAppSwitcherView(
             tileRadius = 28.dp
             view.background = rounded(surface, tileRadius)
             view.clipToOutline = true
+            view.cameraDistance = 6000 * density
+            view.foreground =
+                rounded(Color.TRANSPARENT, tileRadius).apply {
+                    setStroke(3.dp.roundToInt(), accent)
+                    alpha = 0
+                }
             if (preview != null && preview.width > 0) {
                 // The top of the app at the full width
                 view.scaleType = ImageView.ScaleType.MATRIX
@@ -642,5 +699,7 @@ class BackAppSwitcherView(
         const val GLASS_ALPHA = 0.58f
         const val FADE_SECONDS = 0.09f
         const val FAN_ANGLE = 48f
+        const val FAN_RADIUS = 118
+        const val MAGNET = 0.22f
     }
 }
