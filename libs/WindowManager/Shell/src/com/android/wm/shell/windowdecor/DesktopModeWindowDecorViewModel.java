@@ -46,6 +46,7 @@ import android.app.ActivityManager;
 import android.app.ActivityManager.RunningTaskInfo;
 import android.app.ActivityOptions;
 import android.app.ActivityTaskManager;
+import android.app.AlertDialog;
 import android.app.IActivityManager;
 import android.app.compat.CompatChanges;
 import android.content.Context;
@@ -65,6 +66,7 @@ import android.os.UserHandle;
 import android.provider.Settings;
 import android.util.SparseArray;
 import android.view.Choreographer;
+import android.view.ContextThemeWrapper;
 import android.view.IWindowManager;
 import android.view.InputChannel;
 import android.view.InputEvent;
@@ -74,6 +76,7 @@ import android.view.InsetsState;
 import android.view.MotionEvent;
 import android.view.SurfaceControl;
 import android.view.SurfaceControl.Transaction;
+import android.view.WindowManager;
 import android.window.DesktopExperienceFlags;
 import android.window.DesktopModeFlags;
 import android.window.TaskSnapshot;
@@ -91,6 +94,7 @@ import com.android.internal.policy.DesktopModeCompatPolicy;
 import com.android.internal.protolog.ProtoLog;
 import com.android.internal.util.LatencyTracker;
 import com.android.window.flags.Flags;
+import com.android.wm.shell.R;
 import com.android.wm.shell.RootTaskDisplayAreaOrganizer;
 import com.android.wm.shell.ShellTaskOrganizer;
 import com.android.wm.shell.apptoweb.AppToWebGenericLinksParser;
@@ -215,6 +219,7 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
     private final WindowDecorationWrapper.Factory mWindowDecoratioWrapperFactory;
     private final IWindowManager mWindowManager;
     private final ShellExecutor mMainExecutor;
+    private @Nullable AlertDialog mDesktopExitDialog;
     private final ActivityTaskManager mActivityTaskManager;
     private final ShellCommandHandler mShellCommandHandler;
     private final ShellTaskOrganizer mTaskOrganizer;
@@ -1406,6 +1411,10 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
         if (isTaskInSplitScreen(taskId)) {
             mSplitScreenController.moveTaskToFullscreen(taskId,
                     SplitScreenController.EXIT_REASON_DESKTOP_MODE);
+        } else if (mDesktopTasksController.isOnShownDefaultDesk(decoration.getTaskInfo())) {
+            confirmDesktopExit(taskId, R.string.desktop_exit_dialog_message_minimize,
+                    () -> mDesktopTasksController.moveToFullscreenAndEndDesktop(taskId,
+                            DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON));
         } else {
             mDesktopTasksController.moveToFullscreen(taskId,
                     DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON,
@@ -1428,17 +1437,21 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
             return;
         }
 
-        int displayId = taskInfo.displayId;
-        final int orientation = mDisplayController.getDisplayContext(displayId).getResources()
-                .getConfiguration().orientation;
-
-        // Set leftOrTop as True to split to the top in portrait mode.
-        // Set leftOrTop as False to split to the right in landscape mode.
-        boolean leftOrTop = orientation == Configuration.ORIENTATION_PORTRAIT;
-
-        mDesktopTasksController.requestSplit(taskInfo, leftOrTop);
+        if (mDesktopTasksController.isOnShownDefaultDesk(taskInfo)) {
+            confirmDesktopExit(taskId, R.string.desktop_exit_dialog_message_minimize,
+                    () -> mDesktopTasksController.requestSplitAndEndDesktop(taskId,
+                            isSplitLeftOrTop(taskInfo.displayId)));
+        } else {
+            mDesktopTasksController.requestSplit(taskInfo, isSplitLeftOrTop(taskInfo.displayId));
+        }
         mDesktopModeUiEventLogger.log(taskInfo,
                 DesktopUiEventEnum.DESKTOP_WINDOW_APP_HANDLE_MENU_TAP_TO_SPLIT_SCREEN);
+    }
+
+    private boolean isSplitLeftOrTop(int displayId) {
+        // Split to the top in portrait mode and to the right in landscape mode.
+        return mDisplayController.getDisplayContext(displayId).getResources()
+                .getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
     }
 
     private void moveToFloat(int taskId) {
@@ -1446,9 +1459,41 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
         if (decoration == null) {
             return;
         }
+        if (mDesktopTasksController.canMoveDeskToFloating(decoration.getTaskInfo())) {
+            confirmDesktopExit(taskId, R.string.desktop_exit_dialog_message_floating,
+                    () -> mDesktopTasksController.moveToFloating(taskId));
+            return;
+        }
         if (mDesktopTasksController.moveToFloating(taskId)) {
             decoration.disposeStatusBarInputLayer();
         }
+    }
+
+    /** Asks before a window leaves the desk, as this changes its other windows too. */
+    private void confirmDesktopExit(int taskId, int messageRes, Runnable onConfirm) {
+        if (mDesktopExitDialog != null) {
+            mDesktopExitDialog.dismiss();
+        }
+        final AlertDialog dialog = new AlertDialog.Builder(new ContextThemeWrapper(mContext,
+                android.R.style.Theme_DeviceDefault_DayNight))
+                .setTitle(R.string.desktop_exit_dialog_title)
+                .setMessage(messageRes)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.desktop_exit_dialog_confirm, (d, which) -> {
+                    final WindowDecorationWrapper decoration = mWindowDecorByTaskId.get(taskId);
+                    // The window can be closed or off the desk by the time the user answers.
+                    if (decoration != null && mDesktopTasksController.isOnShownDefaultDesk(
+                            decoration.getTaskInfo())) {
+                        onConfirm.run();
+                    }
+                })
+                .create();
+        dialog.setOnDismissListener(d -> {
+            if (mDesktopExitDialog == d) mDesktopExitDialog = null;
+        });
+        dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_SYSTEM_DIALOG);
+        mDesktopExitDialog = dialog;
+        dialog.show();
     }
 
     private void launchNewWindow(int taskId) {

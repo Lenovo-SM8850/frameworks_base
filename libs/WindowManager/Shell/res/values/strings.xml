@@ -447,6 +447,14 @@
     <string name="enter_tablet_mode_text">Switched to tablet mode</string>
     <!-- Announce for talkback when device exits tablet mode -->
     <string name="exit_tablet_mode_text">Switched to desktop mode</string>
+    <!-- Title of the dialog shown before a window menu option turns off desktop mode. [CHAR LIMIT=40] -->
+    <string name="desktop_exit_dialog_title">Turn off desktop mode?</string>
+    <!-- Message shown when the selected window changes to fullscreen or split screen. [CHAR LIMIT=NONE] -->
+    <string name="desktop_exit_dialog_message_minimize">Other open windows will be minimized.</string>
+    <!-- Message shown when all windows of the desktop change to floating windows. [CHAR LIMIT=NONE] -->
+    <string name="desktop_exit_dialog_message_floating">Open windows will change to floating windows.</string>
+    <!-- Button that turns off desktop mode. [CHAR LIMIT=20] -->
+    <string name="desktop_exit_dialog_confirm">Turn off</string>
     <string name="floating_window_restore">Restore %1$s floating window</string>
     <string name="floating_window_handle">Floating window handle</string>
     <!-- Toast shown when opening another window minimizes the oldest one. -->

@@ -15067,6 +15067,25 @@ class DesktopTasksControllerTest : ShellTestCase() {
         }
     }
 
+    @Test fun moveToFullscreenAndEndDesktop_minimizesOtherWindowsAndEndsSession() {
+        val deskId = 105
+        taskRepository.addDesk(DEFAULT_DISPLAY, deskId)
+        taskRepository.setActiveDesk(DEFAULT_DISPLAY, deskId)
+        val other = setUpFreeformTask(deskId = deskId)
+        val task = setUpFreeformTask(deskId = deskId)
+        var ended = 0
+        controller.onDesktopSessionEnded = { ended++ }
+
+        controller.moveToFullscreenAndEndDesktop(task.taskId,
+            DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON)
+
+        verify(desksOrganizer).minimizeTask(any(), eq(deskId), eq(other))
+        verify(desksOrganizer, never()).minimizeTask(any(), eq(deskId), eq(task))
+        assertTrue(taskRepository.isMinimizedTask(other.taskId))
+        assertFalse(taskRepository.isDefaultDesktopSessionEnabled)
+        assertThat(ended).isEqualTo(1)
+    }
+
     @Test fun deskToFloating_nonResizableLeavesAsFullscreenInRecents() {
         val floating = pinnedLayerController
         val deskId = 104

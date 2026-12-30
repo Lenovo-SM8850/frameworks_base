@@ -99,7 +99,7 @@ interface IDesktopMode {
     /**
      * Callback to notify shell that split selection has become active.
      */
-    oneway void onSplitSelectionActive(in int displayId);
+    oneway void onSplitSelectionActive(in int displayId, in int taskId);
 
     /** Set listener that will receive callbacks about updates to desktop tasks */
     oneway void setTaskListener(IDesktopTaskListener listener);

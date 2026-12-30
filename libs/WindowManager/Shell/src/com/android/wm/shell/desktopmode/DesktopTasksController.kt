@@ -350,6 +350,8 @@ class DesktopTasksController(
         var recentsStarted: Boolean = false,
         var recentsFinished: Boolean = false,
         var secondTaskId: Int = INVALID_TASK_ID,
+        /** Whether the desktop session ends once the selection is shown. */
+        var endsDesktopSession: Boolean = false,
     )
 
     private var pendingSplitSelect: PendingSplitSelect? = null
@@ -2856,7 +2858,7 @@ class DesktopTasksController(
             return
         }
         val transition = dragToDesktopTransitionHandler.finishDragToDesktopTransition(wct)
-        if (transition != null) endSessionForFloating(taskInfo)
+        if (transition != null) endDesktopSession(taskInfo.displayId, taskInfo.userId)
         if (miniCorner != null) onMiniEntryStarted(taskInfo, miniCorner, miniPrepared, transition)
     }
 
@@ -3029,9 +3031,20 @@ class DesktopTasksController(
     }
 
     /** Notify the [DesktopTasksController] that split selection has become active. */
-    fun onSplitSelectionActive(displayId: Int) {
+    @JvmOverloads
+    fun onSplitSelectionActive(displayId: Int, taskId: Int = INVALID_TASK_ID) {
         val repository = userRepositories.getProfile(shellController.currentUserId)
         val activeDeskId = repository.getActiveDeskId(displayId)
+        val pending =
+            pendingSplitSelect?.takeIf {
+                it.endsDesktopSession && it.displayId == displayId && it.taskId == taskId
+            }
+        // Another selection must not end the session for a request that was never shown.
+        pendingSplitSelect?.endsDesktopSession = false
+        if (pending != null) {
+            endDesktopSession(displayId, pending.userId)
+            notifyUserDesktopModeChoice(displayId, enabled = false)
+        }
         if (activeDeskId != null && activeDeskId != INVALID_DESK_ID) {
             ProtoLog.v(
                 WM_SHELL_DESKTOP_MODE,
@@ -3046,6 +3059,8 @@ class DesktopTasksController(
                 skipWallpaperAndHomeOrdering = true,
                 exitReason = ExitReason.ENTER_SPLIT,
                 skipReorder = Flags.enablePreserveDesktopZOrderOnExit(),
+                minimizeTasksExcept =
+                    pending?.taskId?.takeIf { repository.isActiveTaskInDesk(it, activeDeskId) },
             )
         }
     }
@@ -3624,6 +3639,7 @@ class DesktopTasksController(
         position: Point,
         transitionSource: DesktopModeTransitionSource,
         remoteTransition: RemoteTransition? = null,
+        minimizeOtherDeskTasks: Boolean = false,
     ) {
         val displayId =
             when {
@@ -3678,6 +3694,11 @@ class DesktopTasksController(
                 triggerSite = "moveToFullscreenWithAnimation",
                 forceExitDesktop = !isTransparentExemptTask,
             )
+        if (minimizeOtherDeskTasks) {
+            userRepositories.getProfile(task.userId).getActiveDeskId(displayId)?.let { deskId ->
+                minimizeOtherTasksInDesk(wct, deskId, task.taskId, task.userId)
+            }
+        }
         val deactivationRunnable = addMoveToFullscreenChanges(wct, task, exitAction, displayId)
 
         // If we are moving a freeform task to fullscreen and exiting desktop, put the home task
@@ -8066,6 +8087,7 @@ class DesktopTasksController(
         skipWallpaperAndHomeOrdering: Boolean,
         exitReason: ExitReason,
         skipReorder: Boolean = false,
+        minimizeTasksExcept: Int? = null,
     ) {
         val repository = userRepositories.getProfile(userId)
         if (deskId !in repository.getAllDeskIds()) {
@@ -8094,6 +8116,7 @@ class DesktopTasksController(
                 triggerSite = "deactivateDesk",
                 forceExitDesktop = true,
             )
+        minimizeTasksExcept?.let { minimizeOtherTasksInDesk(wct, deskId, it, userId) }
         val runOnTransitStart =
             performDesktopExitCleanUp(
                 wct = wct,
@@ -9689,9 +9712,9 @@ class DesktopTasksController(
             }
         }
 
-        override fun onSplitSelectionActive(displayId: Int) {
+        override fun onSplitSelectionActive(displayId: Int, taskId: Int) {
             executeRemoteCallWithTaskPermission(controller, "onSplitSelectionActive") { c ->
-                c.onSplitSelectionActive(displayId)
+                c.onSplitSelectionActive(displayId, taskId)
             }
         }
 
@@ -10049,7 +10072,7 @@ class DesktopTasksController(
                 val result = ActivityTaskManager.getService()
                     .startActivityFromRecents(taskId, options.toBundle())
                 if (!ActivityManager.isStartResultSuccessful(result)) return false
-                endSessionForFloating(recentTask)
+                endDesktopSession(recentTask.displayId, recentTask.userId)
                 true
             } catch (e: RemoteException) {
                 ProtoLog.e(WM_SHELL_DESKTOP_MODE, "Failed to start floating task=%d: %s", taskId, e)
@@ -10069,22 +10092,75 @@ class DesktopTasksController(
         } else {
             transitions.startTransition(TRANSIT_CHANGE, wct, null)
         }
-        endSessionForFloating(task)
+        endDesktopSession(task.displayId, task.userId)
         return true
     }
 
-    internal fun endSessionForFloating(task: TaskInfo) {
-        if (!desktopState.canEnterDesktopMode || task.displayId != DEFAULT_DISPLAY) return
-        val repository = userRepositories.getProfile(task.userId)
+    /**
+     * Moves a window of the shown desk to fullscreen, minimizes the other windows and ends the
+     * desktop session.
+     */
+    fun moveToFullscreenAndEndDesktop(
+        taskId: Int,
+        transitionSource: DesktopModeTransitionSource,
+    ) {
+        val task = shellTaskOrganizer.getRunningTaskInfo(taskId) ?: return
+        if (!isOnShownDefaultDesk(task)) return
+        snapController.removeTaskIfTiled(task.displayId, taskId)
+        moveToFullscreenWithAnimation(
+            task,
+            task.positionInParent,
+            transitionSource,
+            minimizeOtherDeskTasks = true,
+        )
+        endDesktopSession(task.displayId, task.userId)
+        notifyUserDesktopModeChoice(task.displayId, enabled = false)
+    }
+
+    /**
+     * Requests split for a window of the shown desk. Once the other app can be selected, the other
+     * windows are minimized and the desktop session ends.
+     */
+    fun requestSplitAndEndDesktop(taskId: Int, leftOrTop: Boolean) {
+        val task = shellTaskOrganizer.getRunningTaskInfo(taskId) ?: return
+        if (!isOnShownDefaultDesk(task)) return
+        requestSplit(task, leftOrTop)
+        pendingSplitSelect?.let { if (it.taskId == taskId) it.endsDesktopSession = true }
+    }
+
+    private fun minimizeOtherTasksInDesk(
+        wct: WindowContainerTransaction,
+        deskId: Int,
+        taskId: Int,
+        userId: Int,
+    ) {
+        val repository = userRepositories.getProfile(userId)
+        val displayId = repository.getDisplayForDesk(deskId)
+        repository.getExpandedTasksIdsInDeskOrdered(deskId).filter { it != taskId }.forEach {
+            snapController.removeTaskIfTiled(displayId, it)
+            shellTaskOrganizer.getRunningTaskInfo(it)?.let { other ->
+                desksOrganizer.minimizeTask(wct, deskId, other)
+            }
+            repository.minimizeTaskInDesk(displayId, deskId, it)
+        }
+    }
+
+    internal fun endDesktopSession(displayId: Int, userId: Int) {
+        if (!desktopState.canEnterDesktopMode || displayId != DEFAULT_DISPLAY) return
+        val repository = userRepositories.getProfile(userId)
         if (!repository.isDefaultDesktopSessionEnabled) return
         repository.isDefaultDesktopSessionEnabled = false
         onDesktopSessionEnded?.invoke()
     }
 
-    fun canMoveDeskToFloating(task: TaskInfo): Boolean {
+    fun canMoveDeskToFloating(task: TaskInfo): Boolean =
+        !pinnedLayerController.isEmpty && isOnShownDefaultDesk(task)
+
+    /** Whether the task is a window of the desk that the default display shows. */
+    fun isOnShownDefaultDesk(task: TaskInfo): Boolean {
         if (task.displayId != DEFAULT_DISPLAY || task.isFloatingWindow ||
             task.windowingMode != WINDOWING_MODE_FREEFORM ||
-            task.activityType != ACTIVITY_TYPE_STANDARD || pinnedLayerController.isEmpty) return false
+            task.activityType != ACTIVITY_TYPE_STANDARD) return false
         val repository = userRepositories.getProfile(task.userId)
         val deskId = repository.getActiveDeskId(task.displayId) ?: return false
         return repository.isActiveTaskInDesk(task.taskId, deskId)
@@ -10121,7 +10197,8 @@ class DesktopTasksController(
         val transition = transitions.startTransition(TRANSIT_CHANGE, wct, null)
         cleanup?.invoke(transition)
         ordered.forEach { repository.removeTaskFromDesk(deskId, it.taskId) }
-        endSessionForFloating(selected)
+        endDesktopSession(selected.displayId, selected.userId)
+        notifyUserDesktopModeChoice(selected.displayId, enabled = false)
         return true
     }
 
