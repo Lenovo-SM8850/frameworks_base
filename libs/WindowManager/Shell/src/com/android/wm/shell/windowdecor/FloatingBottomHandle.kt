@@ -13,6 +13,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.WindowlessWindowManager
 import android.widget.FrameLayout
+import com.android.internal.graphics.ColorUtils
 import com.android.wm.shell.R
 import com.android.wm.shell.windowdecor.common.DecorThemeUtil
 import com.android.wm.shell.windowdecor.common.Theme
@@ -33,6 +34,7 @@ class FloatingBottomHandle(private val contextProvider: () -> Context?,
     private var lastScale = Float.NaN
     private var topTarget: View? = null
     private var topPill: View? = null
+    private var topOutline: View? = null
     private var topSampler: HandleRegionSampler? = null
     private var dismissing = false
     private var dismissed = false
@@ -104,9 +106,20 @@ class FloatingBottomHandle(private val contextProvider: () -> Context?,
                     setOnClickListener(listener)
                 }
                 topTarget = target
+                // Keeps the handle visible while its color does not fit what is behind it.
+                val outline = View(context).apply {
+                    background = context.getDrawable(R.drawable.floating_handle_outline)?.mutate()
+                }
+                topOutline = outline
+                val outlineWidth =
+                    resources.getDimensionPixelSize(R.dimen.floating_handle_outline_width)
+                target.addView(outline, FrameLayout.LayoutParams(pillWidth + 2 * outlineWidth,
+                    pillHeight + 2 * outlineWidth, Gravity.CENTER))
                 target.addView(View(context).apply {
                     topSampler = HandleRegionSampler(this) { light ->
                         background?.setTint(NavigationHandleColor.get(context, light))
+                        outline.background?.setTint(ColorUtils.setAlphaComponent(
+                            NavigationHandleColor.get(context, !light), OUTLINE_ALPHA))
                     }
                     topPill = this
                     background = context.getDrawable(R.drawable.decor_handle_dark)?.mutate()
@@ -188,6 +201,7 @@ class FloatingBottomHandle(private val contextProvider: () -> Context?,
 
     fun setFocusAlpha(alpha: Float) {
         topPill?.alpha = alpha
+        topOutline?.alpha = alpha
     }
 
     override fun close() {
@@ -205,6 +219,7 @@ class FloatingBottomHandle(private val contextProvider: () -> Context?,
         parent = null
         topTarget = null
         topPill = null
+        topOutline = null
         oldHost?.release()
         oldSurface?.let { leash ->
             if (leash.isValid) SurfaceControl.Transaction().use { it.remove(leash).apply() }
@@ -217,3 +232,6 @@ class FloatingBottomHandle(private val contextProvider: () -> Context?,
 
 /** By then a window that is being closed is gone, with slowed down animations too. */
 private const val DISMISS_TIMEOUT_MS = 3000L
+
+/** 40% */
+private const val OUTLINE_ALPHA = 102

@@ -818,6 +818,7 @@
     <dimen name="floating_handle_touch_height">24dp</dimen>
     <dimen name="floating_handle_pill_width">32dp</dimen>
     <dimen name="floating_handle_pill_height">4dp</dimen>
+    <dimen name="floating_handle_outline_width">1dp</dimen>
 
     <!-- App handle drop zones. -->
     <dimen name="handle_zone_corner">88dp</dimen>
