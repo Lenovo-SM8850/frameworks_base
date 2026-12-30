@@ -71,7 +71,7 @@ class AppHandleViewHolderTest : ShellTestCase() {
     private val mockOnTouchListener = mock<View.OnTouchListener>()
     private val mockWindowManagerWrapper = mock<WindowManagerWrapper>()
     private val mockHandler = mock<Handler>()
-    private val mockTaskInfo = mock<RunningTaskInfo>()
+    private val mockTaskInfo = RunningTaskInfo()
     private val mockDesktopModeUiEventLogger = mock<DesktopModeUiEventLogger>()
     private val mockDecorThemeUtilFactory = DecorThemeUtil.Factory()
 

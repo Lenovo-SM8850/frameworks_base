@@ -609,10 +609,10 @@ class DesktopModeWindowDecorViewModelTests : DesktopModeWindowDecorViewModelTest
     }
 
     @Test
-    fun testOnDecorMaximizedOrRestored_isPinned_doesNothing() {
+    fun testOnDecorMaximizedOrRestored_isPinned_maximizesThroughPinnedLayer() {
         val windowDecorationActions = createDefaultWindowActions()
         val decor = createOpenTaskDecoration(windowingMode = WINDOWING_MODE_FREEFORM)
-        whenever(mockPinnedLayerController.isPinned(decor.taskInfo.taskId)).thenReturn(true)
+        whenever(mockPinnedLayerController.maximizeTask(decor.taskInfo)).thenReturn(true)
 
         windowDecorationActions.onMaximizeOrRestore(
             decor.taskInfo.taskId,
@@ -620,6 +620,7 @@ class DesktopModeWindowDecorViewModelTests : DesktopModeWindowDecorViewModelTest
             InputMethod.UNKNOWN_INPUT_METHOD,
         )
 
+        verify(mockPinnedLayerController).maximizeTask(decor.taskInfo)
         verify(mockDesktopTasksController, never()).toggleDesktopTaskSize(any(), any(), anyOrNull())
     }
 
@@ -765,13 +766,10 @@ class DesktopModeWindowDecorViewModelTests : DesktopModeWindowDecorViewModelTest
             DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON,
         )
 
-        verify(mockDesktopTasksController)
-            .moveTaskToDefaultDeskAndActivate(
-                eq(decor.taskInfo.taskId),
-                any(),
-                eq(DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON),
-                anyOrNull(),
-            )
+        verifyMovedToDefaultDesk(
+            decor.taskInfo.taskId,
+            DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON,
+        )
     }
 
     @Test
@@ -1095,8 +1093,7 @@ class DesktopModeWindowDecorViewModelTests : DesktopModeWindowDecorViewModelTest
             DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON,
         )
 
-        verify(mockDesktopTasksController, times(1))
-            .moveTaskToDefaultDeskAndActivate(any(), any(), any(), anyOrNull())
+        verifyMovedToDefaultDesk(task.taskId, DesktopModeTransitionSource.APP_HANDLE_MENU_BUTTON)
     }
 
     @Test
@@ -2496,6 +2493,16 @@ class DesktopModeWindowDecorViewModelTests : DesktopModeWindowDecorViewModelTest
 
     private fun setUpMockDecorationsForTasks(vararg tasks: RunningTaskInfo) {
         tasks.forEach { setUpMockDecorationForTask(it) }
+    }
+
+    /** Java calls a @JvmOverloads variant of this method, which Kotlin matchers cannot name. */
+    private fun verifyMovedToDefaultDesk(taskId: Int, source: DesktopModeTransitionSource) {
+        val move =
+            Mockito.mockingDetails(mockDesktopTasksController).invocations.single {
+                it.method.name == "moveTaskToDefaultDeskAndActivate"
+            }
+        assertThat(move.arguments[0]).isEqualTo(taskId)
+        assertThat(move.arguments[2]).isEqualTo(source)
     }
 
     private fun createDefaultWindowActions() =

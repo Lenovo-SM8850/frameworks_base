@@ -1386,7 +1386,9 @@ public class DesktopModeWindowDecorationTests extends ShellTestCase {
         final DesktopModeWindowDecoration decor = createWindowDecoration(taskInfo,
                 true /* relayout */);
 
-        createHandleMenu(decor);
+        // Without desktop mode there are no app links, so the menu is created without waiting
+        // for assist content.
+        decor.createHandleMenu(false);
 
         verify(mMockHandleMenuFactory).create(any(), any(), any(), any(), any(), any(), anyInt(),
                 any(), eq(true) /* shouldShowWindowingPill */, anyBoolean(), anyBoolean(),

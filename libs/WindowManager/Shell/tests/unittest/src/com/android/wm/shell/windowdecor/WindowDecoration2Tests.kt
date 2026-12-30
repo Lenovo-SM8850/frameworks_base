@@ -389,6 +389,9 @@ class WindowDecoration2Tests : ShellTestCase() {
     @Test
     fun hiddenFloatingAndMiniRelayout_preservesOutlineWithoutShowingOrCreatingViews() =
         testScope.runTest {
+            whenever(mockContext.createConfigurationContext(any())).thenAnswer {
+                context.createConfigurationContext(it.getArgument<Configuration>(0))
+            }
             for (scale in listOf(.75f, .25f)) {
                 val task = createFreeformTask().apply {
                     isVisible = false

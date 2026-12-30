@@ -38,6 +38,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
 
 /**
  * Tests for [LayoutMenu].
@@ -172,6 +173,7 @@ class LayoutMenuTests : ShellTestCase() {
                 // focused
                 configuration.windowConfiguration.windowingMode = WINDOWING_MODE_FULLSCREEN
             }
+        whenever(mockSplitScreenController.canEnterSplitScreen(taskInfo)).thenReturn(true)
         layoutMenuView.bind(taskInfo)
 
         val windowingPill =

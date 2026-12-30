@@ -69,7 +69,9 @@ import junit.framework.Assert
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.anyFloat
 import org.mockito.ArgumentMatchers.anyInt
+import org.mockito.ArgumentMatchers.floatThat
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.argumentCaptor
@@ -227,7 +229,7 @@ class MultiDisplayVeiledResizeTaskPositionerTest : ShellTestCase() {
                 mockShellTaskOrganizer,
                 mockWindowDecoration,
                 mockDisplayController,
-                { mockTransaction },
+                { mockTransactionFactory.get() },
                 mockTransitions,
                 mockInteractionJankMonitor,
                 mainHandler,
@@ -236,6 +238,12 @@ class MultiDisplayVeiledResizeTaskPositionerTest : ShellTestCase() {
                 mockDesktopTasksController,
                 mockDesktopUserRepositories,
             )
+        // The real dismiss target adds a window whose pre-draw listener reads mockSurfaceControl
+        // on the main thread after the test body has returned.
+        taskPositioner.javaClass.getDeclaredField("floatingDismissTarget")
+            .apply { isAccessible = true }
+            .set(taskPositioner,
+                mock<com.android.wm.shell.windowdecor.FloatingDismissTarget>())
     }
 
     @Test
@@ -1189,7 +1197,8 @@ class MultiDisplayVeiledResizeTaskPositionerTest : ShellTestCase() {
         taskPositioner.onTransitionReady(mock(), info, mockTransaction, finish)
         Assert.assertFalse(taskPositioner.isDragPositioningCancelled())
         Assert.assertEquals(Rect(350, 250, 950, 1150),
-            taskPositioner.onDragPositioningMove(DISPLAY_ID_0, 650f, 270f))
+            taskPositioner.onDragPositioningMove(DISPLAY_ID_0, 650f, 270f)
+                .repositionTaskBounds)
         verify(mockWindowDecoration, never()).finishFloatingWindowPreview()
         verify(finish).addTransactionCommittedListener(any(), any())
     }
@@ -1305,7 +1314,8 @@ class MultiDisplayVeiledResizeTaskPositionerTest : ShellTestCase() {
 
         taskPositioner.flushFloatingMove()
 
-        verify(mockWindowDecoration, never()).setFloatingWindowMovePreview(any(), any())
+        verify(mockWindowDecoration, never())
+            .setFloatingWindowMovePreview(any(), any(), anyFloat())
         verify(mockTransaction, never()).apply()
         taskPositioner.onDragPositioningCancel()
     }
@@ -1902,13 +1912,13 @@ class MultiDisplayVeiledResizeTaskPositionerTest : ShellTestCase() {
         taskPositioner.onDragPositioningMove(DISPLAY_ID_0, 520f, 1430f)
         taskPositioner.flushFloatingMove()
         verify(mockWindowDecoration).setFloatingWindowMovePreview(
-            eq(magneticBounds), eq(.05f))
+            eq(magneticBounds), eq(.05f), eq(0f))
         verify(mockTransaction).setMatrix(mockSurfaceControl, .05f, 0f, 0f, .05f)
         magneticBounds = Rect(800, 1000, 1400, 1900)
         taskPositioner.onDragPositioningMove(DISPLAY_ID_0, 1100f, 1010f)
         taskPositioner.flushFloatingMove()
         verify(mockWindowDecoration).setFloatingWindowMovePreview(
-            eq(magneticBounds), eq(.75f))
+            eq(magneticBounds), eq(.75f), eq(0f))
         verify(mockTransaction).setMatrix(mockSurfaceControl, .75f, 0f, 0f, .75f)
         magneticBounds = Rect(500, 1400, 540, 1460)
         taskPositioner.onDragPositioningMove(DISPLAY_ID_0, 520f, 1430f)
@@ -1973,6 +1983,8 @@ class MultiDisplayVeiledResizeTaskPositionerTest : ShellTestCase() {
         val decor = mock<DefaultWindowDecoration>()
         whenever(decor.taskSurface).thenReturn(mockSurfaceControl)
         whenever(decor.decorWindowContext).thenReturn(mContext)
+        val task = mockWindowDecoration.taskInfo
+        whenever(decor.taskInfo).thenReturn(task)
         val wrapper = WindowDecorationWrapper.Factory().fromDefaultDecoration(decor)
         val radius = mContext.resources.getDimension(
             com.android.wm.shell.shared.R.dimen.desktop_windowing_freeform_rounded_corner_radius)
@@ -2002,7 +2014,6 @@ class MultiDisplayVeiledResizeTaskPositionerTest : ShellTestCase() {
         taskPositioner.flushFloatingMove()
         verify(indicator).releaseVisualIndicator()
         verify(indicator, never()).updateMiniPreview(any(), any())
-        verify(pinned, never()).getMiniDragTarget(any(), any(), any())
         verify(mockDesktopTasksController, never()).createFloatingMiniPreview(any(), any())
         verify(mockWindowDecoration, org.mockito.Mockito.atLeastOnce())
             .finishFloatingWindowMovePreview()
@@ -2153,8 +2164,8 @@ class MultiDisplayVeiledResizeTaskPositionerTest : ShellTestCase() {
         taskPositioner.flushFloatingResizePreview()
         verify(mockWindowDecoration).setFloatingWindowMovePreview(any(), any(), eq(13f))
         verify(mockTransaction).setMatrix(eq(mockSurfaceControl), any<Float>(),
-            org.mockito.kotlin.argThat { this > 0f },
-            org.mockito.kotlin.argThat { this < 0f }, any())
+            floatThat { it > 0f },
+            floatThat { it < 0f }, any())
         taskPositioner.onDisplayConfigurationChanged(DISPLAY_ID_0, Configuration())
         verify(mockWindowDecoration).cancelFloatingWindowPreview(mockTransaction)
         Assert.assertFalse(taskPositioner.isFloatingPinchActive())
@@ -2176,8 +2187,13 @@ class MultiDisplayVeiledResizeTaskPositionerTest : ShellTestCase() {
         @Suppress("UNCHECKED_CAST")
         val end = (animator.javaClass.getDeclaredField("endActions").apply { isAccessible = true }
             .get(animator) as List<() -> Unit>).last()
+        val restore = mock<SurfaceControl.Transaction>(
+            defaultAnswer = org.mockito.Mockito.RETURNS_SELF)
+        whenever(mockTransactionFactory.get()).thenReturn(restore)
         taskPositioner.onDisplayConfigurationChanged(DISPLAY_ID_0, Configuration())
+        verify(restore).close()
         verify(mockTransaction).close()
+        whenever(mockTransactionFactory.get()).thenReturn(mockTransaction)
         taskPositioner.startFloatingHandlePinch(DISPLAY_ID_0, 800f, 400f, 550f)
         taskPositioner.moveFloatingHandlePinch(1000f, 400f, 550f, -13f)
         org.mockito.Mockito.clearInvocations(mockTransaction, mockShellTaskOrganizer, mockTransitions)

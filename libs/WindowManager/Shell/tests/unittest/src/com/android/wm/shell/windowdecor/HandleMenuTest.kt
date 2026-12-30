@@ -21,6 +21,7 @@ import android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM
 import android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN
 import android.app.WindowConfiguration.WINDOWING_MODE_MULTI_WINDOW
 import android.graphics.Bitmap
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Point
 import android.graphics.Rect
@@ -110,6 +111,9 @@ class HandleMenuTest : ShellTestCase() {
     private val bubbleFeatureConfig = FakeBubbleFeatureConfig()
     private val handleMenuFactory = HandleMenu.HandleMenuFactory
     private lateinit var handleMenu: HandleMenu
+    // Not overridden: the menu takes its width from pills inflated with the XML dimension.
+    private val menuWidth
+        get() = mContext.resources.getDimensionPixelSize(R.dimen.desktop_mode_handle_menu_width)
 
     @Before
     fun setUp() {
@@ -159,7 +163,6 @@ class HandleMenuTest : ShellTestCase() {
         whenever(mockSurfaceControlViewHostFactory.create(any(), any(), any(), any()))
             .thenReturn(mockSurfaceControlViewHost)
         mContext.orCreateTestableResources.apply {
-            addOverride(R.dimen.desktop_mode_handle_menu_width, MENU_WIDTH)
             addOverride(R.dimen.desktop_mode_handle_menu_height, MENU_HEIGHT)
             addOverride(R.dimen.desktop_mode_handle_menu_margin_top, MENU_TOP_MARGIN)
             addOverride(R.dimen.desktop_mode_handle_menu_padding_left_bottom_right, MENU_PADDING)
@@ -179,7 +182,7 @@ class HandleMenuTest : ShellTestCase() {
         assertTrue(handleMenu.handleMenuViewContainer is AdditionalSystemViewContainer)
         // Verify menu is created at coordinates that, when added to WindowManager,
         // show at the top-center of display.
-        val expected = Point(DISPLAY_BOUNDS.centerX() - MENU_WIDTH / 2, MENU_TOP_MARGIN)
+        val expected = Point(DISPLAY_BOUNDS.centerX() - menuWidth / 2, MENU_TOP_MARGIN)
         assertEquals(expected.toPointF(), handleMenu.handleMenuPosition)
     }
 
@@ -202,7 +205,7 @@ class HandleMenuTest : ShellTestCase() {
         assertTrue(handleMenu.handleMenuViewContainer is AdditionalSystemViewContainer)
         // Verify menu is created at coordinates that, when added to WindowManager,
         // show at the top-center of split left task.
-        val expected = Point(SPLIT_LEFT_BOUNDS.centerX() - MENU_WIDTH / 2, MENU_TOP_MARGIN)
+        val expected = Point(SPLIT_LEFT_BOUNDS.centerX() - menuWidth / 2, MENU_TOP_MARGIN)
         assertEquals(expected.toPointF(), handleMenu.handleMenuPosition)
     }
 
@@ -214,7 +217,7 @@ class HandleMenuTest : ShellTestCase() {
         assertTrue(handleMenu.handleMenuViewContainer is AdditionalSystemViewContainer)
         // Verify menu is created at coordinates that, when added to WindowManager,
         // show at the top-center of split right task.
-        val expected = Point(SPLIT_RIGHT_BOUNDS.centerX() - MENU_WIDTH / 2, MENU_TOP_MARGIN)
+        val expected = Point(SPLIT_RIGHT_BOUNDS.centerX() - menuWidth / 2, MENU_TOP_MARGIN)
         assertEquals(expected.toPointF(), handleMenu.handleMenuPosition)
     }
 
@@ -231,7 +234,7 @@ class HandleMenuTest : ShellTestCase() {
         handleMenu = createAndShowHandleMenu(SPLIT_POSITION_BOTTOM_OR_RIGHT,
             captionXOverride = leaf.width() / 2 - HANDLE_WIDTH / 2)
         assertTrue(handleMenu.handleMenuViewContainer is AdditionalSystemViewContainer)
-        assertEquals(Point(leaf.centerX() - MENU_WIDTH / 2, leaf.top + MENU_TOP_MARGIN).toPointF(),
+        assertEquals(Point(leaf.centerX() - menuWidth / 2, leaf.top + MENU_TOP_MARGIN).toPointF(),
             handleMenu.handleMenuPosition)
     }
 
@@ -361,7 +364,7 @@ class HandleMenuTest : ShellTestCase() {
         assertThat(pill.requireViewById<View>(R.id.desktop_button).visibility)
             .isEqualTo(View.GONE)
         assertThat(pill.requireViewById<View>(R.id.floating_button).contentDescription.toString())
-            .isEqualTo("Floating window")
+            .isEqualTo(mContext.getString(R.string.floating_window_button_text))
     }
 
     @Test
@@ -450,12 +453,13 @@ class HandleMenuTest : ShellTestCase() {
 
     @Test
     @EnableFlags(Flags.FLAG_ENABLE_HANDLE_MENU_BELOW_HEADER)
-    fun testAppPill_shownWhenConfigured() = runTest {
+    fun testAppPill_hiddenEvenWhenConfigured() = runTest {
         createTaskInfo(WINDOWING_MODE_FREEFORM)
         handleMenu = createAndShowHandleMenu(shouldShowAppPill = true)
 
+        // The menu no longer has an app info row.
         val appPill = handleMenu.handleMenuView!!.appPill
-        assertThat(appPill.visibility).isEqualTo(View.VISIBLE)
+        assertThat(appPill.visibility).isEqualTo(View.GONE)
     }
 
     @Test
@@ -570,9 +574,19 @@ class HandleMenuTest : ShellTestCase() {
 
         val handleMenuView =
             checkNotNull(handleMenu.handleMenuView) { "Expected non-null handle menu view" }
+        // The test task has no base activity, which the real policy treats as exempt.
+        handleMenuView.windowingPillView.desktopModeCompatPolicy = mock()
+        handleMenuView.bind(mockDesktopWindowDecoration.mTaskInfo, false)
         val bubbleButton = handleMenuView.windowingPillView.findViewById<View>(R.id.floating_button)
         assertThat(bubbleButton.visibility).isEqualTo(View.VISIBLE)
     }
+
+    /** A pill as the menu inflates it, with its attributes and background. */
+    private fun inflatePill(context: Context = mContext): WindowingPillView =
+        LayoutInflater.from(mContext)
+            .cloneInContext(context)
+            .inflate(R.layout.desktop_mode_window_decor_handle_menu, null)
+            .requireViewById(R.id.windowing_pill)
 
     private suspend fun createTaskInfo(
         windowingMode: Int,
@@ -727,7 +741,6 @@ class HandleMenuTest : ShellTestCase() {
         private val FREEFORM_BOUNDS = Rect(500, 500, 2000, 1200)
         private val SPLIT_LEFT_BOUNDS = Rect(0, 0, 1280, 1600)
         private val SPLIT_RIGHT_BOUNDS = Rect(1280, 0, 2560, 1600)
-        private const val MENU_WIDTH = 200
         private const val MENU_HEIGHT = 400
         private const val MENU_TOP_MARGIN = 10
         private const val MENU_PADDING = 20
@@ -744,7 +757,7 @@ class HandleMenuTest : ShellTestCase() {
     @Test
     fun windowingPill_fullscreenHasFullscreenSplitAndFloat_usesExistingAction() {
         val actions = org.mockito.kotlin.mock<WindowDecorationActions>()
-        val pill = WindowingPillView(mContext, mock())
+        val pill = inflatePill()
         pill.initialize(actions, mockDesktopModeUiEventLogger, false, decorThemeUtilFactory, bubbleFeatureConfig) {}
         pill.desktopModeCompatPolicy = mock()
         val task = TestRunningTaskInfoBuilder().setWindowingMode(WINDOWING_MODE_FULLSCREEN).build()
@@ -807,7 +820,7 @@ class HandleMenuTest : ShellTestCase() {
         val task = TestRunningTaskInfoBuilder().setWindowingMode(WINDOWING_MODE_FULLSCREEN).build()
         task.taskDescription = android.app.ActivityManager.TaskDescription.Builder()
             .setLabel("Test app").build()
-        val pill = WindowingPillView(mContext, mock())
+        val pill = inflatePill()
         pill.initialize(mock(), mock(), false, decorThemeUtilFactory, bubbleFeatureConfig) {}
         listOf(false, true).forEach { floating ->
             task.isFloatingWindow = floating
@@ -1009,7 +1022,7 @@ class HandleMenuTest : ShellTestCase() {
         val task = TestRunningTaskInfoBuilder().setWindowingMode(
             android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM).build()
         task.isResizeable = true
-        val pill = WindowingPillView(mContext, mock())
+        val pill = inflatePill()
         pill.initialize(actions, mock(), false, decorThemeUtilFactory, bubbleFeatureConfig) {}
         pill.bind(task, false)
         assertEquals(View.GONE, pill.requireViewById<View>(R.id.floating_button).visibility)
@@ -1030,7 +1043,7 @@ class HandleMenuTest : ShellTestCase() {
         val task = TestRunningTaskInfoBuilder().setWindowingMode(WINDOWING_MODE_FULLSCREEN).build()
         val actions = mock<WindowDecorationActions>()
         whenever(actions.canRotateTask(task)).thenReturn(true)
-        val pill = WindowingPillView(context, mock())
+        val pill = inflatePill(context)
         pill.initialize(actions, mock(), false, decorThemeUtilFactory, bubbleFeatureConfig) {}
         listOf(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,

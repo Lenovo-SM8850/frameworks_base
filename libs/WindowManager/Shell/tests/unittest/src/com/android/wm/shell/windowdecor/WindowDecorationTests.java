@@ -394,7 +394,7 @@ public class WindowDecorationTests extends ShellTestCase {
         final SurfaceControl captionContainerSurface = mMockWindowDecorViewHost.getSurfaceControl();
         verify(mMockSurfaceControlStartT).reparent(captionContainerSurface, decorContainerSurface);
         verify(mMockSurfaceControlStartT).setWindowCrop(captionContainerSurface, 300, 64);
-        verify(mMockSurfaceControlStartT).show(captionContainerSurface);
+        verify(mMockSurfaceControlStartT).setVisibility(captionContainerSurface, true);
 
         verify(mMockWindowDecorViewHost).updateView(
                 any(),
@@ -786,7 +786,7 @@ public class WindowDecorationTests extends ShellTestCase {
         verify(mMockSurfaceControlStartT).reparent(captionContainerSurface, decorContainerSurface);
         // Width of the captionContainerSurface should match the width of TASK_BOUNDS
         verify(mMockSurfaceControlStartT).setWindowCrop(captionContainerSurface, 300, 64);
-        verify(mMockSurfaceControlStartT).show(captionContainerSurface);
+        verify(mMockSurfaceControlStartT).setVisibility(captionContainerSurface, true);
     }
 
     @Test

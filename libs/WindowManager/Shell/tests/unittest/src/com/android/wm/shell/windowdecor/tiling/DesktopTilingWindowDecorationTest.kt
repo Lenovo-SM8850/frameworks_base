@@ -1105,6 +1105,8 @@ class DesktopTilingWindowDecorationTest : ShellTestCase() {
         whenever(context.resources).thenReturn(resources)
         whenever(windowDecoration.taskInfo).thenReturn(task)
         whenever(windowDecoration.decorWindowContext).thenReturn(context)
+        whenever(windowDecoration.taskSurface).thenReturn(taskSurface)
+        whenever(taskSurface.isValid).thenReturn(true)
         initTiledTaskHelperMock(task)
         tilingDecoration.leftTaskResizingHelper = tiledTaskHelper
         tilingDecoration.rightTaskResizingHelper = tiledTaskHelper
@@ -1611,6 +1613,7 @@ class DesktopTilingWindowDecorationTest : ShellTestCase() {
         val task1 = createVisibleTask()
         setupTiledSession(task1)
         tilingDecoration.desktopTilingDividerWindowManager = desktopTilingDividerWindowManager
+        whenever(desktopTilingDividerWindowManager.isDividerShown).thenReturn(true)
         val stableBounds = STABLE_BOUNDS_MOCK
         whenever(displayController.getDisplayLayout(any())).thenReturn(displayLayout)
         whenever(displayController.getDisplayContext(any())).thenReturn(mContext)

@@ -86,6 +86,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.verify
+import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
@@ -138,7 +139,8 @@ class DesktopModeTouchEventListenerTest : ShellTestCase() {
         whenever(mockDisplayController.getInsetsState(any())).thenReturn(InsetsState())
         whenever(mockWindowDecorationExclusionTracker.getExclusionRegion(DEFAULT_DISPLAY))
             .thenReturn(defaultDisplayExclusionRegion)
-        whenever(mockCaptionVisibilityHelper.shouldCreateCaption(any(), eq(false))).thenReturn(true)
+        whenever(mockCaptionVisibilityHelper.shouldCreateCaption(any(), eq(false), anyBoolean()))
+            .thenReturn(true)
         userRepositories =
             DesktopUserRepositories(
                 shellInit,
@@ -659,6 +661,15 @@ class DesktopModeTouchEventListenerTest : ShellTestCase() {
     }
 
     @Test
+    fun floatingDrag_showsNoDesktopIndicator() {
+        val drag = dragAndRelease(floating = true, releaseDisplayId = DEFAULT_DISPLAY)
+
+        verify(drag.positioner).onDragPositioningMove(DEFAULT_DISPLAY, 650f, 350f)
+        org.mockito.kotlin.verify(mockDesktopTasksController, org.mockito.kotlin.never())
+            .onDragPositioningMove(any(), any(), any(), any(), any(), any())
+    }
+
+    @Test
     fun desktopDrag_releasedOnAnotherDisplay_stillEndsThere() {
         val drag = dragAndRelease(floating = false, releaseDisplayId = OTHER_DISPLAY)
 
@@ -683,6 +694,7 @@ class DesktopModeTouchEventListenerTest : ShellTestCase() {
             isFloatingWindow = floating
             displayId = DEFAULT_DISPLAY
         }
+        whenever(mockPinnedLayerController.isPinned(task.taskId)).thenReturn(floating)
         val surface = mock<android.view.SurfaceControl>()
         val decor = mock<WindowDecorationWrapper>()
         whenever(decor.taskInfo).thenReturn(task)
@@ -727,6 +739,7 @@ class DesktopModeTouchEventListenerTest : ShellTestCase() {
             val task = createAppHeaderTask(TASK_BOUNDS).apply { isFloatingWindow = true }
             val decor = mock<WindowDecorationWrapper>()
             whenever(decor.taskInfo).thenReturn(task)
+            whenever(decor.isAppHeader).thenReturn(true)
             val positioner = mock<DragPositioningCallback>()
             whenever(positioner.onDragPositioningStart(any(), any(), any(), any(), any()))
                 .thenReturn(Rect(TASK_BOUNDS))
@@ -785,6 +798,7 @@ class DesktopModeTouchEventListenerTest : ShellTestCase() {
         }
         val decor = mock<WindowDecorationWrapper>()
         whenever(decor.taskInfo).thenReturn(task)
+        whenever(decor.isAppHeader).thenReturn(true)
         whenever(decor.handleMenuController).thenReturn(mock())
         whenever(decor.taskSurface).thenReturn(mock())
         val positioner = mock<DragPositioningCallback>()

@@ -82,12 +82,14 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.anyBoolean
+import org.mockito.ArgumentMatchers.anyFloat
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.spy
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -130,7 +132,7 @@ class DefaultWindowDecorationTests : ShellTestCase() {
         val display =
             context.getSystemService(DisplayManager::class.java).getDisplay(DEFAULT_DISPLAY)
         whenever(mockDisplayController.getDisplay(DEFAULT_DISPLAY)).thenReturn(display)
-        whenever(mockCaptionVisibilityHelper.shouldCreateCaption(any(), anyBoolean()))
+        whenever(mockCaptionVisibilityHelper.shouldCreateCaption(any(), anyBoolean(), anyBoolean()))
             .thenReturn(true)
         desktopConfig.useRoundedCorners = true
         userRepositories =
@@ -184,7 +186,7 @@ class DefaultWindowDecorationTests : ShellTestCase() {
     @Test
     @EnableFlags(Flags.FLAG_ENABLE_ADD_WINDOW_DECORATION_TO_ALL_TASKS)
     fun isCaptionVisible_shouldCreateCaptionIsFalse_returnsFalse() {
-        whenever(mockCaptionVisibilityHelper.shouldCreateCaption(any(), anyBoolean()))
+        whenever(mockCaptionVisibilityHelper.shouldCreateCaption(any(), anyBoolean(), anyBoolean()))
             .thenReturn(false)
         val task = WindowDecorationTestHelper.createAppHeaderTask()
         val decoration = setUpWindowDecoration(task)
@@ -778,7 +780,7 @@ class DefaultWindowDecorationTests : ShellTestCase() {
 
     @Test
     @EnableFlags(Flags.FLAG_ENABLE_RECT_MAXIMIZED_WINDOWS)
-    fun commitTaskCornerRadius_floatingWithStableBounds_keepsFreeformRadius() {
+    fun commitTaskCornerRadius_floatingTask_leavesRadiusToRelayout() {
         val task = WindowDecorationTestHelper.createAppHeaderTask()
         task.isFloatingWindow = true
         task.isResizeable = true
@@ -804,10 +806,11 @@ class DefaultWindowDecorationTests : ShellTestCase() {
             cornerRadius = null,
         )
 
-        val radius = context.resources.getDimensionPixelSize(
-            com.android.wm.shell.shared.R.dimen.desktop_windowing_freeform_rounded_corner_radius
+        verify(transaction, never()).setCornerRadius(any(), anyFloat())
+        assertEquals(
+            com.android.wm.shell.shared.R.dimen.desktop_windowing_freeform_rounded_corner_radius,
+            decoration.getRelayoutParams(task).cornerRadiusId,
         )
-        verify(transaction).setCornerRadius(any(), eq(radius.toFloat()))
     }
 
     @Test

@@ -207,6 +207,7 @@ class FullscreenHeaderViewHolderTest : ShellTestCase() {
     }
 
     @Test
+    @EnableFlags(Flags.FLAG_ENABLE_HIDE_MINIMIZE_BUTTON_IN_FULLSCREEN)
     fun getOccludingElements_ltr_returnsStartAndEndOccludingElements() {
         val viewHolder = createViewHolder()
         viewHolder.bindData(
@@ -241,6 +242,45 @@ class FullscreenHeaderViewHolderTest : ShellTestCase() {
     }
 
     @Test
+    @DisableFlags(Flags.FLAG_ENABLE_HIDE_MINIMIZE_BUTTON_IN_FULLSCREEN)
+    fun getOccludingElements_ltr_minimizeButtonShown_measuresFromIt() {
+        val viewHolder = createViewHolder()
+        viewHolder.bindData(
+            FullscreenHeaderViewHolder.HeaderData(
+                taskInfo = mockTaskInfo,
+                hasGlobalFocus = true,
+                enableMaximizeLongClick = true,
+                isCaptionVisible = true,
+            )
+        )
+
+        val openMenuButton = viewHolder.rootView.requireViewById<View>(R.id.open_menu_button)
+        val minimizeButton = viewHolder.rootView.requireViewById<View>(R.id.minimize_window)
+        val exitFullscreenButtonView =
+            viewHolder.rootView.requireViewById<View>(R.id.exit_fullscreen_button_view)
+
+        // Set LTR layout direction
+        setIsRtl(false)
+
+        // Mock layout dimensions: width = 1000
+        viewHolder.rootView.left = 0
+        viewHolder.rootView.right = 1000
+        openMenuButton.left = 10
+        openMenuButton.right = 150
+        minimizeButton.left = 850
+        minimizeButton.right = 900
+        exitFullscreenButtonView.left = 900
+        exitFullscreenButtonView.right = 950
+
+        val elements = viewHolder.getOccludingElements()
+
+        assertEquals(2, elements.size)
+        assertEquals(OccludingElement(150, OccludingElement.Alignment.START), elements[0])
+        assertEquals(OccludingElement(150, OccludingElement.Alignment.END), elements[1])
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_HIDE_MINIMIZE_BUTTON_IN_FULLSCREEN)
     fun getOccludingElements_rtl_returnsStartAndEndOccludingElements() {
         val viewHolder = createViewHolder()
         viewHolder.bindData(
@@ -273,6 +313,46 @@ class FullscreenHeaderViewHolderTest : ShellTestCase() {
         // start element width (RTL right side): 1000 - 850 = 150
         assertEquals(OccludingElement(150, OccludingElement.Alignment.START), elements[0])
         // end element width (RTL left side): leftMostRightButton.right = 150
+        assertEquals(OccludingElement(150, OccludingElement.Alignment.END), elements[1])
+    }
+
+    @Test
+    @DisableFlags(Flags.FLAG_ENABLE_HIDE_MINIMIZE_BUTTON_IN_FULLSCREEN)
+    fun getOccludingElements_rtl_minimizeButtonShown_measuresFromIt() {
+        val viewHolder = createViewHolder()
+        viewHolder.bindData(
+            FullscreenHeaderViewHolder.HeaderData(
+                taskInfo = mockTaskInfo,
+                hasGlobalFocus = true,
+                enableMaximizeLongClick = true,
+                isCaptionVisible = true,
+            )
+        )
+
+        val openMenuButton = viewHolder.rootView.requireViewById<View>(R.id.open_menu_button)
+        val minimizeButton = viewHolder.rootView.requireViewById<View>(R.id.minimize_window)
+        val exitFullscreenButtonView =
+            viewHolder.rootView.requireViewById<View>(R.id.exit_fullscreen_button_view)
+
+        // Set RTL layout direction
+        setIsRtl(true)
+
+        // Mock layout dimensions in RTL: width = 1000
+        viewHolder.rootView.left = 0
+        viewHolder.rootView.right = 1000
+        openMenuButton.left = 850
+        openMenuButton.right = 990
+        minimizeButton.left = 100
+        minimizeButton.right = 150
+        exitFullscreenButtonView.left = 50
+        exitFullscreenButtonView.right = 100
+
+        val elements = viewHolder.getOccludingElements()
+
+        assertEquals(2, elements.size)
+        // start element width (RTL right side): 1000 - 850 = 150
+        assertEquals(OccludingElement(150, OccludingElement.Alignment.START), elements[0])
+        // end element width (RTL left side): minimizeButton.right = 150
         assertEquals(OccludingElement(150, OccludingElement.Alignment.END), elements[1])
     }
 
