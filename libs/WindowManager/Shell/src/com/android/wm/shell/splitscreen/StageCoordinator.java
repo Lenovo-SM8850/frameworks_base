@@ -300,6 +300,10 @@ public class StageCoordinator extends StageCoordinatorAbstract {
     private boolean mIsDropEnteringSplitVisible;
     private boolean mSkipEvictingMainStageChildren;
     private boolean mIsExiting;
+    /** Whether two apps are on their way from a larger split to the pair stages. */
+    private boolean mReturningToPair;
+    private static final int RETURN_TO_PAIR_CHECKS = 10;
+    private static final long RETURN_TO_PAIR_CHECK_MS = 100;
     private boolean mDividerInteracting;
     private boolean mSplitLayoutAnimating;
     private boolean mIsRootTranslucent;
@@ -3034,7 +3038,11 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         } else {
             // TODO (b/349828130): Test b/333270112 for flex split (launch adjacent for flex
             //  currently not working)
-            boolean allRootsEmpty = mMainStage.getChildCount() == 0 && mSideStage.getChildCount() == 0;
+            boolean allRootsEmpty = mMainStage.getChildCount() == 0 && mSideStage.getChildCount() == 0
+                    // Tasks that return from a larger split are not reported yet.
+                    && !mReturningToPair
+                    // The apps of the entering pair appear after those of the old one are gone.
+                    && mSplitTransitions.mPendingEnter == null;
             if (allRootsEmpty) {
                 mRecentTasks.ifPresent(recentTasks -> {
                     // remove the split pair mapping from recentTasks, and disable further updates
@@ -4293,9 +4301,14 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         final int snap = ratio < 0.2f ? com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_10_90
                 : ratio > 0.8f ? com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_90_10
                 : SNAP_TO_2_50_50;
+        // The larger split gave the pair stages other bounds than the layout remembers.
+        mSplitLayout.resetDividerPosition();
         mSplitLayout.setDivideRatio(snap);
         mSplitLayout.updateStateWithCurrentPosition();
-        updateWindowBounds(mSplitLayout, wct);
+        // updateWindowBounds() still addresses the larger split here.
+        mSplitLayout.applyTaskChanges(wct, destination.get(0).mRootTaskInfo,
+                destination.get(1).mRootTaskInfo);
+        mReturningToPair = true;
         wct.setAdjacentRoots(destination.get(0).mRootTaskInfo.token,
                 destination.get(1).mRootTaskInfo.token);
         // A pair in the background keeps its root translucent, as onStageVisibilityChanged does.
@@ -4306,11 +4319,40 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         final WindowContainerToken pairRoot = mSplitRootTaskInfo.token;
         final WindowContainerToken sideRoot = mSideStage.mRootTaskInfo.token;
         // Submit the caller's WCT before restoring pair input and launch adjacency.
+        settleReturnedPair(pairRoot, sideRoot, RETURN_TO_PAIR_CHECKS, 0);
+        return true;
+    }
+
+    private void settleReturnedPair(WindowContainerToken pairRoot, WindowContainerToken sideRoot,
+            int checks, long delay) {
         mMainExecutor.executeDelayed(() -> mTransitions.runOnIdle(() -> {
+            mReturningToPair = false;
             if (isMultiSplitActive() || !isSplitActive() || mSplitRootTaskInfo == null
                     || !pairRoot.equals(mSplitRootTaskInfo.token)
                     || mSideStage.mRootTaskInfo == null
                     || !sideRoot.equals(mSideStage.mRootTaskInfo.token)) return;
+            // An app that closed on the way was in no stage of the pair, so nothing reported it.
+            // A new pair that is entering reports its own apps.
+            List<StageTaskListener> empty = mMultiSplit == null
+                    || mSplitTransitions.mPendingEnter != null
+                    ? java.util.Collections.emptyList() : mMultiSplit.emptyPairStages();
+            if (empty == null) {
+                if (checks > 0) {
+                    mReturningToPair = true;
+                    settleReturnedPair(pairRoot, sideRoot, checks - 1, RETURN_TO_PAIR_CHECK_MS);
+                    return;
+                }
+                empty = java.util.Collections.emptyList();
+            }
+            if (empty.size() == 2) {
+                dismissSplitScreen(INVALID_TASK_ID, EXIT_REASON_ROOT_TASK_VANISHED);
+                return;
+            }
+            if (empty.size() == 1) {
+                dismissSplit(empty.get(0) == mMainStage ? STAGE_TYPE_SIDE : STAGE_TYPE_MAIN,
+                        EXIT_REASON_APP_FINISHED);
+                return;
+            }
             final boolean rootVisible = mSplitRootTaskInfo.isVisible;
             mSplitLayout.init();
             setSplitsVisible(rootVisible);
@@ -4323,8 +4365,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
                 mLaunchAdjacentController.setLaunchAdjacentRoot(mSideStage.mRootTaskInfo.token);
             }
             updateRecentTasksSplitPair();
-        }), 0);
-        return true;
+        }), delay);
     }
 
     @VisibleForTesting
@@ -4361,6 +4402,19 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "onTransitionConsumed");
         removeTaskToHideAndRemoveIfNeeded(transition);
         mSplitTransitions.onTransitionConsumed(transition, aborted, finishT);
+        dismissIfLeftEmpty();
+    }
+
+    /** Ends a pair that lost its apps while it was entering, when their removal is ignored. */
+    private void dismissIfLeftEmpty() {
+        if (mMultiSplit == null || !isSplitActive() || isMultiSplitActive() || mIsExiting
+                || mReturningToPair || mSplitTransitions.mPendingEnter != null
+                || mSplitTransitions.mPendingDismiss != null
+                || mMainStage.getChildCount() != 0 || mSideStage.getChildCount() != 0) return;
+        // Null while apps are still to be reported; their own callbacks follow.
+        final List<StageTaskListener> empty = mMultiSplit.emptyPairStages();
+        if (empty == null || empty.size() != 2) return;
+        dismissSplitScreen(INVALID_TASK_ID, EXIT_REASON_ROOT_TASK_VANISHED);
     }
 
     @Override
@@ -4752,6 +4806,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         }
         if (isSplitActive()) {
             updateRecentTasksSplitPair();
+            dismissIfLeftEmpty();
         }
     }
 

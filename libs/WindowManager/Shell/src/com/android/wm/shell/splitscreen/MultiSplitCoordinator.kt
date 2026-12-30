@@ -1319,14 +1319,31 @@ class MultiSplitCoordinator(
         return true
     }
 
+    /** The stages of a pair without a task, or null while they and the organizer disagree. */
+    fun emptyPairStages(): List<StageTaskListener>? {
+        val empty = host.pairStages().filter { it.childCount == 0 }
+        val settled = host.pairStages().all { stage ->
+            val tasks = queryChildTasks(stage) ?: return null
+            tasks.isEmpty() == (stage in empty)
+        }
+        return empty.takeIf { settled }
+    }
+
+    /** Whether a missing slot means a full split instead of a keyboard or a stage in preparation. */
+    fun canOfferSlots(): Boolean = !isBusy && imeTop == null &&
+        (isActive || pairModel() != null && (host.capacity() <= 2 || ensureSpares()))
+
     private fun childTasks(stage: StageTaskListener): List<RunningTaskInfo> =
-        if (!stage.mHasRootTask) emptyList() else try {
+        queryChildTasks(stage).orEmpty()
+
+    private fun queryChildTasks(stage: StageTaskListener): List<RunningTaskInfo>? =
+        if (!stage.mHasRootTask) null else try {
             organizer.getChildTasks(stage.mRootTaskInfo.token, intArrayOf(
                 android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD,
-                android.app.WindowConfiguration.ACTIVITY_TYPE_UNDEFINED)).orEmpty()
+                android.app.WindowConfiguration.ACTIVITY_TYPE_UNDEFINED))
         } catch (e: RuntimeException) {
             Log.w("MultiSplitCoordinator", "Unable to query prepared stage", e)
-            emptyList()
+            null
         }
 
     private fun reusable(stage: StageTaskListener): Boolean {
