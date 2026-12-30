@@ -1650,6 +1650,14 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         wct.reorder(mSplitRootTaskInfo.token, true);
         wct.setReparentLeafTaskIfRelaunch(mSplitRootTaskInfo.token, false);
         setRootForceTranslucent(false, wct);
+        // An app that joins after the pair may still be in a stage of it. Take it out now, as the
+        // end of the pair transition would do so after the app got its own pane.
+        for (int i = 1; i < launch.getMembers().size(); i++) {
+            if (i == launch.getSecondIndex()) continue;
+            final int taskId = launch.getMembers().get(i).getTaskId();
+            mMainStage.evictChild(wct, taskId, "group");
+            mSideStage.evictChild(wct, taskId, "group");
+        }
         startGroupMember(wct, launch.getMembers().get(0), SPLIT_POSITION_TOP_OR_LEFT);
         startGroupMember(wct, launch.getMembers().get(launch.getSecondIndex()),
                 SPLIT_POSITION_BOTTOM_OR_RIGHT);
