@@ -697,6 +697,7 @@ public final class PixelDeviceRepository {
             }
 
             if (!fresh.isEmpty()) {
+                sMemoryCache = fresh;
                 writeCache(context, fresh, STABLE_CACHE_KEY);
                 return fresh;
             } else {
@@ -1002,7 +1003,7 @@ public final class PixelDeviceRepository {
     }
 
     /**
-     * Returns a single profile by codename from cache.
+     * Returns a single stable profile by codename from cache.
      * Falls back to kodiak (mobile) or tangorpro (tablet) if not found.
      * Safe to call from any thread.
      */
@@ -1011,13 +1012,13 @@ public final class PixelDeviceRepository {
         try {
             List<PixelProfile> cached = sMemoryCache;
             if (cached == null) {
-                cached = readCache(context);
+                cached = readCache(context, STABLE_CACHE_KEY);
                 sMemoryCache = cached;
             }
             String defaultCodename = isTablet ? "tangorpro" : "kodiak";
             PixelProfile result = findByCodename(cached, codename);
-            if (result == null) result = findByCodename(cached, defaultCodename);
             if (result == null) result = findByCodename(FALLBACK_PROFILES, codename);
+            if (result == null) result = findByCodename(cached, defaultCodename);
             if (result == null) result = findByCodename(FALLBACK_PROFILES, defaultCodename);
             return result;
         } catch (Exception e) {
@@ -1082,7 +1083,6 @@ public final class PixelDeviceRepository {
     }
 
     public static void writeCache(Context context, List<PixelProfile> profiles) {
-        sMemoryCache = profiles;
         writeCache(context, profiles, CACHE_KEY);
     }
 
