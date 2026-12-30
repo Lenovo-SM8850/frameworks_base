@@ -278,7 +278,7 @@ class PinnedLayerControllerTest : ShellTestCase() {
         hdrTransition(task)
 
         verify(startTransaction).setDesiredMaxHdrHeadroom(taskLeash, 1.0f)
-        verify(startTransaction, never()).setDesiredMaxHdrHeadroom(leash, any())
+        verify(startTransaction, never()).setDesiredMaxHdrHeadroom(eq(leash), anyFloat())
     }
 
     @Test
