@@ -56,6 +56,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.mockingDetails;
 
 import android.app.WindowConfiguration;
 import android.content.ContentResolver;
@@ -252,6 +253,10 @@ public class DisplayRotationTests {
     public void tearDown() {
         mWmService.mRoot.mDeviceStateAutoRotateSettingController = null;
         FakeSettingsProvider.clearSettingsProvider();
+        // The rule waits for this handler, so a stubbed post would block it forever.
+        if (mockingDetails(mWmService.mH).isMock()) {
+            doCallRealMethod().when(mWmService.mH).post(any(Runnable.class));
+        }
     }
 
     // ================================
@@ -695,6 +700,7 @@ public class DisplayRotationTests {
         setHomeActivity("test.home", 0);
         assertEquals(PerAppRotationSettings.NO_ROTATION, mTarget.getAppRotation());
         acceptRotationSuggestion(Surface.ROTATION_90);
+        mUserRotationObserver.onChange(false);
         assertEquals(PerAppRotationSettings.NO_ROTATION, mTarget.getAppRotation());
         assertEquals(Surface.ROTATION_90, mTarget.getUserRotation());
         assertEquals(Surface.ROTATION_90, mTarget.rotationForOrientation(
@@ -838,7 +844,7 @@ public class DisplayRotationTests {
     @Test
     public void manualAppRotation_sameModePreservesChoicesInBothModes() throws Exception {
         final ActivityRecord app = setupManualAppRotation("test.first", 0);
-        when(app.getRequestedOrientation()).thenReturn(SCREEN_ORIENTATION_LANDSCAPE);
+        when(app.getRequestedOrientation()).thenReturn(SCREEN_ORIENTATION_PORTRAIT);
         for (int mode : new int[] {WindowManagerPolicy.USER_ROTATION_LOCKED,
                 WindowManagerPolicy.USER_ROTATION_FREE}) {
             if (mode == WindowManagerPolicy.USER_ROTATION_FREE) {
@@ -1005,7 +1011,8 @@ public class DisplayRotationTests {
 
     @Test
     public void manualAppRotation_secondaryDisplayIsExcluded() throws Exception {
-        mBuilder.setIsDefaultDisplay(false).build();
+        setIsDefaultDisplay(false);
+        mBuilder.build();
         final Configuration config = new Configuration();
         config.smallestScreenWidthDp = 600;
         doReturn(config).when(mDisplayContent).getConfiguration();
@@ -1373,6 +1380,10 @@ public class DisplayRotationTests {
         info.applicationInfo = new ApplicationInfo();
         info.applicationInfo.category = ApplicationInfo.CATEGORY_PRODUCTIVITY;
         WindowTestsBase.setFieldValue(app, "info", info);
+        final AppCompatOrientationOverrides overrides = mock(AppCompatOrientationOverrides.class);
+        WindowTestsBase.setFieldValue(overrides, "mOrientationOverridesState",
+                mock(AppCompatOrientationOverrides.OrientationOverridesState.class));
+        when(app.mAppCompatController.getOrientationOverrides()).thenReturn(overrides);
         when(app.isUniversalResizeable()).thenReturn(true);
         doCallRealMethod().when(app).setOverrideOrientation(anyInt());
         doCallRealMethod().when(app).getRequestedOrientation();
