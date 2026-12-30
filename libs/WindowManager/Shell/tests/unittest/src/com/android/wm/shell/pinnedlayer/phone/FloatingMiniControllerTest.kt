@@ -96,7 +96,7 @@ class FloatingMiniControllerTest : ShellTestCase() {
             state.enter(task.userId, task.taskId,
                 FloatingMiniState.Restore(normal, Rect(0, 0, 800, 1200), .75f),
                 task.presentationBounds, .45f)
-            controller = FloatingMiniController(organizer, displays, state, choreographer,
+            controller = FloatingMiniController(organizer, displays, state, { choreographer },
                 { if (allocations++ == 0) transaction else nextTransaction ?: transaction }, { animator }) { changes += it }
         }
 

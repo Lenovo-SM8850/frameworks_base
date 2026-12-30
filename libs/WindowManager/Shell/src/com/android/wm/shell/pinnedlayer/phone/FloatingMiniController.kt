@@ -28,7 +28,7 @@ class FloatingMiniController(
     private val organizer: ShellTaskOrganizer,
     private val displays: DisplayController,
     private val state: FloatingMiniState,
-    private val choreographer: Choreographer = Choreographer.getSfInstance(),
+    private val choreographerProvider: () -> Choreographer = { Choreographer.getSfInstance() },
     private val transactions: () -> SurfaceControl.Transaction = { SurfaceControl.Transaction() },
     private val animators: () -> ValueAnimator = {
         ValueAnimator.ofFloat(0f, 1f).apply {
@@ -64,6 +64,8 @@ class FloatingMiniController(
     // Drags a display change ended; their release still carries the old geometry.
     private val interrupted = mutableSetOf<FloatingMiniState.Key>()
     private var frameScheduled = false
+    // Looked up per use: this is created on another thread than the one that draws.
+    private val choreographer: Choreographer get() = choreographerProvider()
     private val dragCallback = Choreographer.FrameCallback {
         frameScheduled = false
         dragFrames.values.forEach { frame ->
