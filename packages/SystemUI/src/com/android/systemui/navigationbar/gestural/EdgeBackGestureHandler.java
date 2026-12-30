@@ -162,13 +162,12 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
     private static final String BACK_GESTURE_APP_SWITCHER_DELAY =
             "system:" + Settings.System.BACK_GESTURE_APP_SWITCHER_DELAY;
 
-    // Loads the last apps early, the time until they show can be short
-    private static final long APP_SWITCHER_PREPARE_MS = 25;
     private static final long APP_SWITCHER_RETRY_MS = 16;
     // Part of the time after which the arrow turns into the icon of the recent apps
     private static final float APP_SWITCHER_HINT_PART = 0.35f;
     // Same default as in the settings
-    private static final int APP_SWITCHER_DEFAULT_DELAY_MS = 180;
+    private static final int APP_SWITCHER_DEFAULT_DELAY_MS = 100;
+    private static final int APP_SWITCHER_MIN_DELAY_MS = 40;
     // There is no app to leave, or it must not be left
     private static final long APP_SWITCHER_BLOCKING_FLAGS =
             QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING
@@ -381,7 +380,6 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
     private boolean mIsHoldTracked;
     // The rest of the gesture belongs to the app switcher
     private boolean mIsAppSwitcherShown;
-    private final Runnable mPrepareAppSwitcher;
     private final Runnable mShowAppSwitcher = this::showAppSwitcher;
     private final Runnable mHintAppSwitcher = () -> setAppSwitcherHint(true, true /* animate */);
     private int mAppSwitcherDelay = APP_SWITCHER_DEFAULT_DELAY_MS;
@@ -557,7 +555,6 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
             BackAppSwitcher appSwitcher) {
         mContext = context;
         mAppSwitcher = appSwitcher;
-        mPrepareAppSwitcher = appSwitcher::prepare;
         mMainDisplayId = context.getDisplayId();
         mTripleTapDetector = new NavHandleTripleTapDetector(context);
         mUiThreadContext = uiThreadContext;
@@ -985,7 +982,7 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
         } else if (BACK_GESTURE_APP_SWITCHER.equals(key)) {
             mAppSwitcher.setStyle(TunerService.parseInteger(newValue, 0));
         } else if (BACK_GESTURE_APP_SWITCHER_DELAY.equals(key)) {
-            mAppSwitcherDelay = Math.max(60, Math.min(1000,
+            mAppSwitcherDelay = Math.max(APP_SWITCHER_MIN_DELAY_MS, Math.min(1000,
                     TunerService.parseInteger(newValue, APP_SWITCHER_DEFAULT_DELAY_MS)));
         }
     }
@@ -1472,7 +1469,7 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
         }
         mLastPoint.set(ev.getX(), ev.getY());
         if (mIsHoldTracked && Math.hypot(ev.getX() - mHoldPoint.x, ev.getY() - mHoldPoint.y)
-                <= 1.5f * mViewConfiguration.getScaledTouchSlop()) {
+                <= mViewConfiguration.getScaledTouchSlop()) {
             return;
         }
         final boolean isFirst = !mIsHoldTracked;
@@ -1481,8 +1478,8 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
         mIsHoldTracked = true;
         mHoldPoint.set(mLastPoint);
         setAppSwitcherHint(false, true /* animate */);
-        // The apps stay the same until the end of the gesture
-        if (isFirst) handler.postDelayed(mPrepareAppSwitcher, APP_SWITCHER_PREPARE_MS);
+        // Loaded once, as soon as it can be a hold, so that there is nothing to wait for
+        if (isFirst) mAppSwitcher.prepare();
         handler.postDelayed(mHintAppSwitcher, (long) (mAppSwitcherDelay * APP_SWITCHER_HINT_PART));
         handler.postDelayed(mShowAppSwitcher, mAppSwitcherDelay);
     }
@@ -1490,7 +1487,6 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
     private void stopHold() {
         final Handler handler = mUiThreadContext.getHandler();
         mIsHoldTracked = false;
-        handler.removeCallbacks(mPrepareAppSwitcher);
         handler.removeCallbacks(mHintAppSwitcher);
         handler.removeCallbacks(mShowAppSwitcher);
     }
