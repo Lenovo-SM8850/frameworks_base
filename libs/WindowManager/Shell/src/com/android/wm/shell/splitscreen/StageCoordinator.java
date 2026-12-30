@@ -1982,6 +1982,12 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         return true;
     }
 
+    /** Whether the split could take another app now if it had room for one. */
+    boolean isInsertionReady() {
+        if (!isSplitScreenVisible()) return canStartSplitEntry();
+        return canMutateSplit() && (mMultiSplit == null || mMultiSplit.canOfferSlots());
+    }
+
     /** Whether a visible split can accept a menu mutation on the Shell main thread. */
     boolean canMutateSplit() {
         if (mMultiSplit != null && mMultiSplit.isBusy()) return false;

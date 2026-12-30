@@ -156,6 +156,9 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
             transitMixpatcherBase();
 
     private static final String TAG = SplitScreenController.class.getSimpleName();
+    private static final int MOVE_TO_SPLIT_RETRIES = 5;
+    private static final long MOVE_TO_SPLIT_RETRY_MS = 200;
+    private int mMoveToSplitRequest;
 
     public static final int EXIT_REASON_UNKNOWN = 0;
     public static final int EXIT_REASON_APP_DOES_NOT_SUPPORT_MULTIWINDOW = 1;
@@ -619,7 +622,7 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
         final ActivityManager.RunningTaskInfo live = mTaskOrganizer.getRunningTaskInfo(task.taskId);
         if (live == null || live.userId != task.userId || live.displayId != task.displayId
                 || !live.token.equals(task.token)
-                || !live.isFloatingWindow || live.isVisible || !live.supportsMultiWindow
+                || !live.isFloatingWindow || !live.supportsMultiWindow
                 || live.minWidth > expected.bounds.width()
                 || live.minHeight > expected.bounds.height()) return false;
         if (mSplitPicker != null && mSplitPicker.pendingSidebarSlot(live.displayId) != null) {
@@ -1695,11 +1698,10 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
                         taskInfo.getWindowingMode());
     }
 
-    /** Whether the task can enter split, keeping floating entry within its display's capacity. */
+    /** Whether the task can enter split. A floating task that finds no room is told so instead. */
     public boolean canEnterSplitScreen(@NonNull ActivityManager.RunningTaskInfo taskInfo) {
-        if (!supportsSplitScreen(taskInfo)) return false;
-        return !taskInfo.isFloatingWindow || getFloatingSplitSlot(taskInfo,
-                isSplitScreenVisible() ? null : getFloatingSplitCompanion(taskInfo)) != null;
+        return supportsSplitScreen(taskInfo)
+                && (!taskInfo.isFloatingWindow || taskInfo.displayId == DEFAULT_DISPLAY);
     }
 
     /** Whether a floating task can be placed directly beside a visible fullscreen task. */
@@ -1749,20 +1751,51 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
     }
 
     public void moveFloatingTaskToSplit(int taskId) {
-        mMainExecutor.execute(() -> {
-            final ActivityManager.RunningTaskInfo task = mTaskOrganizer.getRunningTaskInfo(taskId);
-            if (task == null) return;
-            final ActivityManager.RunningTaskInfo companion = isSplitScreenVisible()
-                    ? null : getFloatingSplitCompanion(task);
-            final AppDragSlot slot = getFloatingSplitSlot(task, companion);
-            if (slot == null) return;
-            if (isSplitScreenVisible()) {
-                startTaskInSplitSlot(task, slot);
-            } else {
-                if (companion == null || !mStageCoordinator.canStartSplitEntry()) return;
-                mStageCoordinator.startFloatingPair(taskId, companion.taskId, slot.position);
+        mMainExecutor.execute(() -> moveFloatingTaskToSplit(taskId, ++mMoveToSplitRequest,
+                MOVE_TO_SPLIT_RETRIES));
+    }
+
+    private void moveFloatingTaskToSplit(int taskId, int request, int retries) {
+        final ActivityManager.RunningTaskInfo task = mTaskOrganizer.getRunningTaskInfo(taskId);
+        if (task == null || request != mMoveToSplitRequest) return;
+        final AppDragSlot pending = getPendingSidebarSplitSlot(task.displayId);
+        // The user went on to something else while the split was not ready.
+        if (retries < MOVE_TO_SPLIT_RETRIES && (pending != null || !task.isFloatingWindow)) return;
+        if (pending != null) {
+            final ActivityManager.RunningTaskInfo selected =
+                    mStageCoordinator.getPendingSidebarSplitSelect();
+            if (selected != null && selected.taskId == taskId) return;
+            if (mSplitPicker != null && mSplitPicker.isCommitting()) return;
+            if (!startTaskInPendingSplit(task, pending)) {
+                showSplitToast(R.string.split_picker_unavailable);
             }
-        });
+            return;
+        }
+        final ActivityManager.RunningTaskInfo companion = isSplitScreenVisible()
+                ? null : getFloatingSplitCompanion(task);
+        final AppDragSlot slot = getFloatingSplitSlot(task, companion);
+        if (slot == null) {
+            if (mStageCoordinator.isInsertionReady()) {
+                showSplitToast(R.string.split_no_room);
+            } else if (retries > 0) {
+                // A moving split or a hiding keyboard leaves room in a moment.
+                mMainExecutor.executeDelayed(
+                        () -> moveFloatingTaskToSplit(taskId, request, retries - 1),
+                        MOVE_TO_SPLIT_RETRY_MS);
+            }
+            return;
+        }
+        if (isSplitScreenVisible()) {
+            startTaskInSplitSlot(task, slot);
+        } else {
+            if (companion == null || !mStageCoordinator.canStartSplitEntry()) return;
+            mStageCoordinator.startFloatingPair(taskId, companion.taskId, slot.position);
+        }
+    }
+
+    @VisibleForTesting
+    void showSplitToast(int message) {
+        Toast.makeText(mContext, message, Toast.LENGTH_SHORT).show();
     }
 
     /** Whether this task still belongs to a visible split that can accept a menu action. */

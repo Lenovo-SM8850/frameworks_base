@@ -465,6 +465,7 @@
     <string name="split_picker_close">Close</string>
     <string name="split_picker_already_open">Already open in this split</string>
     <string name="split_picker_unavailable">Unavailable for this split</string>
+    <string name="split_no_room">No room for another split</string>
     <string name="split_picker_disabled_app">%1$s, %2$s</string>
     <string name="split_picker_empty">No matching apps</string>
     <string name="split_picker_loading">Loading apps…</string>

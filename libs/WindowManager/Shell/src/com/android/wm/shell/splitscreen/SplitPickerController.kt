@@ -127,6 +127,9 @@ class SplitPickerController(
         }
     }
 
+    /** Whether a chosen app is already on its way into the pane. */
+    val isCommitting: Boolean get() = session != null && committing
+
     /** A pending insertion uses exactly the same identity and eligibility checks as a picker tap. */
     fun pendingSidebarSlot(displayId: Int): AppDragSlot? = session?.takeIf {
         it.displayId == displayId && !it.replace && valid(it)
@@ -141,7 +144,7 @@ class SplitPickerController(
     fun startTask(task: RunningTaskInfo, slot: AppDragSlot): Boolean {
         val selection = session ?: return false
         if (committing || pendingSidebarSlot(task.displayId) !== slot || !task.isFloatingWindow ||
-            task.isVisible || !task.supportsMultiWindow || task.minWidth > slot.bounds.width() ||
+            !task.supportsMultiWindow || task.minWidth > slot.bounds.width() ||
             task.minHeight > slot.bounds.height()) return false
         val component = task.baseIntent.component ?: task.baseActivity ?: return false
         val taskId = task.taskId
@@ -168,7 +171,7 @@ class SplitPickerController(
                     live.token.asBinder() != taskToken || live.userId != user.identifier ||
                     live.displayId != selection.displayId ||
                     (live.baseIntent.component ?: live.baseActivity) != component ||
-                    !live.isFloatingWindow || live.isVisible || !live.supportsMultiWindow ||
+                    !live.isFloatingWindow || !live.supportsMultiWindow ||
                     live.minWidth > slot.bounds.width() || live.minHeight > slot.bounds.height()) {
                     committing = false
                     Toast.makeText(context, R.string.split_picker_unavailable, Toast.LENGTH_SHORT).show()

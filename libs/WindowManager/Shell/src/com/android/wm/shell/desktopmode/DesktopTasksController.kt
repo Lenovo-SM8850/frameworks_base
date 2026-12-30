@@ -8488,6 +8488,7 @@ class DesktopTasksController(
             return
         }
         if (taskInfo.isFloatingWindow && (split.isSplitScreenVisible ||
+            split.getPendingSidebarSplitSlot(taskInfo.displayId) != null ||
             split.hasFloatingSplitCompanion(taskInfo))) {
             split.moveFloatingTaskToSplit(taskInfo.taskId)
             return

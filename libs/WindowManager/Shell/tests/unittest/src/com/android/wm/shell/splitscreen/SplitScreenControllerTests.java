@@ -75,6 +75,7 @@ import androidx.test.filters.SmallTest;
 import com.android.launcher3.icons.IconProvider;
 import com.android.wm.shell.RootDisplayAreaOrganizer;
 import com.android.wm.shell.RootTaskDisplayAreaOrganizer;
+import com.android.wm.shell.R;
 import com.android.wm.shell.ShellTaskOrganizer;
 import com.android.wm.shell.ShellTestCase;
 import com.android.wm.shell.common.DisplayController;
@@ -228,7 +229,7 @@ public class SplitScreenControllerTests extends ShellTestCase {
     }
 
     @Test
-    public void floatingSplitEntry_requiresAnActualFreeCompatibleSlot() {
+    public void floatingSplitEntry_withoutAFreeCompatibleSlotSaysSo() {
         ActivityManager.RunningTaskInfo task = new ActivityManager.RunningTaskInfo();
         task.displayId = DEFAULT_DISPLAY;
         task.isFloatingWindow = true;
@@ -239,20 +240,47 @@ public class SplitScreenControllerTests extends ShellTestCase {
         task.configuration.windowConfiguration.setBounds(new Rect(100, 100, 500, 500));
         doReturn(true).when(mSplitScreenController).isSplitScreenVisible();
         doReturn(true).when(mStageCoordinator).canMutateSplit();
+        doReturn(true).when(mStageCoordinator).isInsertionReady();
         doReturn(4).when(mSplitScreenController).getSplitCapacity(DEFAULT_DISPLAY);
         doReturn(3).when(mSplitScreenController).getOccupiedSplitSlots(DEFAULT_DISPLAY);
         doReturn(java.util.Collections.emptyList()).when(mSplitScreenController)
                 .getAppDragSlots(eq(DEFAULT_DISPLAY), anyInt());
-        assertEquals(false, mSplitScreenController.canEnterSplitScreen(task));
+        doNothing().when(mSplitScreenController).showSplitToast(anyInt());
+        when(mTaskOrganizer.getRunningTaskInfo(task.taskId)).thenReturn(task);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            ((Runnable) invocation.getArgument(0)).run();
+            return null;
+        }).when(mMainExecutor).execute(any());
+        assertTrue(mSplitScreenController.canEnterSplitScreen(task));
+        mSplitScreenController.moveFloatingTaskToSplit(task.taskId);
+        verify(mSplitScreenController).showSplitToast(R.string.split_no_room);
         final SplitScreenController.AppDragSlot slot = new SplitScreenController.AppDragSlot(
                 1, 3, new Rect(510, 0, 1000, 800), new Rect(510, 0, 1000, 800), false);
         doReturn(java.util.List.of(slot)).when(mSplitScreenController)
                 .getAppDragSlots(eq(DEFAULT_DISPLAY), anyInt());
-        assertEquals(true, mSplitScreenController.canEnterSplitScreen(task));
+        mSplitScreenController.moveFloatingTaskToSplit(task.taskId);
+        verify(mStageCoordinator).startTaskInSplitSlot(task, slot);
         task.minWidth = 1000;
-        assertEquals(false, mSplitScreenController.canEnterSplitScreen(task));
-        task.isFloatingWindow = false;
-        assertEquals(true, mSplitScreenController.canEnterSplitScreen(task));
+        mSplitScreenController.moveFloatingTaskToSplit(task.taskId);
+        verify(mSplitScreenController, times(2)).showSplitToast(R.string.split_no_room);
+    }
+
+    @Test
+    public void floatingSplitEntry_fillsThePendingPane() {
+        ActivityManager.RunningTaskInfo task = new ActivityManager.RunningTaskInfo();
+        task.taskId = 42;
+        task.displayId = DEFAULT_DISPLAY;
+        SplitScreenController.AppDragSlot pending = new SplitScreenController.AppDragSlot(
+                1, -1, new Rect(1290, 0, 2560, 1600), new Rect(1280, 0, 2560, 1600), false);
+        when(mTaskOrganizer.getRunningTaskInfo(42)).thenReturn(task);
+        doReturn(pending).when(mSplitScreenController).getPendingSidebarSplitSlot(DEFAULT_DISPLAY);
+        doReturn(true).when(mSplitScreenController).startTaskInPendingSplit(task, pending);
+        mSplitScreenController.moveFloatingTaskToSplit(42);
+        ArgumentCaptor<Runnable> action = ArgumentCaptor.forClass(Runnable.class);
+        verify(mMainExecutor).execute(action.capture());
+        action.getValue().run();
+        verify(mSplitScreenController).startTaskInPendingSplit(task, pending);
+        verify(mStageCoordinator, never()).startTaskInSplitSlot(any(), any());
     }
 
     @Test
