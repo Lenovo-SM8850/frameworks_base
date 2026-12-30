@@ -158,7 +158,7 @@ class SidebarDragPolicy(
             restored.width() <= stable.width() && restored.height() <= stable.height()
         snapshot = TaskSnapshot(front, existing, activeSplit, capacity, occupied, slots, allowed,
             floating?.canResolveSidebarSplit() == true, entry, stable, preservePosition, running,
-            if (sidebarSource) split?.getPendingSidebarSplitSlot(displayId) else null)
+            split?.getPendingSidebarSplitSlot(displayId))
     }
 
     /** Hit-tests destinations, revalidating pending picker bounds for minimized task drags. */
