@@ -48,6 +48,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +66,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.onClick
@@ -107,9 +109,6 @@ import com.android.systemui.statusbar.VibratorHelper
 import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filterNotNull
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 
@@ -148,7 +147,6 @@ constructor(
             with(contentScope) {
                 KeyguardShortcut(
                     viewModel = if (isStart) viewModel.startButton else viewModel.endButton,
-                    currentAlphaForBlurFlow = viewModel.currentAlphaForBlur,
                     messageDisplayer = { indicationController.showTransientIndication(it) },
                 )
             }
@@ -159,7 +157,6 @@ constructor(
     @Composable
     private fun ContentScope.KeyguardShortcut(
         viewModel: Flow<KeyguardQuickAffordanceViewModel>,
-        currentAlphaForBlurFlow: MutableStateFlow<Float>,
         messageDisplayer: (Int) -> Unit,
         modifier: Modifier = Modifier,
     ) {
@@ -176,19 +173,17 @@ constructor(
             return
         }
 
-        if (isLockscreenBlurEnabled) {
-            LaunchedEffect(Unit) {
-                val shortcutFlow = snapshotFlow { Region.Lower.currentAlpha() }.filterNotNull()
-                val rootFlow =
-                    snapshotFlow { LockscreenElementKeys.Root.currentAlpha() }.filterNotNull()
-                combine(
-                        shortcutFlow,
-                        rootFlow,
-                        windowRootViewBlurInteractor.isBlurCurrentlySupported,
-                    ) { shortcutAlpha, rootAlpha, isBlurSupported ->
-                        if (isBlurSupported) shortcutAlpha * rootAlpha else 0f
-                    }
-                    .collect { alpha -> currentAlphaForBlurFlow.value = alpha }
+        // The blur region ignores the alpha of the layers around the shortcut, so it has to get the
+        // alpha the shortcut is really drawn with. Behind the bouncer the elements are back at
+        // an alpha of 1, and only the layer around them hides them.
+        val isBlurredWallpaperOnShadeSupported =
+            booleanResource(R.bool.config_supportBlurredWallpaper)
+        val blurAlpha: () -> Float = {
+            if (isLockscreenHiddenByOverlay(isBlurredWallpaperOnShadeSupported)) {
+                0f
+            } else {
+                (Region.Lower.currentAlpha() ?: 0f) *
+                    (LockscreenElementKeys.Root.currentAlpha() ?: 0f)
             }
         }
         OnViewModelUpdated(quickAffordanceViewModel, hapticsViewModel)
@@ -278,7 +273,7 @@ constructor(
                             scaleY = scale
                             translationX = xAnimation.value.x
                         }
-                        .drawBlurBehind(quickAffordanceViewModel, currentAlphaForBlurFlow)
+                        .drawBlurBehind(quickAffordanceViewModel, blurAlpha)
                         .shortcutBackground(quickAffordanceViewModel)
                         .clickableShortcut(
                             expandable,
@@ -336,7 +331,7 @@ constructor(
     @Composable
     private fun Modifier.drawBlurBehind(
         viewModel: KeyguardQuickAffordanceViewModel,
-        currentAlphaFlow: Flow<Float>,
+        currentAlpha: () -> Float,
     ): Modifier {
         if (isLockscreenBlurEnabled) {
             val viewRootImpl = LocalView.current.viewRootImpl
@@ -354,13 +349,20 @@ constructor(
                 windowRootViewBlurInteractor.isBlurCurrentlySupported.collectAsStateWithLifecycle()
 
             if (isBlurSupported) {
-                val alpha by currentAlphaFlow.collectAsStateWithLifecycle(0f)
+                val latestAlpha by rememberUpdatedState(currentAlpha)
+                // A hidden shortcut may not be drawn again, so drop its region from here.
+                LaunchedEffect(drawable) {
+                    snapshotFlow { latestAlpha() <= 0f }
+                        .collect { isHidden -> if (isHidden) drawable.setAlpha(0) }
+                }
                 return drawBehind {
                     drawable.apply {
                         val radius = blurRadius.roundToPx()
                         setBlurRadius(if (glass) LockscreenGlass.blurRadius(radius) else radius)
                         setCornerRadius(cornerRadius.toPx())
-                        val backgroundAlpha = if (viewModel.isDimmed) DIM_ALPHA else alpha
+                        val alpha = latestAlpha()
+                        val backgroundAlpha =
+                            if (viewModel.isDimmed) minOf(DIM_ALPHA, alpha) else alpha
                         setAlpha((backgroundAlpha * 255).toInt())
                     }
                     drawIntoCanvas { canvas ->

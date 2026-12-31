@@ -240,8 +240,7 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
         // Hide the lock screen elements when an overlay is shown above.
         modifier =
             modifier.thenIf(
-                contentScope.isIdleWithBouncer() ||
-                    (isBlurredWallpaperOnShadeSupported && contentScope.isIdleWithOverlay())
+                contentScope.isLockscreenHiddenByOverlay(isBlurredWallpaperOnShadeSupported)
             ) {
                 Modifier.graphicsLayer { alpha = 0f }
             },
@@ -371,6 +370,16 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
 
 /** How far the ambient indication reaches into the blank top of a raised indication area. */
 private val StackedIndicationsOverlap = 8.dp
+
+/**
+ * Whether the lockscreen elements are hidden because an overlay is shown above. They are hidden by
+ * the alpha of a layer around them, so the elements themselves keep an alpha of 1.
+ */
+internal fun BaseContentScope.isLockscreenHiddenByOverlay(
+    isBlurredWallpaperOnShadeSupported: Boolean
+): Boolean {
+    return isIdleWithBouncer() || (isBlurredWallpaperOnShadeSupported && isIdleWithOverlay())
+}
 
 private fun BaseContentScope.isIdleWithBouncer(): Boolean {
     return !layoutState.isTransitioning() && layoutState.currentOverlays.contains(Overlays.Bouncer)
