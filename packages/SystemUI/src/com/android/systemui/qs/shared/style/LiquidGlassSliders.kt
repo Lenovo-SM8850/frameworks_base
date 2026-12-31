@@ -54,6 +54,7 @@ object LiquidGlassSliders {
                             },
                             UserHandle.USER_ALL,
                         )
+                        LiquidGlassUser.onSwitch { value.value = read() }
                         value.also { iosState = it }
                     }
             }
