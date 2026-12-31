@@ -66,6 +66,7 @@ import com.android.systemui.qs.tiles.ringer.LocalRingerSliderViewModel
 import com.android.systemui.qs.tiles.ringer.RingerSliderViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
 import com.android.systemui.res.R
+import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
 import javax.inject.Inject
 import javax.inject.Provider
@@ -85,7 +86,12 @@ internal constructor(
     val editTilesResetInteractor: EditTilesResetInteractor,
     val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
     val bluetoothDevicesInteractor: ConnectedBluetoothDevicesInteractor,
-)
+    private val shadeModeInteractor: ShadeModeInteractor,
+) {
+    /** Whether Quick Settings has a panel of its own, apart from the notifications. */
+    val isDualShade: Boolean
+        get() = shadeModeInteractor.isDualShade
+}
 
 /** Creates the modular panel. Nothing of it is created while the AOSP panel is used. */
 @SysUISingleton
@@ -103,6 +109,7 @@ constructor(
     private val bluetoothDevicesInteractor: Provider<ConnectedBluetoothDevicesInteractor>,
     /** The Remix style, which the AOSP panel draws. */
     val remixQsInteractor: RemixQsInteractor,
+    private val shadeModeInteractor: ShadeModeInteractor,
 ) {
     val style: StateFlow<ModularQsStyle?> = settingsRepository.style
 
@@ -125,6 +132,7 @@ constructor(
             editTilesResetInteractor = editTilesResetInteractor.get(),
             tileHapticsViewModelFactory = tileHapticsViewModelFactory,
             bluetoothDevicesInteractor = bluetoothDevicesInteractor.get(),
+            shadeModeInteractor = shadeModeInteractor,
         )
     }
 }
@@ -273,6 +281,7 @@ private fun ModularQsLocals(
             style = panel.axQsViewModel.style,
             nothingPalette = nothingPalette,
             colorOsArtFill = panel.axQsViewModel.colorOsArtFill,
+            isDualShade = panel.isDualShade,
         ) {
             CompositionLocalProvider(
                 LocalRingerSliderViewModel provides panel.ringerSliderViewModel,
