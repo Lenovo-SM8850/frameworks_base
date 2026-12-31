@@ -58,11 +58,19 @@ data class ModularQsPalette(
     val surface: Color,
     /** Tiles that can't be used. */
     val unavailableSurface: Color,
+    /** Tiles of one cell that are off, null for [surface]. */
+    val smallSurface: Color? = null,
     /** The circle behind the icon of a tile that is off. */
     val chip: Color,
     val active: Color,
     val content: Color,
     val contentOnActive: Color,
+    /** The icon of a tile that is off. */
+    val offIcon: Color = content,
+    /** The circle behind the icon of a tile that can't be used, null for [unavailableSurface]. */
+    val unavailableChip: Color? = null,
+    /** The icon of a tile that can't be used, null for a faint [content]. */
+    val unavailableIcon: Color? = null,
     val sliderTrack: Color,
     val sliderFill: Color,
     val sliderIconOnFill: Color,
@@ -159,6 +167,8 @@ data class ModularQsLook(
     val tileClips: Boolean = false,
     /** The icons that common tiles and the sound modes have in place of their own. */
     val tileIcons: ModularTileIcons? = null,
+    /** Whether the sound mode button is off in silent mode only, not while the phone rings. */
+    val soundModeOffWhenSilent: Boolean = false,
     /** Whether the media card is a plain surface with the album art in its corner. */
     val mediaThumbnail: Boolean = false,
     /** Whether the art fills that card instead, with the icon of the app in the corner. */
@@ -263,6 +273,7 @@ private val OneUiLook =
         volumeIconFraction = 0.45f,
         sliderIcons = ModularSliderIcons.ONE_UI,
         tileIcons = ModularTileIcons.ONE_UI,
+        soundModeOffWhenSilent = true,
         roundSliderFill = true,
         waveProgress = true,
         mediaOutputButton = true,
@@ -364,6 +375,24 @@ object ModularQsColors {
     fun onPanel(): Color =
         LocalOnPanelColor.current.takeOrElse { MaterialTheme.colorScheme.onSurface }
 
+    /** The active color for lines, dots and text. White would be lost on a light panel. */
+    @Composable
+    @ReadOnlyComposable
+    fun accentOnPanel(): Color {
+        val palette = LocalModularQsPalette.current ?: return MaterialTheme.colorScheme.primary
+        val isLost = palette.active.luminance() > .5f && palette.content.luminance() < .5f
+        return if (isLost) palette.content else palette.active
+    }
+
+    /** What is drawn on [accentOnPanel]. */
+    @Composable
+    @ReadOnlyComposable
+    fun contentOnAccent(): Color {
+        val onPrimary = MaterialTheme.colorScheme.onPrimary
+        val isDarkOnDark = accentOnPanel().luminance() < .5f && onPrimary.luminance() < .5f
+        return if (isDarkOnDark) Color.White else onPrimary
+    }
+
     @Composable @ReadOnlyComposable fun sliderTrack(): Color = palette.sliderTrack
 
     @Composable @ReadOnlyComposable fun sliderFill(): Color = palette.sliderFill
@@ -457,7 +486,7 @@ private fun ModularQsPalette.onGlass(): ModularQsPalette =
         copy(
             surface = surface,
             unavailableSurface = if (light) surface.copy(alpha = surface.alpha * .6f) else surface,
-            chip = if (light) chip else shadeGlassControl,
+            chip = if (light || smallSurface != null) chip else shadeGlassControl,
             sliderTrack = surface,
         )
     } else if (rim != null && colorOsGlassOn) {
@@ -529,19 +558,25 @@ private fun colorOsPalette(isDualShade: Boolean): ModularQsPalette {
     )
 }
 
-/** The colors of the wallpaper on translucent cards, with white sliders. */
+/** White on translucent cards, with dark circles behind what is off. */
 @Composable
 private fun oneUiPalette(): ModularQsPalette {
     val surface = LocalAndroidColorScheme.current.surfaceEffect1
     val dark = isDarkPanel()
     val content = MaterialTheme.colorScheme.onSurface
+    val chip = Color.Black.copy(alpha = if (dark) .25f else .12f)
     return ModularQsPalette(
         surface = surface,
         unavailableSurface = surface.copy(alpha = surface.alpha * .6f),
-        chip = Color.Black.copy(alpha = if (dark) .25f else .08f),
-        active = MaterialTheme.colorScheme.primary,
+        smallSurface = chip,
+        chip = chip,
+        active = OneUiActive,
         content = content,
-        contentOnActive = MaterialTheme.colorScheme.onPrimary,
+        contentOnActive = OneUiInk,
+        offIcon = content.copy(alpha = .6f),
+        // The colors of a tile that is on, faded out.
+        unavailableChip = OneUiActive.copy(alpha = .4f),
+        unavailableIcon = OneUiInk.copy(alpha = OneUiInk.alpha * .5f),
         sliderTrack = surface,
         sliderFill = if (dark) OneUiSliderFillDark else Color.White,
         sliderFillStartAlpha = .5f,
@@ -581,7 +616,6 @@ private fun myUiPalette(): ModularQsPalette {
 private fun harmonyPalette(): ModularQsPalette {
     val content = MaterialTheme.colorScheme.onSurface
     val surface = LocalAndroidColorScheme.current.surfaceEffect1
-    val dark = isDarkPanel()
     return ModularQsPalette(
         surface = surface,
         unavailableSurface = surface.copy(alpha = surface.alpha * .6f),
@@ -590,13 +624,14 @@ private fun harmonyPalette(): ModularQsPalette {
         content = content,
         contentOnActive = Color.White,
         sliderTrack = surface,
-        sliderFill = if (dark) Color.White.copy(alpha = .9f) else Color.White,
-        sliderIconOnFill = NearBlack,
+        sliderFill = HarmonyBlue,
+        sliderIconOnFill = Color.White,
         glass = true,
     )
 }
 
-private val NearBlack = Color(0xFF1C1B1F)
+private val OneUiActive = Color(0xFFFCFCFF)
+private val OneUiInk = Color(0xD9252528)
 private val HarmonyBlue = Color(0xFF0A59F7)
 private val OneUiSliderFillDark = Color(0xFFE5E5E5)
 private val OneUiSliderIcon = Color(0xFF252525)

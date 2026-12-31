@@ -524,7 +524,7 @@ object AxTileColorsDefaults {
             iconBackground = ModularQsColors.chip(),
             label = onSurface,
             secondaryLabel = onSurface,
-            icon = onSurface,
+            icon = ModularQsColors.palette.offIcon,
         )
     }
 
@@ -537,10 +537,10 @@ object AxTileColorsDefaults {
         val textColor = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
         return TileColors(
             background = bgColor,
-            iconBackground = bgColor,
+            iconBackground = ModularQsColors.palette.unavailableChip ?: bgColor,
             label = textColor,
             secondaryLabel = textColor,
-            icon = textColor,
+            icon = ModularQsColors.palette.unavailableIcon ?: textColor,
         )
     }
 
@@ -564,7 +564,7 @@ object AxTileColorsDefaults {
             iconBackground = ModularQsColors.chip(),
             label = onSurface,
             secondaryLabel = onSurface,
-            icon = onSurface,
+            icon = ModularQsColors.palette.offIcon,
         )
     }
 
@@ -592,11 +592,11 @@ object AxTileColorsDefaults {
     @ReadOnlyComposable
     fun inactiveCompactTileColors(): TileColors =
         TileColors(
-            background = backgroundTileColors(),
+            background = ModularQsColors.palette.smallSurface ?: backgroundTileColors(),
             iconBackground = Color.Transparent,
             label = MaterialTheme.colorScheme.onSurface,
             secondaryLabel = MaterialTheme.colorScheme.onSurface,
-            icon = MaterialTheme.colorScheme.onSurface,
+            icon = ModularQsColors.palette.offIcon,
         )
 
     @Composable
@@ -605,7 +605,10 @@ object AxTileColorsDefaults {
         when (state) {
             STATE_ACTIVE -> activeCompactTileColors()
             STATE_INACTIVE -> inactiveCompactTileColors()
-            else -> unavailableTileColors()
+            else ->
+                unavailableTileColors().let {
+                    it.copy(background = ModularQsColors.palette.unavailableChip ?: it.background)
+                }
         }
 
     @Composable
