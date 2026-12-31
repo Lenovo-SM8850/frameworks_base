@@ -119,7 +119,8 @@ internal object LiquidGlassUser {
         readers += read
     }
 
-    @Synchronized private fun rereadAll() = readers.forEach { it() }
+    // On a copy, as a reader can lead to a state that is read for the first time and registers here.
+    private fun rereadAll() = synchronized(this) { readers.toList() }.forEach { it() }
 }
 
 object LiquidGlass {
