@@ -24,7 +24,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,11 +39,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -58,11 +55,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
@@ -71,8 +67,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.Expandable as ExpandableContainer
 import com.android.compose.animation.rememberExpandableController
+import com.android.settingslib.media.PhoneMediaDevice
 import com.android.systemui.common.shared.model.Icon as IconModel
-import com.android.systemui.common.shared.model.asImageBitmap
 import com.android.systemui.common.ui.compose.PagerDots
 import com.android.systemui.cos.cosMediaLight
 import com.android.systemui.cos.cosStatusGlow
@@ -249,8 +245,9 @@ private fun AxMediaCard(
         }
     val gutsVisible = allowGuts && session?.let(viewModel::isGutsVisible) == true
     val look = LocalModularQsLook.current
-    // The card of ColorOS is glass, which the art only lights, and has the colors of the panel.
-    val thumbnail = look.mediaThumbnail && layout == AxMediaLayout.Compact
+    // This card is glass, which the art only lights, and has the colors of the panel.
+    val thumbnail =
+        look.mediaThumbnail && !look.mediaArtFill && layout != AxMediaLayout.OneRow
     val artwork = session?.background?.takeIf { span.columns > 1 && !thumbnail }
     val tileBackground = AxTileDefaults.backgroundColor()
     val tileForeground = MaterialTheme.colorScheme.onSurface
@@ -404,6 +401,17 @@ private fun AxMediaCard(
                             label = "AxMediaLayout",
                             modifier = Modifier.fillMaxSize(),
                         ) { mediaLayout ->
+                            if (look.mediaThumbnail && mediaLayout != AxMediaLayout.OneRow) {
+                                ThumbnailMediaContent(
+                                    session = session,
+                                    viewModel = viewModel,
+                                    colors = colors,
+                                    interactive = interactive,
+                                    wide = mediaLayout == AxMediaLayout.Expanded,
+                                    maxActions = mediaActionLimit(span.columns),
+                                )
+                                return@AnimatedContent
+                            }
                             when (mediaLayout) {
                                 AxMediaLayout.OneRow ->
                                     OneRowMediaContent(
@@ -421,7 +429,6 @@ private fun AxMediaCard(
                                         colors = colors,
                                         interactive = interactive,
                                         hasMultipleSessions = hasMultipleSessions,
-                                        thumbnail = thumbnail,
                                     )
                                 AxMediaLayout.Expanded ->
                                     ExpandedMediaContent(
@@ -450,6 +457,7 @@ private fun OneRowMediaContent(
     maxActions: Int,
     hasMultipleSessions: Boolean = false,
 ) {
+    val hasOutputButton = LocalModularQsLook.current.mediaOutputButton
     val title = session?.title?.takeIf { it.isNotBlank() } ?: "No media playing"
     val subtitle = session?.subtitle.orEmpty()
     val metadata =
@@ -465,7 +473,27 @@ private fun OneRowMediaContent(
             }
         val actionLimit = if (maxWidth < 132.dp) 1 else maxActions
         val useRowLayout = maxWidth >= 200.dp || maxHeight < 56.dp
-        if (useRowLayout) {
+        if (session == null && hasOutputButton && maxWidth >= 200.dp) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxSize().padding(horizontal = OutputCardPadding),
+            ) {
+                MediaAppIcon(
+                    session = null,
+                    size = 18.dp,
+                    tint = colors.foreground,
+                    modifier = Modifier.padding(end = 6.dp),
+                )
+                AnimatedMediaText(
+                    text = title,
+                    color = colors.foreground,
+                    style = MaterialTheme.typography.titleSmall,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
+                MediaOutputButton(null, viewModel, colors, interactive)
+            }
+        } else if (useRowLayout) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
@@ -481,7 +509,7 @@ private fun OneRowMediaContent(
                     text = metadata,
                     color = colors.foreground,
                     style = MaterialTheme.typography.labelMedium,
-                    textAlign = if (session == null) TextAlign.Center else TextAlign.Start,
+                    textAlign = TextAlign.Start,
                     modifier = Modifier.weight(1f).padding(end = 8.dp),
                 )
                 MediaControls(
@@ -517,7 +545,7 @@ private fun OneRowMediaContent(
                         } else {
                             MaterialTheme.typography.labelLarge
                         },
-                    textAlign = if (session == null) TextAlign.Center else TextAlign.Start,
+                    textAlign = TextAlign.Start,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Box(
@@ -545,7 +573,6 @@ private fun CompactMediaContent(
     colors: AxMediaColors,
     interactive: Boolean,
     hasMultipleSessions: Boolean = false,
-    thumbnail: Boolean = false,
 ) {
     val title = session?.title?.takeIf { it.isNotBlank() } ?: "No media playing"
     val subtitle = session?.subtitle.orEmpty()
@@ -576,15 +603,11 @@ private fun CompactMediaContent(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f).padding(end = 4.dp),
                 ) {
-                    if (thumbnail) {
-                        MediaThumbnail(session?.background, colors.foreground)
-                    } else {
-                        MediaAppIcon(
-                            session = session,
-                            size = sizing.headerIconSize,
-                            tint = colors.primary,
-                        )
-                    }
+                    MediaAppIcon(
+                        session = session,
+                        size = sizing.headerIconSize,
+                        tint = colors.primary,
+                    )
                 }
                 MediaOutputChip(
                     session = session,
@@ -607,7 +630,7 @@ private fun CompactMediaContent(
                             } else {
                                 MaterialTheme.typography.labelLarge
                             },
-                        textAlign = if (session == null) TextAlign.Center else TextAlign.Start,
+                        textAlign = TextAlign.Start,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (subtitle.isNotEmpty() && availableHeight >= 112.dp) {
@@ -621,14 +644,16 @@ private fun CompactMediaContent(
                     }
                 }
             }
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
+            val maxActions = mediaActionLimit(AxQsSpan.MediaDefault.columns)
+            val actionWidth = (this@BoxWithConstraints.maxWidth - 16.dp) / maxActions
+            CompositionLocalProvider(LocalMediaActionMinWidth provides minOf(48.dp, actionWidth)) {
                 MediaControls(
                     session = session,
                     viewModel = viewModel,
                     colors = colors,
                     interactive = interactive,
-                    maxActions = mediaActionLimit(AxQsSpan.MediaDefault.columns),
-                    actionSize = sizing.actionSize,
+                    maxActions = maxActions,
+                    actionSize = minOf(sizing.actionSize, actionWidth),
                     spreadCoreActions = true,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 )
@@ -650,6 +675,7 @@ private fun ExpandedMediaContent(
     val subtitle = session?.subtitle.orEmpty()
     val showCoreActions =
         session?.actionButtonLayout !is MediaCardActionButtonLayout.SecondaryActionsOnly
+    val hasOutputButton = LocalModularQsLook.current.mediaOutputButton
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val sizing =
@@ -657,13 +683,14 @@ private fun ExpandedMediaContent(
                 AxMediaSizing.from(maxWidth, maxHeight, span)
             }
         val bottomPadding = if (hasMultipleSessions) 16.dp else sizing.verticalPadding
+        val horizontalPadding = if (hasOutputButton) OutputCardPadding else sizing.horizontalPadding
 
         Column(
             modifier =
                 Modifier.fillMaxSize()
                     .padding(
-                        start = sizing.horizontalPadding,
-                        end = sizing.horizontalPadding,
+                        start = horizontalPadding,
+                        end = horizontalPadding,
                         top = sizing.verticalPadding,
                         bottom = bottomPadding,
                     ),
@@ -681,16 +708,25 @@ private fun ExpandedMediaContent(
                 )
                 val outputDeviceName =
                     session?.outputDevice?.name?.toString()?.takeUnless { it.isBlank() || it == "null" }
-                        ?: stringResource(R.string.ax_dynamic_bar_media_output)
-                MediaOutputChip(
-                    session = session,
-                    viewModel = viewModel,
-                    colors = colors,
-                    interactive = interactive,
-                    showLabel = true,
-                    label = outputDeviceName,
-                    compact = sizing.outputChipCompact,
-                )
+                if (hasOutputButton) {
+                    AnimatedMediaText(
+                        text = outputDeviceName ?: thisDeviceName().takeIf { session != null }.orEmpty(),
+                        color = colors.foreground.copy(alpha = 0.72f),
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.weight(1f).padding(start = 6.dp, end = 8.dp),
+                    )
+                    MediaOutputButton(session, viewModel, colors, interactive)
+                } else {
+                    MediaOutputChip(
+                        session = session,
+                        viewModel = viewModel,
+                        colors = colors,
+                        interactive = interactive,
+                        showLabel = true,
+                        label = outputDeviceName,
+                        compact = sizing.outputChipCompact,
+                    )
+                }
             }
 
             Spacer(Modifier.height(6.dp))
@@ -783,6 +819,7 @@ private fun ExpandedMediaContent(
                             CoreMediaAction(
                                 action = session?.playPauseAction,
                                 imageVector = playPauseIcon(session),
+                                loading = session?.state == MediaSessionState.Buffering,
                                 descriptionRes = playPauseDescription(session),
                                 animatedIconRes = R.drawable.ic_media_play_button,
                                 animatedIconAtEnd = session?.state == MediaSessionState.Playing,
@@ -839,39 +876,41 @@ private fun ExpandedMediaContent(
     }
 }
 
-private val CompactMediaMaxHeight = 220.dp
-
-/** The album art in the corner of the card, or a note on a faint tile. */
+/** The name of this device as an output, which the session leaves out while its speaker plays. */
 @Composable
-private fun MediaThumbnail(artwork: IconModel?, tint: Color) {
-    val bitmap = remember(artwork) { (artwork as? IconModel.Loaded)?.asImageBitmap() }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier =
-            Modifier.size(ThumbnailSize)
-                .clip(ThumbnailShape)
-                .background(tint.copy(alpha = 0.12f)),
-    ) {
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Icon(
-                painter = painterResource(R.drawable.ic_music_note),
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(24.dp),
-            )
-        }
+private fun thisDeviceName(): String {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    return remember(context, configuration) {
+        PhoneMediaDevice.getMediaTransferThisDeviceName(context)
     }
 }
 
-private val ThumbnailSize = 44.dp
-private val ThumbnailShape = RoundedCornerShape(10.dp)
+/** A faint button that says what it is for, the name of the output is beside the app icon. */
+@Composable
+private fun MediaOutputButton(
+    session: MediaSessionModel?,
+    viewModel: AxMediaViewModel,
+    colors: AxMediaColors,
+    interactive: Boolean,
+) {
+    MediaOutputChip(
+        session = session,
+        viewModel = viewModel,
+        colors =
+            colors.copy(
+                primary = colors.foreground.copy(alpha = 0.16f),
+                onPrimary = colors.foreground,
+            ),
+        interactive = interactive,
+        showLabel = true,
+        label = stringResource(R.string.ax_dynamic_bar_media_output),
+        showIcon = false,
+        compact = false,
+    )
+}
 
-/** About the middle of the thumbnail, which the ripple of a new art comes from. */
-private val ThumbnailCenter = 36.dp
+/** The space at the sides of a card with an output button, clear of its large corners. */
+private val OutputCardPadding = 26.dp
+
+private val CompactMediaMaxHeight = 220.dp

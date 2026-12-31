@@ -28,6 +28,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,7 +104,11 @@ fun AxMediaCarousel(
             ) { pageIndex: Int ->
                 val cardModifier =
                     Modifier.clip(carouselShape).sysuiResTag("media_control")
-                cardContent(cards[pageIndex], cardModifier)
+                CompositionLocalProvider(
+                    LocalAxMediaPageCurrent provides (pageIndex == pagerState.currentPage)
+                ) {
+                    cardContent(cards[pageIndex], cardModifier)
+                }
             }
 
             if (pagerState.pageCount > 1) {

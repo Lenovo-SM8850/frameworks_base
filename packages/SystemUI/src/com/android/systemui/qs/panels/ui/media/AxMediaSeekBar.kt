@@ -22,20 +22,31 @@ import android.text.format.DateUtils
 import android.view.MotionEvent
 import android.view.View
 import android.widget.SeekBar
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.android.systemui.media.remedia.domain.model.MediaSessionModel
+import com.android.systemui.media.remedia.shared.model.MediaSessionState
+import com.android.systemui.qs.panels.ui.compose.LocalModularQsLook
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
 import com.android.systemui.res.R
 
@@ -54,6 +65,7 @@ internal fun MediaSeekBar(
     colors: AxMediaColors,
     dense: Boolean,
     interactive: Boolean,
+    thumb: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val height = if (dense) 20.dp else 32.dp
@@ -72,86 +84,122 @@ internal fun MediaSeekBar(
             .orEmpty()
 
     val stateHolder = remember { SeekBarStateHolder() }
+    val wave = LocalModularQsLook.current.waveProgress
+    var dragging by remember { mutableStateOf(false) }
+
+    // Whether something behind the view takes the place of its track.
+    val ownTrack = wave || !thumb
 
     Column(modifier = modifier) {
-        AndroidView(
-            factory = { context ->
-                var start = Offset.Zero
-                var delta = Offset.Zero
-                SeekBar(context).apply {
-                    layoutDirection = View.LAYOUT_DIRECTION_LTR
-                    setPadding(0, 0, 0, 0)
-                    thumbOffset = 0
-                    setOnTouchListener { view, event ->
-                        val position = Offset(event.x, event.y)
-                        when (event.actionMasked) {
-                            MotionEvent.ACTION_DOWN -> {
-                                view.parent?.requestDisallowInterceptTouchEvent(true)
-                                start = position
-                                delta = Offset.Zero
-                            }
-                            MotionEvent.ACTION_MOVE -> delta = position - start
-                            MotionEvent.ACTION_UP,
-                            MotionEvent.ACTION_CANCEL -> {
-                                delta = position - start
-                                view.parent?.requestDisallowInterceptTouchEvent(false)
-                            }
-                        }
-                        false
+        Box {
+            if (!thumb) {
+                val trackHeight by
+                    animateDpAsState(if (dragging) 6.dp else 4.dp, label = "AxMediaTrackHeight")
+                Canvas(Modifier.matchParentSize()) {
+                    val stroke = trackHeight.toPx()
+                    val top = Offset(0f, (size.height - stroke) / 2)
+                    val track = Size(size.width, stroke)
+                    val corner = CornerRadius(stroke / 2)
+                    drawRoundRect(colors.foreground.copy(alpha = 0.2f), top, track, corner)
+                    clipRect(right = size.width * progress.coerceIn(0f, 1f)) {
+                        drawRoundRect(colors.foreground, top, track, corner)
                     }
-                    setOnSeekBarChangeListener(
-                        object : SeekBar.OnSeekBarChangeListener {
-                            override fun onProgressChanged(
-                                seekBar: SeekBar,
-                                progress: Int,
-                                fromUser: Boolean,
-                            ) {
-                                val media = currentSession
-                                if (fromUser && media != null && seekBar.max > 0) {
-                                    currentViewModel.onScrubChange(
-                                        media,
-                                        progress.toFloat() / seekBar.max,
-                                    )
+                }
+            }
+            if (wave && thumb) {
+                AxMediaProgressWave(
+                    progress = progress,
+                    waving = session?.state == MediaSessionState.Playing && !dragging,
+                    color = colors.primary,
+                    trackColor = colors.foreground.copy(alpha = 0.3f),
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+            AndroidView(
+                factory = { context ->
+                    var start = Offset.Zero
+                    var delta = Offset.Zero
+                    SeekBar(context).apply {
+                        layoutDirection = View.LAYOUT_DIRECTION_LTR
+                        setPadding(0, 0, 0, 0)
+                        thumbOffset = 0
+                        if (!thumb) this.thumb = null
+                        setOnTouchListener { view, event ->
+                            val position = Offset(event.x, event.y)
+                            when (event.actionMasked) {
+                                MotionEvent.ACTION_DOWN -> {
+                                    view.parent?.requestDisallowInterceptTouchEvent(true)
+                                    start = position
+                                    delta = Offset.Zero
+                                }
+                                MotionEvent.ACTION_MOVE -> delta = position - start
+                                MotionEvent.ACTION_UP,
+                                MotionEvent.ACTION_CANCEL -> {
+                                    delta = position - start
+                                    view.parent?.requestDisallowInterceptTouchEvent(false)
                                 }
                             }
-
-                            override fun onStartTrackingTouch(seekBar: SeekBar) = Unit
-
-                            override fun onStopTrackingTouch(seekBar: SeekBar) {
-                                currentSession?.let { currentViewModel.onScrubFinished(it, delta) }
-                            }
+                            false
                         }
-                    )
-                }
-            },
-            update = { seekBar ->
-                val duration =
-                    session?.durationMs?.coerceIn(1L, Int.MAX_VALUE.toLong())?.toInt() ?: 1
-                if (seekBar.max != duration) {
-                    seekBar.max = duration
-                }
-                if (!seekBar.isPressed) {
-                    seekBar.progress = (progress * duration).toInt().coerceIn(0, duration)
-                }
-                val enabled = interactive && session?.canBeScrubbed == true
-                if (seekBar.isEnabled != enabled) {
-                    seekBar.isEnabled = enabled
-                }
-                seekBar.contentDescription = seekDescription
+                        setOnSeekBarChangeListener(
+                            object : SeekBar.OnSeekBarChangeListener {
+                                override fun onProgressChanged(
+                                    seekBar: SeekBar,
+                                    progress: Int,
+                                    fromUser: Boolean,
+                                ) {
+                                    val media = currentSession
+                                    if (fromUser && media != null && seekBar.max > 0) {
+                                        currentViewModel.onScrubChange(
+                                            media,
+                                            progress.toFloat() / seekBar.max,
+                                        )
+                                    }
+                                }
 
-                val accent = colors.primary.toArgb()
-                if (stateHolder.lastColorArgb != accent || seekBar.progressTintList?.defaultColor != accent) {
-                    stateHolder.lastColorArgb = accent
-                    val tint = ColorStateList.valueOf(accent)
-                    val bgTint = ColorStateList.valueOf(colors.foreground.copy(alpha = 0.3f).toArgb())
-                    stateHolder.lastProgressBackgroundTintList = bgTint
+                                override fun onStartTrackingTouch(seekBar: SeekBar) {
+                                    dragging = true
+                                }
 
-                    seekBar.thumbTintList = tint
-                    seekBar.progressTintList = tint
-                    seekBar.progressBackgroundTintList = bgTint
-                }
-            },
-            modifier = Modifier.fillMaxWidth().height(height),
-        )
+                                override fun onStopTrackingTouch(seekBar: SeekBar) {
+                                    dragging = false
+                                    currentSession?.let { currentViewModel.onScrubFinished(it, delta) }
+                                }
+                            }
+                        )
+                    }
+                },
+                update = { seekBar ->
+                    val duration =
+                        session?.durationMs?.coerceIn(1L, Int.MAX_VALUE.toLong())?.toInt() ?: 1
+                    if (seekBar.max != duration) {
+                        seekBar.max = duration
+                    }
+                    if (!seekBar.isPressed) {
+                        seekBar.progress = (progress * duration).toInt().coerceIn(0, duration)
+                    }
+                    val enabled = interactive && session?.canBeScrubbed == true
+                    if (seekBar.isEnabled != enabled) {
+                        seekBar.isEnabled = enabled
+                    }
+                    seekBar.contentDescription = seekDescription
+
+                    val accent = colors.primary.toArgb()
+                    val line = if (ownTrack) Color.Transparent.toArgb() else accent
+                    if (stateHolder.lastColorArgb != accent || seekBar.progressTintList?.defaultColor != line) {
+                        stateHolder.lastColorArgb = accent
+                        val background =
+                            if (ownTrack) Color.Transparent else colors.foreground.copy(alpha = 0.3f)
+                        val bgTint = ColorStateList.valueOf(background.toArgb())
+                        stateHolder.lastProgressBackgroundTintList = bgTint
+
+                        seekBar.thumbTintList = ColorStateList.valueOf(accent)
+                        seekBar.progressTintList = ColorStateList.valueOf(line)
+                        seekBar.progressBackgroundTintList = bgTint
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(height),
+            )
+        }
     }
 }

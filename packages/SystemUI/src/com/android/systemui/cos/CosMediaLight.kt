@@ -24,7 +24,9 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.graphics.drawable.toBitmap
 import com.android.systemui.qs.composefragment.ColorOSCardLight
 import com.google.ux.material.libmonet.hct.Hct
@@ -35,7 +37,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * The light of the ColorOS media card in the color of [artwork] along the edge of the card, which
- * has corners of [corner]. A new artwork sends a ripple out from [artworkCenter].
+ * has corners of [corner]. A new artwork sends a ripple out from [artworkCenter],
+ * measured from the start edge.
  */
 @Composable
 internal fun Modifier.cosMediaLight(artwork: Drawable?, corner: Dp, artworkCenter: Offset): Modifier {
@@ -44,6 +47,7 @@ internal fun Modifier.cosMediaLight(artwork: Drawable?, corner: Dp, artworkCente
         remember { runCatching { ColorOSCardLight() }.getOrNull() } ?: return this
     val night = isSystemInDarkTheme()
     val density = LocalDensity.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     var frame by remember { mutableIntStateOf(0) }
 
     val callback = remember {
@@ -77,8 +81,9 @@ internal fun Modifier.cosMediaLight(artwork: Drawable?, corner: Dp, artworkCente
     val ready = measured != 0 && color != 0
     LaunchedEffect(art.signature, ready) {
         if (!ready) return@LaunchedEffect
+        val offset = artworkCenter.x - light.bounds.width() / 2f
         light.playRipple(
-            artworkCenter.x - light.bounds.width() / 2f,
+            if (isRtl) -offset else offset,
             artworkCenter.y - light.bounds.height() / 2f,
         )
     }
