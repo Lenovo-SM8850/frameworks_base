@@ -246,7 +246,6 @@ private val SoftLight: Color
     @Composable
     @ReadOnlyComposable
     get() = colorResource(android.R.color.system_neutral1_800)
-private val DuoSegment = Color.White.copy(alpha = .07f)
 
 private val RemixOff = Color(0xFF1E2024)
 private val RemixOffChip = Color(0xFF2B2E33)
@@ -639,7 +638,8 @@ internal fun TileColors.withBacking(backing: QsIconBacking?, active: Boolean, to
                     if (active) {
                         (tone ?: MaterialTheme.colorScheme.primary).copy(alpha = .24f)
                     } else {
-                        panelVeil(.08f)
+                        // Against the tile, which is dark in the light theme too in the Soft look.
+                        (if (icon.luminance() > .5f) Color.White else Color.Black).copy(alpha = .08f)
                     }
             )
     }
@@ -1354,7 +1354,7 @@ internal fun DuoTileContent(
                 Modifier.weight(1f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(6.dp, r, r, 6.dp))
-                    .background(DuoSegment)
+                    .background(panelVeil(.07f))
                     .padding(horizontal = 12.dp),
         )
     }

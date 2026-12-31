@@ -570,8 +570,8 @@ internal fun TileColors.withLevelTrack(style: QsStyle): TileColors =
         this
     } else {
         when (style) {
-            QsStyle.CLASSIC -> copy(background = Color.White.copy(alpha = .06f))
-            QsStyle.DUO -> copy(background = Color.White.copy(alpha = .1f))
+            QsStyle.CLASSIC -> copy(background = panelVeil(.06f))
+            QsStyle.DUO -> copy(background = panelVeil(.1f))
             QsStyle.CIRCLES,
             QsStyle.SHAPES -> copy(background = LocalAndroidColorScheme.current.surfaceEffect1)
             QsStyle.ORIGIN -> copy(background = originVeil())

@@ -153,7 +153,7 @@ fun shadeNotificationTint(): Color {
 fun shadeSliderColors(accent: Color, gradient: GradientColors? = null): SliderColors {
     if (gradient == null) {
         // The Remix looks color the slider themselves.
-        qsStyleSliderColors(qsSliderStyle())?.let {
+        qsStyleSliderColors(qsSliderStyle(), onPanel = true)?.let {
             return it.glassy(LocalQsGlass.current, LocalQsGlassTune.current)
         }
     }

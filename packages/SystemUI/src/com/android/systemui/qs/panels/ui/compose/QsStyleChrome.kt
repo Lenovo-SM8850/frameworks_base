@@ -45,6 +45,7 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsStyleScheme
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.liquidRim
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.originInk
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.originVeil
+import com.android.systemui.qs.shared.style.LiquidGlassControl
 import com.android.systemui.qs.shared.style.shadeGlassControl
 import com.android.systemui.res.R
 
@@ -56,8 +57,10 @@ fun SliderColors.glassy(glass: QsGlass, tune: QsGlassTune): SliderColors {
         activeTrackColor = activeTrackColor.copy(alpha = activeTrackColor.alpha * on),
         inactiveTrackColor =
             // The veil of a look over glass would leave next to nothing of the empty part.
-            if (glass == QsGlass.LIQUID) shadeGlassControl
-            else inactiveTrackColor.copy(alpha = inactiveTrackColor.alpha * off.coerceAtLeast(.5f)),
+            // The Remix slider lies on a dark card in either theme.
+            if (glass == QsGlass.LIQUID) {
+                if (inactiveTickColor == Color.White) LiquidGlassControl else shadeGlassControl
+            } else inactiveTrackColor.copy(alpha = inactiveTrackColor.alpha * off.coerceAtLeast(.5f)),
     )
 }
 
@@ -66,11 +69,14 @@ fun SliderColors.glassy(glass: QsGlass, tune: QsGlassTune): SliderColors {
 @ReadOnlyComposable
 fun qsSliderStyle(): QsStyle = LocalQsTweaks.current.sliderFrom ?: LocalQsStyle.current
 
-/** Brightness slider colors for [style], or null for the stock ones. */
+/**
+ * Brightness slider colors for [style], or null for the stock ones. With [onPanel] the slider lies
+ * on the panel, which follows the theme, and not on a tile, which is always dark in the Soft look.
+ */
 @Composable
-fun qsStyleSliderColors(style: QsStyle): SliderColors? {
+fun qsStyleSliderColors(style: QsStyle, onPanel: Boolean = false): SliderColors? {
     val tone = LocalQsTweaks.current.accent?.let { Color(it) }
-    val scheme = qsStyleScheme(style, tone)
+    val scheme = qsStyleScheme(if (onPanel && style == QsStyle.SOFT) QsStyle.STOCK else style, tone)
     val vivid = scheme.primary
     val vividInk = scheme.onPrimary
     return when (style) {
