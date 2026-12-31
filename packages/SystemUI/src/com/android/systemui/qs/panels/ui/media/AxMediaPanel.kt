@@ -817,7 +817,9 @@ private fun ExpandedMediaContent(
                             Spacer(Modifier.width(actionSpacing))
 
                             CoreMediaAction(
-                                action = session?.playPauseAction,
+                                action =
+                                    if (session != null) session.playPauseAction
+                                    else viewModel.resumeAction,
                                 imageVector = playPauseIcon(session),
                                 loading = session?.state == MediaSessionState.Buffering,
                                 descriptionRes = playPauseDescription(session),

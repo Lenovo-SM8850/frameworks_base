@@ -18,6 +18,9 @@ package com.android.systemui.qs.panels.ui.compose
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -42,6 +45,7 @@ import com.android.systemui.common.ui.compose.PagerDots
 import com.android.systemui.qs.panels.shared.model.AxQsGridItem
 import com.android.systemui.qs.panels.shared.model.AxQsGridPosition
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -57,14 +61,24 @@ fun <T> AxQsGrid(
     minimumRows: Int = 0,
     animateItemBounds: Boolean = false,
     staticItemId: String? = null,
+    foldedIds: Set<String> = emptySet(),
     onItemBounds: (String, Rect) -> Unit = { _, _ -> },
     onCells: ((List<AxQsGridCell>) -> Unit)? = null,
     content: @Composable (AxQsGridItem<T>) -> Unit,
 ) {
     require(columns > 0)
     val itemSnapshot = items.toList()
-    val placements =
+    val packed =
         remember(itemSnapshot, columns, maxRows) { packItems(itemSnapshot, columns, maxRows) }
+    val placements =
+        remember(packed, columns, foldedIds) { foldAxQsPlacements(packed, columns, foldedIds) }
+    val foldedRows = axQsPlacementRows(packed) - axQsPlacementRows(placements)
+    val shownFoldedRows =
+        animateFloatAsState(
+            foldedRows.toFloat(),
+            spring(stiffness = Spring.StiffnessMediumLow),
+            label = "AxQsGridFold",
+        )
     LookaheadScope {
         val lookaheadScope = this
         Layout(
@@ -142,11 +156,13 @@ fun <T> AxQsGrid(
                     }
                 }
             )
+            val rowsHeight = rowHeightPx * rows + verticalSpacingPx * (rows - 1).coerceAtLeast(0)
+            // The height follows the rows that fold or come back, and so does what is below.
+            val foldSlack =
+                (foldedRows - shownFoldedRows.value) * (rowHeightPx + verticalSpacingPx)
             val height =
-                (rowHeightPx * rows + verticalSpacingPx * (rows - 1).coerceAtLeast(0)).coerceIn(
-                    constraints.minHeight,
-                    constraints.maxHeight,
-                )
+                (rowsHeight + foldSlack.roundToInt())
+                    .coerceIn(constraints.minHeight, constraints.maxHeight)
 
             layout(width, height) {
                 placeables.forEachIndexed { index, placeable ->
@@ -167,7 +183,42 @@ data class AxQsGridCell(val position: AxQsGridPosition, val bounds: Rect)
 fun axQsGridCellWidth(gridWidth: Dp, columns: Int, spacing: Dp): Dp =
     ((gridWidth - spacing * (columns - 1)) / columns).coerceAtLeast(0.dp)
 
-private data class AxQsPlacement<T>(val item: AxQsGridItem<T>, val column: Int, val row: Int)
+internal data class AxQsPlacement<T>(val item: AxQsGridItem<T>, val column: Int, val row: Int)
+
+private fun <T> axQsPlacementRows(placements: List<AxQsPlacement<T>>): Int =
+    placements.maxOfOrNull { it.row + it.item.span.rows } ?: 0
+
+/**
+ * Cuts the items of [foldedIds] that are as wide as the grid to one row, and moves what is below
+ * them up. Only what is drawn changes, the items keep their saved sizes and positions.
+ */
+internal fun <T> foldAxQsPlacements(
+    placements: List<AxQsPlacement<T>>,
+    columns: Int,
+    foldedIds: Set<String>,
+): List<AxQsPlacement<T>> {
+    val folded =
+        placements.filter {
+            it.item.id in foldedIds && it.item.span.columns >= columns && it.item.span.rows > 1
+        }
+    if (folded.isEmpty()) return placements
+    return placements.map { placement ->
+        val freed =
+            folded
+                .filter { it.row + it.item.span.rows <= placement.row }
+                .sumOf { it.item.span.rows - 1 }
+        val item = placement.item
+        placement.copy(
+            item =
+                if (placement in folded) {
+                    item.copy(span = AxQsSpan(item.span.columns, 1))
+                } else {
+                    item
+                },
+            row = placement.row - freed,
+        )
+    }
+}
 
 private fun <T> packItems(
     items: List<AxQsGridItem<T>>,
@@ -247,7 +298,11 @@ fun <T> axQsGridRowCount(
     items: List<AxQsGridItem<T>>,
     columns: Int,
     maxRows: Int?,
-): Int = packItems(items, columns, maxRows).maxOfOrNull { it.row + it.item.span.rows } ?: 0
+    foldedIds: Set<String> = emptySet(),
+): Int =
+    axQsPlacementRows(
+        foldAxQsPlacements(packItems(items, columns, maxRows), columns, foldedIds)
+    )
 
 /**
  * The items in the order they are seen in with [columns] columns. The positions are dropped, as they
