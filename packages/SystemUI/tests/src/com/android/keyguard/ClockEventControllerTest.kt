@@ -89,6 +89,7 @@ import org.mockito.junit.MockitoJUnit
 import org.mockito.junit.MockitoRule
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.atLeastOnce
 import org.mockito.kotlin.clearInvocations
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
@@ -227,6 +228,26 @@ class ClockEventControllerTest : SysuiTestCase() {
             verify(smallClockEvents, times(2)).onThemeChanged(any())
             verify(largeClockEvents, times(2)).onThemeChanged(any())
         }
+
+    @Test
+    fun clockInShade_onlySmallClockFollowsShade() {
+        for (isShadeDark in listOf(true, false)) {
+            clearInvocations(smallClockEvents, largeClockEvents)
+            underTest.isShadeDark = null
+            val captor = argumentCaptor<ThemeConfig>()
+            underTest.isShadeDark = isShadeDark
+            verify(smallClockEvents, atLeastOnce()).onThemeChanged(captor.capture())
+            assertEquals(isShadeDark, captor.lastValue.isDarkTheme)
+        }
+
+        clearInvocations(smallClockEvents, largeClockEvents)
+        underTest.isShadeDark = null
+        val small = argumentCaptor<ThemeConfig>()
+        val large = argumentCaptor<ThemeConfig>()
+        verify(smallClockEvents).onThemeChanged(small.capture())
+        verify(largeClockEvents).onThemeChanged(large.capture())
+        assertEquals(large.lastValue.isDarkTheme, small.lastValue.isDarkTheme)
+    }
 
     @Test
     fun fontChanged_verifyFontSizeUpdated() =

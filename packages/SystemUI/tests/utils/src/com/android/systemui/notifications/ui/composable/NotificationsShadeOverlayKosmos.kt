@@ -18,6 +18,7 @@ package com.android.systemui.notifications.ui.composable
 
 import com.android.systemui.communal.ui.viewmodel.lockscreenElements
 import com.android.systemui.jank.interactionJankMonitor
+import com.android.systemui.keyguard.domain.interactor.keyguardClockInteractor
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.notifications.intelligence.rules.ui.viewmodel.notificationRulesParentViewModelFactory
 import com.android.systemui.shade.ui.composable.fakeShadeSession
@@ -27,6 +28,7 @@ import com.android.systemui.statusbar.notification.stack.ui.view.notificationScr
 
 val Kosmos.notificationsShadeOverlay by Kosmos.Fixture {
     NotificationsShadeOverlay(
+        keyguardClockInteractor = keyguardClockInteractor,
         actionsViewModelFactory = notificationsShadeOverlayActionsViewModelFactory,
         contentViewModelFactory = notificationsShadeOverlayContentViewModelFactory,
         notificationRulesParentViewModelFactory = notificationRulesParentViewModelFactory,

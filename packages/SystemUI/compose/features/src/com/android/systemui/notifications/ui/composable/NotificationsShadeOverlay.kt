@@ -25,7 +25,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -33,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -41,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
+import com.android.compose.animation.scene.SceneTransitionLayoutState
 import com.android.compose.animation.scene.UserAction
 import com.android.compose.animation.scene.UserActionResult
 import com.android.compose.lifecycle.DisposableEffectWithLifecycle
@@ -58,6 +63,7 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.synkaeon.scene.shade.QsHeaderImageInteractor
 import com.android.systemui.synkaeon.scene.shade.QsHeaderImagePanelLayer
 import com.android.systemui.headline.shared.StatusBarHeadline
+import com.android.systemui.keyguard.domain.interactor.KeyguardClockInteractor
 import com.android.systemui.keyguard.ui.composable.elements.LockscreenElements
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.ui.compose.Media
@@ -94,6 +100,7 @@ constructor(
     private val stackScrollView: Lazy<NotificationScrollView>,
     private val jankMonitor: InteractionJankMonitor,
     private val lockscreenElements: LockscreenElements,
+    private val keyguardClockInteractor: KeyguardClockInteractor,
     private val qsHeaderImageInteractor: QsHeaderImageInteractor,
 ) : Overlay {
     override val key = Overlays.NotificationsShade
@@ -217,6 +224,7 @@ constructor(
                         .sysuiResTag("notifications_container")
             ) {
                 if (isFullWidth) {
+                    ClockColors()
                     Box(
                         Modifier.padding(
                             start = notificationStackPadding + 16.dp,
@@ -339,11 +347,43 @@ constructor(
         }
     }
 
+    /** Gives the clock of the lock screen the colors for the shade while it is in the shade. */
+    @Composable
+    private fun ContentScope.ClockColors() {
+        val isClockInShade by
+            remember(layoutState) {
+                derivedStateOf { shadeVisibility(layoutState) > CLOCK_FADE_START }
+            }
+        val isShadeDark = MaterialTheme.colorScheme.surface.luminance() < .5f
+        val clockEventController = keyguardClockInteractor.clockEventController
+        LaunchedEffect(clockEventController, isClockInShade, isShadeDark) {
+            clockEventController.isShadeDark = isShadeDark.takeIf { isClockInShade }
+        }
+        DisposableEffect(clockEventController) {
+            onDispose { clockEventController.isShadeDark = null }
+        }
+    }
+
+    private fun shadeVisibility(state: SceneTransitionLayoutState): Float {
+        val transition = state.currentTransition
+        return when {
+            transition?.toContent == key -> transition.progress
+            transition?.fromContent == key -> 1f - transition.progress
+            key in state.transitionState.currentOverlays -> 1f
+            else -> 0f
+        }
+    }
+
     private fun Modifier.doNotClipByShadeIf(
         condition: Boolean,
         shadeState: ContainerState,
     ): Modifier {
         return this.thenIf(condition) { Modifier.drawInContainer(shadeState) }
+    }
+
+    private companion object {
+        /** Where the transition to this shade starts to fade in the clock. */
+        const val CLOCK_FADE_START = .25f
     }
 }
 

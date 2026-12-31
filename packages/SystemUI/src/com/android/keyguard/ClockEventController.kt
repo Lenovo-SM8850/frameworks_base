@@ -250,6 +250,17 @@ constructor(
     private val regionSamplingEnabled = featureFlags.isEnabled(REGION_SAMPLING)
     private var largeClockDisplayId = Display.DEFAULT_DISPLAY
 
+    /**
+     * Whether the shade that the small clock is in is dark, or null while the clock is on the lock
+     * screen, where its colors follow the wallpaper.
+     */
+    var isShadeDark: Boolean? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            updateColors()
+        }
+
     val dozeAmount = MutableStateFlow(0f)
     val smallClockBounds = MutableStateFlow<VRectF>(VRectF.ZERO)
     val largeClockBounds = MutableStateFlow<VRectF>(VRectF.ZERO)
@@ -266,7 +277,10 @@ constructor(
         val isDarkTheme = isDarkTheme()
         if (regionSamplingEnabled) {
             clock?.smallClock?.run {
-                val isDark = smallRegionSampler?.currentRegionDarkness()?.isDark ?: isDarkTheme
+                val isDark =
+                    isShadeDark
+                        ?: smallRegionSampler?.currentRegionDarkness()?.isDark
+                        ?: isDarkTheme
                 updateTheme { it.copy(isDarkTheme = isDark) }
             }
             clock?.largeClock?.run {
@@ -278,7 +292,7 @@ constructor(
 
         clock?.run {
             logger.i({ "updateColors(isThemeDark = $bool1)" }) { bool1 = isDarkTheme }
-            smallClock.updateTheme { it.copy(isDarkTheme = isDarkTheme) }
+            smallClock.updateTheme { it.copy(isDarkTheme = isShadeDark ?: isDarkTheme) }
             largeClock.updateTheme { it.copy(isDarkTheme = isDarkTheme) }
         }
     }
