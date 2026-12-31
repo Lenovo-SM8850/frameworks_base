@@ -18,7 +18,6 @@
 
 package com.android.systemui.qs.panels.ui.edit
 
-import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.border
@@ -70,7 +69,6 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -103,6 +101,7 @@ import com.android.systemui.qs.panels.ui.compose.axQsResizeHandle
 import com.android.systemui.qs.panels.ui.compose.axQsSliderTrackHeight
 import com.android.systemui.qs.panels.ui.compose.canFitAxQsGridItems
 import com.android.systemui.qs.panels.ui.compose.fitAxQsGridItems
+import com.android.systemui.qs.panels.ui.compose.isLandscapeQsPanel
 import com.android.systemui.qs.panels.ui.compose.selection.TileState
 import com.android.systemui.qs.panels.ui.compose.useAxQsCircleCells
 import com.android.systemui.qs.panels.ui.viewmodel.AxQsViewModel
@@ -146,7 +145,7 @@ fun AxQsEditUi(
     val allTiles by editModeViewModel.tiles.collectAsStateWithLifecycle(initialValue = null)
     val scrollState = rememberScrollState()
     var viewportBounds by remember { mutableStateOf(Rect.Zero) }
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val landscape = isLandscapeQsPanel()
     var resetEpoch by remember { mutableStateOf(0) }
     var showResetDialog by remember { mutableStateOf(false) }
 
@@ -246,7 +245,7 @@ private fun AxEditableGrid(
     modifier: Modifier = Modifier,
 ) {
     val currentTiles = allTiles.filter(EditTileViewModel::isCurrent)
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val landscape = isLandscapeQsPanel()
     val controlGridLayout = AxQsGridLayout.from(layout, AxQsGridSection.CONTROLS)
     val tileGridLayout = AxQsGridLayout.from(layout, AxQsGridSection.TILES)
     val controlColumns = axQsViewModel.columns(controlGridLayout)

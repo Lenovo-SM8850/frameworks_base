@@ -238,6 +238,10 @@ constructor(
     val horizontalAlignment: Alignment.Horizontal
         get() = shadeModeInteractor.notificationStackHorizontalAlignment
 
+    /** Whether notifications and Quick Settings have separate shades. */
+    val isDualShade: Boolean
+        get() = shadeModeInteractor.shadeMode is ShadeMode.Dual
+
     /**
      * Whether the current gesture is expanding a Notification. If true, the NSSL has already
      * consumed the swipe amount to increase the Notification's size.

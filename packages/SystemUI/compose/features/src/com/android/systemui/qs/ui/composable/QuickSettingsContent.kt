@@ -253,6 +253,7 @@ fun ContentScope.QuickSettingsContent(
                 modifier
                     .element(Elements.QuickSettingsContent)
                     .padding(horizontal = dimensionResource(id = R.dimen.qs_horizontal_margin))
+                    .singleShadeQsWidth()
                     .sysuiResTag("quick_settings_panel"),
         )
     }
