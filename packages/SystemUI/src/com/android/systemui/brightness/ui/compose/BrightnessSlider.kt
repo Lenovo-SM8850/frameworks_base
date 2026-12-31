@@ -630,7 +630,7 @@ fun BrightnessSliderContent(
     val iconSize = dimensions.iconSize
     val inactiveIconColor = colors.inactiveTickColor
     val trackIcon: DrawScope.(Offset, Color, Float) -> Unit =
-        remember(resolvedPainterProvider) {
+        remember(resolvedPainterProvider, iconSize) {
             { offset, color, alpha ->
                 val painter = resolvedPainterProvider()
                 val rtl = layoutDirection == LayoutDirection.Rtl
