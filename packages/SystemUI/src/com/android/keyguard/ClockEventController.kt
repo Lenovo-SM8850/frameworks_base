@@ -258,6 +258,8 @@ constructor(
         set(value) {
             if (field == value) return
             field = value
+            // Without a lock screen no transition ends the AOD look, so it would stay in the shade.
+            if (value != null) handleDoze(0f)
             updateColors()
         }
 
