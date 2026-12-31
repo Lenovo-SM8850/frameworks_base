@@ -50,7 +50,7 @@ private const val TURNING_DISC = 5.7f
 private const val TURNING_RAY_START = 8.1f
 private const val TURNING_RAY_END = 9.9f
 
-/** The radius of the disc that the letter of automatic brightness is laid out in. */
+/** The radius of the disc of a sun that doesn't turn with the letter of automatic brightness. */
 private const val AUTO_DISC_UNITS = 6.5f
 
 /** The part of its range a slider is at. */
@@ -59,8 +59,19 @@ internal fun sliderGlyphLevel(value: Float, range: ClosedFloatingPointRange<Floa
     return if (span > 0f) ((value - range.start) / span).coerceIn(0f, 1f) else 0f
 }
 
-/** How far the rays of a sun that doesn't turn reach from its center, in units of the glyph. */
-internal fun brightnessGlyphRayEnd(level: Float): Float = 7.5f + 2.5f * level.coerceIn(0f, 1f)
+/**
+ * The radius of the disc of a sun that doesn't turn in units of the glyph, [auto] being how far
+ * automatic brightness is on.
+ */
+internal fun brightnessGlyphDisc(level: Float, auto: Float): Float =
+    lerp(3.5f + level.coerceIn(0f, 1f), AUTO_DISC_UNITS, auto)
+
+/** Where its rays start, further out around the larger disc of automatic brightness. */
+internal fun brightnessGlyphRayStart(auto: Float): Float = 7f + 1.25f * auto
+
+/** How far its rays reach from the center. */
+internal fun brightnessGlyphRayEnd(level: Float, auto: Float = 0f): Float =
+    7.5f + 2.5f * level.coerceIn(0f, 1f) + auto
 
 /** How far a sun that turns is at a level: once around over the range, the other way if [isRtl]. */
 internal fun brightnessGlyphRotation(level: Float, isRtl: Boolean = false): Float {
@@ -140,9 +151,9 @@ internal fun AxBrightnessGlyph(
         val automatic = auto().coerceIn(0f, 1f)
         val color = autoColor?.let { lerp(contentColor, it, automatic) } ?: contentColor
         val turns = icons.isSunTurning
-        val disc = if (turns) TURNING_DISC else 3.5f + fraction
-        val rayStart = if (turns) TURNING_RAY_START else 7f
-        val rayEnd = if (turns) TURNING_RAY_END else brightnessGlyphRayEnd(fraction)
+        val disc = if (turns) TURNING_DISC else brightnessGlyphDisc(fraction, automatic)
+        val rayStart = if (turns) TURNING_RAY_START else brightnessGlyphRayStart(automatic)
+        val rayEnd = if (turns) TURNING_RAY_END else brightnessGlyphRayEnd(fraction, automatic)
         val rotation = if (turns) brightnessGlyphRotation(fraction, isRtl) else 0f
         inGlyphUnits {
             drawCircle(color, disc, GlyphCenter)

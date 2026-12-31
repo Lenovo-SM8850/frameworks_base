@@ -22,7 +22,6 @@ enum class ModularSliderIcons {
     },
     /** The sun turns. A speaker has three waves, or a slash while muted. */
     COLOROS {
-        override val autoIcon: Int? = null
         override val isSunTurning = true
         override val isMuteSlash = true
         override val showsOutput = true
@@ -86,9 +85,6 @@ enum class ModularSliderIcons {
             if (muted) spring(dampingRatio = .58f, stiffness = 300f)
             else tween(durationMillis = 100, easing = LinearEasing)
     };
-
-    /** The icon while automatic brightness is on, null for an A in the sun. */
-    @get:DrawableRes internal open val autoIcon: Int? = R.drawable.ic_qs_brightness_auto_on
 
     /** Whether the sun turns with the level instead of growing its rays. */
     internal open val isSunTurning: Boolean = false

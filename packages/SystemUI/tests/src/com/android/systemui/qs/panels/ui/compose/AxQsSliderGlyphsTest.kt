@@ -30,6 +30,18 @@ class AxQsSliderGlyphsTest : SysuiTestCase() {
     }
 
     @Test
+    fun automaticBrightness_growsTheDiscAndMovesTheRays() {
+        assertThat(brightnessGlyphDisc(0f, 0f)).isEqualTo(3.5f)
+        assertThat(brightnessGlyphDisc(1f, 0f)).isEqualTo(4.5f)
+        assertThat(brightnessGlyphDisc(0f, 1f)).isEqualTo(6.5f)
+        assertThat(brightnessGlyphDisc(1f, 1f)).isEqualTo(6.5f)
+        assertThat(brightnessGlyphRayStart(0f)).isEqualTo(7f)
+        assertThat(brightnessGlyphRayStart(1f)).isEqualTo(8.25f)
+        assertThat(brightnessGlyphRayEnd(0f, 1f)).isEqualTo(8.5f)
+        assertThat(brightnessGlyphRayEnd(1f, 1f)).isEqualTo(11f)
+    }
+
+    @Test
     fun brightnessSun_turnsOnceOverTheRange() {
         assertThat(brightnessGlyphRotation(0f)).isEqualTo(0f)
         assertThat(brightnessGlyphRotation(0.5f)).isEqualTo(180f)
