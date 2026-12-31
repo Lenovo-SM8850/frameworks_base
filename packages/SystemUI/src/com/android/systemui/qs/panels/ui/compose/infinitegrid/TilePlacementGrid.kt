@@ -8,6 +8,7 @@ package com.android.systemui.qs.panels.ui.compose.infinitegrid
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.CollectionInfo
@@ -20,13 +21,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.compose.modifiers.thenIf
 import com.android.systemui.qs.panels.shared.model.TilePlacement
+import com.android.systemui.qs.panels.ui.compose.LocalQsPaneRowGap
+import com.android.systemui.qs.panels.ui.compose.QsPaneRow
 import com.android.systemui.qs.panels.ui.compose.animatePlacement
+import com.android.systemui.qs.panels.ui.compose.qsRowGroups
 import kotlin.math.roundToInt
 
 /**
  * A grid whose tiles can span rows as well as columns. One row tiles set the height of their row
  * and sit in the middle of it, and a taller tile only stretches the rows it spans when it doesn't
- * fit in them.
+ * fit in them. Between two panes the grid is cut where no tile spans the rows above and below.
  *
  * @param raised whether a tile is drawn over the others, like the one that is dragged in the editor
  * @param animate whether the tiles glide to a new place
@@ -45,6 +49,37 @@ internal fun TilePlacementGrid(
     emptyRowHeight: Dp = 0.dp,
     content: @Composable (index: Int) -> Unit,
 ) {
+    val paneGap = LocalQsPaneRowGap.current
+    if (paneGap != null) {
+        val groups =
+            remember(placements) {
+                qsRowGroups(placements.map { it.row until it.row + it.rows }).map { rows ->
+                    rows.first to placements.indices.filter { placements[it].row in rows }
+                }
+            }
+        groups.forEachIndexed { group, (firstRow, tiles) ->
+            key(keys(tiles.first())) {
+                QsPaneRow(gap = if (group == 0) paneGap else rowSpacing) {
+                    // Only a grid right inside of the panes is cut, so this one stays whole.
+                    TilePlacementGrid(
+                        placements =
+                            tiles.map { placements[it].copy(row = placements[it].row - firstRow) },
+                        columns = columns,
+                        columnSpacing = columnSpacing,
+                        rowSpacing = rowSpacing,
+                        keys = { keys(tiles[it]) },
+                        modifier = modifier,
+                        raised = { raised(tiles[it]) },
+                        animate = animate,
+                        emptyRowHeight = emptyRowHeight,
+                    ) {
+                        content(tiles[it])
+                    }
+                }
+            }
+        }
+        return
+    }
     Layout(
         content = {
             placements.indices.forEach { index ->

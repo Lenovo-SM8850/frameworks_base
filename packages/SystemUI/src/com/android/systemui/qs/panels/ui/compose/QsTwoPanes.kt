@@ -1,0 +1,271 @@
+/*
+ * SPDX-FileCopyrightText: Synkaeon
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package com.android.systemui.qs.panels.ui.compose
+
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.ParentDataModifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.dp
+import com.android.systemui.grid.ui.compose.VerticalSpannedGrid
+import com.android.systemui.res.R
+
+/** The panel that takes the whole width of a phone in landscape. */
+@Stable
+class QsPanes {
+    /** The height that its rows can have without scrolling, in pixels. */
+    internal var height by mutableIntStateOf(0)
+}
+
+/** Set in the panel that takes the whole width of a phone in landscape, null in any other. */
+val LocalQsPanes = staticCompositionLocalOf<QsPanes?> { null }
+
+/** Set right inside of [QsTwoPanes] for a grid of tiles: the gap above its first row. */
+val LocalQsPaneRowGap = staticCompositionLocalOf<Dp?> { null }
+
+/** The width that the panel has in portrait, or would have on one side of the screen. */
+val QsPortraitPanelWidth: Dp
+    @Composable
+    @ReadOnlyComposable
+    get() =
+        minOf(
+            LocalConfiguration.current.smallestScreenWidthDp.dp,
+            dimensionResource(R.dimen.overlay_panel_width),
+        )
+
+/**
+ * Goes around what scrolls in the panel, for [QsTwoPanes] in it to know how much is visible.
+ *
+ * @param padding the height that is taken by something else in what scrolls
+ */
+@Composable
+fun Modifier.qsPanesViewport(padding: Dp): Modifier {
+    val panes = LocalQsPanes.current ?: return this
+    return layout { measurable, constraints ->
+        // Not the height while the panel opens, which would move rows from one pane to the other.
+        if (isLookingAhead) {
+            panes.height = (constraints.maxHeight - padding.roundToPx()).coerceAtLeast(0)
+        }
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+}
+
+/**
+ * Shows the rows of the panel in two panes next to each other, as if the column that they are in
+ * portrait was cut in two. The first pane is filled as far as it is visible and the second one goes
+ * on from there. What is too high for both is halved, so that scrolling shows the end of both.
+ *
+ * @param paneWidth the width of a pane, which can be less when there is no room for it twice
+ * @param content the rows from top to bottom, each one a [QsPaneRow]
+ */
+@Composable
+fun QsTwoPanes(paneWidth: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val panes = LocalQsPanes.current
+    Layout(
+        content = content,
+        modifier = modifier.semantics { isTraversalGroup = true },
+    ) { measurables, constraints ->
+        val spacing = QsPaneSpacing.roundToPx()
+        val width =
+            paneWidth
+                .roundToPx()
+                .coerceAtMost((constraints.maxWidth - spacing) / 2)
+                .coerceAtLeast(0)
+        val rows = measurables.map { it.parentData as? QsPaneRowData }
+        val placeables =
+            measurables.mapIndexed { index, measurable ->
+                val minWidth = if (rows[index] == null) 0 else width
+                measurable.measure(Constraints(minWidth = minWidth, maxWidth = width))
+            }
+        val heights = placeables.map { it.height }
+        val gaps = rows.map { it?.gap?.roundToPx() ?: 0 }
+        val cut = qsPaneCut(heights, gaps, panes?.height ?: 0)
+        rows.forEachIndexed { index, row -> row?.isInEndPane?.value = index >= cut }
+
+        val used = width * 2 + spacing
+        val fullWidth = constraints.constrainWidth(used)
+        val start = (fullWidth - used) / 2
+        val height =
+            maxOf(
+                qsPaneHeight(heights, gaps, 0 until cut),
+                qsPaneHeight(heights, gaps, cut until heights.size),
+            )
+        layout(fullWidth, height) {
+            placeables.forEachIndexed { index, placeable ->
+                val isInEndPane = index >= cut
+                val above = (if (isInEndPane) cut else 0)..index
+                placeable.placeRelative(
+                    x = if (isInEndPane) start + width + spacing else start,
+                    y = qsPaneHeight(heights, gaps, above) - heights[index],
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Content that stays in one piece in [QsTwoPanes].
+ *
+ * @param gap the space above it, unless it is the first one in its pane
+ */
+@Composable
+fun QsPaneRow(gap: Dp, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val isInEndPane = remember { mutableStateOf(false) }
+    Column(
+        modifier.then(QsPaneRowData(gap, isInEndPane)).semantics {
+            // One pane is read after the other, instead of the rows across both.
+            isTraversalGroup = true
+            traversalIndex = if (isInEndPane.value) 1f else 0f
+        }
+    ) {
+        CompositionLocalProvider(LocalQsPaneRowGap provides null) { content() }
+    }
+}
+
+/** A [VerticalSpannedGrid] that is cut between its rows when it is in [QsTwoPanes]. */
+@Composable
+internal fun QsTileRows(
+    columns: Int,
+    columnSpacing: Dp,
+    rowSpacing: Dp,
+    spans: List<Int>,
+    keys: (spanIndex: Int) -> Any,
+    modifier: Modifier = Modifier,
+    composables:
+        @Composable
+        BoxScope.(spanIndex: Int, column: Int, isFirstInRow: Boolean, isLastInRow: Boolean) -> Unit,
+) {
+    val gap = LocalQsPaneRowGap.current
+    if (gap == null) {
+        VerticalSpannedGrid(
+            columns = columns,
+            columnSpacing = columnSpacing,
+            rowSpacing = rowSpacing,
+            spans = spans,
+            modifier = modifier,
+            keys = keys,
+            composables = composables,
+        )
+        return
+    }
+    val rows = remember(columns, spans) { qsTileRows(spans, columns) }
+    rows.forEachIndexed { row, tiles ->
+        key(keys(tiles.first)) {
+            QsPaneRow(gap = if (row == 0) gap else rowSpacing) {
+                VerticalSpannedGrid(
+                    columns = columns,
+                    columnSpacing = columnSpacing,
+                    rowSpacing = rowSpacing,
+                    spans = spans.slice(tiles),
+                    modifier = modifier,
+                    keys = { keys(tiles.first + it) },
+                ) { spanIndex, column, isFirstInRow, isLastInRow ->
+                    composables(tiles.first + spanIndex, column, isFirstInRow, isLastInRow)
+                }
+            }
+        }
+    }
+}
+
+/** The indices of the tiles in each row, which a tile that doesn't fit in one starts anew. */
+private fun qsTileRows(spans: List<Int>, columns: Int): List<IntRange> {
+    val rows = mutableListOf<IntRange>()
+    var first = 0
+    var taken = 0
+    spans.forEachIndexed { index, span ->
+        if (taken + span > columns) {
+            rows += first until index
+            first = index
+            taken = 0
+        }
+        taken += span
+    }
+    if (first < spans.size) rows += first until spans.size
+    return rows
+}
+
+private data class QsPaneRowData(val gap: Dp, val isInEndPane: MutableState<Boolean>) :
+    ParentDataModifier {
+    override fun Density.modifyParentData(parentData: Any?): Any = this@QsPaneRowData
+}
+
+/** The height of [rows] in a pane. What is empty has no gap either. */
+private fun qsPaneHeight(heights: List<Int>, gaps: List<Int>, rows: IntRange): Int {
+    var height = 0
+    rows.forEach { row ->
+        if (heights[row] > 0) height += heights[row] + if (height > 0) gaps[row] else 0
+    }
+    return height
+}
+
+/** The first row of the second pane when [available] is the height that is visible. */
+private fun qsPaneCut(heights: List<Int>, gaps: List<Int>, available: Int): Int {
+    val cuts = heights.size downTo 1
+    if (cuts.isEmpty()) return 0
+    val filled = cuts.firstOrNull { qsPaneHeight(heights, gaps, 0 until it) <= available } ?: 1
+    if (qsPaneHeight(heights, gaps, filled until heights.size) <= available) return filled
+    return cuts.minBy {
+        maxOf(
+            qsPaneHeight(heights, gaps, 0 until it),
+            qsPaneHeight(heights, gaps, it until heights.size),
+        )
+    }
+}
+
+/** Whether no pane is higher than [available] when rows of [heights] are cut in two panes. */
+internal fun qsPanesFit(heights: List<Int>, gaps: List<Int>, available: Int): Boolean {
+    val cut = qsPaneCut(heights, gaps, available)
+    return qsPaneHeight(heights, gaps, 0 until cut) <= available &&
+        qsPaneHeight(heights, gaps, cut until heights.size) <= available
+}
+
+/**
+ * The smallest groups of rows of a grid that no item reaches out of, from the rows of each item in
+ * [items]. Rows without an item belong to the group below them.
+ */
+internal fun qsRowGroups(items: List<IntRange>): List<IntRange> {
+    val groups = mutableListOf<IntRange>()
+    var start = 0
+    var end = -1
+    items
+        .sortedBy { it.first }
+        .forEach { rows ->
+            if (end >= start && rows.first > end) {
+                groups += start..end
+                start = end + 1
+            }
+            end = maxOf(end, rows.last)
+        }
+    if (end >= start) groups += start..end
+    return groups
+}
+
+val QsPaneSpacing = 20.dp

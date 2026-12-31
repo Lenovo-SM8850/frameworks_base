@@ -18,6 +18,7 @@ package com.android.systemui.shade.domain.interactor
 
 import android.platform.test.annotations.DisableFlags
 import android.platform.test.annotations.EnableFlags
+import android.provider.Settings
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.systemui.Flags.FLAG_DUAL_SHADE
@@ -29,6 +30,7 @@ import com.android.systemui.kosmos.runTest
 import com.android.systemui.kosmos.useUnconfinedTestDispatcher
 import com.android.systemui.res.R
 import com.android.systemui.shade.shared.model.ShadeMode
+import com.android.systemui.shared.settings.data.repository.secureSettingsRepository
 import com.android.systemui.testKosmos
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
@@ -139,6 +141,114 @@ class ShadeModeInteractorImplTest : SysuiTestCase() {
         enableDualShade(wideLayout = false)
 
         assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Dual)
+    }
+
+    @Test
+    @EnableFlags(FLAG_DUAL_SHADE)
+    fun usesBothHalves_settingOn_isDualOverBothHalves() = kosmos.runTest {
+        overrideResource(R.bool.config_replaceDualShadeWithSplitShade, true)
+        enableDualShade(wideLayout = true)
+        setUsesBothHalves(true)
+
+        // The setting is on by default.
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Dual)
+        assertThat(underTest.isFullWidthShade).isFalse()
+        assertThat(underTest.isQuickSettingsOverBothHalves).isTrue()
+    }
+
+    @Test
+    @EnableFlags(FLAG_DUAL_SHADE)
+    fun usesBothHalves_settingTurnedOffAndOn_isDualInItsHalfAndOverBothAgain() = kosmos.runTest {
+        overrideResource(R.bool.config_replaceDualShadeWithSplitShade, true)
+        enableDualShade(wideLayout = true)
+        setUsesBothHalves(true)
+
+        setFullWidthLandscapeSetting(false)
+
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Dual)
+        assertThat(underTest.isFullWidthShade).isFalse()
+        assertThat(underTest.isQuickSettingsOverBothHalves).isFalse()
+
+        setFullWidthLandscapeSetting(true)
+
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Dual)
+        assertThat(underTest.isQuickSettingsOverBothHalves).isTrue()
+    }
+
+    @Test
+    @EnableFlags(FLAG_DUAL_SHADE)
+    fun usesBothHalves_dualShadeOff_isSplitWithEitherSetting() = kosmos.runTest {
+        enableSplitShade()
+        setUsesBothHalves(true)
+
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Split)
+        assertThat(underTest.isQuickSettingsOverBothHalves).isFalse()
+
+        setFullWidthLandscapeSetting(false)
+
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Split)
+        assertThat(underTest.isQuickSettingsOverBothHalves).isFalse()
+    }
+
+    @Test
+    @EnableFlags(FLAG_DUAL_SHADE)
+    fun narrowLandscape_isSplitWithEitherSetting() = kosmos.runTest {
+        // A phone in landscape has the split layout from any width on, but not the wide one.
+        overrideResource(R.bool.config_replaceDualShadeWithSplitShade, true)
+        enableDualShade(wideLayout = false)
+        overrideResource(R.bool.config_use_split_notification_shade, true)
+        setUsesBothHalves(false)
+
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Split)
+        assertThat(underTest.isQuickSettingsOverBothHalves).isFalse()
+
+        setFullWidthLandscapeSetting(false)
+
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Split)
+        assertThat(underTest.isQuickSettingsOverBothHalves).isFalse()
+    }
+
+    @Test
+    @EnableFlags(FLAG_DUAL_SHADE)
+    fun portrait_isFullWidthDualWithEitherSetting() = kosmos.runTest {
+        enableDualShade(wideLayout = false)
+
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Dual)
+        assertThat(underTest.isFullWidthShade).isTrue()
+        assertThat(underTest.isQuickSettingsOverBothHalves).isFalse()
+
+        setFullWidthLandscapeSetting(false)
+
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Dual)
+        assertThat(underTest.isFullWidthShade).isTrue()
+        assertThat(underTest.isQuickSettingsOverBothHalves).isFalse()
+    }
+
+    @Test
+    @EnableFlags(FLAG_DUAL_SHADE)
+    fun largeScreen_isDualInItsHalfWithEitherSetting() = kosmos.runTest {
+        overrideResource(R.bool.config_replaceDualShadeWithSplitShade, false)
+        enableDualShade(wideLayout = true)
+
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Dual)
+        assertThat(underTest.isQuickSettingsOverBothHalves).isFalse()
+
+        setFullWidthLandscapeSetting(false)
+
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Dual)
+        assertThat(underTest.isQuickSettingsOverBothHalves).isFalse()
+    }
+
+    private fun Kosmos.setUsesBothHalves(usesBothHalves: Boolean) {
+        overrideResource(R.bool.config_shadeUsesBothHalves, usesBothHalves)
+        fakeConfigurationRepository.onConfigurationChange()
+    }
+
+    private suspend fun Kosmos.setFullWidthLandscapeSetting(isEnabled: Boolean) {
+        secureSettingsRepository.setBoolean(
+            Settings.Secure.DUAL_SHADE_FULL_WIDTH_LANDSCAPE,
+            isEnabled,
+        )
     }
 
     @Test

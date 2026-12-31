@@ -119,6 +119,10 @@ constructor(
     val isDualShade: Boolean
         get() = shadeModeInteractor.isDualShade
 
+    /** @see ShadeModeInteractor.isQuickSettingsOverBothHalves */
+    val isOverBothHalves: Boolean
+        get() = shadeModeInteractor.isQuickSettingsOverBothHalves
+
     /**
      * Whether the shade container transparency effect should be enabled (`true`), or whether to
      * render a fully-opaque shade container (`false`).

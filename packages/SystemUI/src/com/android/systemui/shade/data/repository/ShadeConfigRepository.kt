@@ -105,9 +105,24 @@ constructor(
 
     /**
      * Whether Split Shade replaces Dual Shade while [legacyUseSplitShade] is `true`, even if Dual
-     * Shade is enabled.
+     * Shade is enabled. Not where [usesBothHalves] is `true`.
      */
     var replaceDualShadeWithSplitShade: Boolean by mutableStateOf(false)
+        private set
+
+    /**
+     * Whether there is room for Quick Settings of Dual Shade over both halves of a screen that is
+     * not large. Split Shade doesn't replace Dual Shade there, also if the user keeps Quick Settings
+     * in one half.
+     *
+     * @see R.bool.config_shadeUsesBothHalves
+     */
+    var usesBothHalves: Boolean by
+        mutableStateOf(resources.getBoolean(R.bool.config_shadeUsesBothHalves))
+        private set
+
+    /** Whether the user lets Quick Settings of Dual Shade have both halves instead of one. */
+    var isFullWidthLandscapeSettingEnabled: Boolean by mutableStateOf(true)
         private set
 
     private fun updateFromResources() {
@@ -121,6 +136,8 @@ constructor(
 
         replaceDualShadeWithSplitShade =
             resources.getBoolean(R.bool.config_replaceDualShadeWithSplitShade)
+
+        usesBothHalves = resources.getBoolean(R.bool.config_shadeUsesBothHalves)
 
         legacyUseSplitShade =
             resources.getBoolean(R.bool.config_use_split_notification_shade) ||
@@ -138,6 +155,18 @@ constructor(
             }
 
             if (SceneContainerFlag.isEnabled) {
+                launch {
+                    secureSettingsRepository
+                        .boolSetting(
+                            Settings.Secure.DUAL_SHADE_FULL_WIDTH_LANDSCAPE,
+                            defaultValue = true,
+                        )
+                        .flowOn(backgroundDispatcher)
+                        .collect { settingValue ->
+                            isFullWidthLandscapeSettingEnabled = settingValue
+                        }
+                }
+
                 launch {
                     snapshotFlowBuilder
                         .snapshotFlow { isDualShadeEnabledByDefault }

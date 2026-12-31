@@ -62,6 +62,13 @@ interface ShadeModeInteractor {
     val isFullWidthShadeFlow: Flow<Boolean>
 
     /**
+     * Whether quick settings use the whole width of the screen although [isFullWidthShade] is
+     * `false`. Only in Dual Shade on a phone in landscape.
+     */
+    val isQuickSettingsOverBothHalves: Boolean
+        get() = false
+
+    /**
      * The horizontal alignment of the notification stack on the screen. This determines the
      * position of the notifications shade, lockscreen content columns, HUNs, etc.
      */
@@ -117,7 +124,8 @@ constructor(
 
             if (
                 shadeConfigRepository.legacyUseSplitShade &&
-                    shadeConfigRepository.replaceDualShadeWithSplitShade
+                    shadeConfigRepository.replaceDualShadeWithSplitShade &&
+                    !shadeConfigRepository.usesBothHalves
             ) {
                 return false
             }
@@ -144,6 +152,13 @@ constructor(
     override val isFullWidthShadeFlow: Flow<Boolean> = snapshotFlowBuilder.snapshotFlow {
         isFullWidthShade
     }
+
+    override val isQuickSettingsOverBothHalves: Boolean
+        get() =
+            isDualShadeEnabled &&
+                !isFullWidthShade &&
+                shadeConfigRepository.usesBothHalves &&
+                shadeConfigRepository.isFullWidthLandscapeSettingEnabled
 
     override val shadeMode: ShadeMode
         get() {

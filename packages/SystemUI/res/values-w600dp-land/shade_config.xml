@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: Synkaeon
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Dual Shade stays here, so each panel opens from the same side as in portrait. -->
+    <bool name="config_dualShadeSidesSwapped">false</bool>
+    <bool name="config_shadeUsesBothHalves">true</bool>
+</resources>

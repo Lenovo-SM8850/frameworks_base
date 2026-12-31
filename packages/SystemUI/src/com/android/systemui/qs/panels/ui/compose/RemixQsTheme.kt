@@ -56,11 +56,15 @@ fun RemixQsTheme(interactor: RemixQsInteractor, content: @Composable () -> Unit)
     )
 }
 
-/** Whether tiles stay where they were put. In landscape the panel has other columns, so not there. */
+/**
+ * Whether tiles stay where they were put. In landscape the panel has other columns, so not there,
+ * unless it is the portrait one in two panes.
+ */
 @Composable
 fun remixFreePlacement(): Boolean =
     LocalQsTweaks.current.freePlacement &&
-        LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE
+        (LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE ||
+            LocalQsPanes.current != null)
 
 /** Whether the brightness bar shows and where. */
 data class RemixSliderPlace(val isVisible: Boolean, val isAtBottom: Boolean)
