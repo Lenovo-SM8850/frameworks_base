@@ -45,6 +45,8 @@ import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -2503,6 +2505,23 @@ public class GradientDrawable extends Drawable {
         mGradientState = state;
 
         updateLocalState();
+    }
+
+    /**
+     * The alpha that a tint or color filter fills a shape with that has no color of its own.
+     */
+    @Hide
+    public int getFilterFillAlpha() {
+        final ColorFilter filter = mColorFilter != null ? mColorFilter : mBlendModeColorFilter;
+        if (filter == null) return 0;
+        if (filter instanceof BlendModeColorFilter) {
+            final BlendModeColorFilter tint = (BlendModeColorFilter) filter;
+            if (tint.getMode() == BlendMode.SRC_IN) return Color.alpha(tint.getColor());
+        } else if (filter instanceof PorterDuffColorFilter) {
+            final PorterDuffColorFilter tint = (PorterDuffColorFilter) filter;
+            if (tint.getMode() == PorterDuff.Mode.SRC_IN) return Color.alpha(tint.getColor());
+        }
+        return 255;
     }
 
     private void updateLocalState() {

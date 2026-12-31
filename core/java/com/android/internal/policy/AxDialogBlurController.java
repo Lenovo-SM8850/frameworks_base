@@ -301,7 +301,7 @@ public final class AxDialogBlurController {
                 renderer.mGeneration = mGeneration;
                 return;
             }
-            if (background.getOpacity() != PixelFormat.TRANSPARENT) {
+            if (background.getOpacity() != PixelFormat.TRANSPARENT && !isClear(background)) {
                 if (surfaceDrawable(background) != null) {
                     renderer = new BackgroundRenderer(view, background);
                     mBackgrounds.put(view, renderer);
@@ -335,20 +335,54 @@ public final class AxDialogBlurController {
             for (int i = 0; i < layers.getNumberOfLayers(); i++) {
                 if (layers.getDrawable(i) instanceof BackgroundBlurDrawable) return null;
             }
+            // The surface may lie on a larger layer that only makes room around it, or on shadows.
+            Drawable surface = null;
+            int surfaceAlpha = 0;
             for (int i = 0; i < layers.getNumberOfLayers(); i++) {
-                final Drawable surface = surfaceDrawable(layers.getDrawable(i));
-                if (surface != null && surface.getOpacity() != PixelFormat.TRANSPARENT) {
-                    return surface;
+                final Drawable layer = surfaceDrawable(layers.getDrawable(i));
+                final int alpha = layer != null ? fillAlpha(layer) : 0;
+                if (alpha > surfaceAlpha) {
+                    surface = layer;
+                    surfaceAlpha = alpha;
                 }
             }
-            return null;
+            return surface;
         }
         if (drawable instanceof ColorDrawable) return drawable;
         if (drawable instanceof GradientDrawable) {
             final GradientDrawable gradient = (GradientDrawable) drawable;
-            return gradient.getShape() == GradientDrawable.RECTANGLE ? gradient : null;
+            return gradient.getShape() == GradientDrawable.RECTANGLE && fillAlpha(gradient) > 0
+                    ? gradient : null;
         }
         return null;
+    }
+
+    /** Whether this is a shape with a clear fill, which only makes room for what lies on it. */
+    private static boolean isClear(Drawable drawable) {
+        if (drawable == null) return true;
+        if (drawable.getCurrent() != drawable) return isClear(drawable.getCurrent());
+        if (drawable instanceof DrawableWrapper) {
+            return isClear(((DrawableWrapper) drawable).getDrawable());
+        }
+        return drawable instanceof GradientDrawable && fillAlpha(drawable) == 0;
+    }
+
+    /** The alpha a color or gradient drawable is filled with, without the drawable's own alpha. */
+    private static int fillAlpha(Drawable drawable) {
+        if (drawable instanceof ColorDrawable) {
+            return Color.alpha(((ColorDrawable) drawable).getColor());
+        }
+        final GradientDrawable gradient = (GradientDrawable) drawable;
+        final ColorStateList color = gradient.getColor();
+        if (color != null) {
+            return Color.alpha(color.getColorForState(gradient.getState(), 0));
+        }
+        final int[] colors = gradient.getColors();
+        // Without a color of its own a shape is clear, unless its tint fills it.
+        if (colors == null) return gradient.getFilterFillAlpha();
+        int alpha = 0;
+        for (int stop : colors) alpha = Math.max(alpha, Color.alpha(stop));
+        return alpha;
     }
 
     private static boolean isLight(Drawable surface) {
