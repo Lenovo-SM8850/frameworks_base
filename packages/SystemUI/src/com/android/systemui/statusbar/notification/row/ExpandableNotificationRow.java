@@ -2993,6 +2993,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
                 shelfIcon.setScrollX(0);
             }
         }
+        setSwipeNoHorizontalClip(false);
 
         if (mMenuRow != null) {
             mMenuRow.resetMenu();
