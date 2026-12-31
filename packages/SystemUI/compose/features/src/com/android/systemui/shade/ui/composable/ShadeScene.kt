@@ -1066,6 +1066,7 @@ private fun ContentScope.SplitShade(
                                                 ModularQsGrid(
                                                     panel = modularPanel,
                                                     containerViewModel = qsContainerViewModel,
+                                                    smallCells = true,
                                                 )
                                             } else {
                                                 QuickSettingsContent(

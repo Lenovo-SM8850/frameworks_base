@@ -73,6 +73,7 @@ import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.Au
  *
  * @param compact whether these are the rows above the notifications of the combined shade
  * @param inset the space that the host already leaves at each side
+ * @param smallCells whether to limit the size of the cells, for a host with little height
  */
 @Composable
 internal fun ContentScope.AxQsMixedGrid(
@@ -89,6 +90,7 @@ internal fun ContentScope.AxQsMixedGrid(
     listening: () -> Boolean,
     inset: Dp,
     modifier: Modifier = Modifier,
+    smallCells: Boolean = false,
 ) {
     val values = LinkedHashMap<String, AxQsGridValue>()
     tiles.forEach { tile -> values[tile.spec.spec] = AxQsGridValue.Tile(tile) }
@@ -215,7 +217,15 @@ internal fun ContentScope.AxQsMixedGrid(
                             verticalSliderStyle = axQsViewModel.verticalSliderStyle(value.control),
                             connectivityTiles = connectivityTiles,
                             onDevicesClick = { bluetoothTile?.mainClick(null) },
-                            tilesCard = { ModularTilesCard(tileItems, content = tileContent) },
+                            tilesCard = {
+                                ModularTilesCard(
+                                    items = tileItems,
+                                    maxTileSize =
+                                        if (smallCells) SmallCardTileSize * LocalTileScale.current
+                                        else Dp.Infinity,
+                                    content = tileContent,
+                                )
+                            },
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -259,10 +269,20 @@ internal fun ContentScope.AxQsMixedGrid(
             }
             return@BoxWithConstraints
         }
-        val sidePadding =
-            ((maxWidth + inset * 2) * look.sidePaddingFraction - inset).coerceAtLeast(0.dp)
-        val gridWidth = (maxWidth - sidePadding * 2).coerceAtLeast(0.dp)
         val spacing = AxTileDefaults.TileSpacing * LocalTileScale.current
+        // With different columns for the tiles, the rows have a fixed height that is lower already.
+        val maxGridWidth =
+            if (smallCells && controlColumns == tileColumns) {
+                SmallCellSize * LocalTileScale.current * controlColumns +
+                    spacing * (controlColumns - 1)
+            } else {
+                maxWidth
+            }
+        val sidePadding =
+            ((maxWidth + inset * 2) * look.sidePaddingFraction - inset)
+                .coerceAtLeast((maxWidth - maxGridWidth) / 2)
+                .coerceAtLeast(0.dp)
+        val gridWidth = (maxWidth - sidePadding * 2).coerceAtLeast(0.dp)
         val circleCells =
             useAxQsCircleCells(
                 gridWidth = gridWidth,
@@ -592,6 +612,11 @@ private const val COMPACT_ROWS = 2
 private val WideMinWidth = 600.dp
 private const val WIDE_MAX_ROWS = 4
 private val PaneSpacing = 20.dp
+
+/** The largest cell in split shade, on a phone that is 420dp wide. */
+private val SmallCellSize = 78.dp
+/** The largest circle of the tiles card with these cells, so that two rows still fit in it. */
+private val SmallCardTileSize = 52.dp
 
 private val CONTROL_ELEMENTS =
     AxQsControl.entries.associateWith { control ->

@@ -148,6 +148,7 @@ fun rememberModularQsPanel(factory: ModularQsPanelFactory): ModularQsPanel? {
  *
  * @param compact whether these are the rows above the notifications of the combined shade
  * @param inset the space that the host already leaves at each side
+ * @param smallCells whether to limit the size of the cells, for a host with little height
  */
 @Composable
 fun ContentScope.ModularQsGrid(
@@ -156,6 +157,7 @@ fun ContentScope.ModularQsGrid(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     inset: Dp = 0.dp,
+    smallCells: Boolean = false,
 ) {
     // The scenes are always composed, so the tiles have to be told when they are visible.
     var listening by remember { mutableStateOf(false) }
@@ -182,6 +184,7 @@ fun ContentScope.ModularQsGrid(
                     compact = compact,
                     listening = { listening },
                     inset = inset,
+                    smallCells = smallCells,
                     modifier =
                         if (compact) Modifier else Modifier.element(Elements.QuickSettingsContent),
                 )

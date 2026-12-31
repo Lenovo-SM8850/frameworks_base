@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.systemui.common.ui.compose.PagerDots
 import com.android.systemui.qs.panels.shared.model.AxQsGridItem
@@ -210,11 +211,13 @@ private fun ConnectivityRow(tile: TileViewModel, modifier: Modifier = Modifier) 
 internal fun <T> ModularTilesCard(
     items: List<AxQsGridItem<T>>,
     modifier: Modifier = Modifier,
+    maxTileSize: Dp = Dp.Infinity,
     content: @Composable (AxQsGridItem<T>) -> Unit,
 ) {
     val look = LocalModularQsLook.current
     BoxWithConstraints(modifier.fillMaxSize().modularCard(look.cardShape)) {
-        val size = minOf(look.cardTileSize, maxHeight - CardPadding * 2).coerceAtLeast(0.dp)
+        val size =
+            minOf(look.cardTileSize, maxTileSize, maxHeight - CardPadding * 2).coerceAtLeast(0.dp)
         val columns = look.cardTileColumns
         val rows =
             ((maxHeight - CardPadding * 2 - DotsHeight + CardGap) / (size + CardGap))
