@@ -69,7 +69,7 @@ constructor(
     private val lensAppearance =
         resolveIds(
             R.drawable.ic_screenshot_lens,
-            R.string.screenshot_lens_label,
+            null,
             R.string.screenshot_lens_label,
         )
     private val openAppearance =
