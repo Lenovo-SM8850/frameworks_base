@@ -1,0 +1,22 @@
+<!--
+     SPDX-FileCopyrightText: Evolution X
+     SPDX-License-Identifier: Apache-2.0
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M6.6,17.6H4.2a2,2 0,0 1,-2 -2V5.8a2,2 0,0 1,2 -2h15.6a2,2 0,0 1,2 2v9.8a2,2 0,0 1,-2 2H17.4M6.9,9.6a7.4,7.4 0,0 1,10.2 0M9.2,12.2a4.1,4.1 0,0 1,5.6 0"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.6" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M12,15.5L17.2,20.7H6.8z"
+        android:strokeColor="#FF000000"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1" />
+</vector>

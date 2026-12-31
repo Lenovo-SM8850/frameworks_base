@@ -81,11 +81,12 @@ internal fun AxQsBrightnessButton(
         MaterialIcon(
             painter =
                 painterResource(
-                    if (active) {
-                        R.drawable.ic_qs_brightness_auto_on
-                    } else {
-                        R.drawable.ic_qs_brightness_auto_off
-                    }
+                    LocalModularQsLook.current.tileIcons?.tile("autobrightness", active)
+                        ?: if (active) {
+                            R.drawable.ic_qs_brightness_auto_on
+                        } else {
+                            R.drawable.ic_qs_brightness_auto_off
+                        }
                 ),
             contentDescription = null,
             tint = tint,
@@ -191,7 +192,7 @@ internal fun AxQsSoundModeButton(interactive: Boolean = true, modifier: Modifier
         modifier = modifier,
     ) { tint ->
         MaterialIcon(
-            imageVector = viewModel.availableModes[index].icon,
+            painter = ringerModePainter(viewModel.availableModes[index]),
             contentDescription = null,
             tint = tint,
             modifier = Modifier.size(LocalModularQsLook.current.buttonIcon),
