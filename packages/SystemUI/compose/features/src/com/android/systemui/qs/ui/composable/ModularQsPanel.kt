@@ -54,6 +54,7 @@ import com.android.systemui.qs.panels.ui.edit.AxQsEditUi
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.AxQsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
+import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.tiles.ringer.LocalRingerSliderViewModel
 import com.android.systemui.qs.tiles.ringer.RingerSliderViewModel
@@ -165,22 +166,26 @@ fun ContentScope.ModularQsGrid(
     ModularQsLocals(panel) {
         Box(modifier.fillMaxWidth()) {
             GridAnchor()
-            AxQsMixedGrid(
-                tiles = containerViewModel.tileGridViewModel.tileViewModels,
-                toolbarViewModel = panel.toolbarViewModel,
-                axQsViewModel = panel.axQsViewModel,
-                mediaViewModel = panel.axMediaViewModel,
-                mediaViewModelFactory = containerViewModel.mediaViewModelFactory,
-                tileHapticsViewModelFactory = panel.tileHapticsViewModelFactory,
-                detailsViewModel = containerViewModel.detailsViewModel,
-                brightnessSliderViewModel = containerViewModel.brightnessSliderViewModel,
-                volumeSliderViewModel = panel.volumeSliderViewModel,
-                compact = compact,
-                listening = { listening },
-                inset = inset,
-                modifier =
-                    if (compact) Modifier else Modifier.element(Elements.QuickSettingsContent),
-            )
+            // The blur of the glass ignores the alpha of the layers above it, so it has to be told
+            // how far the panel is faded in. Without that it shows before the tiles do.
+            GlassFade({ if (compact) 1f else Elements.QuickSettingsContent.currentAlpha() ?: 1f }) {
+                AxQsMixedGrid(
+                    tiles = containerViewModel.tileGridViewModel.tileViewModels,
+                    toolbarViewModel = panel.toolbarViewModel,
+                    axQsViewModel = panel.axQsViewModel,
+                    mediaViewModel = panel.axMediaViewModel,
+                    mediaViewModelFactory = containerViewModel.mediaViewModelFactory,
+                    tileHapticsViewModelFactory = panel.tileHapticsViewModelFactory,
+                    detailsViewModel = containerViewModel.detailsViewModel,
+                    brightnessSliderViewModel = containerViewModel.brightnessSliderViewModel,
+                    volumeSliderViewModel = panel.volumeSliderViewModel,
+                    compact = compact,
+                    listening = { listening },
+                    inset = inset,
+                    modifier =
+                        if (compact) Modifier else Modifier.element(Elements.QuickSettingsContent),
+                )
+            }
         }
     }
 }

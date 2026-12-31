@@ -64,6 +64,7 @@ import com.android.systemui.qs.panels.ui.compose.TileGrid
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsBrightness
 import com.android.systemui.qs.panels.ui.compose.remixSliderPlace
 import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
+import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
 import com.android.systemui.res.R
@@ -144,110 +145,114 @@ fun ContentScope.QuickSettingsContent(
         }
     }
 
-    QuickSettingsPanelLayout(
-        brightness =
-            @Composable {
-                if (slider.isVisible && !slidersByMedia) {
-                    var isBrightnessSliderInteractable by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) {
-                        snapshotFlow { Elements.QuickSettingsContent.currentAlpha() }
-                            .filterNotNull()
-                            .collect { isBrightnessSliderInteractable = it >= .5f }
-                    }
-                    // The space around the slider must stay out of the element. The slider of the
-                    // shade has none, and as both share the element while the shade moves, the
-                    // slider would jump once it stops.
-                    Element(
-                        modifier =
-                            Modifier.padding(
-                                vertical = dimensionResource(id = R.dimen.qs_brightness_margin_top)
-                            ),
-                        key = Elements.BrightnessSlider,
-                    ) {
-                        BrightnessSliderContainer(
-                            viewModel.brightnessSliderViewModel,
-                            containerColors =
-                                ContainerColors(
-                                    Color.Transparent,
-                                    ContainerColors.defaultContainerColor,
-                                ),
-                            modifier =
-                                Modifier.thenIf(!isBrightnessSliderInteractable) {
-                                    Modifier.gesturesDisabled()
-                                },
-                            allowVolumeSlider = true,
-                        )
-                    }
-                }
-            },
-        tiles =
-            @Composable {
-                var listening by remember { mutableStateOf(false) }
-                LifecycleStartEffect(Unit) {
-                    listening = true
-
-                    onStopOrDispose { listening = false }
-                }
-
-                Box {
-                    GridAnchor()
-                    val revealModifier =
-                        if (enableRevealEffect) {
-                            val marginBottom =
-                                with(LocalDensity.current) {
-                                    QuickSettingsShade.Dimensions.VerticalPadding.toPx()
-                                }
-
-                            Modifier.motionDriverOnCoordinates("QSArea") {
-                                val scrimOffset =
-                                    viewModel.scrimViewModel.scrimOffset(it)?.y
-                                        ?: return@motionDriverOnCoordinates it.findRootCoordinates()
-                                            .size
-                                            .height
-                                            .toFloat()
-
-                                scrimOffset - marginBottom
-                            }
-                        } else {
-                            Modifier
+    // The blur of the glass ignores the alpha of the layers above it, so it has to be told how far
+    // the panel is faded in. Without that it shows before the tiles do.
+    GlassFade({ Elements.QuickSettingsContent.currentAlpha() ?: 1f }) {
+        QuickSettingsPanelLayout(
+            brightness =
+                @Composable {
+                    if (slider.isVisible && !slidersByMedia) {
+                        var isBrightnessSliderInteractable by remember { mutableStateOf(false) }
+                        LaunchedEffect(Unit) {
+                            snapshotFlow { Elements.QuickSettingsContent.currentAlpha() }
+                                .filterNotNull()
+                                .collect { isBrightnessSliderInteractable = it >= .5f }
                         }
-
-                    CompositionLocalProvider(
-                        LocalQsBrightness provides viewModel.brightnessSliderViewModel
-                    ) {
-                        TileGrid(
-                            viewModel.tileGridViewModel,
-                            listening = { listening },
+                        // The space around the slider must stay out of the element. The slider of the
+                        // shade has none, and as both share the element while the shade moves, the
+                        // slider would jump once it stops.
+                        Element(
                             modifier =
-                                Modifier.element(Elements.QuickSettingsTiles).then(revealModifier),
-                            enableRevealEffect = enableRevealEffect,
-                        )
+                                Modifier.padding(
+                                    vertical = dimensionResource(id = R.dimen.qs_brightness_margin_top)
+                                ),
+                            key = Elements.BrightnessSlider,
+                        ) {
+                            BrightnessSliderContainer(
+                                viewModel.brightnessSliderViewModel,
+                                containerColors =
+                                    ContainerColors(
+                                        Color.Transparent,
+                                        ContainerColors.defaultContainerColor,
+                                    ),
+                                modifier =
+                                    Modifier.thenIf(!isBrightnessSliderInteractable) {
+                                        Modifier.gesturesDisabled()
+                                    },
+                                allowVolumeSlider = true,
+                            )
+                        }
                     }
-                }
-            },
-        media =
-            @Composable {
-                if (slidersByMedia) {
-                    RemixMediaRow(
-                        media = mediaCard,
-                        brightness =
-                            viewModel.brightnessSliderViewModel.takeIf { slider.isVisible },
-                    )
-                } else {
-                    mediaCard()
-                }
-            },
-        ordering = shadeComponentsViewModel?.qsShadeComponents,
-        mediaInRow = mediaInRow && !playerInGrid,
-        showMedia = showMedia,
-        isMediaAbove = remix != null && remix.tweaks.mediaPlaceIn(remix.look) == QsMediaPlace.ABOVE,
-        isBrightnessAtBottom = slider.isAtBottom,
-        modifier =
-            modifier
-                .element(Elements.QuickSettingsContent)
-                .padding(horizontal = dimensionResource(id = R.dimen.qs_horizontal_margin))
-                .sysuiResTag("quick_settings_panel"),
-    )
+                },
+            tiles =
+                @Composable {
+                    var listening by remember { mutableStateOf(false) }
+                    LifecycleStartEffect(Unit) {
+                        listening = true
+
+                        onStopOrDispose { listening = false }
+                    }
+
+                    Box {
+                        GridAnchor()
+                        val revealModifier =
+                            if (enableRevealEffect) {
+                                val marginBottom =
+                                    with(LocalDensity.current) {
+                                        QuickSettingsShade.Dimensions.VerticalPadding.toPx()
+                                    }
+
+                                Modifier.motionDriverOnCoordinates("QSArea") {
+                                    val scrimOffset =
+                                        viewModel.scrimViewModel.scrimOffset(it)?.y
+                                            ?: return@motionDriverOnCoordinates it.findRootCoordinates()
+                                                .size
+                                                .height
+                                                .toFloat()
+
+                                    scrimOffset - marginBottom
+                                }
+                            } else {
+                                Modifier
+                            }
+
+                        CompositionLocalProvider(
+                            LocalQsBrightness provides viewModel.brightnessSliderViewModel
+                        ) {
+                            TileGrid(
+                                viewModel.tileGridViewModel,
+                                listening = { listening },
+                                modifier =
+                                    Modifier.element(Elements.QuickSettingsTiles).then(revealModifier),
+                                enableRevealEffect = enableRevealEffect,
+                            )
+                        }
+                    }
+                },
+            media =
+                @Composable {
+                    if (slidersByMedia) {
+                        RemixMediaRow(
+                            media = mediaCard,
+                            brightness =
+                                viewModel.brightnessSliderViewModel.takeIf { slider.isVisible },
+                        )
+                    } else {
+                        mediaCard()
+                    }
+                },
+            ordering = shadeComponentsViewModel?.qsShadeComponents,
+            mediaInRow = mediaInRow && !playerInGrid,
+            showMedia = showMedia,
+            isMediaAbove = remix != null && remix.tweaks.mediaPlaceIn(remix.look) == QsMediaPlace.ABOVE,
+            isBrightnessAtBottom = slider.isAtBottom,
+            modifier =
+                modifier
+                    .element(Elements.QuickSettingsContent)
+                    .padding(horizontal = dimensionResource(id = R.dimen.qs_horizontal_margin))
+                    .sysuiResTag("quick_settings_panel"),
+        )
+    }
 }
 
 @Composable
