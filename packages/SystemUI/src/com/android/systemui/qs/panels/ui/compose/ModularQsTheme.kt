@@ -23,14 +23,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.compose.theme.LocalAndroidColorScheme
+import com.android.systemui.qs.panels.shared.model.AxQsControl
+import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileColors
@@ -45,6 +50,7 @@ import com.android.systemui.qs.shared.style.shadeGlassOn
 import com.android.systemui.qs.shared.style.shadeGlassSurface
 import com.android.systemui.res.R
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /** Colors of the modular panel that the Material color scheme has no role for. */
 @Immutable
@@ -103,7 +109,23 @@ data class ModularQsLook(
     /** The width of a cell for a height of 1. */
     val cellAspect: Float = 1f,
     val pillIconContainer: Dp,
+    /** The size of the icon in the circle of a wide tile. */
+    val pillIcon: Dp = 24.dp,
+    /** The circle around the icon of a tile that is two rows high. */
+    val cardIconContainer: Dp = 48.dp,
+    /** The part of a small tile that its icon takes. */
+    val tileIconFraction: Float = 1f / 3,
+    /** The part of its cell that a tile or button of one cell takes. */
+    val singleCellFraction: Float = 1f,
+    /** The part of the height of a row that a horizontal slider takes. */
+    val sliderHeightFraction: Float = 1f,
     val pillStartPadding: Dp,
+    val pillLabelSpacing: Dp = 10.dp,
+    /** The icon of a button such as the sound mode, and the one of dark mode, a smaller drawing. */
+    val buttonIcon: Dp = 24.dp,
+    val darkModeIcon: Dp = buttonIcon,
+    /** The part of its height that the icon of the volume slider takes, null for a set size. */
+    val volumeIconFraction: Float? = null,
     /** Whether a small tile has its label under the icon, inside the tile. */
     val labelInTile: Boolean = false,
     /** The label under a tile, which has up to [TILE_LABEL_LINES] lines. */
@@ -118,7 +140,11 @@ data class ModularQsLook(
     val toolbar: ModularQsToolbarLook,
     /** The circles of [com.android.systemui.qs.panels.shared.model.AxQsControl.TILES]. */
     val cardTileSize: Dp = 58.dp,
+    /** The part of those circles that their icon takes. */
+    val cardTileIconFraction: Float = tileIconFraction,
     val cardTileColumns: Int = 4,
+    /** The room between two rows of those circles. */
+    val cardTileGap: Dp = 12.dp,
     @DrawableRes val brightnessIcon: Int? = null,
     @DrawableRes val volumeIcon: Int? = null,
     @DrawableRes val volumeMutedIcon: Int? = null,
@@ -152,6 +178,9 @@ private val ColorOsLook =
         sidePaddingFraction = 0.06f,
         cardCorner = 32.dp,
         pillIconContainer = 53.dp,
+        pillIcon = 30.dp,
+        cardIconContainer = 53.dp,
+        tileIconFraction = 0.45f,
         pillStartPadding = 12.dp,
         tileLabelStyle = TextStyle(fontSize = 12.sp, lineHeight = 14.sp),
         labelRowGap = 0.dp,
@@ -183,10 +212,19 @@ private val HarmonyLook =
         spacing = 12.dp,
         sidePaddingFraction = 0.045f,
         cardCorner = 24.dp,
-        pillIconContainer = 56.dp,
-        pillStartPadding = 12.dp,
+        pillIconContainer = 55.dp,
+        pillIcon = 33.dp,
+        cardIconContainer = 55.dp,
+        tileIconFraction = 0.5f,
+        singleCellFraction = 0.9f,
+        pillStartPadding = 14.dp,
+        pillLabelSpacing = 6.dp,
+        buttonIcon = 36.dp,
+        darkModeIcon = 35.dp,
         toolbar = ModularQsToolbarLook.TITLE,
-        cardTileSize = 52.dp,
+        cardTileSize = 49.dp,
+        cardTileIconFraction = 0.6f,
+        cardTileGap = 22.dp,
         cardTileColumns = 5,
     )
 
@@ -195,8 +233,20 @@ private val OneUiLook =
         spacing = 12.dp,
         sidePaddingFraction = 0.04f,
         cardCorner = 36.dp,
-        pillIconContainer = 54.dp,
+        pillIconContainer = 55.dp,
+        pillIcon = 33.dp,
+        cardIconContainer = 55.dp,
+        tileIconFraction = 0.5f,
+        singleCellFraction = 0.9f,
+        sliderHeightFraction = 0.83f,
+        cardTileSize = 49.dp,
+        cardTileIconFraction = 0.6f,
+        cardTileGap = 22.dp,
         pillStartPadding = 14.dp,
+        pillLabelSpacing = 6.dp,
+        buttonIcon = 36.dp,
+        darkModeIcon = 35.dp,
+        volumeIconFraction = 0.45f,
         roundSliderFill = true,
         toolbar = ModularQsToolbarLook.END,
     )
@@ -215,6 +265,32 @@ internal fun isLandscapeQsPanel(): Boolean {
     val isSidePanel = LocalQsSidePanel.current
     val orientation = LocalConfiguration.current.orientation
     return orientation == Configuration.ORIENTATION_LANDSCAPE && !isSidePanel
+}
+
+/** The place in its cell of an item with [span], which is [control] if it is not a tile. */
+@Composable
+@ReadOnlyComposable
+internal fun Modifier.inQsCell(span: AxQsSpan, control: AxQsControl? = null): Modifier {
+    val look = LocalModularQsLook.current
+    val single = if (span == AxQsSpan.TileDefault) look.singleCellFraction else 1f
+    val height = if (control?.isHorizontalSlider == true) look.sliderHeightFraction else single
+    if (single == 1f && height == 1f) return this
+    return layout { measurable, constraints ->
+        val cell = IntSize(constraints.maxWidth, constraints.maxHeight)
+        val size = IntSize((cell.width * single).roundToInt(), (cell.height * height).roundToInt())
+        val placeable = measurable.measure(Constraints.fixed(size.width, size.height))
+        layout(cell.width, cell.height) {
+            placeable.place((cell.width - size.width) / 2, (cell.height - size.height) / 2)
+        }
+    }
+}
+
+/** The size of the icon in a tile of one cell that is [tileSize] wide. */
+internal fun ModularQsLook.tileIconSize(tileSize: Dp): Dp {
+    // A size that was rounded to pixels can be a bit over the one it came from.
+    val isCardTile = tileSize <= cardTileSize + 1.dp
+    val fraction = if (isCardTile) cardTileIconFraction else tileIconFraction
+    return (tileSize * fraction).coerceAtLeast(AxTileDefaults.IconSize)
 }
 
 /** The height of the names under tiles, with space for all lines at a large font size. */

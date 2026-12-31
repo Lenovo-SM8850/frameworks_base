@@ -99,7 +99,9 @@ object AxTileDefaults {
     val PillStartPadding: Dp
         @Composable @ReadOnlyComposable get() = LocalModularQsLook.current.pillStartPadding
 
-    val PillLabelSpacing = 10.dp
+    val PillLabelSpacing: Dp
+        @Composable @ReadOnlyComposable get() = LocalModularQsLook.current.pillLabelSpacing
+
     val LargeTileEndPadding = 16.dp
 
     @Composable
@@ -184,7 +186,7 @@ fun AxLargeTileContent(
                         active = tileState == STATE_ACTIVE,
                         iconProvider = iconProvider,
                         color = colors.icon,
-                        size = { AxTileDefaults.LargeIconSize * pillScale },
+                        size = { LocalModularQsLook.current.pillIcon * pillScale },
                     )
                 }
 
@@ -240,7 +242,7 @@ fun AxLargeTileContent(
                 toggleClick = toggleClick,
                 onLongClick = onLongClick,
                 tileState = tileState,
-                modifier = Modifier.size(AxTileDefaults.LargeIconContainerSize * scale),
+                modifier = Modifier.size(LocalModularQsLook.current.cardIconContainer * scale),
             )
         }
         Column(
@@ -304,7 +306,7 @@ private fun AxLargeTileIcon(
             active = tileState == STATE_ACTIVE,
             iconProvider = iconProvider,
             color = colors.icon,
-            size = { AxTileDefaults.LargeIconSize * scale },
+            size = { LocalModularQsLook.current.pillIcon * scale },
         )
     }
 }

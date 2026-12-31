@@ -233,7 +233,8 @@ internal fun <T> ModularTilesCard(
             minOf(look.cardTileSize, maxTileSize, maxHeight - CardPadding * 2).coerceAtLeast(0.dp)
         val columns = look.cardTileColumns
         val rows =
-            ((maxHeight - CardPadding * 2 - DotsHeight + CardGap) / (size + CardGap))
+            ((maxHeight - CardPadding * 2 - DotsHeight + look.cardTileGap) /
+                    (size + look.cardTileGap))
                 .toInt()
                 .coerceAtLeast(1)
         val pages =
@@ -249,7 +250,8 @@ internal fun <T> ModularTilesCard(
                         // The dots only take room from more than one row. A single row is
                         // centered in the card and leaves enough of it free under it.
                         .padding(bottom = if (rows > 1 && pages.size > 1) DotsHeight else 0.dp),
-                verticalArrangement = Arrangement.spacedBy(CardGap, Alignment.CenterVertically),
+                verticalArrangement =
+                    Arrangement.spacedBy(look.cardTileGap, Alignment.CenterVertically),
             ) {
                 val filled = pages.getOrNull(page).orEmpty().chunked(columns)
                 // Every page has the same rows, so that they line up while swiping.
@@ -279,5 +281,4 @@ internal fun <T> ModularTilesCard(
 }
 
 private val CardPadding = 14.dp
-private val CardGap = 12.dp
 private val DotsHeight = 8.dp
