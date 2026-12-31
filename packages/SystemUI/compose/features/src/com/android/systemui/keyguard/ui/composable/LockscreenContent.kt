@@ -52,6 +52,8 @@ import com.android.systemui.keyguard.ui.viewmodel.LockscreenFrontScrimViewModel
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementContext
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
+import com.android.systemui.shade.shared.model.ShadeMode
+import com.android.systemui.shade.ui.composable.hiddenByCosShadeGlass
 import kotlin.math.min
 import kotlinx.coroutines.flow.first
 import platform.test.motion.compose.values.MotionTestValueKey
@@ -159,7 +161,8 @@ class LockscreenContent(
 
         LockscreenBehindScrim(
             lockscreenBehindScrimViewModel,
-            Modifier.element(LockscreenElementKeys.BehindScrim),
+            Modifier.element(LockscreenElementKeys.BehindScrim)
+                .hiddenByCosShadeGlass(layoutState, viewModel.shadeMode == ShadeMode.Split),
         )
         with(lockscreenElements) {
             LockscreenElement(

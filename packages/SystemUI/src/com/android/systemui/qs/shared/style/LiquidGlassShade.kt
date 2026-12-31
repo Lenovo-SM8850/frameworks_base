@@ -75,6 +75,20 @@ object LiquidGlassShade {
     fun isColorOsShade(context: Context): Boolean =
         colorOsPanel(context).value && CosFeatures.isOn(context, CosFeature.Shade)
 
+    /**
+     * How much of the ColorOS shade backdrop, its blur and glass, is there for an expansion from 0
+     * to 1: full at a third of it in the split shade and below 2% of that none, and between 15% and
+     * 60% of it otherwise.
+     */
+    @JvmStatic
+    fun colorOsBlurFraction(expansion: Float, isSplitShade: Boolean): Float {
+        if (isSplitShade) {
+            val fraction = (expansion / 0.33f).coerceIn(0f, 1f)
+            return if (fraction < 0.02f) 0f else fraction
+        }
+        return ((expansion - 0.15f) / 0.45f).coerceIn(0f, 1f)
+    }
+
     /** Whether Liquid Glass styles the shade: it is on, and the ColorOS shade is not up. */
     @JvmStatic
     fun ownsShade(context: Context): Boolean =

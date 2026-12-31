@@ -16,9 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import com.android.compose.animation.scene.ContentKey
 import com.android.compose.animation.scene.SceneTransitionLayoutState
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.qs.shared.style.LocalGlassBlurAlpha
 import com.android.systemui.qs.shared.style.ShadeLaunchFade
 import com.android.systemui.qs.shared.style.glassBlurRegion
@@ -41,11 +43,12 @@ private val Shades =
  * the shade are clear over it.
  */
 @Composable
-fun CosShadeGlass(state: SceneTransitionLayoutState) {
+fun CosShadeGlass(state: SceneTransitionLayoutState, isSplitShade: Boolean) {
     if (!rememberCosShadeGlass()) return
     // Liquid Glass has dark glass in both themes, the ColorOS panel follows the theme.
-    val isLight = rememberColorOsShade() && !isSystemInDarkTheme()
-    val visibility = remember(state) { { shadeVisibility(state) } }
+    val isColorOs = rememberColorOsShade()
+    val isLight = isColorOs && !isSystemInDarkTheme()
+    val visibility = rememberGlassVisibility(state, isColorOs, isSplitShade)
     CompositionLocalProvider(LocalGlassBlurAlpha provides visibility) {
         Spacer(
             Modifier.fillMaxSize()
@@ -62,14 +65,48 @@ fun CosShadeGlass(state: SceneTransitionLayoutState) {
     }
 }
 
-private fun shadeVisibility(state: SceneTransitionLayoutState): Float {
+/**
+ * Fades out what a scene draws over the whole screen while the glass is shown. The glass is below
+ * the scenes, so a scrim that a scene has for the wallpaper would darken the glass as well.
+ */
+@Composable
+fun Modifier.hiddenByCosShadeGlass(
+    state: SceneTransitionLayoutState,
+    isSplitShade: Boolean,
+): Modifier {
+    if (!rememberCosShadeGlass()) return this
+    val visibility = rememberGlassVisibility(state, rememberColorOsShade(), isSplitShade)
+    return graphicsLayer { alpha = 1f - visibility() }
+}
+
+@Composable
+private fun rememberGlassVisibility(
+    state: SceneTransitionLayoutState,
+    isColorOs: Boolean,
+    isSplitShade: Boolean,
+): () -> Float =
+    remember(state, isColorOs, isSplitShade) {
+        val blurAt: (Float) -> Float =
+            if (isColorOs) {
+                { shown -> LiquidGlassShade.colorOsBlurFraction(shown, isSplitShade) }
+            } else {
+                ::leadingBlur
+            }
+        val visibility = { shadeVisibility(state, blurAt) }
+        visibility
+    }
+
+private fun shadeVisibility(
+    state: SceneTransitionLayoutState,
+    blurAt: (Float) -> Float,
+): Float {
     val transition = state.currentTransition
     val from = transition != null && transition.fromContent in Shades
     val to = transition != null && transition.toContent in Shades
     return when {
         from && to -> 1f
-        to -> leadingBlur(transition!!.progress)
-        from -> leadingBlur(1f - transition!!.progress)
+        to -> blurAt(transition!!.progress)
+        from -> blurAt(1f - transition!!.progress)
         state.transitionState.currentScene in Shades ||
             state.transitionState.currentOverlays.any { it in Shades } -> 1f
         else -> 0f
@@ -77,8 +114,8 @@ private fun shadeVisibility(state: SceneTransitionLayoutState): Float {
 }
 
 /**
- * The glass is mostly there early in the pull, so the panel unfolds over blur rather than over
- * the sharp screen; closing, it stays until the panel has nearly gone.
+ * Without the ColorOS shade the glass is mostly there early in the pull, so the panel unfolds over
+ * blur rather than over the sharp screen; closing, it stays until the panel has nearly gone.
  */
 private fun leadingBlur(shown: Float): Float =
     LinearOutSlowInEasing.transform((shown / BLUR_LEAD).coerceIn(0f, 1f))
