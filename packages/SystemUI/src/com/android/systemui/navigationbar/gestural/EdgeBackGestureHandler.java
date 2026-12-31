@@ -162,6 +162,9 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
     private static final String BACK_GESTURE_APP_SWITCHER_DELAY =
             "system:" + Settings.System.BACK_GESTURE_APP_SWITCHER_DELAY;
 
+    private static final String BACK_GESTURE_APP_SWITCHER_COUNT =
+            "system:" + Settings.System.BACK_GESTURE_APP_SWITCHER_COUNT;
+
     private static final long APP_SWITCHER_RETRY_MS = 16;
     // Part of the time after which the arrow turns into the icon of the recent apps
     private static final float APP_SWITCHER_HINT_PART = 0.35f;
@@ -751,6 +754,7 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
         mTunerService.addTunable(this, NAVIGATION_BAR_TRIPLE_TAP_FREEFORM);
         mTunerService.addTunable(this, BACK_GESTURE_APP_SWITCHER);
         mTunerService.addTunable(this, BACK_GESTURE_APP_SWITCHER_DELAY);
+        mTunerService.addTunable(this, BACK_GESTURE_APP_SWITCHER_COUNT);
     }
 
     /**
@@ -984,6 +988,9 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
         } else if (BACK_GESTURE_APP_SWITCHER_DELAY.equals(key)) {
             mAppSwitcherDelay = Math.max(APP_SWITCHER_MIN_DELAY_MS, Math.min(1000,
                     TunerService.parseInteger(newValue, APP_SWITCHER_DEFAULT_DELAY_MS)));
+        } else if (BACK_GESTURE_APP_SWITCHER_COUNT.equals(key)) {
+            mAppSwitcher.setCount(
+                    TunerService.parseInteger(newValue, BackAppSwitcher.DEFAULT_COUNT));
         }
     }
 

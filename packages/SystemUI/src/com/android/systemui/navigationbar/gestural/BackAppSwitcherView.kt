@@ -8,6 +8,7 @@ package com.android.systemui.navigationbar.gestural
 import android.annotation.ColorInt
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
@@ -29,6 +30,7 @@ import com.android.internal.graphics.ColorUtils
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.internal.policy.ScreenDecorationsUtils
 import com.android.systemui.navigationbar.gestural.BackAppSwitcher.App
+import com.android.systemui.navigationbar.gestural.BackAppSwitcher.Companion.LOADED_PREVIEWS
 import com.android.systemui.navigationbar.gestural.BackAppSwitcher.Companion.STYLE_CAPSULE
 import com.android.systemui.navigationbar.gestural.BackAppSwitcher.Companion.STYLE_CARDS
 import com.android.systemui.navigationbar.gestural.BackAppSwitcher.Companion.STYLE_FAN
@@ -50,15 +52,29 @@ class BackAppSwitcherView(
     startX: Float,
     startY: Float,
     private val canBlur: Boolean,
+    private val loadPreview: (App, (Bitmap?) -> Unit) -> Unit,
     private val onClosed: (BackAppSwitcherView) -> Unit,
 ) : FrameLayout(context), Choreographer.FrameCallback {
 
     private val density = resources.displayMetrics.density
     private val screen = resources.configuration.windowConfiguration.maxBounds
 
-    /** The last app is in the middle, where the finger is. */
-    private val slots = if (apps.size > 1) listOf(apps[1], apps[0]) + apps.drop(2) else apps
-    private val firstSlot = if (apps.size > 1) 1 else 0
+    /** More than three apps go on to the side with more room for the finger. */
+    private val isUpwards = apps.size > 3 && startY > screen.height() / 2
+
+    /** The last app is where the finger is, with the one before it on one side. */
+    private val slots =
+        when {
+            apps.size < 2 -> apps
+            isUpwards -> apps.drop(2).reversed() + listOf(apps[0], apps[1])
+            else -> listOf(apps[1], apps[0]) + apps.drop(2)
+        }
+    private val firstSlot =
+        when {
+            apps.size < 2 -> 0
+            isUpwards -> apps.size - 2
+            else -> 1
+        }
 
     private val surface = context.getColor(R.color.materialColorSurfaceContainer)
     private val onSurface = context.getColor(R.color.materialColorOnSurface)
@@ -84,8 +100,12 @@ class BackAppSwitcherView(
     private var tileRadius = 0f
     private val tiles: List<ImageView> = slots.map(::createTile)
     private val labels: List<TextView> = slots.map(::createLabel)
+    private val hasPreview = BooleanArray(slots.size) { slots[it].preview != null }
 
     private var anchorY = startY
+    /** Shorter than [STEP] when the finger could not get to the last app otherwise. */
+    private val stepUp = fingerStep(startY, firstSlot)
+    private val stepDown = fingerStep(screen.height() - startY, slots.lastIndex - firstSlot)
     private val cancelDistance = min(28.dp, edgeDistance(startX) * 0.6f)
     private val startDistance = edgeDistance(startX)
     private var slot = firstSlot
@@ -132,13 +152,15 @@ class BackAppSwitcherView(
             tick()
             run()
         }
-        val position = firstSlot + (y - anchorY) / STEP.dp
+        val moved = y - anchorY
+        val position = firstSlot + moved / (if (moved < 0) stepUp else stepDown)
         // Changes a bit after the half, so that it does not jump between two apps
         if (abs(position - slot) > 0.62f) {
             val next = position.roundToInt().coerceIn(slots.indices)
             if (next != slot) {
                 slot = next
                 if (!isCancelled) tick()
+                loadNearPreviews()
                 run()
             }
         }
@@ -196,6 +218,27 @@ class BackAppSwitcherView(
         onClosed(this)
     }
 
+    private fun fingerStep(room: Float, steps: Int) =
+        if (steps == 0) STEP.dp
+        else ((room - EDGE_MARGIN.dp) / steps).coerceIn(MIN_STEP.dp, STEP.dp)
+
+    /** With many apps, only the previews around the chosen one are in memory. */
+    private fun loadNearPreviews() {
+        if (style != STYLE_PREVIEWS || slots.size <= LOADED_PREVIEWS) return
+        slots.indices.forEach { i ->
+            val distance = abs(i - slot)
+            if (distance <= NEAR_PREVIEWS && !hasPreview[i]) {
+                hasPreview[i] = true
+                loadPreview(slots[i]) {
+                    if (hasPreview[i] && isAttachedToWindow) showPreview(tiles[i], slots[i], it)
+                }
+            } else if (distance > 2 * NEAR_PREVIEWS && hasPreview[i]) {
+                hasPreview[i] = false
+                showPreview(tiles[i], slots[i], null)
+            }
+        }
+    }
+
     private fun tick() = performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK)
 
     override fun onAttachedToWindow() {
@@ -209,6 +252,7 @@ class BackAppSwitcherView(
                 labelBlurs = labels.map { root.createBackgroundBlurDrawable() }
             }
         }
+        loadNearPreviews()
         run()
     }
 
@@ -241,7 +285,8 @@ class BackAppSwitcherView(
         highlight.step(seconds)
         slots.indices.forEach {
             // The app under the finger comes first
-            if (!closing && opened.value > 0.08f * abs(it - firstSlot)) appeared[it].target = 1f
+            val wait = (0.08f * abs(it - firstSlot)).coerceAtMost(0.6f)
+            if (!closing && opened.value > wait) appeared[it].target = 1f
             chosen[it].target = if (it == slot && !isCancelled && !closing) 1f else 0f
             // The icon that turns into the app has to stay where it is
             if (!launching || it != slot) {
@@ -334,8 +379,9 @@ class BackAppSwitcherView(
     private fun nearness(index: Int) = (1f - abs(index - highlight.value)).coerceIn(0f, 1f)
 
     private fun updateRows(open: Float, shown: Float, panelWidth: Float) {
-        val panelHeight = ROW.dp * slots.size + 2 * PADDING.dp
+        val panelHeight = rowsHeight()
         val top = rowsTop(panelHeight)
+        val scroll = rowsScroll(panelHeight, highlight.value)
         // Beside the finger, not below it
         val inset =
             (startDistance + 32.dp).coerceIn(
@@ -354,12 +400,15 @@ class BackAppSwitcherView(
             val near = nearness(i)
             // The rows open up from the one under the finger
             val center =
-                top + PADDING.dp + ROW.dp * (i + 0.5f) -
+                top + PADDING.dp + ROW.dp * (i + 0.5f) - scroll -
                     22.dp * (i - firstSlot) * (1f - appear)
             val push = (if (isCapsule) 10.dp else 4.dp) * near
             val x = inset + PADDING.dp + ROW.dp / 2 + slide + push - 28.dp * (1f - appear)
             val size = if (isCapsule) 0.8f + 0.34f * near else 0.86f + 0.14f * near
-            val visibility = appear * shown * (0.7f + 0.3f * near)
+            // Rows that scroll out of the panel fade away at its edge
+            val inside = min(center - top, top + panelHeight - center) - PADDING.dp
+            val edge = if (!scrolls()) 1f else (inside / (ROW.dp / 2)).coerceIn(0f, 1f)
+            val visibility = appear * shown * (0.7f + 0.3f * near) * edge
             place(tiles[i], x, center, size * (0.6f + 0.4f * appear), visibility, i)
 
             val label = labels[i]
@@ -385,12 +434,15 @@ class BackAppSwitcherView(
             val choose = chosen[i].value
             val near = nearness(i)
             // Opens like a hand fan, from the middle
-            val angle = fanAngle(i - firstSlot) * appear.coerceIn(0f, 1.1f)
+            val steps = i - fanMiddle()
+            val angle = fanAngle(steps) * appear.coerceIn(0f, 1.1f)
+            // The others wait behind the edge of the screen
+            val edge = ((100f - FAN_ANGLE * abs(steps)) / 20f).coerceIn(0f, 1f)
             val radius = (FAN_RADIUS.dp + 20.dp * near) * (0.35f + 0.65f * appear)
             val x = cos(angle) * radius
             val y = fanCenterY + sin(angle) * radius
             val scale = 0.5f + 0.35f * appear + 0.2f * near
-            place(tiles[i], x, y, scale, appear * shown * (0.7f + 0.3f * near), i)
+            place(tiles[i], x, y, scale, appear * shown * (0.7f + 0.3f * near) * edge, i)
             val visible = choose.coerceAtLeast(0f)
             val start = x + 44.dp - 20.dp * (1f - visible)
             placeLabel(labels[i], start, y, 0.85f + 0.15f * visible, visible * shown, i)
@@ -399,7 +451,15 @@ class BackAppSwitcherView(
 
     private fun fanAngle(steps: Float) = Math.toRadians((FAN_ANGLE * steps).toDouble()).toFloat()
 
-    private fun fanAngle(steps: Int) = fanAngle(steps.toFloat())
+    /** The place in the middle of the arc. Turns like a wheel when there are more than three apps. */
+    private fun fanMiddle(): Float {
+        val last = slots.lastIndex
+        if (last < 3) return firstSlot.toFloat()
+        val part = (last - 2f) / (last - 1f)
+        val middle =
+            if (isUpwards) 1 + highlight.value * part else 1 + (highlight.value - 1) * part
+        return middle.coerceIn(1f, last - 1f)
+    }
 
     private fun updatePreviews(shown: Float) {
         val tile = tiles[0]
@@ -420,12 +480,14 @@ class BackAppSwitcherView(
                 x,
                 y,
                 (1.06f - 0.24f * distance) * (0.7f + 0.3f * appear),
-                appear * shown,
+                appear * shown * (3.4f - abs(offset)).coerceIn(0f, 1f),
                 i,
             )
             // A wheel of cards
             tiles[i].rotationX = (-14f * offset).coerceIn(-22f, 22f)
-            tiles[i].translationZ = 12.dp * (2f - distance)
+            // Further away is always further below
+            tiles[i].translationZ =
+                12.dp * (if (abs(offset) > 1.6f) 0.4f / (abs(offset) - 0.6f) else 2f - distance)
             tiles[i].imageAlpha = (255 * (1f - 0.45f * distance.coerceAtMost(1f))).roundToInt()
 
             val visible = chosen[i].value.coerceAtLeast(0f)
@@ -438,8 +500,23 @@ class BackAppSwitcherView(
     }
 
     private fun rowsTop(panelHeight: Float): Float {
-        val top = anchorY - PADDING.dp - ROW.dp * (firstSlot + 0.5f)
+        val first = ROW.dp * (firstSlot + 0.5f) - rowsScroll(panelHeight, firstSlot.toFloat())
+        val top = anchorY - PADDING.dp - first
         return top.coerceIn(48.dp, (height - panelHeight - 48.dp).coerceAtLeast(48.dp))
+    }
+
+    private fun rowsHeight(): Float {
+        val room = (height - 2 * 48.dp).coerceAtLeast(3 * ROW.dp)
+        return min(ROW.dp * min(slots.size, MAX_ROWS) + 2 * PADDING.dp, room)
+    }
+
+    private fun scrolls() = ROW.dp * slots.size + 2 * PADDING.dp > rowsHeight() + 1f
+
+    /** How far the rows are moved up, so that the one at [position] is in the panel. */
+    private fun rowsScroll(panelHeight: Float, position: Float): Float {
+        val hidden = ROW.dp * slots.size + 2 * PADDING.dp - panelHeight
+        if (hidden <= 1f || slots.size < 2) return 0f
+        return hidden * (position / slots.lastIndex).coerceIn(0f, 1f)
     }
 
     /** [start] is the distance to the edge of the gesture. */
@@ -532,7 +609,7 @@ class BackAppSwitcherView(
         if (style == STYLE_FAN) {
             // A disc that travels along the arc, behind the chosen icon
             val appear = appeared[slot].value.coerceIn(0f, 1f)
-            val angle = fanAngle(highlight.value - firstSlot)
+            val angle = fanAngle(highlight.value - fanMiddle())
             val radius = (FAN_RADIUS + 20).dp * (0.35f + 0.65f * appear)
             val x = cos(angle) * radius
             paint.color = alpha(accent, highlightAlpha * appear)
@@ -544,11 +621,14 @@ class BackAppSwitcherView(
             )
         }
         if (style != STYLE_CARDS && style != STYLE_CAPSULE) return
-        val scale = panel.height() / (ROW.dp * slots.size + 2 * PADDING.dp)
+        val panelHeight = rowsHeight()
+        val scale = panel.height() / panelHeight
         val inset = PADDING.dp * scale
         // Stretches like a drop: the side it comes from lags behind
         val stretch = min(0.4f, abs(highlight.velocity) * 0.045f) * ROW.dp * scale
-        val center = panel.top + inset + ROW.dp * scale * (highlight.value + 0.5f)
+        val scroll = rowsScroll(panelHeight, highlight.value)
+        val center =
+            panel.top + inset + (ROW.dp * (highlight.value + 0.5f) - scroll) * scale
         val half = (ROW.dp / 2 - 2.dp) * scale
         val above = if (highlight.velocity > 0) stretch else 0f
         val below = if (highlight.velocity < 0) stretch else 0f
@@ -587,7 +667,6 @@ class BackAppSwitcherView(
 
     private fun createTile(app: App): ImageView {
         val view = ImageView(context)
-        val preview = app.preview
         if (style == STYLE_PREVIEWS) {
             val tileWidth = (screen.width() * 0.42f).coerceAtMost(220.dp)
             val tileHeight = (tileWidth * 1.5f).coerceAtMost(screen.height() * 0.5f)
@@ -601,18 +680,7 @@ class BackAppSwitcherView(
                     setStroke(3.dp.roundToInt(), accent)
                     alpha = 0
                 }
-            if (preview != null && preview.width > 0) {
-                // The top of the app at the full width
-                view.scaleType = ImageView.ScaleType.MATRIX
-                view.imageMatrix =
-                    Matrix().apply { setScale(tileWidth / preview.width, tileWidth / preview.width) }
-                view.setImageBitmap(preview)
-            } else {
-                view.scaleType = ImageView.ScaleType.CENTER_INSIDE
-                val padding = (tileWidth / 3).roundToInt()
-                view.setPadding(padding, 0, padding, 0)
-                view.setImageDrawable(app.icon)
-            }
+            showPreview(view, app, app.preview)
         } else {
             val size = (if (style == STYLE_FAN) 60.dp else ICON.dp).roundToInt()
             view.layoutParams = LayoutParams(size, size)
@@ -623,6 +691,23 @@ class BackAppSwitcherView(
         }
         view.alpha = 0f
         return view
+    }
+
+    /** The top of the app at the full width, or its icon without a preview. */
+    private fun showPreview(view: ImageView, app: App, preview: Bitmap?) {
+        val tileWidth = view.layoutParams.width.toFloat()
+        if (preview != null && preview.width > 0) {
+            view.setPadding(0, 0, 0, 0)
+            view.scaleType = ImageView.ScaleType.MATRIX
+            view.imageMatrix =
+                Matrix().apply { setScale(tileWidth / preview.width, tileWidth / preview.width) }
+            view.setImageBitmap(preview)
+        } else {
+            view.scaleType = ImageView.ScaleType.CENTER_INSIDE
+            val padding = (tileWidth / 3).roundToInt()
+            view.setPadding(padding, 0, padding, 0)
+            view.setImageDrawable(app.icon)
+        }
     }
 
     private fun createLabel(app: App) =
@@ -690,6 +775,11 @@ class BackAppSwitcherView(
     private companion object {
         /** Movement of the finger from one app to the next */
         const val STEP = 52
+        const val MIN_STEP = 10
+        /** The finger does not have to go closer to the top or the bottom */
+        const val EDGE_MARGIN = 72
+        const val MAX_ROWS = 8
+        const val NEAR_PREVIEWS = 4
         const val ROW = 64
         const val ICON = 48
         const val PADDING = 8

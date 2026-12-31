@@ -7117,6 +7117,14 @@ public final class Settings {
                 "back_gesture_app_switcher_delay";
 
         /**
+         * How many of the last apps the back gesture shows, 0 = all of them
+         * @hide
+         */
+        @android.annotation.Hide
+        public static final String BACK_GESTURE_APP_SWITCHER_COUNT =
+                "back_gesture_app_switcher_count";
+
+        /**
          * Whether to show the battery info on the lockscreen while charging
          * @hide
          */

@@ -32,8 +32,8 @@ import java.util.concurrent.Executor
 import javax.inject.Inject
 
 /**
- * The last three apps beside the finger, when it stays in place during a back gesture. Moving it up
- * or down chooses one, lifting it opens that app out of its icon. Back at the edge it cancels.
+ * The last apps beside the finger, when it stays in place during a back gesture. Moving it up or
+ * down chooses one, lifting it opens that app out of its icon. Back at the edge it cancels.
  *
  * [EdgeBackGestureHandler] calls this from the thread of the back gesture, the window lives on the
  * main thread.
@@ -49,16 +49,29 @@ constructor(
     class App(val taskId: Int, val label: String, val icon: Drawable, val preview: Bitmap?)
 
     @Volatile private var style = STYLE_OFF
+    @Volatile private var count = DEFAULT_COUNT
     @Volatile private var apps: List<App> = emptyList()
     @Volatile private var loadId = 0
     @Volatile private var loading = false
+
+    /** The package manager only loads an icon again when nobody holds it any more. */
+    @Volatile private var heldIcons: List<Drawable> = emptyList()
 
     // Main thread only
     private var window: BackAppSwitcherView? = null
 
     fun setStyle(value: Int) {
         style = if (value in STYLE_CARDS..STYLE_PREVIEWS) value else STYLE_OFF
-        if (style == STYLE_OFF) forget()
+        if (style == STYLE_OFF) {
+            forget()
+            heldIcons = emptyList()
+        }
+    }
+
+    /** How many apps to show, 0 for all of them. */
+    fun setCount(value: Int) {
+        count = if (value < 0) DEFAULT_COUNT else value
+        heldIcons = emptyList()
     }
 
     fun isEnabled() = style != STYLE_OFF
@@ -71,12 +84,13 @@ constructor(
     fun prepare() {
         val id = ++loadId
         val withPreviews = style == STYLE_PREVIEWS
+        val limit = if (count == 0) Int.MAX_VALUE else count
         apps = emptyList()
         loading = true
         bgExecutor.execute {
             val loaded =
                 try {
-                    loadApps(withPreviews)
+                    loadApps(limit, withPreviews)
                 } catch (e: Exception) {
                     Log.w(TAG, "Could not load the recent apps", e)
                     emptyList()
@@ -84,6 +98,7 @@ constructor(
             if (id == loadId) {
                 apps = loaded
                 loading = false
+                if (limit > DEFAULT_COUNT) heldIcons = loaded.map { it.icon }
             }
         }
     }
@@ -119,12 +134,14 @@ constructor(
         }
     }
 
-    private fun loadApps(withPreviews: Boolean): List<App> {
+    private fun loadApps(limit: Int, withPreviews: Boolean): List<App> {
         val activityManager = ActivityManagerWrapper.getInstance()
         val current = activityManager.getRunningTask()?.taskId
         val userId = activityManager.currentUserId
+        // Some of them are left out below
+        val maxTasks = if (limit > MAX_TASKS) MAX_TASKS else limit + EXTRA_TASKS
         return ActivityTaskManager.getInstance()
-            .getRecentTasks(MAX_TASKS, ActivityManager.RECENT_IGNORE_UNAVAILABLE, userId)
+            .getRecentTasks(maxTasks, ActivityManager.RECENT_IGNORE_UNAVAILABLE, userId)
             .asSequence()
             .filter {
                 it.taskId != current &&
@@ -134,12 +151,33 @@ constructor(
                     (it.displayId == Display.DEFAULT_DISPLAY ||
                         it.displayId == Display.INVALID_DISPLAY)
             }
-            .mapNotNull { loadApp(it, withPreviews) }
-            .take(MAX_APPS)
+            .mapNotNull(::loadApp)
+            .take(limit)
+            .mapIndexed { i, app ->
+                // The window loads the others when the finger comes near them
+                if (withPreviews && i < LOADED_PREVIEWS) app.withPreview() else app
+            }
             .toList()
     }
 
-    private fun loadApp(task: ActivityManager.RecentTaskInfo, withPreview: Boolean): App? {
+    private fun App.withPreview() = App(taskId, label, icon, loadPreview(taskId))
+
+    private fun loadPreview(taskId: Int): Bitmap? =
+        try {
+            ActivityManagerWrapper.getInstance().getTaskThumbnail(taskId, true).thumbnail
+        } catch (e: Exception) {
+            Log.w(TAG, "No preview of task $taskId", e)
+            null
+        }
+
+    private fun loadPreview(app: App, onLoaded: (Bitmap?) -> Unit) {
+        bgExecutor.execute {
+            val preview = loadPreview(app.taskId)
+            mainHandler.post { onLoaded(preview) }
+        }
+    }
+
+    private fun loadApp(task: ActivityManager.RecentTaskInfo): App? {
         val component = task.realActivity ?: task.baseIntent.component ?: return null
         val user = UserHandle.of(task.userId)
         val packageManager = context.createContextAsUser(user, 0).packageManager
@@ -149,11 +187,7 @@ constructor(
                 task.taskId,
                 app.loadLabel(packageManager).toString(),
                 packageManager.getUserBadgedIcon(app.loadIcon(packageManager), user),
-                if (withPreview) {
-                    ActivityManagerWrapper.getInstance().getTaskThumbnail(task.taskId, true).thumbnail
-                } else {
-                    null
-                },
+                preview = null,
             )
         } catch (e: Exception) {
             Log.w(TAG, "Skipping $component", e)
@@ -181,6 +215,7 @@ constructor(
                 x,
                 y,
                 canBlur = windowManager.isCrossWindowBlurEnabled,
+                loadPreview = ::loadPreview,
                 onClosed = ::remove,
             )
         try {
@@ -262,8 +297,15 @@ constructor(
         const val STYLE_FAN = 3
         const val STYLE_PREVIEWS = 4
 
-        const val MAX_APPS = 3
-        private const val MAX_TASKS = 12
+        /** Same default as in the settings */
+        const val DEFAULT_COUNT = 3
+
+        /** Previews that are there when the window opens */
+        const val LOADED_PREVIEWS = 4
+
+        // More than the system keeps
+        private const val MAX_TASKS = 100
+        private const val EXTRA_TASKS = 9
         private const val LAUNCH_TIMEOUT_MS = 1200L
     }
 }
