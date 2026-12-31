@@ -5,4 +5,5 @@
 -->
 <resources>
     <bool name="config_dualShadeSidesSwapped">true</bool>
+    <bool name="config_replaceDualShadeWithSplitShade">true</bool>
 </resources>

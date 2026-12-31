@@ -115,6 +115,13 @@ constructor(
                 return false
             }
 
+            if (
+                shadeConfigRepository.legacyUseSplitShade &&
+                    shadeConfigRepository.replaceDualShadeWithSplitShade
+            ) {
+                return false
+            }
+
             return if (shadeConfigRepository.useDualShadeSetting) {
                 shadeConfigRepository.isDualShadeSettingEnabled
             } else {
@@ -124,15 +131,11 @@ constructor(
 
     override val isFullWidthShade: Boolean
         get() {
-            return if (DualShadeFlag.isEnabled) {
-                if (isDualShadeEnabled) {
-                    // Dual Shade should be shown
-                    shadeConfigRepository.isFullWidthShade
-                } else {
-                    // Single shade should be shown
-                    true
-                }
+            return if (isDualShadeEnabled) {
+                shadeConfigRepository.isFullWidthShade
             } else {
+                // The combined shade is split in landscape, also while the user could choose Dual
+                // Shade instead.
                 !shadeConfigRepository.legacyUseSplitShade
             }
         }
@@ -144,10 +147,10 @@ constructor(
 
     override val shadeMode: ShadeMode
         get() {
-            return if (DualShadeFlag.isEnabled) {
-                if (isDualShadeEnabled) ShadeMode.Dual else ShadeMode.Single
-            } else {
-                if (isFullWidthShade) ShadeMode.Single else ShadeMode.Split
+            return when {
+                isDualShadeEnabled -> ShadeMode.Dual
+                isFullWidthShade -> ShadeMode.Single
+                else -> ShadeMode.Split
             }
         }
 

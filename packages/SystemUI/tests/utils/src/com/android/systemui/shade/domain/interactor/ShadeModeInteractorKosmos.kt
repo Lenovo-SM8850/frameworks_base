@@ -138,9 +138,6 @@ fun Kosmos.enableSingleShade(wideLayout: Boolean = false, isLargeScreen: Boolean
 }
 
 fun Kosmos.enableSplitShade() {
-    check(!DualShadeFlag.isEnabled) {
-        "Split Shade not supported when ${DualShadeFlag.FLAG_NAME} is enabled."
-    }
     disableDualShade()
     configureSplitShadeResources()
     fakeShadeModeInteractor.shadeMode = ShadeMode.Split

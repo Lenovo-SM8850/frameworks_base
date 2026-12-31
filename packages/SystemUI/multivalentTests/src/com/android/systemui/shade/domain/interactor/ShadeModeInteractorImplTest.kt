@@ -115,6 +115,34 @@ class ShadeModeInteractorImplTest : SysuiTestCase() {
 
     @Test
     @EnableFlags(FLAG_DUAL_SHADE)
+    fun shadeMode_dualShadeOffInSplitLayout_isSplit() = kosmos.runTest {
+        enableSplitShade()
+
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Split)
+        assertThat(underTest.isFullWidthShade).isFalse()
+    }
+
+    @Test
+    @EnableFlags(FLAG_DUAL_SHADE)
+    fun shadeMode_dualShadeReplacedInSplitLayout_isSplit() = kosmos.runTest {
+        overrideResource(R.bool.config_replaceDualShadeWithSplitShade, true)
+        enableDualShade(wideLayout = true)
+
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Split)
+        assertThat(underTest.isFullWidthShade).isFalse()
+    }
+
+    @Test
+    @EnableFlags(FLAG_DUAL_SHADE)
+    fun shadeMode_dualShadeReplacedInNarrowLayout_isDual() = kosmos.runTest {
+        overrideResource(R.bool.config_replaceDualShadeWithSplitShade, true)
+        enableDualShade(wideLayout = false)
+
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Dual)
+    }
+
+    @Test
+    @EnableFlags(FLAG_DUAL_SHADE)
     fun shadeMode_wideScreenDefault_isDual() = kosmos.runTest {
         enableDualShade(wideLayout = true)
 

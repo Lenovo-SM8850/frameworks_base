@@ -103,6 +103,13 @@ constructor(
     var legacyUseSplitShade: Boolean by mutableStateOf(false)
         private set
 
+    /**
+     * Whether Split Shade replaces Dual Shade while [legacyUseSplitShade] is `true`, even if Dual
+     * Shade is enabled.
+     */
+    var replaceDualShadeWithSplitShade: Boolean by mutableStateOf(false)
+        private set
+
     private fun updateFromResources() {
         isFullWidthShade = resources.getBoolean(R.bool.config_isFullWidthShade)
         isDualShadeEnabledByDefault = resources.getBoolean(R.bool.config_dualShadeEnabledByDefault)
@@ -111,6 +118,9 @@ constructor(
         isNotificationShadeOnTopEnd =
             resources.getBoolean(R.bool.config_notificationShadeOnTopEnd) ||
                 resources.getBoolean(R.bool.config_dualShadeSidesSwapped)
+
+        replaceDualShadeWithSplitShade =
+            resources.getBoolean(R.bool.config_replaceDualShadeWithSplitShade)
 
         legacyUseSplitShade =
             resources.getBoolean(R.bool.config_use_split_notification_shade) ||

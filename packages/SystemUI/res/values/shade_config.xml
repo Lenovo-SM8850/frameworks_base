@@ -40,6 +40,12 @@
     <bool name="config_dualShadeSidesSwapped">false</bool>
 
     <!--
+    Whether to show Quick Settings and notifications side by side (Split Shade) instead of Dual
+    Shade, even if the user chose Dual Shade. Only used where Split Shade is available.
+    -->
+    <bool name="config_replaceDualShadeWithSplitShade">false</bool>
+
+    <!--
     Whether Dual Shade should be enabled in the absence of an explicit preference set by the user.
     -->
     <bool name="config_dualShadeEnabledByDefault">true</bool>
