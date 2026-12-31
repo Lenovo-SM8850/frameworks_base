@@ -2516,10 +2516,20 @@ public class GradientDrawable extends Drawable {
         if (filter == null) return 0;
         if (filter instanceof BlendModeColorFilter) {
             final BlendModeColorFilter tint = (BlendModeColorFilter) filter;
-            if (tint.getMode() == BlendMode.SRC_IN) return Color.alpha(tint.getColor());
+            switch (tint.getMode()) {
+                case SRC:
+                case SRC_IN:
+                case MODULATE:
+                    return Color.alpha(tint.getColor());
+            }
         } else if (filter instanceof PorterDuffColorFilter) {
             final PorterDuffColorFilter tint = (PorterDuffColorFilter) filter;
-            if (tint.getMode() == PorterDuff.Mode.SRC_IN) return Color.alpha(tint.getColor());
+            switch (tint.getMode()) {
+                case SRC:
+                case SRC_IN:
+                case MULTIPLY:
+                    return Color.alpha(tint.getColor());
+            }
         }
         return 255;
     }
