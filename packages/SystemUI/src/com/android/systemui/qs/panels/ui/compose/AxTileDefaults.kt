@@ -26,6 +26,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -116,6 +117,12 @@ object AxTileDefaults {
     }
 }
 
+/** The scale of what is in a wide tile of one row, which keeps its place in a lower tile. */
+@Composable
+@ReadOnlyComposable
+internal fun pillContentScale(height: Dp): Float =
+    minOf(LocalTileScale.current, height / AxTileDefaults.TileHeight)
+
 @Composable
 fun AxLargeTileContent(
     label: String,
@@ -127,7 +134,6 @@ fun AxLargeTileContent(
     tileState: Int,
     span: AxQsSpan,
     modifier: Modifier = Modifier,
-    isVisible: () -> Boolean = { true },
     accessibilityUiState: AccessibilityUiState? = null,
     iconShape: RoundedCornerShape = RoundedCornerShape(CommonTileDefaults.InactiveTileCornerRadius),
     textScale: () -> Float = { 1f },
@@ -147,60 +153,67 @@ fun AxLargeTileContent(
 
     if (span.rows == 1) {
         val isDualTarget = toggleClick != null
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier =
-                modifier.padding(
-                    start = AxTileDefaults.PillStartPadding * scale,
-                    end = AxTileDefaults.LargeTileEndPadding * scale,
-                ),
-        ) {
-            Box(
+        BoxWithConstraints(modifier, Alignment.CenterStart, propagateMinConstraints = true) {
+            val pillScale = pillContentScale(maxHeight)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier =
-                    Modifier.size(AxTileDefaults.PillIconContainerSize * scale)
-                        .background(chipColor, CircleShape)
-                        .thenIf(isDualTarget) {
-                            Modifier.borderOnFocus(color = focusBorderColor, CircleShape.topEnd)
-                                .clip(CircleShape)
-                                .combinedClickable(
-                                    onClick = toggleClick!!,
-                                    onLongClick = onLongClick,
-                                    onLongClickLabel = longPressLabel,
-                                    hapticFeedbackEnabled = !Flags.msdlFeedback(),
-                                )
-                        },
-                contentAlignment = Alignment.Center,
+                    Modifier.padding(
+                        start = AxTileDefaults.PillStartPadding * pillScale,
+                        end = AxTileDefaults.LargeTileEndPadding * scale,
+                    ),
             ) {
-                ModularTileIcon(
-                    spec = spec,
-                    active = tileState == STATE_ACTIVE,
-                    iconProvider = iconProvider,
-                    color = colors.icon,
-                    size = { AxTileDefaults.LargeIconSize * scale },
-                )
-            }
+                Box(
+                    modifier =
+                        Modifier.size(AxTileDefaults.PillIconContainerSize * pillScale)
+                            .background(chipColor, CircleShape)
+                            .thenIf(isDualTarget) {
+                                Modifier.borderOnFocus(color = focusBorderColor, CircleShape.topEnd)
+                                    .clip(CircleShape)
+                                    .combinedClickable(
+                                        onClick = toggleClick!!,
+                                        onLongClick = onLongClick,
+                                        onLongClickLabel = longPressLabel,
+                                        hapticFeedbackEnabled = !Flags.msdlFeedback(),
+                                    )
+                            },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ModularTileIcon(
+                        spec = spec,
+                        active = tileState == STATE_ACTIVE,
+                        iconProvider = iconProvider,
+                        color = colors.icon,
+                        size = { AxTileDefaults.LargeIconSize * pillScale },
+                    )
+                }
 
-            Spacer(Modifier.width(AxTileDefaults.PillLabelSpacing * scale))
+                Spacer(Modifier.width(AxTileDefaults.PillLabelSpacing * pillScale))
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.label,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!secondaryLabel.isNullOrBlank()) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    // A second line is free where there is no status.
+                    val titleLines =
+                        if (secondaryLabel.isNullOrBlank()) 2
+                        else LocalModularQsLook.current.tileTitleLines
                     Text(
-                        text = secondaryLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondaryLabel,
-                        maxLines = 1,
+                        text = label,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.label,
+                        maxLines = titleLines,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (!secondaryLabel.isNullOrBlank()) {
+                        Text(
+                            text = secondaryLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.secondaryLabel,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -238,7 +251,7 @@ fun AxLargeTileContent(
                 text = label,
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.label,
-                maxLines = 1,
+                maxLines = LocalModularQsLook.current.tileTitleLines,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!secondaryLabel.isNullOrBlank()) {

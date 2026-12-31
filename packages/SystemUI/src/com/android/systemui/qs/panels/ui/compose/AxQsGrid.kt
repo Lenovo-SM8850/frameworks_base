@@ -293,12 +293,13 @@ fun <T> AxQsTileGrid(
         val tileHeight =
             if (circleCells) axQsGridCellWidth(maxWidth, columns, spacing) / look.cellAspect
             else AxTileDefaults.TileHeight * LocalTileScale.current
-        val rowSpacing = look.labelRowGap?.takeIf { showLabels } ?: spacing
+        val rowSpacing = look.tileRowGap(spacing, showLabels)
+        val labelHeight = look.localTileLabelHeight()
         val page: @Composable (List<AxQsGridItem<T>>) -> Unit = { pageItems ->
             AxQsGrid(
                 items = pageItems,
                 columns = columns,
-                rowHeight = tileHeight + if (showLabels) AX_TILE_LABEL_HEIGHT else 0.dp,
+                rowHeight = tileHeight + if (showLabels) labelHeight else 0.dp,
                 spacing = spacing,
                 rowSpacing = rowSpacing,
                 modifier = Modifier.fillMaxWidth(),
@@ -315,7 +316,7 @@ fun <T> AxQsTileGrid(
                     }
                     if (showLabels) {
                         Box(
-                            modifier = Modifier.fillMaxWidth().height(AX_TILE_LABEL_HEIGHT),
+                            modifier = Modifier.fillMaxWidth().height(labelHeight),
                             contentAlignment = Alignment.Center,
                         ) {
                             label(item)
@@ -348,8 +349,6 @@ fun <T> AxQsTileGrid(
         }
     }
 }
-
-val AX_TILE_LABEL_HEIGHT = 24.dp
 
 fun useAxQsCircleCells(
     gridWidth: Dp,

@@ -341,7 +341,9 @@ internal fun ContentScope.AxQsMixedGrid(
                     modifier = Modifier.fillMaxWidth(),
                     content = itemContent,
                     label = { item ->
-                        (item.value as? AxQsGridValue.Tile)?.let { AxTileGridLabel(it.viewModel) }
+                        (item.value as? AxQsGridValue.Tile)?.let {
+                            AxTileGridLabel(it.viewModel)
+                        }
                     },
                 )
             }
@@ -496,7 +498,9 @@ private fun AxQsWideGrid(
             modifier = Modifier.fillMaxWidth(),
             content = content,
             label = { item ->
-                (item.value as? AxQsGridValue.Tile)?.let { AxTileGridLabel(it.viewModel) }
+                (item.value as? AxQsGridValue.Tile)?.let {
+                    AxTileGridLabel(it.viewModel)
+                }
             },
         )
     }
@@ -567,7 +571,7 @@ private fun AxQsPanesGrid(
                 }
             }
             tilePieces.forEachIndexed { index, items ->
-                val rowGap = look.labelRowGap.takeIf { showTileLabels && index > 0 } ?: spacing
+                val rowGap = look.tileRowGap(spacing, showTileLabels && index > 0)
                 key(items.first().id) {
                     QsPaneRow(gap = rowGap) {
                         AxQsTileGrid(
@@ -670,8 +674,9 @@ private fun axQsTilePieces(
 ): List<Pair<Dp, Dp>> {
     val look = LocalModularQsLook.current
     val spacing = AxTileDefaults.TileSpacing * LocalTileScale.current
-    val tileRowHeight = tileHeight + if (showTileLabels) AX_TILE_LABEL_HEIGHT else 0.dp
-    val tileRowGap = look.labelRowGap?.takeIf { showTileLabels } ?: spacing
+    val labelHeight = look.localTileLabelHeight()
+    val tileRowHeight = tileHeight + if (showTileLabels) labelHeight else 0.dp
+    val tileRowGap = look.tileRowGap(spacing, showTileLabels)
     if (tileRows != null && tileItems.size > tileColumns * tileRows) {
         val height = tileRowHeight * tileRows + tileRowGap * (tileRows - 1) + PagerDotsHeight
         return listOf(height to spacing)
@@ -806,7 +811,8 @@ private fun AxLiveControl(
             AxQsControl.SOUND_MODE -> AxQsSoundModeButton(modifier = Modifier.fillMaxSize())
             AxQsControl.CONNECTIVITY ->
                 ModularConnectivityCard(connectivityTiles, Modifier.fillMaxSize())
-            AxQsControl.DEVICES -> ModularDevicesPill(onDevicesClick, Modifier.fillMaxSize())
+            AxQsControl.DEVICES ->
+                ModularDevicesPill(onDevicesClick, Modifier.fillMaxSize())
             AxQsControl.TILES -> tilesCard()
             AxQsControl.RINGER ->
                 RingerSliderTileContent(
@@ -828,15 +834,18 @@ private fun AxLiveControl(
 
 @Composable
 private fun AxTileGridLabel(tile: TileViewModel) {
+    val look = LocalModularQsLook.current
     val state by tile.state.collectAsStateWithLifecycle(initialValue = tile.currentState)
     Text(
         text = state.label?.toString().orEmpty(),
         color = ModularQsColors.onPanel(),
-        style = MaterialTheme.typography.labelSmall,
-        maxLines = 1,
+        style = MaterialTheme.typography.labelSmall.merge(look.tileLabelStyle),
+        maxLines = TILE_LABEL_LINES,
         overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
+        modifier =
+            // Names of one and of two lines start at the same height.
+            Modifier.fillMaxSize().padding(top = TileLabelTopPadding),
     )
 }
 

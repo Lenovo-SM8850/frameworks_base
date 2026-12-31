@@ -261,7 +261,8 @@ fun AxQsControlPreview(
                 axQsControlShape(control, span),
                 modifier,
             )
-        AxQsControl.DEVICES -> ModularDevicesPill(onClick = null, modifier = modifier)
+        AxQsControl.DEVICES ->
+            ModularDevicesPill(onClick = null, modifier = modifier)
         AxQsControl.RINGER ->
             RingerSliderTileContent(
                 interactable = false,

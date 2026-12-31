@@ -24,9 +24,12 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
@@ -41,6 +44,7 @@ import com.android.systemui.qs.shared.style.shadeGlassControl
 import com.android.systemui.qs.shared.style.shadeGlassOn
 import com.android.systemui.qs.shared.style.shadeGlassSurface
 import com.android.systemui.res.R
+import kotlin.math.ceil
 
 /** Colors of the modular panel that the Material color scheme has no role for. */
 @Immutable
@@ -102,7 +106,10 @@ data class ModularQsLook(
     val pillStartPadding: Dp,
     /** Whether a small tile has its label under the icon, inside the tile. */
     val labelInTile: Boolean = false,
-    /** The space between the rows of tiles with their labels under them. */
+    /** The label under a tile, which has up to [TILE_LABEL_LINES] lines. */
+    val tileLabelHeight: Dp = 28.dp,
+    val tileLabelStyle: TextStyle = TextStyle(lineHeight = 14.sp),
+    /** The space between rows with labels under the tiles, null for what the labels leave of it. */
     val labelRowGap: Dp? = null,
     /** Whether the fill of a slider ends in the shape of its track instead of a flat edge. */
     val roundSliderFill: Boolean = false,
@@ -121,6 +128,8 @@ data class ModularQsLook(
     val tileClips: Boolean = false,
     /** Whether the media card is a plain surface with the album art in its corner. */
     val mediaThumbnail: Boolean = false,
+    /** The lines the title of a wide tile wraps over before it ends in an ellipsis. */
+    val tileTitleLines: Int = 1,
 ) {
     val pillShape: RoundedCornerShape =
         pillCorner?.let { RoundedCornerShape(it) } ?: RoundedCornerShape(percent = 50)
@@ -144,7 +153,8 @@ private val ColorOsLook =
         cardCorner = 32.dp,
         pillIconContainer = 53.dp,
         pillStartPadding = 12.dp,
-        labelRowGap = 4.dp,
+        tileLabelStyle = TextStyle(fontSize = 12.sp, lineHeight = 14.sp),
+        labelRowGap = 0.dp,
         ringerIcons = true,
         toolbar = ModularQsToolbarLook.ROUND,
         brightnessIcon = R.drawable.ic_coloros_brightness,
@@ -152,6 +162,7 @@ private val ColorOsLook =
         volumeMutedIcon = R.drawable.ic_coloros_volume_mute,
         cosTouch = true,
         tileClips = true,
+        tileTitleLines = 2,
     )
 
 private val MyUiLook =
@@ -205,6 +216,36 @@ internal fun isLandscapeQsPanel(): Boolean {
     val orientation = LocalConfiguration.current.orientation
     return orientation == Configuration.ORIENTATION_LANDSCAPE && !isSidePanel
 }
+
+/** The height of the names under tiles, with space for all lines at a large font size. */
+@Composable
+@ReadOnlyComposable
+internal fun ModularQsLook.localTileLabelHeight(): Dp {
+    val lineHeight = tileLabelStyle.lineHeight
+    // Text takes whole pixels for each line, and drops one that does not fit. Where the font is
+    // higher than its line, it also takes the difference once.
+    val height =
+        with(LocalDensity.current) {
+            val lines = ceil(lineHeight.toPx()) * TILE_LABEL_LINES + ceil(TileLabelFontSpace.toPx())
+            (ceil(TileLabelTopPadding.toPx()) + lines).toDp()
+        }
+    return maxOf(tileLabelHeight, height)
+}
+
+/** The space between rows of tiles that are [spacing] apart without labels. */
+internal fun ModularQsLook.tileRowGap(spacing: Dp, hasLabels: Boolean): Dp =
+    if (hasLabels) labelRowGap ?: (spacing - TileLabelSecondLine).coerceAtLeast(0.dp) else spacing
+
+/** What a second line adds to the height of the names, which the gap below them gives up. */
+private val TileLabelSecondLine = 11.dp
+
+internal const val TILE_LABEL_LINES = 2
+
+/** The space above names of more than one line, which start at the same height as those of one. */
+internal val TileLabelTopPadding = 4.dp
+
+/** What the font of the names can be higher than its line. */
+private val TileLabelFontSpace = 3.sp
 
 object ModularQsColors {
     /** The colors of the style. Only for what is drawn in [ModularQsTheme]. */

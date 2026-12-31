@@ -103,6 +103,7 @@ import com.android.systemui.qs.panels.ui.compose.canFitAxQsGridItems
 import com.android.systemui.qs.panels.ui.compose.fitAxQsGridItems
 import com.android.systemui.qs.panels.ui.compose.isLandscapeQsPanel
 import com.android.systemui.qs.panels.ui.compose.selection.TileState
+import com.android.systemui.qs.panels.ui.compose.tileRowGap
 import com.android.systemui.qs.panels.ui.compose.useAxQsCircleCells
 import com.android.systemui.qs.panels.ui.viewmodel.AxQsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
