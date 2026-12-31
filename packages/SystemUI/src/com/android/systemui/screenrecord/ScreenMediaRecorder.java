@@ -266,19 +266,17 @@ public class ScreenMediaRecorder {
                 targetHeight, refreshRate);
         if (!mHEVC) {
             mMediaRecorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
-            if (!useMaximumFrameRate) {
+            if (!useMaximumFrameRate && !mLowQuality) {
                 mMediaRecorder.setVideoEncodingProfileLevel(
                         MediaCodecInfo.CodecProfileLevel.AVCProfileMain,
-                        mLowQuality ? MediaCodecInfo.CodecProfileLevel.AVCLevel32
-                        : getAvcProfileLevelCodeByName(mAvcProfileLevel));
+                        getAvcProfileLevelCodeByName(mAvcProfileLevel));
             }
         } else {
             mMediaRecorder.setVideoEncoder(MediaRecorder.VideoEncoder.HEVC);
-            if (!useMaximumFrameRate) {
+            if (!useMaximumFrameRate && !mLowQuality) {
                 mMediaRecorder.setVideoEncodingProfileLevel(
                         MediaCodecInfo.CodecProfileLevel.HEVCProfileMain,
-                        mLowQuality ? MediaCodecInfo.CodecProfileLevel.HEVCHighTierLevel31
-                        : MediaCodecInfo.CodecProfileLevel.HEVCHighTierLevel41);
+                        MediaCodecInfo.CodecProfileLevel.HEVCHighTierLevel41);
             }
         }
         mMediaRecorder.setVideoSize(videoParameters.mWidth, videoParameters.mHeight);
