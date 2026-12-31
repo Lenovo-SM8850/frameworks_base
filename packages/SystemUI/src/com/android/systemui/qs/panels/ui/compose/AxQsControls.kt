@@ -272,7 +272,10 @@ fun AxQsControlPreview(
             AxMediaPanel(
                 viewModel = mediaViewModel,
                 span = span,
-                modifier = modifier.fillMaxSize(),
+                modifier =
+                    modifier
+                        .fillMaxSize()
+                        .modularSurface(axQsControlShape(AxQsControl.MEDIA, span)),
                 showPlaceholder = true,
                 interactive = false,
             )

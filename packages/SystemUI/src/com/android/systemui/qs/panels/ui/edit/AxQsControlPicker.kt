@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
@@ -81,11 +80,13 @@ import com.android.systemui.qs.panels.ui.compose.axQsGridCellWidth
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileColors
+import com.android.systemui.qs.panels.ui.compose.modularSurface
 import com.android.systemui.qs.panels.ui.compose.useAxQsCircleCells
 import com.android.systemui.qs.panels.ui.viewmodel.EditTileViewModel
 import com.android.systemui.qs.shared.model.CategoryAndName
 import com.android.systemui.qs.shared.model.TileCategory
 import com.android.systemui.qs.shared.model.groupAndSort
+import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.res.R
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -276,7 +277,6 @@ private fun AxAvailableItemGroup(
                                 item = item,
                                 span = span,
                                 rowHeight = itemRowHeight,
-                                circleCells = circleCells,
                                 verticalSliderStyle = verticalSliderStyle,
                                 onVerticalSliderStyleChanged = onVerticalSliderStyleChanged,
                                 controlPreview = controlPreview,
@@ -437,7 +437,6 @@ private fun AxAddItemCell(
     controlPreview: @Composable (AxQsControl, AxQsSpan, AxQsVerticalSliderStyle) -> Unit,
     canAdd: Boolean,
     onAdd: (AxAddItem) -> Unit,
-    circleCells: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val clickLabel =
@@ -466,51 +465,56 @@ private fun AxAddItemCell(
             ?: AxQsVerticalSliderStyle.M3_EXPRESSIVE
     val previewShape =
         when (item) {
-            is AxAddItem.Tile -> RoundedCornerShape(CommonTileDefaults.InactiveTileCornerRadius)
+            is AxAddItem.Tile -> LocalModularQsLook.current.pillShape
             is AxAddItem.Control ->
                 axQsControlShape(item.control, span, sliderStyle)
         }
+    val previewAlpha = if (item.isAdded || !canAdd) .38f else 1f
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement =
             Arrangement.spacedBy(CommonTileDefaults.StartPadding, Alignment.Top),
         modifier =
             modifier
-                .graphicsLayer { alpha = if (item.isAdded || !canAdd) .38f else 1f }
+                .graphicsLayer { alpha = previewAlpha }
                 .semantics(mergeDescendants = true) {
                     if (addedDescription != null) stateDescription = addedDescription
                     if (fullDescription != null) stateDescription = fullDescription
                 },
     ) {
         if (item is AxAddItem.Control && verticalSlider) {
-            VerticalSliderStylePager(
-                control = item.control,
-                span = span,
-                selectedStyle = sliderStyle,
-                onStyleSelected = { style ->
-                    onVerticalSliderStyleChanged(item.control, style)
-                },
-                controlPreview = controlPreview,
-                canAdd = !item.isAdded && canAdd,
-                canChangeStyle = !item.isAdded,
-                clickLabel = clickLabel,
-                onAdd = { onAdd(item) },
-                previewHeight = previewHeight,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // The blur regions of the glass do not follow the alpha of the layer.
+            GlassFade({ previewAlpha }) {
+                VerticalSliderStylePager(
+                    control = item.control,
+                    span = span,
+                    selectedStyle = sliderStyle,
+                    onStyleSelected = { style ->
+                        onVerticalSliderStyleChanged(item.control, style)
+                    },
+                    controlPreview = controlPreview,
+                    canAdd = !item.isAdded && canAdd,
+                    canChangeStyle = !item.isAdded,
+                    clickLabel = clickLabel,
+                    onAdd = { onAdd(item) },
+                    previewHeight = previewHeight,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         } else {
             Box(modifier = Modifier.fillMaxWidth().height(previewHeight)) {
                 Box(Modifier.fillMaxSize().clearAndSetSemantics {}) {
-                    when (item) {
-                        is AxAddItem.Tile ->
-                            AxQsEditTile(
-                                tile = item.viewModel,
-                                span = AxQsSpan.TileDefault,
-                                circleCells = circleCells,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        is AxAddItem.Control ->
-                            controlPreview(item.control, span, sliderStyle)
+                    GlassFade({ previewAlpha }) {
+                        when (item) {
+                            is AxAddItem.Tile ->
+                                AxQsEditTile(
+                                    tile = item.viewModel,
+                                    span = AxQsSpan.TileDefault,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            is AxAddItem.Control ->
+                                controlPreview(item.control, span, sliderStyle)
+                        }
                     }
                 }
                 Box(
@@ -582,19 +586,14 @@ private fun packAvailableItems(items: List<AxAddItem>, columns: Int): List<List<
 fun AxQsEditTile(
     tile: EditTileViewModel,
     span: AxQsSpan,
-    circleCells: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = AxTileColorsDefaults.inactiveTileColors()
     val shape =
-        when {
-            circleCells && span == AxQsSpan.TileDefault -> CircleShape
-            span.columns > 1 && span.rows == 1 -> CircleShape
-            span.rows > 1 -> LocalModularQsLook.current.cardShape
-            else -> RoundedCornerShape(CommonTileDefaults.InactiveTileCornerRadius)
-        }
+        if (span.rows > 1) LocalModularQsLook.current.cardShape
+        else LocalModularQsLook.current.pillShape
     BoxWithConstraints(
-        modifier = modifier.clip(shape).background(colors.background),
+        modifier = modifier.modularSurface(shape).clip(shape).background(colors.background),
         contentAlignment = Alignment.Center,
     ) {
         val compactIconSize = AxTileDefaults.IconSize * LocalTileScale.current
@@ -611,8 +610,16 @@ fun AxQsEditTile(
                 ) {
                     Box(
                         modifier =
-                            Modifier.size(AxTileDefaults.LargeIconContainerSize * LocalTileScale.current)
-                                .background(colors.iconBackground, CircleShape),
+                            // The tile is the circle of its icon where it takes one cell.
+                            if (span.rows > 1) {
+                                Modifier.size(
+                                        AxTileDefaults.LargeIconContainerSize *
+                                            LocalTileScale.current
+                                    )
+                                    .background(colors.iconBackground, CircleShape)
+                            } else {
+                                Modifier
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         SmallTileContent(

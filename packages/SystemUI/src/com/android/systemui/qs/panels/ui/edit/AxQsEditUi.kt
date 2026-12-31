@@ -709,12 +709,10 @@ private fun AxEditableGridSection(
                 val selectionShape =
                     when (value) {
                         is AxEditGridValue.Tile ->
-                            if (item.span.columns > 1 && item.span.rows == 1) {
-                                RoundedCornerShape(percent = 50)
-                            } else if (item.span.rows > 1) {
+                            if (item.span.rows > 1) {
                                 LocalModularQsLook.current.cardShape
                             } else {
-                                RoundedCornerShape(AxTileDefaults.InactiveCornerRadius)
+                                LocalModularQsLook.current.pillShape
                             }
                         is AxEditGridValue.Control ->
                             axQsControlShape(value.control, item.span, controlStyle)
@@ -898,7 +896,6 @@ private fun AxEditableGridSection(
                                         AxQsEditTile(
                                             tile = value.viewModel,
                                             span = item.span,
-                                            circleCells = circleCells,
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                     is AxEditGridValue.Control ->
