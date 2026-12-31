@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -78,6 +79,7 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenMo
 import com.android.systemui.res.R
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.shared.model.Overlays
+import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.scene.ui.composable.Overlay
 import com.android.systemui.scene.ui.composable.OverlayPanel
 import com.android.systemui.scene.ui.composable.ShadeDimens
@@ -191,6 +193,10 @@ constructor(
                         .blur("shade-Overlay") { animatedBlurRadiusPx }
                         .container(shadeContainerState),
                 onScrimClicked = viewModel::onScrimClicked,
+                // The lock screen has its clock in the other half.
+                limitedToHalf =
+                    LocalConfiguration.current.smallestScreenWidthDp < 600 ||
+                        layoutState.transitionState.currentScene == Scenes.Lockscreen,
                 onBackgroundPlaced = { bounds, _, _ -> viewModel.onShadeOverlayBoundsChanged(bounds) },
                 backdrop = { QsHeaderImagePanelLayer(qsHeaderImageInteractor) },
                 header = {

@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onLayoutRectChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
@@ -115,6 +116,7 @@ import com.android.systemui.qs.flags.QsDetailedView
 import com.android.systemui.qs.panels.shared.flags.QsLayoutMode
 import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
+import com.android.systemui.qs.panels.ui.compose.LocalQsSidePanel
 import com.android.systemui.qs.panels.ui.compose.LocalRemixQsPanel
 import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
 import com.android.systemui.qs.panels.ui.compose.TileDetails
@@ -288,11 +290,17 @@ constructor(
                     },
                 ) {
                     RemixQsTheme(modularQsPanelFactory.remixQsInteractor) {
-                        QuickSettingsContainer(
-                            contentViewModel = contentViewModel,
-                            containerViewModel = quickSettingsContainerViewModel,
-                            modularPanel = modularPanel,
-                        )
+                        CompositionLocalProvider(
+                            LocalQsSidePanel provides
+                                (!ShadeDimens.IsFullWidth &&
+                                    LocalConfiguration.current.smallestScreenWidthDp >= 600)
+                        ) {
+                            QuickSettingsContainer(
+                                contentViewModel = contentViewModel,
+                                containerViewModel = quickSettingsContainerViewModel,
+                                modularPanel = modularPanel,
+                            )
+                        }
                     }
                 }
             }

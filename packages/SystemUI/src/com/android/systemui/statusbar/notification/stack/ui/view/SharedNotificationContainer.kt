@@ -68,10 +68,18 @@ class SharedNotificationContainer(context: Context, attrs: AttributeSet?) :
         constraintSet.clone(baseConstraintSet)
 
         val startConstraintId =
-            if (horizontalPosition is MiddleToEdge) R.id.nssl_guideline else PARENT_ID
+            if (horizontalPosition is MiddleToEdge && !horizontalPosition.canPassMiddle) {
+                R.id.nssl_guideline
+            } else {
+                PARENT_ID
+            }
 
         val endConstraintId =
-            if (SceneContainerFlag.isEnabled && horizontalPosition is EdgeToMiddle) {
+            if (
+                SceneContainerFlag.isEnabled &&
+                    horizontalPosition is EdgeToMiddle &&
+                    !horizontalPosition.canPassMiddle
+            ) {
                 R.id.nssl_guideline
             } else {
                 PARENT_ID

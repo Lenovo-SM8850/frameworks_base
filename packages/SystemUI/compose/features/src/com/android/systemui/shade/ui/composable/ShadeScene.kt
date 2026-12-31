@@ -44,6 +44,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -143,6 +144,7 @@ import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.style.ShadeGlass
 import com.android.systemui.qs.shared.ui.QuickSettings
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements.SplitShadeQuickSettings
+import com.android.systemui.qs.ui.composable.LocalInSplitShade
 import com.android.systemui.qs.ui.composable.ModularQsEdit
 import com.android.systemui.qs.ui.composable.ModularQsGrid
 import com.android.systemui.qs.ui.composable.ModularQsPanel
@@ -153,6 +155,8 @@ import com.android.systemui.qs.ui.composable.QuickSettingsShade
 import com.android.systemui.qs.ui.composable.QuickSettingsShade.systemGestureExclusionInShade
 import com.android.systemui.qs.ui.composable.TileRevealFlag
 import com.android.systemui.qs.ui.composable.rememberModularQsPanel
+import com.android.systemui.qs.ui.composable.singleShadeNotificationWidth
+import com.android.systemui.qs.ui.composable.singleShadeQsWidth
 import com.android.systemui.res.R
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.shared.model.Scenes
@@ -290,18 +294,20 @@ private fun ContentScope.ShadeScene(
     shadeSession: SaveableSession,
 ) {
     if (viewModel.shadeMode is ShadeMode.Split) {
-        SplitShade(
-            tag = "ShadeScene",
-            notificationStackScrollView = notificationStackScrollView,
-            viewModel = viewModel,
-            headerViewModel = headerViewModel,
-            notificationsPlaceholderViewModel = notificationsPlaceholderViewModel,
-            notificationRulesParentViewModel = notificationRulesParentViewModel,
-            modularPanel = modularPanel,
-            modifier = modifier,
-            shadeSession = shadeSession,
-            jankMonitor = jankMonitor,
-        )
+        CompositionLocalProvider(LocalInSplitShade provides true) {
+            SplitShade(
+                tag = "ShadeScene",
+                notificationStackScrollView = notificationStackScrollView,
+                viewModel = viewModel,
+                headerViewModel = headerViewModel,
+                notificationsPlaceholderViewModel = notificationsPlaceholderViewModel,
+                notificationRulesParentViewModel = notificationRulesParentViewModel,
+                modularPanel = modularPanel,
+                modifier = modifier,
+                shadeSession = shadeSession,
+                jankMonitor = jankMonitor,
+            )
+        }
     } else {
         // Compose SingleShade even if we're in Dual shade mode; the view-model will take care of
         // switching scenes.
@@ -524,7 +530,10 @@ private fun ContentScope.SingleShade(
                                     onStopOrDispose { listening = false }
                                 }
                                 Box(
-                                    Modifier.drawPunchHole {
+                                    // The modular panel has its own width.
+                                    (if (modularPanel == null) Modifier.singleShadeQsWidth()
+                                        else Modifier)
+                                        .drawPunchHole {
                                             notificationsPlaceholderViewModel.singleShadeRoundedRect(
                                                 with(density) { animatedScrimCornerRadius.toPx() }
                                             )
@@ -619,7 +628,8 @@ private fun ContentScope.SingleShade(
                                         }
                                     }
                                     val mediaModifier =
-                                        Modifier.thenIf(
+                                        Modifier.singleShadeNotificationWidth()
+                                            .thenIf(
                                                 Flags.mediaComposeCompressedDefaultTransition() &&
                                                     mediaInRow
                                             ) {
@@ -750,7 +760,7 @@ private fun ContentScope.SingleShade(
                                         key = QuickSettings.Elements.BrightnessSlider,
                                         // Like the tiles, not visible behind the notifications.
                                         modifier =
-                                            Modifier.drawPunchHole {
+                                            Modifier.singleShadeQsWidth().drawPunchHole {
                                                 notificationsPlaceholderViewModel
                                                     .singleShadeRoundedRect(
                                                         with(density) {

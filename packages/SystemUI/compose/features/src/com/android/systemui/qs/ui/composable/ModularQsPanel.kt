@@ -21,6 +21,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -30,7 +31,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -49,6 +53,7 @@ import com.android.systemui.qs.panels.shared.model.NothingQsPalette
 import com.android.systemui.qs.panels.ui.compose.AxQsControlPreview
 import com.android.systemui.qs.panels.ui.compose.AxQsMixedGrid
 import com.android.systemui.qs.panels.ui.compose.LocalConnectedBluetoothDevices
+import com.android.systemui.qs.panels.ui.compose.LocalQsSidePanel
 import com.android.systemui.qs.panels.ui.compose.ModularQsTheme
 import com.android.systemui.qs.panels.ui.compose.glassAlpha
 import com.android.systemui.qs.panels.ui.edit.AxQsEditUi
@@ -60,6 +65,7 @@ import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.tiles.ringer.LocalRingerSliderViewModel
 import com.android.systemui.qs.tiles.ringer.RingerSliderViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
+import com.android.systemui.res.R
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
 import javax.inject.Inject
 import javax.inject.Provider
@@ -166,8 +172,8 @@ fun ContentScope.ModularQsGrid(
         listening = true
         onStopOrDispose { listening = false }
     }
-    ModularQsLocals(panel) {
-        Box(modifier.fillMaxWidth()) {
+    ModularQsWidth(panel, modifier) { panelModifier, hasOwnWidth ->
+        Box(panelModifier.fillMaxWidth()) {
             GridAnchor()
             // The blur of the glass ignores the alpha of the layers above it, so it has to be told
             // how far the panel is faded in. Without that it shows before the tiles do.
@@ -184,7 +190,7 @@ fun ContentScope.ModularQsGrid(
                     volumeSliderViewModel = panel.volumeSliderViewModel,
                     compact = compact,
                     listening = { listening },
-                    inset = inset,
+                    inset = if (hasOwnWidth) 0.dp else inset,
                     smallCells = smallCells,
                     modifier =
                         if (compact) Modifier else Modifier.element(Elements.QuickSettingsContent),
@@ -206,7 +212,7 @@ fun ModularQsEdit(
         panel.axQsViewModel.nothingPalette.takeUnless {
             it == NothingQsPalette.CLASSIC && !isSystemInDarkTheme()
         } ?: NothingQsPalette.TRANSLUCENT
-    ModularQsLocals(panel, palette) {
+    ModularQsWidth(panel, modifier, palette) { panelModifier, _ ->
         AxQsEditUi(
             editModeViewModel = containerViewModel.editModeViewModel,
             axQsViewModel = panel.axQsViewModel,
@@ -224,8 +230,35 @@ fun ModularQsEdit(
             },
             animateItemBounds = true,
             onResetTiles = { panel.editTilesResetInteractor.reset() },
-            modifier = modifier,
+            modifier = panelModifier,
         )
+    }
+}
+
+/**
+ * Gives [content] the locals of the panel, and on a large screen the width that the panel has at
+ * the side of it, in the middle, unless it is in Split Shade. [content] gets the modifier that is
+ * left for it to apply, and whether it has that width.
+ */
+@Composable
+private fun ModularQsWidth(
+    panel: ModularQsPanel,
+    modifier: Modifier,
+    nothingPalette: NothingQsPalette = panel.axQsViewModel.nothingPalette,
+    content: @Composable (modifier: Modifier, hasOwnWidth: Boolean) -> Unit,
+) {
+    val hasOwnWidth =
+        LocalConfiguration.current.smallestScreenWidthDp >= 600 &&
+            !LocalQsSidePanel.current &&
+            !LocalInSplitShade.current
+    if (!hasOwnWidth) {
+        ModularQsLocals(panel, nothingPalette) { content(modifier, false) }
+        return
+    }
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.width(dimensionResource(R.dimen.overlay_panel_width))) {
+            ModularQsLocals(panel, nothingPalette) { content(Modifier, true) }
+        }
     }
 }
 

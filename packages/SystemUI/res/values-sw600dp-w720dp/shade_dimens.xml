@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- A large screen has the same width in both orientations, unlike a phone in landscape. -->
+    <dimen
+        name="overlay_panel_width"
+        android:featureFlag="!com.android.systemui.desktop_sizing">412dp</dimen>
+</resources>

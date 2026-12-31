@@ -55,8 +55,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.Dp
@@ -73,6 +75,7 @@ import com.android.systemui.headline.shared.StatusBarHeadline
 import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.media.remedia.ui.compose.MediaCard
 import com.android.systemui.res.R
+import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.scene.ui.composable.ShadeDimens
 import com.android.systemui.statusbar.notification.stack.ui.view.NotificationScrollView
 import com.android.systemui.statusbar.notification.stack.ui.viewmodel.HeadsUpMediaAlertViewModel
@@ -219,7 +222,27 @@ fun ContentScope.SnoozableHeadsUpPlaceholder(
         } else {
             viewModel.horizontalAlignment
         }
-    val halfScreenWidth = LocalWindowInfo.current.containerSize.width / 2
+    val containerWidth = LocalWindowInfo.current.containerSize.width
+    val halfScreenWidth = containerWidth / 2
+    // With separate shades, side-aligned notifications of a large screen can pass the middle,
+    // except on the lock screen.
+    val canPassMiddle =
+        !Flags.unifiedShadeDimensions() &&
+            viewModel.isDualShade &&
+            LocalConfiguration.current.smallestScreenWidthDp >= 600 &&
+            layoutState.transitionState.currentScene != Scenes.Lockscreen
+    val sideAlignedWidth =
+        if (canPassMiddle) {
+            val resources = LocalResources.current
+            maxOf(
+                halfScreenWidth,
+                resources.getDimensionPixelSize(R.dimen.overlay_panel_margin_horizontal) +
+                    resources.getDimensionPixelSize(R.dimen.overlay_panel_width),
+            )
+        } else {
+            halfScreenWidth
+        }
+    val endAlignedX = if (canPassMiddle) containerWidth - sideAlignedWidth else halfScreenWidth
     val placeholderWidth =
         if (Flags.unifiedShadeDimensions()) {
             val layoutDirection = LocalLayoutDirection.current
@@ -231,9 +254,10 @@ fun ContentScope.SnoozableHeadsUpPlaceholder(
                 .width(ShadeDimens.Notifications.width)
         } else {
             Modifier
-                // In side-aligned layouts, HUNs are limited to half the screen width.
+                // In side-aligned layouts, HUNs are limited to half the screen width, or on large
+                // screens to the width of the notifications if that is more.
                 .thenIf(horizontalAlignment != Alignment.CenterHorizontally) {
-                    Modifier.width { halfScreenWidth }
+                    Modifier.width { sideAlignedWidth }
                 }
         }
 
@@ -266,7 +290,7 @@ fun ContentScope.SnoozableHeadsUpPlaceholder(
                 .then(placeholderWidth)
                 .offset {
                     IntOffset(
-                        x = if (horizontalAlignment == Alignment.End) halfScreenWidth else 0,
+                        x = if (horizontalAlignment == Alignment.End) endAlignedX else 0,
                         y =
                             if (mediaAlertVm != null) {
                                 // 1:1 linear mapping: card moves upward exactly 1px per 1px swipe
