@@ -174,6 +174,7 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
     private int mDrawableColor;
     private int mIconColor;
     private int mDecorColor;
+    private boolean mUsesDefaultDecorColor = true;
     private ValueAnimator mColorAnimator;
     private int mCurrentSetColor = NO_COLOR;
     private int mAnimationStartColor = NO_COLOR;
@@ -766,15 +767,18 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
      * to the drawable.
      */
     public void setDecorColor(int iconTint) {
+        mUsesDefaultDecorColor = false;
         mDecorColor = iconTint;
         updateDecorColor();
     }
 
     private void initializeDecorColor() {
-        if (isShownWithNotifications()) {
-            setDecorColor(getContext().getColor(mNightMode
+        // An icon in the status bar keeps the tint of the status bar when the theme changes.
+        if (mUsesDefaultDecorColor && isShownWithNotifications()) {
+            mDecorColor = getContext().getColor(mNightMode
                     ? com.android.internal.R.color.notification_default_color_dark
-                    : com.android.internal.R.color.notification_default_color_light));
+                    : com.android.internal.R.color.notification_default_color_light);
+            updateDecorColor();
         }
     }
 
