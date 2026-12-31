@@ -77,8 +77,10 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -87,6 +89,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -300,6 +303,8 @@ private val HorizontalSliderTrackHeight = 40.dp
 private val HorizontalSliderThumbHeight = 52.dp
 private val HorizontalSliderIconSize = 28.dp
 private const val VERTICAL_SLIDER_CORNER_DIVISOR = 3.333f
+/** The level from which on the fill of a flat slider is one color. */
+private const val SOLID_FILL_LEVEL = 0.85f
 
 internal fun axQsSliderTrackHeight(availableHeight: Dp, vertical: Boolean): Dp {
     return if (vertical) {
@@ -339,6 +344,7 @@ private fun AxQsSlider(
             enabled = enabled,
             interactionSource = interactionSource,
             iconOnFill = iconOnFill,
+            iconOnTrack = ModularQsColors.palette.sliderIconOnTrack,
             // The glass behind the track is gone while only the slider is shown.
             trackColor =
                 if (
@@ -510,6 +516,7 @@ private fun AxQsFlatSlider(
     enabled: Boolean,
     interactionSource: MutableInteractionSource,
     iconOnFill: Color,
+    iconOnTrack: Color,
     trackColor: Color,
     icon: @Composable () -> Unit,
     modifier: Modifier = Modifier,
@@ -519,10 +526,16 @@ private fun AxQsFlatSlider(
     val shape = look.pillShape
     val light =
         if (look.cosTouch && enabled) Modifier.cosSpotLight(shape, CosSpotLightMedium) else Modifier
-    val iconOnTrack = MaterialTheme.colorScheme.onSurface
     val range = valueRange.endInclusive - valueRange.start
     val fraction =
         if (range > 0f) ((value - valueRange.start) / range).coerceIn(0f, 1f) else 0f
+    val fillStartAlpha =
+        animateFloatAsState(
+            targetValue =
+                if (fraction < SOLID_FILL_LEVEL) ModularQsColors.palette.sliderFillStartAlpha
+                else 1f,
+            label = "AxFlatSliderFillStart",
+        )
     val sliderAlpha = if (enabled) 1f else 0.38f
     val glassAlpha = LocalFlatSliderAlpha.current
     SideEffect { glassAlpha?.floatValue = sliderAlpha }
@@ -547,25 +560,32 @@ private fun AxQsFlatSlider(
                         .then(light)
                         .background(trackColor)
                         .drawBehind {
-                            val width = size.width * fraction
-                            val left =
-                                if (layoutDirection == LayoutDirection.Rtl) size.width - width
-                                else 0f
-                            if (look.roundSliderFill && width > 0f) {
-                                // Never narrower than a circle, so that its ends stay round.
-                                val round = maxOf(width, minOf(size.height, size.width))
-                                val start =
-                                    if (layoutDirection == LayoutDirection.Rtl) size.width - round
-                                    else 0f
-                                drawRoundRect(
-                                    fillColor,
-                                    Offset(start, 0f),
-                                    Size(round, size.height),
-                                    CornerRadius(size.height / 2),
-                                )
-                            } else {
-                                drawRect(fillColor, Offset(left, 0f), Size(width, size.height))
-                            }
+                            if (fraction <= 0f) return@drawBehind
+                            val isRtl = layoutDirection == LayoutDirection.Rtl
+                            val isRound = look.roundSliderFill
+                            val level = size.width * fraction
+                            // Never narrower than a circle, so that round ends stay round.
+                            val width =
+                                if (isRound) maxOf(level, minOf(size.height, size.width)) else level
+                            val left = if (isRtl) size.width - width else 0f
+                            val startAlpha = fillStartAlpha.value
+                            val fill =
+                                if (startAlpha < 1f) {
+                                    val faint = fillColor.copy(alpha = fillColor.alpha * startAlpha)
+                                    Brush.horizontalGradient(
+                                        listOf(faint, fillColor),
+                                        startX = if (isRtl) left + width else left,
+                                        endX = if (isRtl) left else left + width,
+                                    )
+                                } else {
+                                    SolidColor(fillColor)
+                                }
+                            drawRoundRect(
+                                fill,
+                                Offset(left, 0f),
+                                Size(width, size.height),
+                                if (isRound) CornerRadius(size.height / 2) else CornerRadius.Zero,
+                            )
                         },
             ) {
                 val iconCenter = maxHeight / 2
@@ -690,22 +710,12 @@ private fun AxBrightnessSlider(
     var value by remember(gamma) { mutableIntStateOf(gamma) }
     val animatedValue by
         animateFloatAsState(targetValue = value.toFloat(), label = "AxBrightnessSliderValue")
-    val valueRange =
-        viewModel.minBrightness.value.toFloat()..viewModel.maxBrightness.value.toFloat()
-    val percentage =
-        ((value - valueRange.start) * 100f / (valueRange.endInclusive - valueRange.start)).coerceIn(
-            0f,
-            100f,
-        )
-    val lookIcon = LocalModularQsLook.current.brightnessIcon
-    val iconRes =
-        if (lookIcon != null) {
-            lookIcon
-        } else if (viewModel.autoMode) {
-            R.drawable.ic_qs_brightness_auto_on
-        } else {
-            BrightnessSliderViewModel.getIconForPercentage(percentage)
-        }
+    val minValue = viewModel.minBrightness.value.toFloat()
+    val maxValue = viewModel.maxBrightness.value.toFloat()
+    // The same one for every step, so that the icon is only drawn again and not composed.
+    val valueRange = remember(minValue, maxValue) { minValue..maxValue }
+    val sliderIcons = LocalModularQsLook.current.sliderIcons
+    val autoIcon = if (viewModel.autoMode) sliderIcons.autoIcon else null
     val interactionSource = remember { MutableInteractionSource() }
     val hapticsViewModel =
         rememberViewModel(traceName = "AxBrightnessSliderHaptics") {
@@ -729,6 +739,16 @@ private fun AxBrightnessSlider(
     val contentDescription = stringResource(R.string.accessibility_brightness)
     val mirrorBackgroundColor = ModularQsColors.surfaceOffGlass()
     var dragging by remember { mutableStateOf(false) }
+    val autoProgress =
+        animateFloatAsState(
+            targetValue = if (viewModel.autoMode) 1f else 0f,
+            label = "AxBrightnessSliderAuto",
+        )
+    // Only the track of a flat slider has the colors of the style.
+    val autoColor =
+        ModularQsColors.palette.autoBrightnessIcon.takeIf {
+            verticalStyle == AxQsVerticalSliderStyle.FLAT
+        }
     val currentDragging by rememberUpdatedState(dragging)
     val currentOnDraggingChanged by rememberUpdatedState(onDraggingChanged)
     val inputModifier =
@@ -812,11 +832,21 @@ private fun AxBrightnessSlider(
         verticalStyle = verticalStyle,
         trackBackgroundColor = if (mirrorInOverlay) mirrorBackgroundColor else Color.Transparent,
         icon = { iconModifier ->
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                modifier = iconModifier,
-            )
+            if (autoIcon != null) {
+                Icon(
+                    painter = painterResource(autoIcon),
+                    contentDescription = null,
+                    modifier = iconModifier,
+                )
+            } else {
+                AxBrightnessGlyph(
+                    icons = sliderIcons,
+                    level = { sliderGlyphLevel(animatedValue, valueRange) },
+                    auto = { autoProgress.value },
+                    autoColor = autoColor,
+                    modifier = iconModifier,
+                )
+            }
         },
         modifier =
             modifier
@@ -891,6 +921,28 @@ private fun AxVolumeSliderContent(
             factory = if (interactive) viewModel.getSliderHapticsViewModelFactory() else null,
         )
 
+    val look = LocalModularQsLook.current
+    val sliderIcons = look.sliderIcons
+    val iconRes = state.icon?.resId
+    val output =
+        if (sliderIcons.showsOutput) rememberColorOSMediaOutput() else ColorOSMediaOutput.Other
+    val glyph =
+        sliderIcons.volumeGlyph(
+            iconRes,
+            output,
+            isDesktop = booleanResource(R.bool.config_enableDesktopAudioUiCustomizations),
+        )
+    val isReady = state !is SliderState.Empty
+    val glyphState =
+        rememberAxVolumeGlyphState(
+            icons = sliderIcons,
+            level = sliderGlyphLevel(state.value, state.valueRange),
+            isMuted = isReady && volumeGlyphMuted(state.value, state.valueRange, iconRes),
+            isReady = isReady,
+        )
+    // Not kept with a glyph, as it is a new one for every step.
+    val otherIcon = if (glyph == null) state.icon else null
+
     AxQsSlider(
         value = value,
         valueRange = state.valueRange,
@@ -908,20 +960,12 @@ private fun AxVolumeSliderContent(
         vertical = vertical,
         verticalStyle = verticalStyle,
         iconOnFill = ModularQsColors.palette.volumeIconOnFill,
-        flatIconFraction = LocalModularQsLook.current.volumeIconFraction,
+        flatIconFraction = look.volumeIconFraction,
         icon = { iconModifier ->
-            val look = LocalModularQsLook.current
-            val lookIcon =
-                if (state.value <= state.valueRange.start) look.volumeMutedIcon else look.volumeIcon
-            val icon = state.icon
-            if (lookIcon != null) {
-                Icon(
-                    painter = painterResource(lookIcon),
-                    contentDescription = null,
-                    modifier = iconModifier,
-                )
-            } else if (icon != null) {
-                SystemUiIcon(icon = icon, modifier = iconModifier)
+            if (glyph != null) {
+                AxVolumeGlyph(shape = glyph, state = glyphState, modifier = iconModifier)
+            } else if (otherIcon != null) {
+                SystemUiIcon(icon = otherIcon, modifier = iconModifier)
             } else {
                 Icon(
                     painter = painterResource(R.drawable.ic_music_note),
