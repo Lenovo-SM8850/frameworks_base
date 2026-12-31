@@ -98,7 +98,7 @@ fun ContentScope.QuickQuickSettings(
             // The glass is a blur region of the window, which ignores the fade of the element.
             val key = it.tile.spec.toElementKey(enableRevealEffect)
             Element(key, Modifier) {
-                GlassFade({ key.currentAlpha() ?: 1f }) {
+                GlassFade({ glassAlpha(key) }) {
                     Tile(
                         tile = it.tile,
                         iconOnly = it.isIcon,
@@ -180,7 +180,7 @@ private fun ContentScope.RemixQuickQuickSettings(
             // The glass is a blur region of the window, which ignores the fade of the element.
             val key = placed.tile.spec.toElementKey(enableRevealEffect)
             Element(key, Modifier) {
-                GlassFade({ key.currentAlpha() ?: 1f }) {
+                GlassFade({ glassAlpha(key) }) {
                     val draw = QsModules[placed.tile.spec.spec]?.draw
                     if (draw != null) {
                         draw(

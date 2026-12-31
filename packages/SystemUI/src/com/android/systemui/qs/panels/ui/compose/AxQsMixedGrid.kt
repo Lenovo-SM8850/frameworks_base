@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.compose.animation.scene.BaseContentScope
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
@@ -180,10 +181,6 @@ internal fun ContentScope.AxQsMixedGrid(
         ((allControlItems + tileItems).mapNotNull { (it.value as? AxQsGridValue.Tile)?.viewModel } +
                 connectivityTiles)
             .distinct()
-
-    // An element that is not placed yet in a transition is not drawn, and neither is its glass.
-    fun glassAlpha(key: ElementKey): Float =
-        key.currentAlpha() ?: if (layoutState.currentTransition == null) 1f else 0f
 
     val tileContent: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit = { item ->
         (item.value as? AxQsGridValue.Tile)?.let { value ->
@@ -358,6 +355,16 @@ internal fun ContentScope.AxQsMixedGrid(
         }
     }
 }
+
+/**
+ * The alpha of the glass of the element [key]. An element that is not placed yet in the content that
+ * a transition shows is not drawn, and neither is its glass. One in the content that the transition
+ * leaves is still on screen in the first frame, before it has an alpha.
+ */
+fun BaseContentScope.glassAlpha(key: ElementKey): Float =
+    key.currentAlpha()
+        ?: if (layoutState.currentTransition.let { it == null || it.fromContent == contentKey }) 1f
+        else 0f
 
 /**
  * The open panel in landscape: the controls and the tiles next to each other with cells as large as

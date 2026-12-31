@@ -60,6 +60,7 @@ import com.android.systemui.Flags
 import com.android.systemui.blur.ui.composable.blur
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.synkaeon.scene.shade.QsHeaderImageInteractor
 import com.android.systemui.synkaeon.scene.shade.QsHeaderImagePanelLayer
 import com.android.systemui.headline.shared.StatusBarHeadline
@@ -175,174 +176,178 @@ constructor(
             }
         val shadeContainerState = remember { ContainerState() }
 
-        OverlayPanel(
-            panelElement = NotificationsShade.Elements.Panel,
-            alignmentOnWideScreens = viewModel.alignmentOnWideScreens,
-            statusBarHeightPx = viewModel.statusBarHeightPx,
-            dimensions = shadeDimensions,
-            enableTransparency = viewModel.isTransparencyEnabled,
-            addShadow = viewModel.addShadow,
-            modifier =
-                modifier
-                    .blur("shade-Overlay") { animatedBlurRadiusPx }
-                    .container(shadeContainerState),
-            onScrimClicked = viewModel::onScrimClicked,
-            onBackgroundPlaced = { bounds, _, _ -> viewModel.onShadeOverlayBoundsChanged(bounds) },
-            backdrop = { QsHeaderImagePanelLayer(qsHeaderImageInteractor) },
-            header = {
-                if (viewModel.showHeader) {
-                    val headerViewModel =
-                        rememberViewModel("NotificationsShadeOverlayHeader") {
-                            viewModel.shadeHeaderViewModelFactory.create()
-                        }
-                    OverlayShadeHeader(
-                        viewModel = headerViewModel,
-                        notificationsHighlight = ChipHighlightModel.Strong,
-                        quickSettingsHighlight = headerViewModel.inactiveChipHighlight,
-                        showClock = !isFullWidth,
-                        modifier = Modifier.element(NotificationsShade.Elements.StatusBar),
-                    )
-                }
-            },
-        ) {
-            val focusRequester = remember { FocusRequester() }
-
-            LaunchedEffectWithLifecycle(focusRequester) {
-                // Request focus on the content's column without user interaction so that the user
-                // can press the tab key once to enter the notification area. Without this line, the
-                // user has to tab through unrelated views of the higher view hierarchy level.
-                focusRequester.requestFocus()
-            }
-
-            val accessibilityTitle = stringResource(R.string.accessibility_desc_notification_shade)
-
-            Column(
+        // The blur regions of the glass do not follow the blur the content gets under the
+        // bouncer.
+        GlassFade({ if (targetBlurRadiusPx > 0f || animatedBlurRadiusPx > 0f) 0f else 1f }) {
+            OverlayPanel(
+                panelElement = NotificationsShade.Elements.Panel,
+                alignmentOnWideScreens = viewModel.alignmentOnWideScreens,
+                statusBarHeightPx = viewModel.statusBarHeightPx,
+                dimensions = shadeDimensions,
+                enableTransparency = viewModel.isTransparencyEnabled,
+                addShadow = viewModel.addShadow,
                 modifier =
-                    Modifier.focusRequester(focusRequester)
-                        .focusable()
-                        .semantics { paneTitle = accessibilityTitle }
-                        .sysuiResTag("notifications_container")
-            ) {
-                if (isFullWidth) {
-                    ClockColors()
-                    Box(
-                        Modifier.padding(
-                            start = notificationStackPadding + 16.dp,
-                            end = notificationStackPadding,
-                            top = 4.dp,
-                        )
-                    ) {
-                        with(lockscreenElements) {
-                            LockscreenElement(
-                                LockscreenElementKeys.Clock.Small,
-                                Modifier.height(88.dp)
-                                    .doNotClipByShadeIf(
-                                        isLockscreenToNotificationShadeTransition,
-                                        shadeContainerState,
-                                    ),
-                            )
-                        }
-                        // Render an empty click handler above the clock, to ensure the clock's
-                        // Android view doesn't intercept clicks.
-                        Spacer(
-                            Modifier.matchParentSize().clickable(role = Role.Button) {
-                                viewModel.onClockClicked()
+                    modifier
+                        .blur("shade-Overlay") { animatedBlurRadiusPx }
+                        .container(shadeContainerState),
+                onScrimClicked = viewModel::onScrimClicked,
+                onBackgroundPlaced = { bounds, _, _ -> viewModel.onShadeOverlayBoundsChanged(bounds) },
+                backdrop = { QsHeaderImagePanelLayer(qsHeaderImageInteractor) },
+                header = {
+                    if (viewModel.showHeader) {
+                        val headerViewModel =
+                            rememberViewModel("NotificationsShadeOverlayHeader") {
+                                viewModel.shadeHeaderViewModelFactory.create()
                             }
+                        OverlayShadeHeader(
+                            viewModel = headerViewModel,
+                            notificationsHighlight = ChipHighlightModel.Strong,
+                            quickSettingsHighlight = headerViewModel.inactiveChipHighlight,
+                            showClock = !isFullWidth,
+                            modifier = Modifier.element(NotificationsShade.Elements.StatusBar),
                         )
                     }
+                },
+            ) {
+                val focusRequester = remember { FocusRequester() }
+
+                LaunchedEffectWithLifecycle(focusRequester) {
+                    // Request focus on the content's column without user interaction so that the user
+                    // can press the tab key once to enter the notification area. Without this line, the
+                    // user has to tab through unrelated views of the higher view hierarchy level.
+                    focusRequester.requestFocus()
                 }
 
-                val stackScrollView = stackScrollView.get()
-                ScrollingNotificationPanel(
-                    tag = "NotifShadeOverlay",
-                    shadeSession = shadeSession,
-                    stackScrollView = stackScrollView,
-                    viewModel = placeholderViewModel,
-                    jankMonitor = jankMonitor,
-                    stackTopPadding = {
-                        (shadeDimensions?.contentPaddingTop ?: notificationStackPadding).roundToPx()
-                    },
-                    stackBottomPadding = {
-                        (shadeDimensions?.contentPaddingBottom ?: notificationStackPadding)
-                            .roundToPx()
-                    },
-                    shouldDrawScrimBackground = false,
-                    modifier = Modifier.fillMaxWidth(),
-                    scrollableContent = {
-                        if (viewModel.showMedia) {
-                            val mediaModifier =
-                                Modifier.padding(bottom = notificationStackPadding)
-                                    .padding(
-                                        horizontal =
-                                            shadeDimensions?.contentPaddingHorizontal
-                                                ?: notificationStackPadding
-                                    )
-                                    .doNotClipByShadeIf(
-                                        isLockscreenToNotificationShadeTransition,
-                                        shadeContainerState,
-                                    )
-                            if (StatusBarHeadline.isEnabled) {
-                                Media(
-                                    viewModelFactory = viewModel.mediaViewModelFactory,
-                                    presentationStyle = MediaPresentationStyle.Default,
-                                    behavior = viewModel.mediaUiBehavior,
-                                    onDismissed = viewModel::onMediaSwipeToDismiss,
-                                    modifier = mediaModifier,
-                                    location = Media.Location.SHADE,
+                val accessibilityTitle = stringResource(R.string.accessibility_desc_notification_shade)
+
+                Column(
+                    modifier =
+                        Modifier.focusRequester(focusRequester)
+                            .focusable()
+                            .semantics { paneTitle = accessibilityTitle }
+                            .sysuiResTag("notifications_container")
+                ) {
+                    if (isFullWidth) {
+                        ClockColors()
+                        Box(
+                            Modifier.padding(
+                                start = notificationStackPadding + 16.dp,
+                                end = notificationStackPadding,
+                                top = 4.dp,
+                            )
+                        ) {
+                            with(lockscreenElements) {
+                                LockscreenElement(
+                                    LockscreenElementKeys.Clock.Small,
+                                    Modifier.height(88.dp)
+                                        .doNotClipByShadeIf(
+                                            isLockscreenToNotificationShadeTransition,
+                                            shadeContainerState,
+                                        ),
                                 )
-                            } else {
-                                Element(
-                                    key = LockscreenElementKeys.MediaCarousel,
-                                    modifier = mediaModifier,
-                                ) {
+                            }
+                            // Render an empty click handler above the clock, to ensure the clock's
+                            // Android view doesn't intercept clicks.
+                            Spacer(
+                                Modifier.matchParentSize().clickable(role = Role.Button) {
+                                    viewModel.onClockClicked()
+                                }
+                            )
+                        }
+                    }
+
+                    val stackScrollView = stackScrollView.get()
+                    ScrollingNotificationPanel(
+                        tag = "NotifShadeOverlay",
+                        shadeSession = shadeSession,
+                        stackScrollView = stackScrollView,
+                        viewModel = placeholderViewModel,
+                        jankMonitor = jankMonitor,
+                        stackTopPadding = {
+                            (shadeDimensions?.contentPaddingTop ?: notificationStackPadding).roundToPx()
+                        },
+                        stackBottomPadding = {
+                            (shadeDimensions?.contentPaddingBottom ?: notificationStackPadding)
+                                .roundToPx()
+                        },
+                        shouldDrawScrimBackground = false,
+                        modifier = Modifier.fillMaxWidth(),
+                        scrollableContent = {
+                            if (viewModel.showMedia) {
+                                val mediaModifier =
+                                    Modifier.padding(bottom = notificationStackPadding)
+                                        .padding(
+                                            horizontal =
+                                                shadeDimensions?.contentPaddingHorizontal
+                                                    ?: notificationStackPadding
+                                        )
+                                        .doNotClipByShadeIf(
+                                            isLockscreenToNotificationShadeTransition,
+                                            shadeContainerState,
+                                        )
+                                if (StatusBarHeadline.isEnabled) {
                                     Media(
                                         viewModelFactory = viewModel.mediaViewModelFactory,
                                         presentationStyle = MediaPresentationStyle.Default,
                                         behavior = viewModel.mediaUiBehavior,
                                         onDismissed = viewModel::onMediaSwipeToDismiss,
+                                        modifier = mediaModifier,
                                         location = Media.Location.SHADE,
                                     )
+                                } else {
+                                    Element(
+                                        key = LockscreenElementKeys.MediaCarousel,
+                                        modifier = mediaModifier,
+                                    ) {
+                                        Media(
+                                            viewModelFactory = viewModel.mediaViewModelFactory,
+                                            presentationStyle = MediaPresentationStyle.Default,
+                                            behavior = viewModel.mediaUiBehavior,
+                                            onDismissed = viewModel::onMediaSwipeToDismiss,
+                                            location = Media.Location.SHADE,
+                                        )
+                                    }
                                 }
                             }
-                        }
 
-                        // Empty shade is placed in scrollable content here so that the NSSL
-                        // (which contains the footer) is positioned below it when empty.
-                        if (EmptyShadeInCompose.isEnabled) {
-                            AnimatedEmptyNotificationShade(
+                            // Empty shade is placed in scrollable content here so that the NSSL
+                            // (which contains the footer) is positioned below it when empty.
+                            if (EmptyShadeInCompose.isEnabled) {
+                                AnimatedEmptyNotificationShade(
+                                    viewModel = placeholderViewModel,
+                                    modifier = Modifier.fillMaxWidth().animateContentSizeNoClip(),
+                                )
+                            }
+
+                            StackPlaceholder(
+                                tag = "NotifShadeOverlay",
                                 viewModel = placeholderViewModel,
-                                modifier = Modifier.fillMaxWidth().animateContentSizeNoClip(),
+                                stackScrollView = stackScrollView,
                             )
-                        }
-
-                        StackPlaceholder(
-                            tag = "NotifShadeOverlay",
-                            viewModel = placeholderViewModel,
-                            stackScrollView = stackScrollView,
-                        )
-                    },
-                    fixedContent = {
-                        HeadsUpPlaceholder(
-                            tag = "NotifShadeOverlay",
-                            stackScrollView = stackScrollView,
-                            viewModel = placeholderViewModel,
-                            modifier =
-                                Modifier.padding(
-                                    top =
-                                        shadeDimensions?.contentPaddingTop
-                                            ?: notificationStackPadding
-                                ),
-                        )
-
-                        if (NotificationRulesUi.isEnabled) {
-                            NotificationRulesEntryPoint(
-                                notificationRulesParentViewModel = notificationRulesParentViewModel,
+                        },
+                        fixedContent = {
+                            HeadsUpPlaceholder(
+                                tag = "NotifShadeOverlay",
+                                stackScrollView = stackScrollView,
+                                viewModel = placeholderViewModel,
                                 modifier =
-                                    Modifier.fillMaxWidth().align(alignment = Alignment.BottomStart),
+                                    Modifier.padding(
+                                        top =
+                                            shadeDimensions?.contentPaddingTop
+                                                ?: notificationStackPadding
+                                    ),
                             )
-                        }
-                    },
-                )
+
+                            if (NotificationRulesUi.isEnabled) {
+                                NotificationRulesEntryPoint(
+                                    notificationRulesParentViewModel = notificationRulesParentViewModel,
+                                    modifier =
+                                        Modifier.fillMaxWidth().align(alignment = Alignment.BottomStart),
+                                )
+                            }
+                        },
+                    )
+                }
             }
         }
     }

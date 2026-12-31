@@ -244,52 +244,56 @@ constructor(
                     .blur("QS-Overlay") { animatedBlurRadiusPx }
                     .thenIf(showBrightnessMirror) { Modifier.gesturesDisabled() }
         ) {
-            OverlayPanel(
-                panelElement = QuickSettingsShade.Elements.Panel,
-                alignmentOnWideScreens =
-                    if (LocalResources.current.getBoolean(R.bool.config_dualShadeSidesSwapped)) Alignment.Start
-                    else Alignment.End,
-                statusBarHeightPx = contentViewModel.statusBarHeightPx,
-                dimensions = shadeDimensions,
-                enableTransparency = contentViewModel.isTransparencyEnabled,
-                addShadow = contentViewModel.addShadow,
-                onScrimClicked = contentViewModel::onScrimClicked,
-                glassAlpha = { contentAlphaFromBrightnessMirror },
-                fillHeight = modularPanel != null,
-                backdrop = {
-                    QsHeaderImagePanelLayer(
-                        quickSettingsContainerViewModel.shadeHeaderViewModel.qsHeaderImageInteractor
-                    )
-                },
-                onBackgroundPlaced = { bounds, topRadius, bottomRadius ->
-                    contentViewModel.onShadeOverlayBoundsChanged(bounds)
-                    contentViewModel.onPanelShapeInWindowChanged(
-                        ShadeScrimShape(
-                            bounds = ShadeScrimBounds(bounds),
-                            topRadius = topRadius.roundToInt(),
-                            bottomRadius = bottomRadius.roundToInt(),
+            // The blur regions of the glass do not follow the blur the content gets under the
+            // bouncer.
+            GlassFade({ if (targetBlurRadiusPx > 0f || animatedBlurRadiusPx > 0f) 0f else 1f }) {
+                OverlayPanel(
+                    panelElement = QuickSettingsShade.Elements.Panel,
+                    alignmentOnWideScreens =
+                        if (LocalResources.current.getBoolean(R.bool.config_dualShadeSidesSwapped)) Alignment.Start
+                        else Alignment.End,
+                    statusBarHeightPx = contentViewModel.statusBarHeightPx,
+                    dimensions = shadeDimensions,
+                    enableTransparency = contentViewModel.isTransparencyEnabled,
+                    addShadow = contentViewModel.addShadow,
+                    onScrimClicked = contentViewModel::onScrimClicked,
+                    glassAlpha = { contentAlphaFromBrightnessMirror },
+                    fillHeight = modularPanel != null,
+                    backdrop = {
+                        QsHeaderImagePanelLayer(
+                            quickSettingsContainerViewModel.shadeHeaderViewModel.qsHeaderImageInteractor
                         )
-                    )
-                },
-                header = {
-                    if (contentViewModel.showHeader) {
-                        val headerViewModel = quickSettingsContainerViewModel.shadeHeaderViewModel
-                        OverlayShadeHeader(
-                            viewModel = headerViewModel,
-                            notificationsHighlight = headerViewModel.inactiveChipHighlight,
-                            quickSettingsHighlight = ChipHighlightModel.Strong,
-                            showClock = true,
-                            modifier = Modifier.element(QuickSettingsShade.Elements.StatusBar),
+                    },
+                    onBackgroundPlaced = { bounds, topRadius, bottomRadius ->
+                        contentViewModel.onShadeOverlayBoundsChanged(bounds)
+                        contentViewModel.onPanelShapeInWindowChanged(
+                            ShadeScrimShape(
+                                bounds = ShadeScrimBounds(bounds),
+                                topRadius = topRadius.roundToInt(),
+                                bottomRadius = bottomRadius.roundToInt(),
+                            )
+                        )
+                    },
+                    header = {
+                        if (contentViewModel.showHeader) {
+                            val headerViewModel = quickSettingsContainerViewModel.shadeHeaderViewModel
+                            OverlayShadeHeader(
+                                viewModel = headerViewModel,
+                                notificationsHighlight = headerViewModel.inactiveChipHighlight,
+                                quickSettingsHighlight = ChipHighlightModel.Strong,
+                                showClock = true,
+                                modifier = Modifier.element(QuickSettingsShade.Elements.StatusBar),
+                            )
+                        }
+                    },
+                ) {
+                    RemixQsTheme(modularQsPanelFactory.remixQsInteractor) {
+                        QuickSettingsContainer(
+                            contentViewModel = contentViewModel,
+                            containerViewModel = quickSettingsContainerViewModel,
+                            modularPanel = modularPanel,
                         )
                     }
-                },
-            ) {
-                RemixQsTheme(modularQsPanelFactory.remixQsInteractor) {
-                    QuickSettingsContainer(
-                        contentViewModel = contentViewModel,
-                        containerViewModel = quickSettingsContainerViewModel,
-                        modularPanel = modularPanel,
-                    )
                 }
             }
             SnoozableHeadsUpPlaceholder(
@@ -419,65 +423,71 @@ private fun ContentScope.QuickSettingsContainer(
                 fadeOut(tween(fadeOutDuration))
         },
     ) { state ->
-        when (state) {
-            ShadeBodyState.Editing -> {
-                if (modularPanel != null) {
-                    ModularQsEdit(
-                        panel = modularPanel,
-                        containerViewModel = containerViewModel,
-                        modifier =
-                            Modifier.padding(
-                                vertical = QuickSettingsShade.Dimensions.VerticalPadding
-                            ),
-                    )
-                } else {
-                    val showScrollbar =
-                        booleanResource(R.bool.config_enableScrollbarInDualShadeQSEditMode)
-                    val horizontalPadding = QuickSettingsShade.Dimensions.HorizontalPadding
-                    // If the scrollbar is enabled, the horizontal padding will be
-                    // set in the scrollable content instead of in the container so
-                    // that to position the scrollbar at the edge.
-                    QsEditMode(
-                        containerViewModel = containerViewModel,
-                        isDualShade = true,
-                        modifier =
-                            Modifier.fillMaxWidth()
-                                .padding(vertical = QuickSettingsShade.Dimensions.VerticalPadding)
-                                .thenIf(!showScrollbar) {
-                                    Modifier.padding(horizontal = horizontalPadding)
-                                },
+        val fade by
+            transition.animateFloat(
+                transitionSpec = {
+                    if (targetState == EnterExitState.Visible) {
+                        tween(fadeInDuration, delayMillis = fadeInDelay)
+                    } else {
+                        tween(fadeOutDuration)
+                    }
+                },
+                label = "QuickSettingsGlassFade",
+            ) {
+                if (it == EnterExitState.Visible) 1f else 0f
+            }
+        GlassFade({ fade }) {
+            when (state) {
+                ShadeBodyState.Editing -> {
+                    if (modularPanel != null) {
+                        ModularQsEdit(
+                            panel = modularPanel,
+                            containerViewModel = containerViewModel,
+                            modifier =
+                                Modifier.padding(
+                                    vertical = QuickSettingsShade.Dimensions.VerticalPadding
+                                ),
+                        )
+                    } else {
+                        val showScrollbar =
+                            booleanResource(R.bool.config_enableScrollbarInDualShadeQSEditMode)
+                        val horizontalPadding = QuickSettingsShade.Dimensions.HorizontalPadding
+                        // If the scrollbar is enabled, the horizontal padding will be
+                        // set in the scrollable content instead of in the container so
+                        // that to position the scrollbar at the edge.
+                        QsEditMode(
+                            containerViewModel = containerViewModel,
+                            isDualShade = true,
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .padding(vertical = QuickSettingsShade.Dimensions.VerticalPadding)
+                                    .thenIf(!showScrollbar) {
+                                        Modifier.padding(horizontal = horizontalPadding)
+                                    },
+                        )
+                    }
+                }
+
+                ShadeBodyState.TileDetails -> {
+                    TileDetails(
+                        modifier = Modifier,
+                        containerViewModel.detailsViewModel,
+                        initialHeight = { currentHeight },
                     )
                 }
-            }
 
-            ShadeBodyState.TileDetails -> {
-                TileDetails(
-                    modifier = Modifier,
-                    containerViewModel.detailsViewModel,
-                    initialHeight = { currentHeight },
-                )
-            }
-
-            ShadeBodyState.Default -> {
-                if (modularPanel != null) {
-                    ModularQsGrid(
-                        panel = modularPanel,
-                        containerViewModel = containerViewModel,
-                        modifier =
-                            Modifier.verticalScroll(rememberScrollState())
-                                .padding(vertical = QuickSettingsShade.Dimensions.VerticalPadding)
-                                .navigationBarsPadding()
-                                .sysuiResTag("quick_settings_panel"),
-                    )
-                } else {
-                    val fade by
-                        transition.animateFloat(
-                            transitionSpec = { tween(fadeOutDuration) },
-                            label = "QuickSettingsGlassFade",
-                        ) {
-                            if (it == EnterExitState.Visible) 1f else 0f
-                        }
-                    GlassFade({ fade }) {
+                ShadeBodyState.Default -> {
+                    if (modularPanel != null) {
+                        ModularQsGrid(
+                            panel = modularPanel,
+                            containerViewModel = containerViewModel,
+                            modifier =
+                                Modifier.verticalScroll(rememberScrollState())
+                                    .padding(vertical = QuickSettingsShade.Dimensions.VerticalPadding)
+                                    .navigationBarsPadding()
+                                    .sysuiResTag("quick_settings_panel"),
+                        )
+                    } else {
                         QuickSettingsLayout(
                             qsContainerViewModel = containerViewModel,
                             contentViewModel = contentViewModel,

@@ -61,6 +61,7 @@ import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
 import com.android.systemui.qs.panels.ui.compose.LocalRemixQsPanel
 import com.android.systemui.qs.panels.ui.compose.TileGrid
+import com.android.systemui.qs.panels.ui.compose.glassAlpha
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsBrightness
 import com.android.systemui.qs.panels.ui.compose.remixSliderPlace
 import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
@@ -147,7 +148,7 @@ fun ContentScope.QuickSettingsContent(
 
     // The blur of the glass ignores the alpha of the layers above it, so it has to be told how far
     // the panel is faded in. Without that it shows before the tiles do.
-    GlassFade({ Elements.QuickSettingsContent.currentAlpha() ?: 1f }) {
+    GlassFade({ glassAlpha(Elements.QuickSettingsContent) }) {
         QuickSettingsPanelLayout(
             brightness =
                 @Composable {
@@ -219,13 +220,15 @@ fun ContentScope.QuickSettingsContent(
                         CompositionLocalProvider(
                             LocalQsBrightness provides viewModel.brightnessSliderViewModel
                         ) {
-                            TileGrid(
-                                viewModel.tileGridViewModel,
-                                listening = { listening },
-                                modifier =
-                                    Modifier.element(Elements.QuickSettingsTiles).then(revealModifier),
-                                enableRevealEffect = enableRevealEffect,
-                            )
+                            GlassFade({ glassAlpha(Elements.QuickSettingsTiles) }) {
+                                TileGrid(
+                                    viewModel.tileGridViewModel,
+                                    listening = { listening },
+                                    modifier =
+                                        Modifier.element(Elements.QuickSettingsTiles).then(revealModifier),
+                                    enableRevealEffect = enableRevealEffect,
+                                )
+                            }
                         }
                     }
                 },

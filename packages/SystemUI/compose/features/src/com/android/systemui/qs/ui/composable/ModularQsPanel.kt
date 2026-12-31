@@ -50,6 +50,7 @@ import com.android.systemui.qs.panels.ui.compose.AxQsControlPreview
 import com.android.systemui.qs.panels.ui.compose.AxQsMixedGrid
 import com.android.systemui.qs.panels.ui.compose.LocalConnectedBluetoothDevices
 import com.android.systemui.qs.panels.ui.compose.ModularQsTheme
+import com.android.systemui.qs.panels.ui.compose.glassAlpha
 import com.android.systemui.qs.panels.ui.edit.AxQsEditUi
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.AxQsViewModel
@@ -170,7 +171,7 @@ fun ContentScope.ModularQsGrid(
             GridAnchor()
             // The blur of the glass ignores the alpha of the layers above it, so it has to be told
             // how far the panel is faded in. Without that it shows before the tiles do.
-            GlassFade({ if (compact) 1f else Elements.QuickSettingsContent.currentAlpha() ?: 1f }) {
+            GlassFade({ if (compact) 1f else glassAlpha(Elements.QuickSettingsContent) }) {
                 AxQsMixedGrid(
                     tiles = containerViewModel.tileGridViewModel.tileViewModels,
                     toolbarViewModel = panel.toolbarViewModel,

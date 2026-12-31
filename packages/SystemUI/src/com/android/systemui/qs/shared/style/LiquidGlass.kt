@@ -33,6 +33,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -67,7 +68,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.TraversableNode
 import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.node.traverseAncestors
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -1119,6 +1122,65 @@ val LocalGlassClipWindow =
     compositionLocalOf<() -> androidx.compose.ui.geometry.Rect?> { { null } }
 
 /**
+ * Regions are drawn in the order they are shown in. A glass that is shown again, such as a card
+ * that fades in around tiles that stay, would cover the glass inside it, which follows it then.
+ */
+private class GlassOrder {
+    var node: GlassOrderNode? = null
+    /** The [outerCount] that this glass was last shown after. */
+    var outerShown = 0
+    private var count = 0
+    private val state = mutableIntStateOf(0)
+
+    /**
+     * Changes when a glass around this one is shown. That is looked up in the tree each time, as a
+     * link to the glass around can be stale, and make a loop, while the tree changes.
+     */
+    fun outerCount(): Int {
+        var sum = 0
+        node?.traverseAncestors {
+            if (it.order !== this) sum += it.order.state.intValue
+            true
+        }
+        return sum
+    }
+
+    // Written without a read, this runs while the glass is drawn.
+    fun onShown() {
+        state.intValue = ++count
+    }
+}
+
+private data class GlassOrderElement(val order: GlassOrder) :
+    ModifierNodeElement<GlassOrderNode>() {
+    override fun create() = GlassOrderNode(order)
+
+    override fun update(node: GlassOrderNode) = node.changeOrder(order)
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "glassOrder"
+    }
+}
+
+private class GlassOrderNode(var order: GlassOrder) : Modifier.Node(), TraversableNode {
+    override val traverseKey: Any = GlassOrderNode::class
+
+    fun changeOrder(new: GlassOrder) {
+        if (order.node === this) order.node = null
+        order = new
+        order.node = this
+    }
+
+    override fun onAttach() {
+        order.node = this
+    }
+
+    override fun onDetach() {
+        if (order.node === this) order.node = null
+    }
+}
+
+/**
  * @param clipContent Whether the content is cut to the shape of the glass where the glass is cut
  *   off above or below, or its fill stays visible outside the shorter corners.
  */
@@ -1185,6 +1247,7 @@ fun Modifier.glassBlurRegion(
     // The COS lockscreen draws its art in this window, over anything the compositor blurs behind
     // it, so glass in front of that art is drawn here instead.
     val overArt = GlassBackdrop.drawing.value
+    val order = remember { GlassOrder() }
     val rimRect = remember { RectF() }
     val rimRadii = remember { FloatArray(8) }
     val overArtPath = remember { Path() }
@@ -1273,7 +1336,9 @@ fun Modifier.glassBlurRegion(
             bottom = if (size.height - shown.bottom <= pixel.y) size.height else shown.bottom,
         )
     }
-    val currentBounds by rememberUpdatedState(::visibleBounds)
+    // Not a function reference, which equals the one of the last composition while what it captured,
+    // such as the clip of the content the tile moved to, is another.
+    val currentBounds by rememberUpdatedState { visibleBounds() }
     DisposableEffect(view) {
         val observer = view.viewTreeObserver
         val listener = ViewTreeObserver.OnPreDrawListener {
@@ -1294,6 +1359,7 @@ fun Modifier.glassBlurRegion(
             placed[0] = null
             if (drawable[0]?.setVisible(false, false) == true) view.postInvalidateOnAnimation()
         }
+        .then(GlassOrderElement(order))
         .onGloballyPositioned { coordinates ->
             placed[0] = coordinates
             visible.value = currentBounds()
@@ -1338,13 +1404,19 @@ fun Modifier.glassBlurRegion(
                     return@onDrawBehind
                 }
                 val root = view.viewRootImpl ?: return@onDrawBehind
+                val isNew = drawable[0] == null
                 val blur =
                     drawable[0]
                         ?: root.createBackgroundBlurDrawable().also {
                             it.setXfermode(null)
                             drawable[0] = it
                         }
-                blur.setVisible(true, false)
+                val outerShown = order.outerCount()
+                if (order.outerShown != outerShown) {
+                    order.outerShown = outerShown
+                    blur.setVisible(false, false)
+                }
+                if (blur.setVisible(true, false) || isNew) order.onShown()
                 blur.setMaterial(glassMaterial)
                 blur.setColor(0)
                 blur.setBlurRadius(radiusAt(alpha))
