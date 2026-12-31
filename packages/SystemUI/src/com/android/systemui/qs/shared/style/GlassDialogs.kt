@@ -33,7 +33,10 @@ object GlassDialogs {
     private const val DEFAULT_CORNER_DP = 28f
 
     /** [context], or its dark-theme copy while Liquid Glass is on. */
-    @JvmStatic fun context(context: Context): Context = LiquidGlass.whiteShadeContext(context)
+    @JvmStatic
+    fun context(context: Context): Context =
+        if (LiquidGlass.isNight(context) || !LiquidGlassShade.ownsShade(context)) context
+        else LiquidGlass.darkContext(context)
 
     /** Puts the glass behind [dialog] when [view] holds its standard rounded card background. */
     @JvmStatic

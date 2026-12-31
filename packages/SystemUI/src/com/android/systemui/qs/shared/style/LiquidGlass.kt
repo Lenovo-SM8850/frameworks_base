@@ -80,6 +80,7 @@ import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.cos.CosFeature
 import com.android.systemui.cos.rememberCosFeature
 import com.android.systemui.res.R
+import com.android.systemui.shade.ui.ShadeColors
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -194,10 +195,12 @@ object LiquidGlass {
 
     /**
      * Whether the shade's header and empty-shade text are white in the light theme too:
-     * iOS and ColorOS both draw them white over their glass.
+     * iOS and ColorOS both draw them white over their glass. The flat Nothing panel is drawn
+     * instead of the glass, so the theme's colors stay over it.
      */
     @JvmStatic
-    fun whiteShadeContent(context: Context): Boolean = LiquidGlassShade.ownsShade(context)
+    fun whiteShadeContent(context: Context): Boolean =
+        LiquidGlassShade.ownsShade(context) && !ShadeColors.isNothingFlatPanel(context)
 
     /**
      * [context] itself, or a dark-theme copy of it when [whiteShadeContent] asks for white shade
@@ -205,10 +208,21 @@ object LiquidGlass {
      */
     @JvmStatic
     fun whiteShadeContext(context: Context): Context {
-        val config = context.resources.configuration
-        val night = config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+        if (isNight(context) || !whiteShadeContent(context)) return context
+        return darkContext(context)
+    }
+
+    @JvmStatic
+    fun isNight(context: Context): Boolean =
+        context.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
-        if (night || !whiteShadeContent(context)) return context
+
+    /** [context] itself in the dark theme, or a dark-theme copy of it. */
+    @JvmStatic
+    fun darkContext(context: Context): Context {
+        if (isNight(context)) return context
+        val config = context.resources.configuration
         val dark = android.content.res.Configuration(config)
         dark.uiMode = (dark.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
             android.content.res.Configuration.UI_MODE_NIGHT_YES
