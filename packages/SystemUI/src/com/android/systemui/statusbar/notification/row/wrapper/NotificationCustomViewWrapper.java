@@ -21,6 +21,7 @@ import android.graphics.Color;
 import android.view.View;
 
 import com.android.internal.graphics.ColorUtils;
+import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.notification.NotificationFadeAware;
 import com.android.systemui.statusbar.notification.row.ExpandableNotificationRow;
@@ -35,7 +36,8 @@ public class NotificationCustomViewWrapper extends NotificationViewWrapper {
 
     protected NotificationCustomViewWrapper(Context ctx, View view, ExpandableNotificationRow row) {
         super(ctx, view, row);
-        mLegacyColor = row.getContext().getColor(R.color.notification_legacy_background_color);
+        mLegacyColor = NotificationGlass.cardContext(row.getContext()).getColor(
+                R.color.notification_legacy_background_color);
     }
 
     @Override

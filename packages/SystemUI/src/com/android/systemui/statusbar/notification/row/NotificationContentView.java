@@ -49,6 +49,7 @@ import com.android.internal.logging.UiEventLogger;
 import com.android.internal.statusbar.IStatusBarService;
 import com.android.systemui.dump.util.DumpUtilsKt;
 import com.android.systemui.plugins.statusbar.NotificationMenuRowPlugin;
+import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.RemoteInputController;
 import com.android.systemui.statusbar.SmartReplyController;
@@ -1517,8 +1518,8 @@ public class NotificationContentView extends FrameLayout implements Notification
                     RemoteInputEntryAdapter riea =
                             mContainingNotification.getEntryAdapter().getRemoteInputEntryAdapter();
                     RemoteInputView riv = RemoteInputView.inflate(
-                            mContext, actionContainer, mContainingNotification, riea,
-                            mRemoteInputController);
+                            NotificationGlass.cardContext(mContext), actionContainer,
+                            mContainingNotification, riea, mRemoteInputController);
 
                     riv.setVisibility(View.GONE);
                     actionContainer.addView(riv, new LayoutParams(
@@ -1533,6 +1534,7 @@ public class NotificationContentView extends FrameLayout implements Notification
                     result.mController = subcomponent.getController();
                     result.mView.setController(result.mController);
                 } else {
+                    cachedView.setColorContext(NotificationGlass.cardContext(mContext));
                     actionContainer.addView(cachedView);
                     cachedView.dispatchFinishTemporaryDetach();
                     cachedView.requestFocus();

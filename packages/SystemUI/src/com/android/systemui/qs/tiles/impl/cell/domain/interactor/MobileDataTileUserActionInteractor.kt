@@ -25,6 +25,7 @@ import com.android.systemui.animation.DialogTransitionAnimator
 import com.android.systemui.animation.Expandable
 import com.android.systemui.animation.TransitionAnimator
 import com.android.systemui.dagger.qualifiers.Main
+import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.qs.tiles.base.domain.actions.QSTileIntentUserInputHandler
 import com.android.systemui.qs.tiles.base.domain.interactor.QSTileUserActionInteractor
 import com.android.systemui.qs.tiles.base.domain.model.QSTileInput
@@ -105,7 +106,8 @@ constructor(
         dialog.setIcon(R.drawable.ic_swap_vert)
 
         val view =
-            LayoutInflater.from(context).inflate(R.layout.mobile_data_tile_confirm_dialog, null)
+            LayoutInflater.from(LiquidGlassShade.dialogContext(context))
+                .inflate(R.layout.mobile_data_tile_confirm_dialog, null)
 
         val checkBox = view.requireViewById<CheckBox>(R.id.mobile_data_dialog_checkbox)
 

@@ -20,6 +20,8 @@ import android.content.Context
 import android.util.AttributeSet
 import android.view.View
 import com.android.internal.annotations.VisibleForTesting
+import com.android.systemui.qs.shared.style.NotificationGlass
+import com.android.systemui.statusbar.StatusBarIconView
 import com.android.systemui.statusbar.phone.NotificationIconContainer
 import kotlin.math.max
 
@@ -31,6 +33,40 @@ constructor(context: Context, attrs: AttributeSet? = null) :
 
     /** Whether the notification shelf is aligned to end. */
     var alignToEnd = false
+
+    private var dotColor = resolveDotColor()
+
+    /** The shelf is a card, and its glass can be dark in the light theme too. */
+    override fun getColorContext(): Context = NotificationGlass.cardContext(context)
+
+    override fun initResources() {
+        super.initResources()
+        dotColor = resolveDotColor()
+        for (i in 0 until childCount) updateDotColor(getChildAt(i))
+    }
+
+    /** Resolves the colors of the icons again after those of the shelf have changed. */
+    fun updateColors() = initResources()
+
+    private fun resolveDotColor(): Int {
+        val context = colorContext
+        return context.getColor(
+            if (context.resources.configuration.isNightModeActive) {
+                com.android.internal.R.color.notification_default_color_dark
+            } else {
+                com.android.internal.R.color.notification_default_color_light
+            }
+        )
+    }
+
+    override fun onViewAdded(child: View) {
+        super.onViewAdded(child)
+        updateDotColor(child)
+    }
+
+    private fun updateDotColor(child: View) {
+        (child as? StatusBarIconView)?.setDecorColor(dotColor)
+    }
 
     /**
      * @return The left boundary (not the RTL compatible start) of the area that icons can be added.

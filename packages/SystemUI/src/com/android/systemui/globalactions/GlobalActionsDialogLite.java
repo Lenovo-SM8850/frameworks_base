@@ -159,6 +159,7 @@ import com.android.systemui.globalactions.shared.model.GlobalActionsEvent;
 import com.android.systemui.plugins.ActivityStarter;
 import com.android.systemui.plugins.GlobalActions.GlobalActionsManager;
 import com.android.systemui.plugins.GlobalActionsPanelPlugin;
+import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.scrim.ScrimDrawable;
 import com.android.systemui.settings.UserTracker;
@@ -1032,10 +1033,10 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             DisplayWindowProperties properties = mDisplayWindowPropertiesRepositoryLazy.get().get(
                     displayId,
                     DIALOG_WINDOW_TYPE);
-            return properties.getContext();
+            return LiquidGlassShade.dialogContext(properties.getContext());
         } catch (Exception e) {
             Log.e(TAG, "Couldn't get context for displayId=" + displayId);
-            return mContext;
+            return LiquidGlassShade.dialogContext(mContext);
         }
     }
 
@@ -2192,9 +2193,10 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                 Log.w(TAG, "No power options action found at position: " + position);
                 return null;
             }
+            Context context = LiquidGlassShade.dialogContext(mContext);
             int viewLayoutResource = com.android.systemui.res.R.layout.global_actions_grid_item_lite;
             View view = convertView != null ? convertView
-                    : LayoutInflater.from(mContext).inflate(viewLayoutResource, parent, false);
+                    : LayoutInflater.from(context).inflate(viewLayoutResource, parent, false);
             ImageView icon = view.findViewById(R.id.icon);
             // On TV the icon takes the D-pad focus, like in the main menu
             View clickView = isTv() ? icon : view;
@@ -2215,7 +2217,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             messageView.setTypeface(
                     Typeface.create(FontStyles.GSF_LABEL_LARGE_EMPHASIZED, Typeface.NORMAL));
 
-            icon.setImageDrawable(action.getIcon(mContext));
+            icon.setImageDrawable(action.getIcon(context));
             icon.setScaleType(ScaleType.CENTER_CROP);
 
             if (action.getMessage() != null) {
@@ -2277,7 +2279,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
             Action action = getItem(position);
-            View view = convertView != null ? convertView : LayoutInflater.from(mContext).inflate(
+            Context context = LiquidGlassShade.dialogContext(mContext);
+            View view = convertView != null ? convertView : LayoutInflater.from(context).inflate(
                     com.android.systemui.res.R.layout.global_actions_grid_item_lite, parent, false);
             view.setOnClickListener(v -> {
                 if (mDelegate != null) {
@@ -2286,7 +2289,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                 action.onPress();
             });
             ImageView icon = view.findViewById(R.id.icon);
-            icon.setImageDrawable(action.getIcon(mContext));
+            icon.setImageDrawable(action.getIcon(context));
             icon.setColorFilter(Color.TRANSPARENT);
             TextView messageView = view.findViewById(R.id.message);
             messageView.setText(action.getMessage() != null
@@ -2321,9 +2324,10 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                 Log.w(TAG, "No overflow action found at position: " + position);
                 return null;
             }
+            Context context = LiquidGlassShade.dialogContext(mContext);
             int viewLayoutResource = com.android.systemui.res.R.layout.controls_more_item;
             View view = convertView != null ? convertView
-                    : LayoutInflater.from(mContext).inflate(viewLayoutResource, parent, false);
+                    : LayoutInflater.from(context).inflate(viewLayoutResource, parent, false);
             TextView textView = (TextView) view;
             if (action.getMessageResId() != 0) {
                 textView.setText(action.getMessageResId());

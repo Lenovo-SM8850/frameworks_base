@@ -48,6 +48,7 @@ import com.android.app.animation.Interpolators;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.systemui.Flags;
 import com.android.systemui.plugins.statusbar.NotificationMenuRowPlugin;
+import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.AlphaOptimizedImageView;
 import com.android.systemui.statusbar.notification.NotificationActivityStarter;
@@ -965,7 +966,9 @@ public class NotificationMenuRow implements NotificationMenuRowPlugin, View.OnCl
                 int iconResId) {
             mResources = context.getResources();
             int padding = mResources.getDimensionPixelSize(R.dimen.notification_menu_icon_padding);
-            int tint = mResources.getColor(R.color.notification_gear_color);
+            // The icon lies next to the card, on the glass of the shade.
+            int tint = NotificationGlass.cardContext(context).getColor(
+                    R.color.notification_gear_color);
             if (iconResId >= 0) {
                 AlphaOptimizedImageView iv = new AlphaOptimizedImageView(context);
                 iv.setPadding(padding, padding, padding, padding);

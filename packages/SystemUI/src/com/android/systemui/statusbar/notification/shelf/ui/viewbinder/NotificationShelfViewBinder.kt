@@ -19,6 +19,7 @@ package com.android.systemui.statusbar.notification.shelf.ui.viewbinder
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.app.tracing.traceSection
 import com.android.systemui.plugins.FalsingManager
+import com.android.systemui.qs.shared.style.NotificationGlass
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.statusbar.NotificationShelf
 import com.android.systemui.statusbar.notification.icon.ui.viewbinder.NotificationIconContainerShelfViewBinder
@@ -48,6 +49,7 @@ object NotificationShelfViewBinder {
             }
 
             launch { viewModel.isBlurSupported.collect(shelf::setIsBlurSupported) }
+            launch { viewModel.isShadeBlurSupported.collect(NotificationGlass::onShadeBlurChanged) }
             launch { viewModel.isGlassBlurAvailable.collect(shelf::setGlassBlurAvailable) }
 
             registerViewListenersWhileAttached(shelf, viewModel)

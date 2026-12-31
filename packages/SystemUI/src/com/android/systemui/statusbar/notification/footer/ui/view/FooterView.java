@@ -171,7 +171,7 @@ public class FooterView extends StackScrollerDecorView {
     }
 
     /** The round X of the ColorOS shade: a faint pill of the text color with the X on it. */
-    private Drawable colorOSClearAllBackground(@ColorInt int onSurface) {
+    private Drawable colorOSClearAllBackground(Context colors, @ColorInt int onSurface) {
         final Resources res = getResources();
         final GradientDrawable pill = new GradientDrawable();
         pill.setShape(GradientDrawable.RECTANGLE);
@@ -184,7 +184,7 @@ public class FooterView extends StackScrollerDecorView {
         layers.setLayerSize(1, iconSize, iconSize);
         layers.setLayerGravity(1, Gravity.CENTER);
         return new RippleDrawable(
-                Utils.getColorAttr(mContext, android.R.attr.colorControlHighlight), layers, null);
+                Utils.getColorAttr(colors, android.R.attr.colorControlHighlight), layers, null);
     }
 
     /**
@@ -393,11 +393,12 @@ public class FooterView extends StackScrollerDecorView {
      * Update the text and background colors for the current color palette and night mode setting.
      */
     public void updateColors() {
-        Resources.Theme theme = mContext.getTheme();
+        final Context colors = NotificationGlass.cardContext(mContext);
+        Resources.Theme theme = colors.getTheme();
         updateColorOSStyle();
         // The buttons lie on the glass of the shade, not on a card.
         final boolean onGlass = mIsBlurSupported && NotificationGlass.isShadeOnGlass(mContext);
-        final @ColorInt int onSurface = mContext.getColor(
+        final @ColorInt int onSurface = colors.getColor(
                 com.android.internal.R.color.materialColorOnSurface);
         // Same resource, separate drawables to prevent touch effects from showing on the wrong
         // button.
@@ -411,7 +412,7 @@ public class FooterView extends StackScrollerDecorView {
                 if (mIsBlurSupported) {
                     Color backgroundColor = Color.valueOf(onGlass
                             ? NotificationGlass.surface(mContext, /* ownBlur= */ false)
-                            : SurfaceEffectColors.surfaceEffect1(getContext()));
+                            : SurfaceEffectColors.surfaceEffect1(colors));
                     scHigh = ColorUtils.setAlphaComponent(backgroundColor.toArgb(), 0xFF);
                     // Apply alpha on background drawables.
                     int backgroundAlpha = (int) (backgroundColor.alpha() * 0xFF);
@@ -421,11 +422,11 @@ public class FooterView extends StackScrollerDecorView {
                         historyBg.setAlpha(backgroundAlpha);
                     }
                 } else {
-                    scHigh = mContext.getColor(
+                    scHigh = colors.getColor(
                             com.android.internal.R.color.materialColorSurfaceContainer);
                 }
             } else {
-                scHigh = mContext.getColor(
+                scHigh = colors.getColor(
                         com.android.internal.R.color.materialColorSurfaceContainerHigh);
             }
             if (scHigh != 0) {
@@ -439,7 +440,7 @@ public class FooterView extends StackScrollerDecorView {
         }
 
         mClearAllButton.setBackground(
-                mColorOSClearAll ? colorOSClearAllBackground(onSurface) : clearAllBg);
+                mColorOSClearAll ? colorOSClearAllBackground(colors, onSurface) : clearAllBg);
         mClearAllButton.setTextColor(onSurface);
 
         mSettingsButton.setBackground(settingsBg);

@@ -39,6 +39,7 @@ import com.android.systemui.qs.PseudoGridView;
 import com.android.systemui.qs.QSUserSwitcherEvent;
 import com.android.systemui.qs.shared.style.LiquidGlass;
 import com.android.systemui.qs.shared.style.LiquidGlassKt;
+import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.qs.user.UserSwitchDialogController;
 import com.android.systemui.res.R;
 import com.android.systemui.shade.ShadeDisplayAware;
@@ -138,7 +139,8 @@ public class UserDetailView extends PseudoGridView {
             }
             String name = getName(mContext, item);
             if (item.picture == null) {
-                v.bind(name, getDrawable(mContext, item).mutate(), item.resolveId());
+                Context context = LiquidGlassShade.dialogContext(mContext);
+                v.bind(name, getDrawable(context, item).mutate(), item.resolveId());
             } else {
                 int avatarSize =
                         (int) mContext.getResources().getDimension(R.dimen.qs_framed_avatar_size);

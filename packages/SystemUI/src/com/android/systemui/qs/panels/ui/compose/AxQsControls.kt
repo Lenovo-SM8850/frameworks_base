@@ -21,7 +21,6 @@ import android.media.AudioManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -53,6 +52,7 @@ import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.shared.model.AxQsVerticalSliderStyle
 import com.android.systemui.qs.panels.ui.media.AxMediaPanel
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
+import com.android.systemui.qs.shared.style.rememberSystemDarkTheme
 import com.android.systemui.qs.tiles.ringer.LocalRingerSliderViewModel
 import com.android.systemui.qs.tiles.ringer.RingerSliderTileContent
 import com.android.systemui.res.R
@@ -156,7 +156,7 @@ private fun AxQsButtonControl(
 @Composable
 internal fun AxQsDarkModeButton(interactive: Boolean = true, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val isDark = isSystemInDarkTheme()
+    val isDark = rememberSystemDarkTheme()
     AxQsButtonControl(
         description = stringResource(R.string.quick_settings_ui_mode_night_label),
         active = isDark,

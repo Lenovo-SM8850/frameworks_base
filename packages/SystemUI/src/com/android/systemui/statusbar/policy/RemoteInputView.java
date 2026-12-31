@@ -131,6 +131,9 @@ public class RemoteInputView extends LinearLayout implements View.OnClickListene
     private ImageView mDeleteBg;
     private boolean mColorized;
     private int mLastBackgroundColor;
+    // The context of the card that the colors come from, and whether they are from an earlier one.
+    private Context mColorContext;
+    private boolean mIsColorContextNew;
     private boolean mResetting;
     private Rect mContentBackgroundBounds;
     private boolean mIsAnimatingAppearance = false;
@@ -200,12 +203,26 @@ public class RemoteInputView extends LinearLayout implements View.OnClickListene
     }
 
     /**
+     * Sets the context of the card that this is on. A reply that is being written keeps its view
+     * when the card changes between the dark and the light theme.
+     */
+    public void setColorContext(Context colorContext) {
+        mColorContext = colorContext;
+        mIsColorContextNew = true;
+    }
+
+    /**
      * The remote view needs to adapt to colorized notifications when set
      * It overrides the background of itself as well as all of its childern
      * @param backgroundColor colorized notification color
      */
     public void setBackgroundTintColor(final int backgroundColor, boolean colorized) {
-        if (colorized == mColorized && backgroundColor == mLastBackgroundColor) return;
+        if (colorized == mColorized && backgroundColor == mLastBackgroundColor
+                && !mIsColorContextNew) {
+            return;
+        }
+        mIsColorContextNew = false;
+        final Context colorContext = mColorContext != null ? mColorContext : getContext();
         mColorized = colorized;
         mLastBackgroundColor = backgroundColor;
         final int editBgColor;
@@ -227,13 +244,13 @@ public class RemoteInputView extends LinearLayout implements View.OnClickListene
             textColor = colorStateListWithDisabledAlpha(foregroundColor, 0x99); // 60%
             hintColor = ColorUtils.setAlphaComponent(foregroundColor, 0x99);
         } else {
-            accentColor = mContext.getColorStateList(R.color.remote_input_send);
-            textColor = mContext.getColorStateList(R.color.remote_input_text);
-            hintColor = mContext.getColor(R.color.remote_input_hint);
+            accentColor = colorContext.getColorStateList(R.color.remote_input_send);
+            textColor = colorContext.getColorStateList(R.color.remote_input_text);
+            hintColor = colorContext.getColor(R.color.remote_input_hint);
             deleteFgColor = textColor.getDefaultColor();
-            editBgColor = getContext().getColor(
+            editBgColor = colorContext.getColor(
                     com.android.internal.R.color.materialColorSurfaceDim);
-            deleteBgColor = getContext().getColor(
+            deleteBgColor = colorContext.getColor(
                     com.android.internal.R.color.materialColorSurfaceVariant);
         }
 

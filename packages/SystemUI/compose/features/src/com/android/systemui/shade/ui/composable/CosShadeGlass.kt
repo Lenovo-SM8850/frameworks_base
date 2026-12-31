@@ -13,8 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import com.android.compose.animation.scene.ContentKey
@@ -22,7 +20,6 @@ import com.android.compose.animation.scene.SceneTransitionLayoutState
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.qs.shared.style.LocalGlassBlurAlpha
-import com.android.systemui.qs.shared.style.ShadeLaunchFade
 import com.android.systemui.qs.shared.style.glassBlurRegion
 import com.android.systemui.qs.shared.style.rememberColorOsShade
 import com.android.systemui.qs.shared.style.rememberCosShadeGlass
@@ -46,23 +43,21 @@ private val Shades =
 fun CosShadeGlass(state: SceneTransitionLayoutState, isSplitShade: Boolean) {
     if (!rememberCosShadeGlass()) return
     val isColorOs = rememberColorOsShade()
-    val isLight = !isSystemInDarkTheme()
     val visibility = rememberGlassVisibility(state, isColorOs, isSplitShade)
+    val material =
+        if (isSystemInDarkTheme()) BackgroundBlurDrawable.MATERIAL_PANEL_DARK
+        else BackgroundBlurDrawable.MATERIAL_PANEL_LIGHT
     CompositionLocalProvider(LocalGlassBlurAlpha provides visibility) {
         Spacer(
             Modifier.fillMaxSize()
                 .glassBlurRegion(
                     RectangleShape,
-                    material =
-                        if (isLight) BackgroundBlurDrawable.MATERIAL_PANEL_LIGHT
-                        else BackgroundBlurDrawable.MATERIAL_PANEL_DARK,
+                    // Both are dark, the one of the light theme lets a little more through.
+                    material = material,
                     // A full radius at a low alpha leaves a blurred ghost over the app.
                     fadeRadius = true,
                     keepWhenFaded = isColorOs,
                 )
-                .drawBehind {
-                    if (isLight) drawRect(LightVeil, alpha = visibility() * ShadeLaunchFade.alpha)
-                }
         )
     }
 }
@@ -123,6 +118,3 @@ private fun leadingBlur(shown: Float): Float =
     LinearOutSlowInEasing.transform((shown / BLUR_LEAD).coerceIn(0f, 1f))
 
 private const val BLUR_LEAD = 0.35f
-
-/** Lifts the light glass, so that dark text reads over a dark wallpaper too. */
-private val LightVeil = Color(0x59F0F2F7)

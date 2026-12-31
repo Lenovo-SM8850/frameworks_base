@@ -249,7 +249,7 @@ public class NotificationHeaderViewWrapper extends NotificationViewWrapper imple
      */
     private void applyCosExpandButtonColors() {
         // The shade's context, not the notification's, which is inflated with the app's theme.
-        final Context context = mRow.getContext();
+        final Context context = NotificationGlass.cardContext(mRow.getContext());
         if (mExpandButton == null || !LiquidGlassShade.isCosStyle(context)) {
             return;
         }

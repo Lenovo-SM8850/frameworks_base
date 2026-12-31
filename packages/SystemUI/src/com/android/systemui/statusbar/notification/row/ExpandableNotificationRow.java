@@ -870,7 +870,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         if (color != Notification.COLOR_INVALID) {
             return color;
         } else {
-            return mEntryAdapter.getContrastedColor(mContext, mIsMinimized && !isExpanded(),
+            return mEntryAdapter.getContrastedColor(mCardContext, mIsMinimized && !isExpanded(),
                     getBackgroundColorWithoutTint());
         }
     }

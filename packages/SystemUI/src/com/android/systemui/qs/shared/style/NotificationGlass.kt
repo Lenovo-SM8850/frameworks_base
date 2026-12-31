@@ -18,9 +18,14 @@ import android.os.UserHandle
 import android.provider.Settings
 import android.util.TypedValue
 import android.widget.TextView
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.android.internal.graphics.drawable.AxBlurCustomization
 import com.android.systemui.cos.CosFeature
 import com.android.systemui.res.R
+import com.android.systemui.shade.ShadeBlur
+import com.android.systemui.shade.ui.ShadeColors
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -31,6 +36,7 @@ object NotificationGlass {
     private const val BLUR = "liquid_glass_notif_blur"
     /** Moves the cards towards black (-100) or white (100). */
     private const val TINT = "liquid_glass_notif_tint"
+    private const val STYLE = "liquid_glass_style"
     private const val HEADER_SIZE = "liquid_glass_notif_header_size"
     private const val HEADER_WEIGHT = "liquid_glass_notif_header_weight"
     private const val TITLE_WEIGHT = "liquid_glass_notif_title_weight"
@@ -51,20 +57,29 @@ object NotificationGlass {
     private val listeners = CopyOnWriteArraySet<Listener>()
     private var observing = false
     private var textChanged = false
+    private var appContext: Context? = null
+    /** Whether the cards were dark in the light theme too when the listeners were last called. */
+    private var wasDarkGlass = false
     private val notify = Runnable {
-        val text = textChanged
+        val context = appContext ?: return@Runnable
+        val isDarkGlass = hasDarkGlass(context)
+        // The content keeps the colors it was inflated with. In the dark theme they are the same.
+        val text = textChanged || (isDarkGlass != wasDarkGlass && !isNight(context))
+        wasDarkGlass = isDarkGlass
         textChanged = false
         listeners.forEach { it.onLookChanged(text) }
     }
 
     /** Whether the shade can blur now, without which its panels are opaque. */
-    private var blurSupported = false
+    private var shadeBlurs by mutableStateOf(false)
 
     @JvmStatic
     fun addListener(context: Context, listener: Listener) {
         listeners.add(listener)
         if (observing) return
         observing = true
+        appContext = context.applicationContext
+        wasDarkGlass = hasDarkGlass(context)
         val axTint =
             listOf(
                     AxBlurCustomization.TINT_ENABLED,
@@ -73,12 +88,16 @@ object NotificationGlass {
                     AxBlurCustomization.TINT_ALPHA,
                 )
                 .map { Settings.Global.getUriFor(it) }
-        // These only change the background of a card, the rest needs its views again.
+        // These only change the background of a card, unless they turn dark glass on or off. The
+        // rest needs its views again.
         val cards =
-            listOf(BLUR, TINT, LiquidGlassTune.LOCK_BLUR).map { Settings.Secure.getUriFor(it) } +
+            listOf(BLUR, TINT, LiquidGlassTune.LOCK_BLUR, STYLE, ShadeBlur.KEY).map {
+                Settings.Secure.getUriFor(it)
+            } +
                 axTint +
-                // The ColorOS shade comes and goes with its panel.
-                Settings.System.getUriFor(Settings.System.QS_PANEL_STYLE)
+                // The ColorOS shade and the flat Nothing panel come and go with these.
+                listOf(Settings.System.QS_PANEL_STYLE, Settings.System.QS_NOTHING_COLOR_STYLE)
+                    .map { Settings.System.getUriFor(it) }
         val text =
             listOf(
                     "liquid_glass",
@@ -114,11 +133,14 @@ object NotificationGlass {
     }
 
     @JvmStatic
-    fun setBlurSupported(supported: Boolean) {
-        if (blurSupported == supported) return
-        blurSupported = supported
+    fun onShadeBlurChanged(blurs: Boolean) {
+        if (shadeBlurs == blurs) return
+        shadeBlurs = blurs
         changed(text = false, delay = 0L)
     }
+
+    /** Every user has their own settings. */
+    fun onUserSwitched() = changed(text = true, delay = APPLY_DELAY_MS)
 
     private fun changed(text: Boolean, delay: Long) {
         textChanged = textChanged || text
@@ -127,19 +149,40 @@ object NotificationGlass {
         handler.postDelayed(notify, delay)
     }
 
+    /** Whether the cards can be glass: the shade blurs, and its panel is not the flat one. */
+    @JvmStatic
+    fun canBeGlass(context: Context): Boolean =
+        shadeBlurs && !ShadeColors.isNothingFlatPanel(context)
+
+    private fun hasDarkGlass(context: Context): Boolean =
+        canBeGlass(context) && LiquidGlassShade.isDarkGlass(context)
+
+    /**
+     * The context to resolve the colors of a card and its content from: [context] itself, or one
+     * with the dark theme where the glass is dark in both themes. Creating that one is not cheap.
+     */
+    @JvmStatic
+    fun cardContext(context: Context): Context =
+        if (canBeGlass(context)) LiquidGlassShade.glassContext(context) else context
+
     /** Whether the notifications of the shade sit on glass. */
     @JvmStatic
     fun isShadeOnGlass(context: Context): Boolean =
-        blurSupported && LiquidGlassShade.ownsShade(context)
+        shadeBlurs && LiquidGlassShade.ownsShade(context)
 
     /**
      * The fill of a see-through card, over the blur of the shade or, with [ownBlur], right over an
      * app or the wallpaper.
      */
     @JvmStatic
-    fun surface(context: Context, ownBlur: Boolean): Int {
+    fun surface(context: Context, ownBlur: Boolean): Int =
+        surface(context, cardContext(context), ownBlur)
+
+    /** The same with the [cardContext] at hand as [card]. */
+    @JvmStatic
+    fun surface(context: Context, card: Context, ownBlur: Boolean): Int {
         val fill =
-            if (ownBlur || !isNight(context)) LockscreenGlass.surface(context)
+            if (ownBlur || !isNight(card)) LockscreenGlass.surface(card)
             else LiquidGlass.viewSurface()
         return tint(fill, get(context, TINT, 0).coerceIn(-100, 100) / 100f)
     }
@@ -147,7 +190,23 @@ object NotificationGlass {
     /** The material of the window blur behind a heads-up: the one of ColorOS, or plain glass. */
     @JvmStatic
     fun headsUpMaterial(context: Context, dark: Int, light: Int): Int =
-        if (!LiquidGlassShade.isCosStyle(context)) 0 else if (isNight(context)) dark else light
+        when {
+            !LiquidGlassShade.isCosStyle(context) -> 0
+            isNight(context) || hasDarkGlass(context) -> dark
+            else -> light
+        }
+
+    /**
+     * The fill over [headsUpMaterial], which frosts the card itself. Dark glass is made for the
+     * apps of the dark theme. Over those of the light one its white text needs more behind it.
+     */
+    @JvmStatic
+    fun headsUpFill(context: Context): Int =
+        if (!isNight(context) && hasDarkGlass(context)) {
+            LiquidGlassTune.color("headsup_light_fill", 0x80000000.toInt())
+        } else {
+            Color.TRANSPARENT
+        }
 
     /** The radius of the window blur behind a heads-up, never 0 as that drops its glass. */
     @JvmStatic

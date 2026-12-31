@@ -30,6 +30,7 @@ import androidx.lifecycle.Lifecycle
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.keyguard.logging.DeviceEntryIconLogger
+import com.android.settingslib.Utils as SettingsLibUtils
 import com.android.systemui.Dependency
 import com.android.systemui.Flags
 import com.android.systemui.biometrics.UdfpsIconDrawable
@@ -44,6 +45,7 @@ import com.android.systemui.keyguard.ui.viewmodel.DeviceEntryIconViewModel
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.plugins.FalsingManager
 import com.android.systemui.qs.shared.style.GlassRimDrawable
+import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.qs.shared.style.LockscreenGlass
 import com.android.systemui.qs.shared.style.ShadeGlassState
 import com.android.systemui.res.R
@@ -180,16 +182,38 @@ object DeviceEntryIconViewBinder {
                     if (hidden) DeviceEntryIconView.AccessibilityHintType.NONE else hint
                 effectiveHint to (visible && !hidden)
             }
+        val isOnGlass =
+            combine(
+                viewModel.useBackgroundProtection,
+                ShadeGlassState.changes(view.context),
+                windowRootViewBlurInteractor.isBlurCurrentlySupported,
+                CosFeatures.state(view.context, CosFeature.LockscreenGlass),
+            ) { protection, glass, blur, cos ->
+                protection && glass && blur && isLockscreenBlurEnabled() && !cos
+            }
         val foregroundViewModel =
-            combine(fgViewModel.viewModel, hideLockIcon) { model, hide ->
+            combine(fgViewModel.viewModel, hideLockIcon, isOnGlass) { model, hide, onGlass ->
+                val glassContext = LiquidGlassShade.glassContext(view.context)
+                val tinted =
+                    if (onGlass && !model.useAodVariant && glassContext !== view.context) {
+                        // The glass is dark in the light theme too.
+                        val tint =
+                            SettingsLibUtils.getColorAttrDefaultColor(
+                                glassContext,
+                                android.R.attr.textColorPrimary,
+                            )
+                        model.copy(tint = tint)
+                    } else {
+                        model
+                    }
                 if (
                     hide &&
-                        (model.type == DeviceEntryIconView.IconType.LOCK ||
-                            model.type == DeviceEntryIconView.IconType.UNLOCK)
+                        (tinted.type == DeviceEntryIconView.IconType.LOCK ||
+                            tinted.type == DeviceEntryIconView.IconType.UNLOCK)
                 ) {
-                    model.copy(type = DeviceEntryIconView.IconType.NONE)
+                    tinted.copy(type = DeviceEntryIconView.IconType.NONE)
                 } else {
-                    model
+                    tinted
                 }
             }
 
@@ -425,7 +449,10 @@ object DeviceEntryIconViewBinder {
                                     if (onGlass) GlassRimDrawable(bgView.context) else null
                                 when {
                                     onCosGlass -> Color.Transparent.toArgb()
-                                    onGlass && color != 0 -> LockscreenGlass.surface(bgView.context)
+                                    onGlass && color != 0 ->
+                                        LockscreenGlass.surface(
+                                            LiquidGlassShade.glassContext(bgView.context)
+                                        )
                                     else -> color
                                 }
                             }

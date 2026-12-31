@@ -45,6 +45,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.Accessibilit
 import androidx.core.view.accessibility.AccessibilityViewCommand
 import com.android.systemui.Flags
 import com.android.systemui.animation.ViewHierarchyAnimator
+import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.phone.SystemUIDialog
 import com.android.systemui.util.maybeForceFullscreen
@@ -68,7 +69,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class PrivacyDialogDelegateV2
 @AssistedInject
 constructor(
-    @Assisted private val context: Context,
+    @Assisted context: Context,
     @Assisted private val list: List<PrivacyElement>,
     @Assisted private val manageApp: (String, Int, Intent) -> Unit,
     @Assisted private val closeApp: (String, Int) -> Unit,
@@ -76,6 +77,7 @@ constructor(
     private val systemUIDialogFactory: SystemUIDialog.Factory,
 ) : SystemUIDialog.Delegate {
 
+    private val context: Context = LiquidGlassShade.dialogContext(context)
     private val dismissListeners = mutableListOf<WeakReference<OnDialogDismissed>>()
     private val dismissed = AtomicBoolean(false)
     private var decorViewLayoutListener: View.OnLayoutChangeListener? = null

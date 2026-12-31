@@ -21,6 +21,7 @@ import android.view.ViewGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import com.android.compose.theme.PlatformTheme
 import com.android.systemui.dagger.SysUISingleton
@@ -28,6 +29,8 @@ import com.android.systemui.initOnBackPressedDispatcherOwner
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.notifications.ui.composable.row.BundleHeader
+import com.android.systemui.qs.shared.style.GlassTheme
+import com.android.systemui.qs.shared.style.NotificationGlass
 import com.android.systemui.settings.UserTracker
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.statusbar.NotificationPresenter
@@ -186,7 +189,9 @@ private fun HeaderComposeViewContent(
                 traceName = "BundleHeaderViewModel",
                 factory = bundleHeaderViewModelFactory,
             )
-        BundleHeader(viewModel)
+        GlassTheme(onGlass = NotificationGlass.canBeGlass(LocalContext.current)) {
+            BundleHeader(viewModel)
+        }
         DisposableEffect(viewModel) {
             row.setBundleHeaderViewModel(viewModel)
             row.setOnBundleHeaderClickedListener {

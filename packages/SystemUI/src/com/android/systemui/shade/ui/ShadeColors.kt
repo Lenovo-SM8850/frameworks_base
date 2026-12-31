@@ -39,6 +39,7 @@ import com.android.systemui.common.shared.colors.SurfaceEffectColors
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
 import com.android.systemui.qs.shared.style.LiquidGlass
+import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.qs.shared.style.LiquidGlassTune
 import com.android.systemui.res.R
 import kotlin.math.max
@@ -97,13 +98,18 @@ object ShadeColors {
     private fun glassShade(context: Context, blurSupported: Boolean): Boolean =
         blurSupported && LiquidGlass.isEnabled(context)
 
+    /** Whether the Liquid Glass shade is dark: in the dark theme, and in both with dark glass. */
+    private fun isGlassNight(context: Context): Boolean =
+        isNight(context) ||
+            (LiquidGlassShade.isDarkGlass(context) && !isNothingFlatPanel(context))
+
     @JvmStatic
     fun shadePanel(context: Context, blurSupported: Boolean, withScrim: Boolean): Int {
         // The flat Nothing OS panel is opaque, with no blur or wallpaper showing.
         if (isNothingFlatPanel(context)) return context.getColor(R.color.nothing_os_panel)
         if (glassShade(context, blurSupported)) {
             return when {
-                isNight(context) -> if (withScrim) LIQUID_GLASS_DIM else LIQUID_GLASS_PANEL
+                isGlassNight(context) -> if (withScrim) LIQUID_GLASS_DIM else LIQUID_GLASS_PANEL
                 withScrim -> LIQUID_GLASS_VEIL_LIGHT
                 else -> LIQUID_GLASS_PANEL_LIGHT
             }
@@ -155,7 +161,7 @@ object ShadeColors {
     @JvmStatic
     fun shadePanelScrimBehind(context: Context): Int =
         if (glassShade(context, blurSupported = true)) {
-            if (isNight(context)) LIQUID_GLASS_SCRIM else LIQUID_GLASS_VEIL_LIGHT
+            if (isGlassNight(context)) LIQUID_GLASS_SCRIM else LIQUID_GLASS_VEIL_LIGHT
         } else {
             context.resources.getColor(com.android.internal.R.color.shade_panel_scrim, context.theme)
         }

@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.ComposeView;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.widget.NotificationExpandButton;
 import com.android.systemui.Flags;
+import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.statusbar.CrossFadeHelper;
@@ -678,7 +679,7 @@ public class NotificationChildrenContainer extends ViewGroup
     }
 
     private View inflateDivider() {
-        View divider = LayoutInflater.from(mContext).inflate(
+        View divider = LayoutInflater.from(NotificationGlass.cardContext(mContext)).inflate(
                 R.layout.notification_children_divider, this, false);
         divider.setAlpha(0f);
         return divider;
@@ -1696,7 +1697,8 @@ public class NotificationChildrenContainer extends ViewGroup
             // The overflow number is not used, so its color is irrelevant; skip this
             return;
         }
-        int color = mContext.getColor(com.android.internal.R.color.materialColorPrimary);
+        int color = NotificationGlass.cardContext(mContext).getColor(
+                com.android.internal.R.color.materialColorPrimary);
         mHybridGroupManager.setOverflowNumberColor(mOverflowNumber, color);
     }
 

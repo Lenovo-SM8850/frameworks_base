@@ -98,6 +98,7 @@ import com.android.systemui.flags.FeatureFlags;
 import com.android.systemui.flags.Flags;
 import com.android.systemui.plugins.ActivityStarter;
 import com.android.systemui.qs.flags.QsWifiConfig;
+import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.res.R;
 import com.android.systemui.shade.ShadeDisplayAware;
 import com.android.systemui.shade.domain.interactor.ShadeDialogContextInteractor;
@@ -648,7 +649,8 @@ public class InternetDetailsContentController implements AccessPointController.A
         if (drawable == null) {
             return null;
         }
-        drawable.setTint(mContext.getColor(R.color.connected_network_primary_color));
+        drawable.setTint(LiquidGlassShade.dialogContext(mContext)
+                .getColor(R.color.connected_network_primary_color));
         return drawable;
     }
 
@@ -690,10 +692,11 @@ public class InternetDetailsContentController implements AccessPointController.A
                 drawable = shared.get();
             }
 
-            int tintColor = Utils.getColorAttrDefaultColor(mContext,
+            Context context = LiquidGlassShade.dialogContext(mContext);
+            int tintColor = Utils.getColorAttrDefaultColor(context,
                     android.R.attr.textColorTertiary);
             if (activeNetworkIsCellular() || isCarrierNetworkActive) {
-                tintColor = mContext.getColor(R.color.connected_network_primary_color);
+                tintColor = context.getColor(R.color.connected_network_primary_color);
             }
             drawable.setTint(tintColor);
         } catch (Throwable e) {

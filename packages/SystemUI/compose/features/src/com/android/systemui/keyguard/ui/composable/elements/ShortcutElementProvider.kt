@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
@@ -98,9 +99,11 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenEl
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys.Shortcuts
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementProvider
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope
+import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.qs.shared.style.LockscreenGlass
 import com.android.systemui.qs.shared.style.liquidGlassEnabled
 import com.android.systemui.qs.shared.style.liquidGlassRim
+import com.android.systemui.qs.shared.style.rememberDarkGlass
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shared.system.BlurUtils.isLockscreenBlurEnabled
@@ -197,8 +200,13 @@ constructor(
         val (pressed, setPressed) = remember { mutableStateOf(false) }
 
         // Tint of the foreground drawable
+        val showsGlass = showsGlass(quickAffordanceViewModel)
+        // ColorOS glass is dark in the light theme too.
+        val isGlassDark = rememberDarkGlass() || LocalConfiguration.current.isNightModeActive
         val foregroundTint =
-            if (quickAffordanceViewModel.isActivated) {
+            if (showsGlass && isGlassDark) {
+                Color.White
+            } else if (quickAffordanceViewModel.isActivated) {
                 MaterialTheme.colorScheme.onPrimaryFixed
             } else {
                 MaterialTheme.colorScheme.onSurface
@@ -383,19 +391,28 @@ constructor(
         return this
     }
 
+    /** Whether the shortcut is drawn on glass instead of a fill of its own. */
+    @Composable
+    private fun showsGlass(viewModel: KeyguardQuickAffordanceViewModel): Boolean {
+        val glass = liquidGlassEnabled()
+        val isBlurSupported by
+            windowRootViewBlurInteractor.isBlurCurrentlySupported.collectAsStateWithLifecycle()
+        return glass &&
+            isLockscreenBlurEnabled &&
+            isBlurSupported &&
+            !viewModel.isSelected &&
+            !viewModel.isActivated
+    }
+
     @Composable
     private fun Modifier.shortcutBackground(viewModel: KeyguardQuickAffordanceViewModel): Modifier {
         if (!viewModel.isSelected) {
             val isBlurSupported by
                 windowRootViewBlurInteractor.isBlurCurrentlySupported.collectAsStateWithLifecycle()
-            if (
-                liquidGlassEnabled() &&
-                    isLockscreenBlurEnabled &&
-                    isBlurSupported &&
-                    !viewModel.isActivated
-            ) {
+            if (showsGlass(viewModel)) {
+                val glassContext = LiquidGlassShade.glassContext(LocalContext.current)
                 return this.background(
-                        color = Color(LockscreenGlass.surface(LocalContext.current)),
+                        color = Color(LockscreenGlass.surface(glassContext)),
                         shape = CircleShape,
                     )
                     .liquidGlassRim(CircleShape)

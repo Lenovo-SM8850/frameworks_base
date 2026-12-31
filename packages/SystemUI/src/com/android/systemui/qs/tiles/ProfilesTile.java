@@ -54,6 +54,7 @@ import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.qs.QSHost;
 import com.android.systemui.qs.QsEventLogger;
 import com.android.systemui.qs.logging.QSLogger;
+import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.qs.tileimpl.QSTileImpl;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.phone.KeyguardDismissUtil;
@@ -246,7 +247,8 @@ public class ProfilesTile extends QSTileImpl<State> {
         @NonNull
         @Override
         public ProfileViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            View holderView = LayoutInflater.from(mContext).inflate(
+            Context context = LiquidGlassShade.dialogContext(mContext);
+            View holderView = LayoutInflater.from(context).inflate(
                     android.R.layout.simple_list_item_single_choice, parent, false);
             return new ProfileViewHolder(holderView);
         }
