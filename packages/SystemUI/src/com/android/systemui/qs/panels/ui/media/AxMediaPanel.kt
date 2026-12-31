@@ -85,6 +85,7 @@ import com.android.systemui.qs.panels.shared.model.AxMediaSurface
 import com.android.systemui.qs.panels.shared.model.AxQsControl
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.ui.compose.LocalModularQsLook
+import com.android.systemui.qs.panels.ui.compose.ModularQsColors
 import com.android.systemui.qs.panels.ui.compose.axQsControlShape
 import com.android.systemui.qs.panels.ui.compose.AxTileDefaults
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
@@ -269,7 +270,7 @@ private fun AxMediaCard(
                 if (session != null && !thumbnail) {
                     colorScheme?.primary ?: MaterialTheme.colorScheme.primaryFixed
                 } else {
-                    MaterialTheme.colorScheme.primary
+                    ModularQsColors.accentOnPanel()
                 },
             label = "AxMediaPrimary",
         )
@@ -279,7 +280,7 @@ private fun AxMediaCard(
                 if (session != null && !thumbnail) {
                     colorScheme?.onPrimary ?: MaterialTheme.colorScheme.onPrimaryFixed
                 } else {
-                    MaterialTheme.colorScheme.onPrimary
+                    ModularQsColors.contentOnAccent()
                 },
             label = "AxMediaOnPrimary",
         )

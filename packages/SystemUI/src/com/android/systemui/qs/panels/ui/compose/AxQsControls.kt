@@ -175,7 +175,7 @@ internal fun AxQsDarkModeButton(interactive: Boolean = true, modifier: Modifier 
     }
 }
 
-/** Steps through the sound modes. It is on while the phone doesn't ring. */
+/** Steps through the sound modes. When it is on depends on the style. */
 @Composable
 internal fun AxQsSoundModeButton(interactive: Boolean = true, modifier: Modifier = Modifier) {
     val viewModel = LocalRingerSliderViewModel.current
@@ -183,7 +183,13 @@ internal fun AxQsSoundModeButton(interactive: Boolean = true, modifier: Modifier
     val index = viewModel.availableModes.indexOfFirst { it.mode == mode }.coerceAtLeast(0)
     AxQsButtonControl(
         description = stringResource(R.string.volume_ringer_mode),
-        active = mode != AudioManager.RINGER_MODE_NORMAL,
+        active =
+            mode !=
+                if (LocalModularQsLook.current.soundModeOffWhenSilent) {
+                    AudioManager.RINGER_MODE_SILENT
+                } else {
+                    AudioManager.RINGER_MODE_NORMAL
+                },
         interactive = interactive,
         onClick = {
             val modes = viewModel.availableModes
