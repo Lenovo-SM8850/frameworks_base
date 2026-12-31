@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -292,23 +293,24 @@ fun ContentScope.AxTile(
                         if (isCompact) {
                             if (isOneByOne && look.labelInTile) {
                                 Column(
-                                    modifier = Modifier.fillMaxSize().padding(8.dp),
+                                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement =
-                                        Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                                    verticalArrangement = Arrangement.Center,
                                 ) {
                                     SmallTileContent(
                                         iconProvider = iconProvider,
                                         color = colors.icon,
                                         size = { AxTileDefaults.IconSize },
                                     )
+                                    // Measured last, so that it gives way to a large label.
+                                    Spacer(Modifier.weight(1f, fill = false).height(8.dp))
                                     Text(
                                         text = uiState.label,
                                         color = colors.label,
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
                                         textAlign = TextAlign.Center,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             } else if (isOneByOne) {
@@ -384,7 +386,6 @@ fun ContentScope.AxTile(
                                 accessibilityUiState = uiState.accessibilityUiState,
                                 squishiness = squishiness,
                                 span = span,
-                                isVisible = isVisible,
                                 textScale = { contentBounceable.textBounceScale },
                                 modifier = Modifier.fillMaxSize(),
                             )

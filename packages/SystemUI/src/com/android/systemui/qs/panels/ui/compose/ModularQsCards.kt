@@ -86,39 +86,43 @@ internal fun ModularControlLabel(
 
 /** Opens the Bluetooth devices. It does nothing without [onClick]. */
 @Composable
-internal fun ModularDevicesPill(onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun ModularDevicesPill(
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     val look = LocalModularQsLook.current
-    val scale = LocalTileScale.current
-    Row(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .modularCard(look.pillShape)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(start = look.pillStartPadding * scale, end = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(AxTileDefaults.PillLabelSpacing * scale),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
+    BoxWithConstraints(modifier) {
+        val pillScale = pillContentScale(maxHeight)
+        Row(
             modifier =
-                Modifier.size(look.pillIconContainer * scale)
-                    .background(ModularQsColors.chip(), CircleShape),
-            contentAlignment = Alignment.Center,
+                Modifier.fillMaxSize()
+                    .modularCard(look.pillShape)
+                    .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                    .padding(start = look.pillStartPadding * pillScale, end = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(AxTileDefaults.PillLabelSpacing * pillScale),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_coloros_my_devices),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(look.pillIconContainer * scale * 0.6f),
+            Box(
+                modifier =
+                    Modifier.size(look.pillIconContainer * pillScale)
+                        .background(ModularQsColors.chip(), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_coloros_my_devices),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(look.pillIconContainer * pillScale * 0.6f),
+                )
+            }
+            Text(
+                text = stringResource(R.string.modular_qs_devices),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(
-            text = stringResource(R.string.modular_qs_devices),
-            color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
