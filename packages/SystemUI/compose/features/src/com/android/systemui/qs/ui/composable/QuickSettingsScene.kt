@@ -485,6 +485,14 @@ private fun ContentScope.QuickSettingsContent(
             }
         }
 
+        // A panel that is only slightly too tall behaves like one that fits. Otherwise the few pixels
+        // it can scroll would use up the whole swipe, and the panel would bounce instead of closing.
+        val maxScrollToSwipeThroughPx = with(LocalDensity.current) { 48.dp.roundToPx() }
+        val keepsSwipesWhenScrolling by
+            remember(scrollState, maxScrollToSwipeThroughPx) {
+                derivedStateOf { scrollState.maxValue > maxScrollToSwipeThroughPx }
+            }
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier =
@@ -495,7 +503,9 @@ private fun ContentScope.QuickSettingsContent(
             Box(modifier = Modifier.fillMaxSize().weight(1f)) {
                 Column(
                     modifier =
-                        Modifier.disableSwipesWhenScrolling()
+                        Modifier.thenIf(keepsSwipesWhenScrolling) {
+                                Modifier.disableSwipesWhenScrolling()
+                            }
                             .verticalScroll(scrollState, enabled = isScrollable)
                             .clipScrollableContainer(Orientation.Horizontal)
                             .fillMaxWidth()
