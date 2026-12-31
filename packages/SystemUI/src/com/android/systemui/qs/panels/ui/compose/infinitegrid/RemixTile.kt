@@ -263,14 +263,21 @@ fun ContentScope.RemixTile(
         // dual target tile. These don't toggle on main click.
         val bounceContainer = uiState.isToggleable && (tapToggles || !isDualTarget)
 
-        // Synkaeon Liquid Glass: the blur region and lit rim of the glass, and its press.
+        // Synkaeon Liquid Glass: the blur region and lit rim of the glass, and its press. A
+        // Circles or Shapes tile with no fill or outline of its own is only its chip, so it has
+        // no surface to turn into glass, also with its label hidden.
+        val chipOnly =
+            (shape == QsStyle.CIRCLES || shape == QsStyle.SHAPES) &&
+                colors.background.alpha == 0f &&
+                fillModifier == Modifier
         val glassModifier =
-            if (glass == QsGlass.LIQUID) {
-                (if (tune.sheen) Modifier.liquidSheen(decorShape) else Modifier)
-                    .glassRim(decorShape)
-                    .glassPress()
-            } else {
-                Modifier
+            when {
+                glass != QsGlass.LIQUID -> Modifier
+                chipOnly -> Modifier.glassPress()
+                else ->
+                    (if (tune.sheen) Modifier.liquidSheen(decorShape) else Modifier)
+                        .glassRim(decorShape)
+                        .glassPress()
             }
 
         val surfaceRevealModifier: Modifier
@@ -319,7 +326,7 @@ fun ContentScope.RemixTile(
                 expandable = expandable,
                 color = { animatedColor },
                 // The bare chip has no surface around it, whose corners would cut into the label.
-                shape = if (originChip) RectangleShape else tileShape,
+                shape = if (originChip || chipOnly) RectangleShape else tileShape,
                 squishiness = squishiness,
                 squishGaps = { squishGaps },
                 hapticsViewModel = hapticsViewModel,
