@@ -42,6 +42,23 @@ object QuickSettings {
                 contentPicker = SharedQsTileContentPicker,
             )
 
+        /** A part of a modular panel that is not a tile. */
+        fun modularControlKey(id: String) =
+            ElementKey(debugName = "ModularQs-$id", identity = ModularControlIdentity(id))
+
+        /**
+         * A tile or slider of the collapsed modular panel. The open panel has it in another form
+         * and place, so it fades over to that one and is not the same element.
+         */
+        fun collapsedPanelKey(id: String) =
+            ElementKey(
+                debugName = "ModularQs-collapsed-$id",
+                identity = CollapsedPanelIdentity(id),
+            )
+
+        val ModularControlMatcher = ElementKey.withIdentity { it is ModularControlIdentity }
+        val CollapsedPanelMatcher = ElementKey.withIdentity { it is CollapsedPanelIdentity }
+
         val TileElementMatcher = ElementKey.withIdentity { it is TileIdentity }
         val TileElementNoRevealMatcher =
             ElementKey.withIdentity { it is TileIdentity && !it.enableRevealEffect }
@@ -92,5 +109,9 @@ object QuickSettings {
         }
     }
 }
+
+private data class ModularControlIdentity(val id: String)
+
+private data class CollapsedPanelIdentity(val id: String)
 
 private data class TileIdentity(val spec: TileSpec, val enableRevealEffect: Boolean)

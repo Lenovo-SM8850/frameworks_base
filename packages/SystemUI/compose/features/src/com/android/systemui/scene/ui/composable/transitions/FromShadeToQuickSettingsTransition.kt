@@ -39,6 +39,7 @@ fun TransitionBuilder.shadeToQuickSettingsTransition(
         if (TileRevealFlag.isEnabledInSingleShade) {
             fade(Elements.BrightnessSlider)
             fade(QsTileElementNoRevealMatcher)
+            fade(QsModularControlMatcher)
         } else {
             fade(Elements.QuickSettingsContent)
         }
@@ -109,9 +110,18 @@ private val QsTileElementNoRevealMatcher =
         }
     }
 
+private val QsModularControlMatcher =
+    object : ElementMatcher {
+        override fun matches(key: ElementKey, content: ContentKey): Boolean {
+            return content != Scenes.Shade && Elements.ModularControlMatcher.matches(key, content)
+        }
+    }
+
 private val QqsTileElementMatcher =
     object : ElementMatcher {
         override fun matches(key: ElementKey, content: ContentKey): Boolean {
-            return content == Scenes.Shade && Elements.TileElementMatcher.matches(key, content)
+            return content == Scenes.Shade &&
+                (Elements.TileElementMatcher.matches(key, content) ||
+                    Elements.CollapsedPanelMatcher.matches(key, content))
         }
     }

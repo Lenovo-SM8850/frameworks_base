@@ -16,7 +16,9 @@
 
 package com.android.systemui.qs.ui.composable
 
+import android.content.Intent
 import android.media.AudioManager
+import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -44,18 +47,22 @@ import com.android.settingslib.volume.shared.model.AudioStream
 import com.android.systemui.bluetooth.connecteddevices.ConnectedBluetoothDevicesInteractor
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
+import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.panels.data.repository.AxQsSettingsRepository
 import com.android.systemui.qs.panels.domain.interactor.EditTilesResetInteractor
 import com.android.systemui.qs.panels.domain.interactor.RemixQsInteractor
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
+import com.android.systemui.qs.panels.ui.compose.AxQsCollapsedPanel
 import com.android.systemui.qs.panels.ui.compose.AxQsControlPreview
 import com.android.systemui.qs.panels.ui.compose.AxQsMixedGrid
 import com.android.systemui.qs.panels.ui.compose.LocalConnectedBluetoothDevices
 import com.android.systemui.qs.panels.ui.compose.LocalQsSidePanel
+import com.android.systemui.qs.panels.ui.compose.ModularQsClock
 import com.android.systemui.qs.panels.ui.compose.ModularQsTheme
 import com.android.systemui.qs.panels.ui.compose.glassAlpha
+import com.android.systemui.qs.panels.ui.compose.isPhoneInPortrait
 import com.android.systemui.qs.panels.ui.edit.AxQsEditUi
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.AxQsViewModel
@@ -87,10 +94,22 @@ internal constructor(
     val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
     val bluetoothDevicesInteractor: ConnectedBluetoothDevicesInteractor,
     private val shadeModeInteractor: ShadeModeInteractor,
+    private val activityStarter: ActivityStarter,
 ) {
     /** Whether Quick Settings has a panel of its own, apart from the notifications. */
     val isDualShade: Boolean
         get() = shadeModeInteractor.isDualShade
+
+    /** Whether the panel shows the time and date itself, so that the header above it doesn't. */
+    @Composable
+    @ReadOnlyComposable
+    fun hasClock(): Boolean = axQsViewModel.style.collapsedPanel && isPhoneInPortrait()
+
+    internal fun openDisplaySettings() =
+        activityStarter.postStartActivityDismissingKeyguard(
+            Intent(Settings.ACTION_DISPLAY_SETTINGS),
+            /* delay= */ 0,
+        )
 }
 
 /** Creates the modular panel. Nothing of it is created while the AOSP panel is used. */
@@ -110,6 +129,7 @@ constructor(
     /** The Remix style, which the AOSP panel draws. */
     val remixQsInteractor: RemixQsInteractor,
     private val shadeModeInteractor: ShadeModeInteractor,
+    private val activityStarter: ActivityStarter,
 ) {
     val style: StateFlow<ModularQsStyle?> = settingsRepository.style
 
@@ -133,6 +153,7 @@ constructor(
             tileHapticsViewModelFactory = tileHapticsViewModelFactory,
             bluetoothDevicesInteractor = bluetoothDevicesInteractor.get(),
             shadeModeInteractor = shadeModeInteractor,
+            activityStarter = activityStarter,
         )
     }
 }
@@ -164,6 +185,7 @@ fun rememberModularQsPanel(factory: ModularQsPanelFactory): ModularQsPanel? {
  * @param compact whether these are the rows above the notifications of the combined shade
  * @param inset the space that the host already leaves at each side
  * @param smallCells whether to limit the size of the cells, for a host with little height
+ * @param showClock whether the open panel has the time and date beside its buttons
  */
 @Composable
 fun ContentScope.ModularQsGrid(
@@ -173,6 +195,7 @@ fun ContentScope.ModularQsGrid(
     compact: Boolean = false,
     inset: Dp = 0.dp,
     smallCells: Boolean = false,
+    showClock: Boolean = false,
 ) {
     // The scenes are always composed, so the tiles have to be told when they are visible.
     var listening by remember { mutableStateOf(false) }
@@ -180,9 +203,30 @@ fun ContentScope.ModularQsGrid(
         listening = true
         onStopOrDispose { listening = false }
     }
+    val clock: @Composable (Modifier) -> Unit = { clockModifier ->
+        ModularQsClock(containerViewModel.shadeHeaderViewModel, clockModifier)
+    }
+    val isCollapsedPanel = compact && panel.hasClock()
     ModularQsWidth(panel, modifier) { panelModifier, hasOwnWidth ->
         Box(panelModifier.fillMaxWidth()) {
             GridAnchor()
+            val gridInset = if (hasOwnWidth) 0.dp else inset
+            if (isCollapsedPanel) {
+                AxQsCollapsedPanel(
+                    tiles = containerViewModel.tileGridViewModel.tileViewModels,
+                    toolbarViewModel = panel.toolbarViewModel,
+                    axQsViewModel = panel.axQsViewModel,
+                    brightnessSliderViewModel = containerViewModel.brightnessSliderViewModel,
+                    tileHapticsViewModelFactory = panel.tileHapticsViewModelFactory,
+                    // A part of this panel, so only the setting that hides it everywhere counts.
+                    showBrightness = containerViewModel.isBrightnessSliderVisible,
+                    onBrightnessDetails = panel::openDisplaySettings,
+                    listening = { listening },
+                    inset = gridInset,
+                    clock = clock,
+                )
+                return@Box
+            }
             // The blur of the glass ignores the alpha of the layers above it, so it has to be told
             // how far the panel is faded in. Without that it shows before the tiles do.
             GlassFade({ if (compact) 1f else glassAlpha(Elements.QuickSettingsContent) }) {
@@ -198,8 +242,9 @@ fun ContentScope.ModularQsGrid(
                     volumeSliderViewModel = panel.volumeSliderViewModel,
                     compact = compact,
                     listening = { listening },
-                    inset = if (hasOwnWidth) 0.dp else inset,
+                    inset = gridInset,
                     smallCells = smallCells,
+                    clock = clock.takeIf { showClock },
                     modifier =
                         if (compact) Modifier else Modifier.element(Elements.QuickSettingsContent),
                 )

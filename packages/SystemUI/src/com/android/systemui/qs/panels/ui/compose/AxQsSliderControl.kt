@@ -93,6 +93,7 @@ import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -866,6 +867,45 @@ private fun AxBrightnessSlider(
                 .sysuiResTag("ax_brightness_slider")
                 .then(inputModifier),
     )
+}
+
+/** A button at the end of a flat horizontal brightness slider for the settings of the display. */
+@Composable
+internal fun AxQsSliderDetailsButton(
+    viewModel: BrightnessSliderViewModel,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val min = viewModel.minBrightness.value
+    val max = viewModel.maxBrightness.value
+    val fraction =
+        (viewModel.currentBrightness.value - min).toFloat() / (max - min).coerceAtLeast(1)
+    BoxWithConstraints(modifier) {
+        // The icon has the color of what is under it, the fill or the track.
+        val tint =
+            if (maxWidth * fraction >= maxWidth - maxHeight / 2) {
+                ModularQsColors.palette.sliderIconOnFill
+            } else {
+                ModularQsColors.palette.sliderIconOnTrack
+            }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+                Modifier.align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onClick),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_more_vert),
+                contentDescription =
+                    stringResource(R.string.accessibility_long_click_tile_details),
+                tint = tint,
+                modifier = Modifier.size(FlatSliderIconSize),
+            )
+        }
+    }
 }
 
 @Composable

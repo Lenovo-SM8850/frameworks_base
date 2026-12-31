@@ -529,12 +529,19 @@ private fun ContentScope.QuickSettingsContent(
                             .align(Alignment.TopCenter)
                             .sysuiResTag("expanded_qs_scroll_view")
                 ) {
+                    // The modular panel under the header can have the time itself.
+                    val panelHasClock = modularPanel?.hasClock() == true
                     with(LocalWindowSizeClass.current) {
                         when {
-                            isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) ->
+                            // Its second row is for the time, which the panel then has itself.
+                            panelHasClock ||
+                                isWidthAtLeastBreakpoint(
+                                    WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND
+                                ) ->
                                 CollapsedShadeHeader(
                                     viewModel = headerViewModel,
                                     isSplitShade = false,
+                                    clockAlpha = { if (panelHasClock) 0f else 1f },
                                 )
                             else ->
                                 ExpandedShadeHeader(
@@ -548,6 +555,7 @@ private fun ContentScope.QuickSettingsContent(
                         ModularQsGrid(
                             panel = modularPanel,
                             containerViewModel = viewModel.qsContainerViewModel,
+                            showClock = true,
                         )
                     } else {
                         QuickSettingsContent(
