@@ -390,12 +390,13 @@ fun ModularQsTheme(
     style: ModularQsStyle,
     nothingPalette: NothingQsPalette,
     colorOsArtFill: Boolean,
+    isDualShade: Boolean,
     content: @Composable () -> Unit,
 ) {
     val palette =
         when (style) {
             ModularQsStyle.NOTHING_OS -> nothingQsPalette(nothingPalette)
-            ModularQsStyle.COLOR_OS -> colorOsPalette()
+            ModularQsStyle.COLOR_OS -> colorOsPalette(isDualShade)
             ModularQsStyle.MY_UI -> myUiPalette()
             ModularQsStyle.HARMONY -> harmonyPalette()
             ModularQsStyle.ONE_UI -> oneUiPalette()
@@ -459,17 +460,22 @@ private fun ModularQsPalette.onGlass(): ModularQsPalette =
 @Composable
 private fun isDarkPanel(): Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
-/** Glass tiles. What is on has a white circle with a blue icon, or a blue one in the light theme. */
+/**
+ * Glass tiles. What is on has a blue circle with a white icon, and in Dual Shade the tiles have a
+ * color each: of the icon on a white circle, or of the circle in the light theme.
+ */
 @Composable
-private fun colorOsPalette(): ModularQsPalette {
+private fun colorOsPalette(isDualShade: Boolean): ModularQsPalette {
     val dark = isDarkPanel()
+    val whiteCircles = dark && isDualShade
     val content = MaterialTheme.colorScheme.onSurface
     val surface = Color.White.copy(alpha = if (dark) .14f else .55f)
     fun accent(color: Color) =
-        if (dark) ModularQsAccent(ColorOsActive, color) else ModularQsAccent(color, Color.White)
+        if (whiteCircles) ModularQsAccent(ColorOsActive, color)
+        else ModularQsAccent(color, Color.White)
     val default = accent(ColorOsBlue)
     // Dark ink on the white circle. There is no circle of that color in the light theme.
-    val ink = accent(if (dark) ColorOsInk else ColorOsBlue)
+    val ink = accent(if (whiteCircles) ColorOsInk else ColorOsBlue)
     return ModularQsPalette(
         surface = surface,
         unavailableSurface = surface.copy(alpha = surface.alpha * .6f),
@@ -481,17 +487,27 @@ private fun colorOsPalette(): ModularQsPalette {
         sliderFill = Color.White.copy(alpha = .97f),
         sliderIconOnFill = Color.Black.copy(alpha = .7f),
         volumeIconOnFill = ColorOsBlue,
-        ringerIcon = if (dark) ColorOsRed else Color.White,
+        ringerIcon = if (whiteCircles) ColorOsRed else Color.White,
         glass = true,
         rim = if (dark) ColorOsRimDark else ColorOsRimLight,
         tileAccents =
-            mapOf(
-                "cell" to accent(ColorOsGreen),
-                "rotation" to accent(ColorOsRed),
-                "dnd" to ink,
-                "dark" to ink,
-                "night" to ink,
-            ),
+            if (isDualShade) {
+                mapOf(
+                    "cell" to accent(ColorOsGreen),
+                    "hotspot" to accent(ColorOsGreen),
+                    "airplane" to accent(ColorOsOrange),
+                    "rotation" to accent(ColorOsRed),
+                    "screenrecord" to accent(ColorOsRed),
+                    "flashlight" to accent(ColorOsViolet),
+                    "dnd" to accent(ColorOsViolet),
+                    "modes_dnd" to accent(ColorOsViolet),
+                    "battery" to accent(ColorOsYellow),
+                    "night" to accent(ColorOsYellow),
+                    "dark" to ink,
+                )
+            } else {
+                emptyMap()
+            },
     )
 }
 
@@ -561,9 +577,12 @@ private fun harmonyPalette(): ModularQsPalette {
 private val NearBlack = Color(0xFF1C1B1F)
 private val HarmonyBlue = Color(0xFF0A59F7)
 private val ColorOsBlue = Color(0xFF0068FF)
-private val ColorOsGreen = Color(0xFF16A34A)
-private val ColorOsRed = Color(0xFFF2453D)
-private val ColorOsInk = Color(0xFF1C1C1E)
+private val ColorOsGreen = Color(0xFF00990F)
+private val ColorOsOrange = Color(0xFFEB6E00)
+private val ColorOsRed = Color(0xFFDB382C)
+private val ColorOsViolet = Color(0xFF5A47FF)
+private val ColorOsYellow = Color(0xFFEBAB22)
+private val ColorOsInk = Color(0xFF333333)
 private val ColorOsActive = Color(0xF2FFFFFF)
 
 // Lit from the top left and the bottom right, with the sides fading out in between.
