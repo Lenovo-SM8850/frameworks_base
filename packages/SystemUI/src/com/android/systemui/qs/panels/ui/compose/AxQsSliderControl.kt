@@ -715,7 +715,6 @@ private fun AxBrightnessSlider(
     // The same one for every step, so that the icon is only drawn again and not composed.
     val valueRange = remember(minValue, maxValue) { minValue..maxValue }
     val sliderIcons = LocalModularQsLook.current.sliderIcons
-    val autoIcon = if (viewModel.autoMode) sliderIcons.autoIcon else null
     val interactionSource = remember { MutableInteractionSource() }
     val hapticsViewModel =
         rememberViewModel(traceName = "AxBrightnessSliderHaptics") {
@@ -739,6 +738,16 @@ private fun AxBrightnessSlider(
     val contentDescription = stringResource(R.string.accessibility_brightness)
     val mirrorBackgroundColor = ModularQsColors.surfaceOffGlass()
     var dragging by remember { mutableStateOf(false) }
+    val autoAvailable =
+        remember(context) {
+            context.resources.getBoolean(
+                com.android.internal.R.bool.config_automatic_brightness_available
+            )
+        }
+    // A tap on the icon switches automatic brightness, but not on the mirror or in the editor.
+    val iconSwitch = remember { AxQsSliderIconSwitch() }
+    val iconTappable by
+        rememberUpdatedState(interactive && enabled && autoAvailable && !mirrorInOverlay)
     val autoProgress =
         animateFloatAsState(
             targetValue = if (viewModel.autoMode) 1f else 0f,
@@ -757,6 +766,7 @@ private fun AxBrightnessSlider(
                 .semantics(mergeDescendants = true) {
                     text = AnnotatedString(contentDescription)
                 }
+                .then(iconSwitch.sliderModifier({ iconTappable }, viewModel::onIconClick))
                 .sliderPercentage {
                     (value - valueRange.start) / (valueRange.endInclusive - valueRange.start)
                 }
@@ -832,21 +842,23 @@ private fun AxBrightnessSlider(
         verticalStyle = verticalStyle,
         trackBackgroundColor = if (mirrorInOverlay) mirrorBackgroundColor else Color.Transparent,
         icon = { iconModifier ->
-            if (autoIcon != null) {
-                Icon(
-                    painter = painterResource(autoIcon),
-                    contentDescription = null,
-                    modifier = iconModifier,
-                )
-            } else {
-                AxBrightnessGlyph(
-                    icons = sliderIcons,
-                    level = { sliderGlyphLevel(animatedValue, valueRange) },
-                    auto = { autoProgress.value },
-                    autoColor = autoColor,
-                    modifier = iconModifier,
-                )
-            }
+            val switchModifier =
+                if (iconTappable) {
+                    iconSwitch.iconModifier(
+                        label = stringResource(R.string.quick_settings_autobrightness_label),
+                        checked = viewModel.autoMode,
+                        onToggle = viewModel::onIconClick,
+                    )
+                } else {
+                    Modifier
+                }
+            AxBrightnessGlyph(
+                icons = sliderIcons,
+                level = { sliderGlyphLevel(animatedValue, valueRange) },
+                auto = { autoProgress.value },
+                autoColor = autoColor,
+                modifier = iconModifier.then(switchModifier),
+            )
         },
         modifier =
             modifier
