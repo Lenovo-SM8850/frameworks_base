@@ -7,7 +7,6 @@ package com.android.systemui.qs.panels.ui.compose
 
 import android.content.res.Configuration
 import androidx.annotation.ColorRes
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +67,11 @@ data class ModularQsPalette(
     val sliderFill: Color,
     val sliderIconOnFill: Color,
     val volumeIconOnFill: Color = sliderIconOnFill,
+    val sliderIconOnTrack: Color = content,
+    /** The alpha that the fill of a slider starts with, unless the slider is almost full. */
+    val sliderFillStartAlpha: Float = 1f,
+    /** The icon of the brightness slider while automatic brightness is on, null for no change. */
+    val autoBrightnessIcon: Color? = null,
     /** The icon of the sound mode that is picked in the ringer control. */
     val ringerIcon: Color = contentOnActive,
     /** Whether the surfaces are Liquid Glass while it is on. */
@@ -147,9 +151,8 @@ data class ModularQsLook(
     val cardTileColumns: Int = 4,
     /** The room between two rows of those circles. */
     val cardTileGap: Dp = 12.dp,
-    @DrawableRes val brightnessIcon: Int? = null,
-    @DrawableRes val volumeIcon: Int? = null,
-    @DrawableRes val volumeMutedIcon: Int? = null,
+    /** The icons of the sliders and how they follow the level. */
+    val sliderIcons: ModularSliderIcons = ModularSliderIcons.STANDARD,
     /** Whether tiles and sliders press, stretch and light up under the finger as on ColorOS. */
     val cosTouch: Boolean = false,
     /** Whether the icons of the tiles play the clips of ColorOS when they are toggled. */
@@ -194,9 +197,7 @@ private val ColorOsLook =
         labelRowGap = 0.dp,
         ringerIcons = true,
         toolbar = ModularQsToolbarLook.ROUND,
-        brightnessIcon = R.drawable.ic_coloros_brightness,
-        volumeIcon = R.drawable.ic_coloros_volume,
-        volumeMutedIcon = R.drawable.ic_coloros_volume_mute,
+        sliderIcons = ModularSliderIcons.COLOROS,
         cosTouch = true,
         tileClips = true,
         tileIcons = ModularTileIcons.COLOROS,
@@ -260,6 +261,7 @@ private val OneUiLook =
         buttonIcon = 36.dp,
         darkModeIcon = 35.dp,
         volumeIconFraction = 0.45f,
+        sliderIcons = ModularSliderIcons.ONE_UI,
         tileIcons = ModularTileIcons.ONE_UI,
         roundSliderFill = true,
         waveProgress = true,
@@ -499,6 +501,10 @@ private fun colorOsPalette(isDualShade: Boolean): ModularQsPalette {
         sliderFill = Color.White.copy(alpha = .97f),
         sliderIconOnFill = Color.Black.copy(alpha = .7f),
         volumeIconOnFill = ColorOsBlue,
+        sliderIconOnTrack =
+            if (dark || colorOsGlassOn) Color.White.copy(alpha = .3f)
+            else Color.Black.copy(alpha = .7f),
+        autoBrightnessIcon = ColorOsAmber,
         ringerIcon = if (whiteCircles) ColorOsRed else Color.White,
         glass = true,
         rim = if (dark) ColorOsRimDark else ColorOsRimLight,
@@ -523,21 +529,25 @@ private fun colorOsPalette(isDualShade: Boolean): ModularQsPalette {
     )
 }
 
-/** The colors of the wallpaper on translucent cards. */
+/** The colors of the wallpaper on translucent cards, with white sliders. */
 @Composable
 private fun oneUiPalette(): ModularQsPalette {
     val surface = LocalAndroidColorScheme.current.surfaceEffect1
     val dark = isDarkPanel()
+    val content = MaterialTheme.colorScheme.onSurface
     return ModularQsPalette(
         surface = surface,
         unavailableSurface = surface.copy(alpha = surface.alpha * .6f),
         chip = Color.Black.copy(alpha = if (dark) .25f else .08f),
         active = MaterialTheme.colorScheme.primary,
-        content = MaterialTheme.colorScheme.onSurface,
+        content = content,
         contentOnActive = MaterialTheme.colorScheme.onPrimary,
         sliderTrack = surface,
-        sliderFill = MaterialTheme.colorScheme.primary,
-        sliderIconOnFill = MaterialTheme.colorScheme.onPrimary,
+        sliderFill = if (dark) OneUiSliderFillDark else Color.White,
+        sliderFillStartAlpha = .5f,
+        sliderIconOnFill = OneUiSliderIcon.copy(alpha = .85f),
+        // White would not stand out from the light track.
+        sliderIconOnTrack = if (dark) Color.White else content,
         glass = true,
     )
 }
@@ -588,7 +598,10 @@ private fun harmonyPalette(): ModularQsPalette {
 
 private val NearBlack = Color(0xFF1C1B1F)
 private val HarmonyBlue = Color(0xFF0A59F7)
+private val OneUiSliderFillDark = Color(0xFFE5E5E5)
+private val OneUiSliderIcon = Color(0xFF252525)
 private val ColorOsBlue = Color(0xFF0068FF)
+private val ColorOsAmber = Color(0xFFF2A900)
 private val ColorOsGreen = Color(0xFF00990F)
 private val ColorOsOrange = Color(0xFFEB6E00)
 private val ColorOsRed = Color(0xFFDB382C)
