@@ -75,7 +75,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -130,6 +129,7 @@ import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.fold.ui.viewmodel.FoldPostureViewModel
 import com.android.systemui.lifecycle.rememberViewModel
+import com.android.systemui.qs.shared.style.GlassTheme
 import com.android.systemui.qs.shared.style.liquidGlassEnabled
 import com.android.systemui.res.R
 import com.android.systemui.securelockdevice.ui.composable.SecureLockDeviceContent
@@ -146,30 +146,31 @@ fun ContentScope.BouncerContent(
     viewModel: BouncerOverlayContentViewModel,
     dialogFactory: SystemUIDialog.Factory,
     modifier: Modifier = Modifier,
+    isOnDarkGlass: Boolean = false,
 ) {
     val isOneHandedModeSupported by viewModel.isOneHandedModeSupported.collectAsStateWithLifecycle()
     val layout = calculateLayout(isOneHandedModeSupported = isOneHandedModeSupported)
 
     val liquidGlass = liquidGlassEnabled()
     if (viewModel.isBlurCurrentlySupported && liquidGlass) {
-        GlassBouncer(visibility = rememberBouncerVisibility()) {
+        GlassBouncer {
             BouncerContentLayout(layout, viewModel, dialogFactory, modifier = modifier)
         }
     } else {
-        BouncerContentLayout(layout, viewModel, dialogFactory, modifier = modifier)
+        // The glass of the ColorOS shade is dark in both themes.
+        GlassTheme(onGlass = isOnDarkGlass) {
+            BouncerContentLayout(layout, viewModel, dialogFactory, modifier = modifier)
+        }
     }
 }
 
 /** Whether the bouncer is on Liquid Glass. */
 val LocalBouncerGlass = compositionLocalOf { false }
 
-/** The Liquid Glass bouncer: white content in both themes, over a dimmed backdrop in light. */
+/** The Liquid Glass bouncer: white content in both themes, over the backdrop of the dark one. */
 @Composable
-private fun GlassBouncer(visibility: () -> Float, content: @Composable () -> Unit) {
+private fun GlassBouncer(content: @Composable () -> Unit) {
     val configuration = LocalConfiguration.current
-    val night =
-        configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-            Configuration.UI_MODE_NIGHT_YES
     val dark =
         remember(configuration) {
             Configuration(configuration).apply {
@@ -179,13 +180,6 @@ private fun GlassBouncer(visibility: () -> Float, content: @Composable () -> Uni
             }
         }
     Box(Modifier.fillMaxSize()) {
-        if (!night) {
-            Box(
-                Modifier.fillMaxSize().drawBehind {
-                    drawRect(Color.Black, alpha = 0.3f * visibility().coerceIn(0f, 1f))
-                }
-            )
-        }
         CompositionLocalProvider(
             LocalBouncerGlass provides true,
             LocalConfiguration provides dark,

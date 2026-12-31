@@ -56,6 +56,7 @@ import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.res.R
 import com.android.systemui.scene.domain.interactor.LegacySceneInteractor
 import com.android.systemui.scene.shared.model.Overlays
+import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.securelockdevice.domain.interactor.SecureLockDeviceInteractor
 import com.android.systemui.securelockdevice.ui.viewmodel.SecureLockDeviceBiometricAuthContentViewModel
 import com.android.systemui.statusbar.policy.domain.interactor.DeviceProvisioningInteractor
@@ -211,6 +212,16 @@ constructor(
             "isBlurCurrentlySupported",
             windowRootViewBlurInteractor.isBlurCurrentlySupported.value,
         )
+
+    /** Whether there is more than the lock screen or an app under the bouncer, such as the shade. */
+    val isOverShade: Boolean
+        get() {
+            val scene = sceneInteractor.currentScene.value
+            val overlays = sceneInteractor.currentOverlays.value
+            return (scene != Scenes.Lockscreen && scene != Scenes.Gone) ||
+                Overlays.NotificationsShade in overlays ||
+                Overlays.QuickSettingsShade in overlays
+        }
 
     /** Whether to add a shadow to the bouncer overlay. */
     val addShadow by

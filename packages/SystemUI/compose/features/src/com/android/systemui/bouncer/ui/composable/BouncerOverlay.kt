@@ -71,14 +71,13 @@ import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.shared.style.GlassFade
+import com.android.systemui.qs.shared.style.LiquidGlassShade
 import com.android.systemui.qs.shared.style.LocalGlassBlurAlpha
 import com.android.systemui.qs.shared.style.glassBlurRegion
 import com.android.systemui.qs.shared.style.liquidGlassCosStyle
 import com.android.systemui.qs.shared.style.liquidGlassEnabled
 import com.android.systemui.qs.shared.style.rememberColorOsShade
-import com.android.systemui.scene.shared.model.BouncerScenes
 import com.android.systemui.scene.shared.model.Overlays
-import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.scene.ui.composable.Overlay
 import com.android.systemui.shade.rememberShadeBlur
 import com.android.systemui.statusbar.BlurUtils
@@ -185,14 +184,18 @@ private fun ContentScope.BouncerOverlay(
     val fullscreenScrimColor = colorResource(com.android.internal.R.color.shade_panel_scrim)
 
     // Color used for the bouncer background for the full-screen bouncer and the container
-    // background for the containerized bouncer.
+    // background for the containerized bouncer. The content on Liquid Glass is white in both
+    // themes, see GlassBouncer.
+    val liquidGlass = liquidGlassEnabled()
+    val isOnLiquidGlass = liquidGlass && isBlurSupported
     val backgroundColor =
-        remember(isBlurSupported, config, isContainerized) {
+        remember(isBlurSupported, config, isContainerized, isOnLiquidGlass) {
+            val colors = if (isOnLiquidGlass) LiquidGlassShade.darkContext(context) else context
             Color(
                 if (isContainerized) {
-                    context.bouncerContainerColor(isBlurSupported)
+                    colors.bouncerContainerColor(isBlurSupported)
                 } else {
-                    context.surfaceColor(isBlurSupported)
+                    colors.surfaceColor(isBlurSupported)
                 }
             )
         }
@@ -201,12 +204,11 @@ private fun ContentScope.BouncerOverlay(
     // a black scrim. Read all on every composition, skipping one behind && moves the slots.
     val colorOsShade = rememberColorOsShade()
     val shadeBlur = rememberShadeBlur()
-    val colorOsGlass =
-        colorOsShade &&
-            shadeBlur &&
-            isBlurSupported &&
-            layoutState.currentScene in ScenesWithoutShade
-    val cosGlass = liquidGlassEnabled() && liquidGlassCosStyle() && shadeBlur && isBlurSupported
+    val cosStyle = liquidGlassCosStyle()
+    // Once, as the scene changes under the bouncer while it leaves.
+    val isOverShade = remember(viewModel) { viewModel.isOverShade }
+    val colorOsGlass = colorOsShade && shadeBlur && isBlurSupported && !isOverShade
+    val cosGlass = liquidGlass && cosStyle && shadeBlur && isBlurSupported
 
     DisposableEffect(Unit) { onDispose { viewModel.onUiDestroyed() } }
     val insets =
@@ -271,6 +273,7 @@ private fun ContentScope.BouncerOverlay(
                     .fillMaxSize()
                     // No-op if containerization is enabled as insets will be already consumed.
                     .windowInsetsPadding(insets),
+                isOnDarkGlass = colorOsGlass && !isContainerized,
             )
         }
         if (viewModel.isFaceAuthRetryButtonSupported) {
@@ -360,15 +363,6 @@ internal fun ContentScope.rememberBouncerVisibility(): () -> Float =
             }
         }
     }
-
-// The bouncer is also drawn in a layout of its own, over a scene that only stands for the others.
-private val ScenesWithoutShade =
-    setOf(
-        Scenes.Lockscreen,
-        Scenes.Gone,
-        BouncerScenes.BouncerNotShowing,
-        BouncerScenes.BouncerDismissed,
-    )
 
 private val ColorOsBouncerScrim = Color.Black.copy(alpha = 0.2f)
 private val ColorOsBouncerBlurRadius = 18.dp
