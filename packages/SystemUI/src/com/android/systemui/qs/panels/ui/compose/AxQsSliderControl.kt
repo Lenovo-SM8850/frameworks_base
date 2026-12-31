@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -101,6 +102,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.PlatformSlider
 import com.android.compose.PlatformSliderColors
@@ -288,6 +290,8 @@ private val AxSliderTrackHeight = 64.dp
 private val PlatformSliderFramePadding = 4.dp
 private val AxSliderTrackInsideCornerRadius = 2.dp
 private val AxSliderThumbWidth = 4.dp
+/** The least width that [Slider] gives a thumb, even an empty one. */
+private val MinThumbWidth = 4.dp
 private val AxSliderThumbTrackGap = 6.dp
 private val AxSliderIconSize = 20.dp
 private val FlatSliderIconSize = 24.dp
@@ -480,6 +484,13 @@ private fun AxQsSlider(
     )
 }
 
+/** Widens the track of a slider without a thumb over the space that [Slider] keeps for one. */
+private fun Modifier.overThumbSpace() = layout { measurable, constraints ->
+    val space = MinThumbWidth.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = space))
+    layout(placeable.width - space, placeable.height) { placeable.placeRelative(-space / 2, 0) }
+}
+
 /** A capsule without a thumb: the fill ends in a flat edge where the finger is. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -515,12 +526,13 @@ private fun AxQsFlatSlider(
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = modifier,
-        thumb = { Spacer(Modifier.width(0.dp).fillMaxHeight()) },
+        thumb = { Spacer(Modifier.width(MinThumbWidth).fillMaxHeight()) },
         track = {
             BoxWithConstraints(
                 contentAlignment = Alignment.CenterStart,
                 modifier =
-                    Modifier.fillMaxWidth()
+                    Modifier.overThumbSpace()
+                        .fillMaxWidth()
                         .fillMaxHeight()
                         .graphicsLayer { alpha = sliderAlpha }
                         .clip(shape)
