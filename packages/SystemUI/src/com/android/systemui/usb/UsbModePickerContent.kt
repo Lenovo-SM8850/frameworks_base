@@ -83,6 +83,7 @@ fun UsbModePickerContent(
             Text(
                 text = stringResource(R.string.usb_mode_picker_title),
                 style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )

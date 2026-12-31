@@ -30,6 +30,7 @@ import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -77,6 +78,8 @@ import com.android.compose.theme.PlatformTheme
 import com.android.internal.graphics.ColorUtils
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.keyboard.shortcut.ui.composable.hasCompactWindowSize
+import com.android.systemui.qs.shared.style.GlassDialogs
+import com.android.systemui.qs.shared.style.liquidGlassOn
 import com.android.systemui.res.R
 import com.android.systemui.shared.system.BlurUtils.isVolumeAndPowerBlurEnabled
 import kotlin.math.roundToInt
@@ -257,7 +260,10 @@ fun SystemUIDialogFactory.createBottomSheet(
                     shape = RoundedCornerShape(topStart = radius, topEnd = radius),
                     color =
                         if (isBlurEnabled) {
-                            if (isBlurSupported) {
+                            if (isBlurSupported && liquidGlassOn && !isSystemInDarkTheme()) {
+                                // The dim behind the sheet would turn a thin light tint gray.
+                                Color(GlassDialogs.lightCard())
+                            } else if (isBlurSupported) {
                                 Color(
                                     ColorUtils.compositeColors(
                                         LocalAndroidColorScheme.current.surfaceEffect0.toArgb(),

@@ -262,7 +262,7 @@ public final class SystemUIDialog extends AlertDialog {
             boolean shouldAcsdDismissDialog,
             boolean isTransient,
             boolean isComposable) {
-        super(GlassDialogs.context(context), theme);
+        super(context, theme);
         mContext = context;
         mDialogTransitionAnimator = dialogTransitionAnimator;
         mBlurInteractor = blurInteractor;

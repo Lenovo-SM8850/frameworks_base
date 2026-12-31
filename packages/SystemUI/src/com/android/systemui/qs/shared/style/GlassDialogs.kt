@@ -6,7 +6,7 @@
 package com.android.systemui.qs.shared.style
 
 import android.app.Dialog
-import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.PixelFormat
@@ -21,22 +21,21 @@ import android.graphics.drawable.LayerDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import com.android.internal.R as InternalR
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.animation.GhostedViewTransitionAnimatorController
+import java.util.WeakHashMap
 
 /**
  * Liquid Glass for the stock SystemUI dialogs (Internet, Bluetooth, torch level, cast...): the
- * card becomes the blurred, tinted glass with a rim like the Quick Settings panels, its text uses
- * the dark theme like the glass shade and its opaque surface cards become glass tiles.
+ * card becomes the blurred, tinted glass with a rim like the Quick Settings panels and its opaque
+ * surface cards become glass tiles. The glass is light in the light theme and dark in the dark one,
+ * so that the colors of the content fit it.
  */
 object GlassDialogs {
     private const val DEFAULT_CORNER_DP = 28f
-
-    /** [context], or its dark-theme copy while Liquid Glass is on. */
-    @JvmStatic
-    fun context(context: Context): Context =
-        if (LiquidGlass.isNight(context) || !LiquidGlassShade.ownsShade(context)) context
-        else LiquidGlass.darkContext(context)
+    /** Whether the glass of a dialog is the dark one, by the decor view of its window. */
+    private val nightOf = WeakHashMap<View, Boolean>()
 
     /** Puts the glass behind [dialog] when [view] holds its standard rounded card background. */
     @JvmStatic
@@ -50,18 +49,38 @@ object GlassDialogs {
         val radius = card.cornerRadius.takeIf { it > 0f } ?: (DEFAULT_CORNER_DP * density)
         val insets = Rect()
         old.getPadding(insets)
+        // The context of the window has a changed theme before that of the dialog.
+        val night =
+            window.context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+                Configuration.UI_MODE_NIGHT_YES
         val tint =
             GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = radius
-                setColor(LiquidGlass.viewSurface())
+                setColor(if (night) LiquidGlass.viewSurface() else lightCard())
             }
-        val layers = LayerDrawable(arrayOf(GlassBlur(window, radius), tint, GlassRim(radius, density)))
+        val layers = LayerDrawable(arrayOf(GlassBlur(window, tint), tint, GlassRim(tint, density)))
         view.background = InsetDrawable(layers, insets.left, insets.top, insets.right, insets.bottom)
         val decor = window.decorView
-        restyle(decor)
-        decor.viewTreeObserver.addOnGlobalLayoutListener { restyle(decor) }
+        // The blur of the system for dialogs would be a second one and thin the tint out.
+        decor.setTagInternal(InternalR.id.ax_dialog_blur_owned, true)
+        val isNew = nightOf.put(decor, night) == null
+        restyle(decor, night)
+        if (isNew) {
+            decor.viewTreeObserver.addOnGlobalLayoutListener {
+                nightOf[decor]?.let { restyle(decor, it) }
+            }
+        }
     }
+
+    /** The light glass, opaque enough to keep dark text readable over a dark background. */
+    @JvmStatic
+    fun lightCard(): Int =
+        LiquidGlassTune.axTinted(LiquidGlassTune.color("dialog_light", 0xD9F5F5F8.toInt()))
+
+    private fun tile(night: Boolean): Int =
+        if (night) LiquidGlassTune.color("surface", 0x3AFFFFFF)
+        else LiquidGlassTune.color("dialog_light_tile", 0x8CFFFFFF.toInt())
 
     private fun findLayers(drawable: Drawable): LayerDrawable? =
         when (drawable) {
@@ -70,68 +89,83 @@ object GlassDialogs {
             else -> null
         }
 
-    /** Turns the opaque dark surface backgrounds inside the dialog into glass tiles. */
-    private fun restyle(view: View) {
+    /** Turns the opaque surface backgrounds inside the dialog into glass tiles. */
+    private fun restyle(view: View, night: Boolean) {
         val background = view.background
-        if (background != null && hasDarkSurface(background)) {
-            recolor(background.mutate(), LiquidGlassTune.color("surface", 0x3AFFFFFF))
+        if (background != null && hasSurface(background, night)) {
+            recolor(background.mutate(), tile(night), night)
             view.invalidate()
         }
         if (view is ViewGroup) {
-            for (i in 0 until view.childCount) restyle(view.getChildAt(i))
+            for (i in 0 until view.childCount) restyle(view.getChildAt(i), night)
         }
     }
 
-    private fun hasDarkSurface(drawable: Drawable): Boolean =
+    private fun hasSurface(drawable: Drawable, night: Boolean): Boolean =
         when (drawable) {
-            is ColorDrawable -> isDarkSurface(drawable.color)
-            is GradientDrawable -> drawable.color?.defaultColor?.let(::isDarkSurface) == true
+            is ColorDrawable -> isSurface(drawable.color, night)
+            is GradientDrawable -> drawable.color?.defaultColor?.let { isSurface(it, night) } == true
             is LayerDrawable ->
-                (0 until drawable.numberOfLayers).any { hasDarkSurface(drawable.getDrawable(it)) }
-            is DrawableWrapper -> drawable.drawable?.let(::hasDarkSurface) == true
+                (0 until drawable.numberOfLayers).any {
+                    drawable.getId(it) != android.R.id.mask &&
+                        hasSurface(drawable.getDrawable(it), night)
+                }
+            is DrawableWrapper -> drawable.drawable?.let { hasSurface(it, night) } == true
             else -> false
         }
 
-    private fun recolor(drawable: Drawable, surface: Int) {
+    private fun recolor(drawable: Drawable, surface: Int, night: Boolean) {
         when (drawable) {
-            is ColorDrawable -> if (isDarkSurface(drawable.color)) drawable.color = surface
+            is ColorDrawable -> if (isSurface(drawable.color, night)) drawable.color = surface
             is GradientDrawable ->
-                if (drawable.color?.defaultColor?.let(::isDarkSurface) == true) {
+                if (drawable.color?.defaultColor?.let { isSurface(it, night) } == true) {
                     drawable.setColor(surface)
                 }
             is LayerDrawable ->
-                for (i in 0 until drawable.numberOfLayers) recolor(drawable.getDrawable(i), surface)
-            is DrawableWrapper -> drawable.drawable?.let { recolor(it, surface) }
+                for (i in 0 until drawable.numberOfLayers) {
+                    // The mask of a ripple is not drawn, its opacity is the strength of the ripple.
+                    if (drawable.getId(i) == android.R.id.mask) continue
+                    recolor(drawable.getDrawable(i), surface, night)
+                }
+            is DrawableWrapper -> drawable.drawable?.let { recolor(it, surface, night) }
         }
     }
 
-    /** An opaque, nearly neutral dark color: the dark theme's surface containers. */
-    private fun isDarkSurface(color: Int): Boolean {
+    /** An opaque, nearly neutral color as dark or light as the theme's surface containers. */
+    private fun isSurface(color: Int, night: Boolean): Boolean {
         if (color ushr 24 != 0xFF) return false
         val r = (color shr 16) and 0xFF
         val g = (color shr 8) and 0xFF
         val b = color and 0xFF
         val max = maxOf(r, g, b)
-        return max < 0x60 && max - minOf(r, g, b) < 0x28
+        val min = minOf(r, g, b)
+        return if (night) max < 0x60 && max - min < 0x28 else min > 0xD8 && max - min < 0x18
     }
 
     /** The compositor blur behind the card, at the Quick Settings panel blur. */
-    private class GlassBlur(private val window: Window, private val radius: Float) : Drawable() {
+    private class GlassBlur(private val window: Window, private val card: GradientDrawable) :
+        Drawable() {
         private var blur: BackgroundBlurDrawable? = null
+        private var fade = 0xFF
 
         override fun draw(canvas: Canvas) {
+            // The animation of a dialog draws this for the dialog too, which it hides this way.
+            if (fade == 0) return
             val blurRadius = LiquidGlassTune.f("cos_panel_blur", 62.0f).toInt()
             if (blurRadius <= 0) return
             val root = window.peekDecorView()?.viewRootImpl ?: return
             val drawable = blur ?: root.createBackgroundBlurDrawable().also { blur = it }
             drawable.setColor(0)
             drawable.setBlurRadius(blurRadius)
-            drawable.setCornerRadius(radius)
+            drawable.setCornerRadius(card.cornerRadii?.get(0) ?: card.cornerRadius)
+            drawable.alpha = fade
             drawable.bounds = bounds
             drawable.draw(canvas)
         }
 
-        override fun setAlpha(alpha: Int) {}
+        override fun setAlpha(alpha: Int) {
+            fade = alpha
+        }
 
         override fun setColorFilter(colorFilter: ColorFilter?) {}
 
@@ -139,17 +173,22 @@ object GlassDialogs {
         override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
-    private class GlassRim(private val radius: Float, private val density: Float) : Drawable() {
+    private class GlassRim(private val card: GradientDrawable, private val density: Float) :
+        Drawable() {
         private val rect = RectF()
         private val radii = FloatArray(8)
+        private var fade = 0xFF
 
         override fun draw(canvas: Canvas) {
+            if (fade == 0) return
             rect.set(bounds)
-            radii.fill(radius)
+            radii.fill(card.cornerRadii?.get(0) ?: card.cornerRadius)
             LiquidGlass.drawRim(canvas, rect, radii, density)
         }
 
-        override fun setAlpha(alpha: Int) {}
+        override fun setAlpha(alpha: Int) {
+            fade = alpha
+        }
 
         override fun setColorFilter(colorFilter: ColorFilter?) {}
 
