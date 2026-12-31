@@ -227,9 +227,13 @@ internal fun MediaOutputChip(
                     .clickable(
                         interactionSource = interactionSource,
                         indication = null,
-                        enabled = interactive && session != null,
+                        enabled = interactive,
                     ) {
-                        session?.let { viewModel.openOutput(it.outputDevice, expandable) }
+                        if (session != null) {
+                            viewModel.openOutput(session.outputDevice, expandable)
+                        } else {
+                            viewModel.openSystemOutput()
+                        }
                     }
                     .then(
                         if (showLabel) {

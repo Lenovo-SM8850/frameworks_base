@@ -30,8 +30,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -243,6 +245,17 @@ internal fun ContentScope.AxQsMixedGrid(
         Box(Modifier.inQsCell(item.span, control)) { cellContent(item) }
     }
 
+    // A media card as wide as the grid takes one row while it has nothing to play.
+    val mediaIdle by
+        remember(mediaViewModel) {
+            derivedStateOf { !mediaViewModel.hasVisibleSessions(AxMediaSurface.CONTROL) }
+        }
+    val foldable =
+        controlItems.any {
+            it.id == AxQsControl.MEDIA.id && it.span.columns >= controlColumns && it.span.rows > 1
+        }
+    val foldedIds = if (foldable && mediaIdle) setOf(AxQsControl.MEDIA.id) else emptySet()
+
     val look = LocalModularQsLook.current
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val isInPanes = LocalQsPanes.current != null
@@ -264,6 +277,8 @@ internal fun ContentScope.AxQsMixedGrid(
                     tileColumns = tileColumns,
                     tileRows = axQsViewModel.style.tileRows,
                     showTileLabels = showTileLabels,
+                    foldedIds = foldedIds,
+                    animateItemBounds = foldable,
                     toolbar = { ModularQsSideToolbar(toolbarViewModel) },
                     mediaHeight = if (hasMediaAbove) nonQsGridMediaHeight else 0.dp,
                     media = {
@@ -333,6 +348,8 @@ internal fun ContentScope.AxQsMixedGrid(
                     rowHeight = rowHeight,
                     spacing = spacing,
                     modifier = Modifier.fillMaxWidth(),
+                    animateItemBounds = foldable,
+                    foldedIds = foldedIds,
                     content = itemContent,
                 )
             }
@@ -396,6 +413,8 @@ private fun AxQsWideGrid(
     tileColumns: Int,
     tileRows: Int?,
     showTileLabels: Boolean,
+    foldedIds: Set<String>,
+    animateItemBounds: Boolean,
     toolbar: @Composable () -> Unit,
     mediaHeight: Dp,
     media: @Composable () -> Unit,
@@ -432,14 +451,15 @@ private fun AxQsWideGrid(
         val isCut =
             !sideBySide ||
                 run {
-                    val rows = axQsGridRowCount(sideControls, controlColumns, null)
+                    val rows = axQsGridRowCount(sideControls, controlColumns, null, foldedIds)
                     val sideHeight =
                         rowHeight * rows +
                             spacing * (rows - 1) +
                             if (mediaHeight > 0.dp) mediaHeight + spacing else 0.dp
                     val otherHeight =
                         if (cardItems.isNotEmpty()) {
-                            val cardRows = axQsGridRowCount(cardItems, controlColumns, null)
+                            val cardRows =
+                                axQsGridRowCount(cardItems, controlColumns, null, foldedIds)
                             rowHeight * cardRows + spacing * (cardRows - 1)
                         } else {
                             axQsTilePieces(
@@ -464,6 +484,7 @@ private fun AxQsWideGrid(
                             tileColumns = tileColumns,
                             tileRows = tileRows,
                             showTileLabels = showTileLabels,
+                            foldedIds = foldedIds,
                             mediaHeight = mediaHeight,
                         )
                 }
@@ -476,6 +497,8 @@ private fun AxQsWideGrid(
                 tileColumns = tileColumns,
                 tileRows = tileRows,
                 showTileLabels = showTileLabels,
+                foldedIds = foldedIds,
+                animateItemBounds = animateItemBounds,
                 toolbar = toolbar,
                 media = media,
                 content = content,
@@ -490,6 +513,8 @@ private fun AxQsWideGrid(
             rowHeight = rowHeight,
             spacing = spacing,
             modifier = Modifier.fillMaxWidth(),
+            animateItemBounds = animateItemBounds,
+            foldedIds = foldedIds,
             content = content,
         )
     }
@@ -545,6 +570,8 @@ private fun AxQsPanesGrid(
     tileColumns: Int,
     tileRows: Int?,
     showTileLabels: Boolean,
+    foldedIds: Set<String>,
+    animateItemBounds: Boolean,
     toolbar: @Composable () -> Unit,
     media: @Composable () -> Unit,
     content: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit,
@@ -571,6 +598,8 @@ private fun AxQsPanesGrid(
                             rowHeight = rowHeight,
                             spacing = spacing,
                             modifier = Modifier.fillMaxWidth(),
+                            animateItemBounds = animateItemBounds,
+                            foldedIds = foldedIds,
                             content = content,
                         )
                     }
@@ -639,6 +668,7 @@ private fun fitsAxQsPanes(
     tileColumns: Int,
     tileRows: Int?,
     showTileLabels: Boolean,
+    foldedIds: Set<String>,
     mediaHeight: Dp,
 ): Boolean {
     val look = LocalModularQsLook.current
@@ -653,7 +683,7 @@ private fun fitsAxQsPanes(
     // The same pieces as in the panes grid, from top to bottom.
     val pieces = mutableListOf(mediaHeight to spacing)
     axQsItemsByRows(controlItems, controlColumns).forEach { items ->
-        val rows = axQsGridRowCount(items, controlColumns, null)
+        val rows = axQsGridRowCount(items, controlColumns, null, foldedIds)
         pieces += cells.rowHeight * rows + spacing * (rows - 1) to spacing
     }
     pieces += axQsTilePieces(tileItems, tileColumns, tileRows, tileHeight, showTileLabels)

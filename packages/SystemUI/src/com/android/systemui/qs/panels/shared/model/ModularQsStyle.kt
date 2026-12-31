@@ -161,7 +161,7 @@ enum class ModularQsStyle(
                 "bt" to AxQsSpan(2, 1),
                 AxQsControl.BRIGHTNESS_HORIZONTAL.id to AxQsSpan(3, 1),
                 AxQsControl.VOLUME_HORIZONTAL.id to AxQsSpan(3, 1),
-                AxQsControl.MEDIA.id to AxQsSpan(4, 1),
+                AxQsControl.MEDIA.id to AxQsSpan(4, 2),
             ),
         sliderStyle = AxQsVerticalSliderStyle.FLAT,
         showTileLabels = false,

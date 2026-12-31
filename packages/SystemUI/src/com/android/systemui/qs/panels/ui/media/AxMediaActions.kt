@@ -204,13 +204,16 @@ internal fun MediaControls(
                             tint = colors.foreground,
                         )
                     }
-                    PlaceholderMediaAction(
+                    CoreMediaAction(
+                        action = viewModel.resumeAction,
                         imageVector = PlayArrow,
                         descriptionRes = R.string.controls_media_button_play,
+                        viewModel = viewModel,
                         width = actionSize,
                         iconSize = iconSize,
                         tint = colors.foreground,
                         background = Color.Transparent,
+                        interactive = interactive,
                     )
                     if (showSideActions) {
                         PlaceholderMediaAction(
