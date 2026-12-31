@@ -19,6 +19,7 @@ import com.android.systemui.cos.CosFeature
 import com.android.systemui.cos.CosFeatures
 import com.android.systemui.cos.rememberCosFeature
 import com.android.systemui.shade.rememberShadeBlur
+import com.android.systemui.shade.ui.ShadeColors
 
 /**
  * What Synkaeon adds to [LiquidGlass]: the shade colors stay with ShadeColors and its
@@ -105,7 +106,7 @@ fun rememberColorOsShade(): Boolean {
 
 /**
  * Whether the ColorOS glass is behind the whole shade, see [LiquidGlassShade.isCosStyle]. With the
- * shade blur off the shade has its solid panels instead.
+ * shade blur off, or under the flat Nothing panel, the shade has its solid panels instead.
  */
 @Composable
 fun rememberCosShadeGlass(): Boolean {
@@ -114,5 +115,6 @@ fun rememberCosShadeGlass(): Boolean {
     val shadeBlur = rememberShadeBlur()
     val colorOsShade = rememberColorOsShade()
     val liquidGlass = liquidGlassEnabled()
-    return cosShade && shadeBlur && (colorOsShade || liquidGlass)
+    val isFlat = ShadeColors.isNothingFlatPanel(LocalContext.current)
+    return cosShade && shadeBlur && !isFlat && (colorOsShade || liquidGlass)
 }
