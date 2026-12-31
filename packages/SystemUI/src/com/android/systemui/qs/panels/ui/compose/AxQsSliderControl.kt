@@ -496,7 +496,10 @@ private fun AxQsFlatSlider(
                         },
             ) {
                 val iconCenter = maxHeight / 2
-                val tint = if (maxWidth * fraction >= iconCenter) iconOnFill else iconOnTrack
+                val fill = maxWidth * fraction
+                // The round fill is never narrower than the circle that the icon is in.
+                val isOnFill = if (look.roundSliderFill) fill > 0.dp else fill >= iconCenter
+                val tint = if (isOnFill) iconOnFill else iconOnTrack
                 CompositionLocalProvider(LocalContentColor provides tint) {
                     Box(
                         Modifier.padding(
