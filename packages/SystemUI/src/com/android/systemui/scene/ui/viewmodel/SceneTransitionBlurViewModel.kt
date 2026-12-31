@@ -228,7 +228,8 @@ constructor(
             val scale =
                 transitionState.computeBackgroundBlurScale(
                     blurRadius = it,
-                    shadeRadius = glassRadius,
+                    shadeRadius =
+                        glassRadius ?: colorOsShadeMaxRadiusPx?.let { it * blurConfig.strength },
                 )
 
             // blur from transition state can be zero while transitioning from lockscreen -> aod,
@@ -345,7 +346,7 @@ constructor(
         val colorOsRadius =
             colorOsShadeMaxRadiusPx
                 ?.takeIf { isBlurredWallpaperOnShadeSupported }
-                ?.let { it * (blurConfig.maxBlurRadiusPx / BlurConfig.MAX_BLUR_RADIUS_PX) }
+                ?.let { it * blurConfig.strength }
         fun radiusOf(content: ContentKey): Float =
             if (colorOsRadius != null && content in ShadeContents) {
                 colorOsRadius
