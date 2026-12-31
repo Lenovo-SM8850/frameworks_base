@@ -485,10 +485,11 @@ private fun Modifier.axTileCombinedClickable(
 
 internal fun Context.getAxTileIcon(icon: IconProvider): Icon {
     return icon.icon?.let {
-        if (it is QSTileImpl.ResourceIcon) {
-            Icon.Resource(it.resId, null)
-        } else {
-            Icon.Loaded(it.getDrawable(this), null)
+        when (it) {
+            is QSTileImpl.ResourceIcon -> Icon.Resource(it.resId, null)
+            is QSTileImpl.DrawableIconWithRes ->
+                Icon.Loaded(it.getDrawable(this), null, it.resourceId)
+            else -> Icon.Loaded(it.getDrawable(this), null)
         }
     } ?: Icon.Resource(R.drawable.ic_error_outline, null)
 }

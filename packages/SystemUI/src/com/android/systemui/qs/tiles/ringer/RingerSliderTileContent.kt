@@ -49,6 +49,7 @@ import com.android.systemui.qs.panels.ui.compose.AxTileDefaults
 import com.android.systemui.qs.panels.ui.compose.LocalModularQsLook
 import com.android.systemui.qs.panels.ui.compose.ModularQsColors
 import com.android.systemui.qs.panels.ui.compose.modularSurface
+import com.android.systemui.qs.panels.ui.compose.ringerModePainter
 import kotlin.math.roundToInt
 
 @Composable
@@ -148,7 +149,7 @@ fun RingerSliderTileContent(
                     )
                 if (showIcons) {
                     Icon(
-                        imageVector = option.icon,
+                        painter = ringerModePainter(option),
                         contentDescription = null,
                         tint = neutralDot,
                         modifier =
@@ -178,7 +179,7 @@ fun RingerSliderTileContent(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = viewModel.availableModes[currentIndex].icon,
+                painter = ringerModePainter(viewModel.availableModes[currentIndex]),
                 contentDescription = null,
                 tint = activeIcon,
                 modifier = Modifier.size(iconSize),
