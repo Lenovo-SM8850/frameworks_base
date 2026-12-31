@@ -470,6 +470,7 @@ public class NotificationStackScrollLayout
             };
 
     private boolean mPulsing;
+    private boolean mRowsDozing;
     private boolean mScrollable;
     private View mForcedScroll;
     private boolean mIsInsetAnimationRunning;
@@ -3612,7 +3613,7 @@ public class NotificationStackScrollLayout
                 row.setOnKeyguard(mIsOnLockscreen);
             }
             row.setIsStackLayoutVisible(getVisibility() == View.VISIBLE);
-            row.setDozing(mAmbientState.isDozing());
+            row.setDozing(mRowsDozing);
         }
         generateAddAnimation(child, false /* fromMoreCard */);
         updateAnimationState(child);
@@ -5758,13 +5759,27 @@ public class NotificationStackScrollLayout
             return;
         }
         mAmbientState.setDozing(dozing);
+        updateRowsDozing();
+        requestChildrenUpdate();
+        notifyHeightChangeListener(mShelf);
+    }
+
+    /**
+     * Draws the cards opaque for AOD. They are still in view while the screen turns off, so this
+     * waits until they are hidden or a pulse shows them, or they would lose their blur in one frame.
+     */
+    private void updateRowsDozing() {
+        final boolean dozing = mAmbientState.isDozing()
+                && (mRowsDozing || mPulsing || mAmbientState.isFullyHidden());
+        if (mRowsDozing == dozing) {
+            return;
+        }
+        mRowsDozing = dozing;
         for (int i = 0; i < getChildCount(); i++) {
             if (getChildAt(i) instanceof ExpandableNotificationRow row) {
                 row.setDozing(dozing);
             }
         }
-        requestChildrenUpdate();
-        notifyHeightChangeListener(mShelf);
     }
 
     /**
@@ -5784,6 +5799,7 @@ public class NotificationStackScrollLayout
         mAmbientState.setHideAmount(interpolatedHideAmount);
         boolean nowFullyHidden = mAmbientState.isFullyHidden();
         boolean nowHiddenAtAll = mAmbientState.isHiddenAtAll();
+        updateRowsDozing();
         if (nowFullyHidden != wasFullyHidden) {
             updateVisibility();
             resetAllSwipeState();
@@ -6180,6 +6196,7 @@ public class NotificationStackScrollLayout
         }
         mPulsing = pulsing;
         mAmbientState.setPulsing(pulsing);
+        updateRowsDozing();
         mSwipeHelper.setPulsing(pulsing);
         updateNotificationAnimationStates();
         updateAlgorithmHeightAndPadding();
