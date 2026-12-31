@@ -98,7 +98,10 @@ class ResizingState(tileSpec: TileSpec, startsAsIcon: Boolean) {
             DraggableAnchors {
                 QSDragAnchor.Icon at min
                 QSDragAnchor.Large at max
-            }
+            },
+            // Keep the size when the grid changes its width. The closest anchor could be the other
+            // size, which would then be saved.
+            newTarget = anchoredDraggableState.targetValue,
         )
     }
 
