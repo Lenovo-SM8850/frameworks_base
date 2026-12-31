@@ -64,6 +64,7 @@ fun <T> AxQsGrid(
     foldedIds: Set<String> = emptySet(),
     onItemBounds: (String, Rect) -> Unit = { _, _ -> },
     onCells: ((List<AxQsGridCell>) -> Unit)? = null,
+    growth: AxQsGridGrowth? = null,
     content: @Composable (AxQsGridItem<T>) -> Unit,
 ) {
     require(columns > 0)
@@ -107,6 +108,15 @@ fun <T> AxQsGrid(
                 return availableWidth * column / columns + horizontalSpacingPx * column
             }
 
+            val grown = growth?.let { g -> placements.firstOrNull { it.item.id == g.id } }
+            val grownEndRow = grown?.let { it.row + it.item.span.rows } ?: Int.MAX_VALUE
+            val extra = if (grown != null) growth.extraPx() else 0
+
+            fun rowTop(row: Int): Int {
+                return row * (rowHeightPx + verticalSpacingPx) +
+                    axQsGridShift(row, grownEndRow, extra)
+            }
+
             val placeables =
                 measurables.mapIndexed { index, measurable ->
                     val placement = placements[index]
@@ -117,8 +127,9 @@ fun <T> AxQsGrid(
                     val itemWidth = (end - start).coerceAtLeast(0)
                     val itemHeight =
                         rowHeightPx * placement.item.span.rows +
-                            verticalSpacingPx * (placement.item.span.rows - 1)
-                    val top = placement.row * (rowHeightPx + verticalSpacingPx)
+                            verticalSpacingPx * (placement.item.span.rows - 1) +
+                            if (placement === grown) extra else 0
+                    val top = rowTop(placement.row)
                     onItemBounds(
                         placement.item.id,
                         Rect(
@@ -157,11 +168,16 @@ fun <T> AxQsGrid(
                 }
             )
             val rowsHeight = rowHeightPx * rows + verticalSpacingPx * (rows - 1).coerceAtLeast(0)
+            // What grew, and what it moved down, may end below the rows.
+            val bottom =
+                placeables.indices.maxOfOrNull {
+                    rowTop(placements[it].row) + placeables[it].height
+                }
             // The height follows the rows that fold or come back, and so does what is below.
             val foldSlack =
                 (foldedRows - shownFoldedRows.value) * (rowHeightPx + verticalSpacingPx)
             val height =
-                (rowsHeight + foldSlack.roundToInt())
+                (maxOf(rowsHeight, bottom ?: 0) + foldSlack.roundToInt())
                     .coerceIn(constraints.minHeight, constraints.maxHeight)
 
             layout(width, height) {
@@ -169,7 +185,7 @@ fun <T> AxQsGrid(
                     val placement = placements[index]
                     placeable.placeRelative(
                         x = columnStart(placement.column),
-                        y = placement.row * (rowHeightPx + verticalSpacingPx),
+                        y = rowTop(placement.row),
                     )
                 }
             }
@@ -178,6 +194,16 @@ fun <T> AxQsGrid(
 }
 
 data class AxQsGridCell(val position: AxQsGridPosition, val bounds: Rect)
+
+/**
+ * Makes the item [id] higher than its rows by [extraPx], which is read while measuring. What starts
+ * below that item moves down with it, and what is beside it stays.
+ */
+class AxQsGridGrowth(val id: String, val extraPx: () -> Int)
+
+/** How far the items of [row] move down for an item that ends before [grownEndRow]. */
+internal fun axQsGridShift(row: Int, grownEndRow: Int, extra: Int): Int =
+    if (row >= grownEndRow) extra else 0
 
 /** The width of a cell, 0 when the gaps alone don't fit [gridWidth]. */
 fun axQsGridCellWidth(gridWidth: Dp, columns: Int, spacing: Dp): Dp =
