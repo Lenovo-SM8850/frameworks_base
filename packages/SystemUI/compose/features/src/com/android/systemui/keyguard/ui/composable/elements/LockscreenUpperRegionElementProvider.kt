@@ -34,7 +34,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -76,6 +78,9 @@ import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shade.shared.model.ShadeMode
 import com.google.errorprone.annotations.CompileTimeConstant
 import javax.inject.Inject
+
+/** Whether the smartspace cards of the large clock belong at the end, across from the AOD icons. */
+internal val LocalSmartspaceCardsAtEnd = compositionLocalOf { false }
 
 @SysUISingleton
 /** Provides a combined element for all lockscreen ui above the lock icon. */
@@ -460,7 +465,13 @@ constructor(
                 modifier = Modifier.fillMaxSize().then(modifier),
                 contentAlignment = Alignment.Center,
             ) {
-                LockscreenElement(Region.Clock.Large)
+                // The cards take the same place as next to the notifications, and do not cover the
+                // icons at the start.
+                CompositionLocalProvider(
+                    LocalSmartspaceCardsAtEnd provides (notifAlignment == Alignment.TopStart)
+                ) {
+                    LockscreenElement(Region.Clock.Large)
+                }
                 Notifications(
                     aodAlignment = notifAlignment,
                     modifier = Modifier.align(notifAlignment),
