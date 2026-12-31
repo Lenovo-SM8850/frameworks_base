@@ -212,9 +212,14 @@ constructor(
                             // Always reserve space for smartspace cards, even if they're not
                             // visible. This keeps the clock position stable when smartspace
                             // enters/exits.
-                            Modifier.heightIn(
-                                min = dimensionResource(clocksR.dimen.enhanced_smartspace_height)
-                            ),
+                            Modifier.align(
+                                    if (LocalSmartspaceCardsAtEnd.current) Alignment.End
+                                    else Alignment.Start
+                                )
+                                .heightIn(
+                                    min =
+                                        dimensionResource(clocksR.dimen.enhanced_smartspace_height)
+                                ),
                         )
                     } else if (Flags.flexiglassAospSliceView() && !isCustomClockEnabled) {
                         LockscreenElement(Smartspace.SliceView)
