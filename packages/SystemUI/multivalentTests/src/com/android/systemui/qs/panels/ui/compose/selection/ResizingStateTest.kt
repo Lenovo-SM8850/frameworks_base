@@ -80,6 +80,18 @@ class ResizingStateTest : SysuiTestCase() {
     }
 
     @Test
+    fun updateAnchors_gridChangesWidth_keepsSize() {
+        val largeState = ResizingState(TileSpec.create("a"), startsAsIcon = false)
+        largeState.updateAnchors(QSDragAnchorsData(isIcon = false, 60), maxSpan = 2, padding = 20)
+
+        // The offset of 60 is now closer to the icon anchor at 70 than to the large one at 160
+        largeState.updateAnchors(QSDragAnchorsData(isIcon = false, 160), maxSpan = 2, padding = 20)
+
+        assertThat(largeState.finalResizeOperation.toIcon).isFalse()
+        assertThat(largeState.temporaryResizeOperation.toIcon).isFalse()
+    }
+
+    @Test
     fun dragOverThreshold_resizesToLarge() = runTest {
         underTest.anchoredDraggableState.anchoredDrag { dragTo(16f) }
 
