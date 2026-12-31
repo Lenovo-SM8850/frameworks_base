@@ -152,13 +152,16 @@ fun ContentScope.SingleShadeNestedScrollLayout(
             .collect { shouldCollapse -> if (shouldCollapse) scrimOffset.animateTo(0f) }
     }
     var scrimHeight by remember { mutableIntStateOf(0) }
-    // The glass of the header stops where the notification scrim is scrolled over it.
+    // The glass of the header stops where the notification scrim is over it: scrolled up, or on its
+    // way while the shade opens and closes.
     val scrimTop = remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
     val headerGlassClip =
-        remember(scrimOffset, contentScrollState) {
+        remember(scrimOffset, contentScrollState, viewModel) {
             {
-                if (scrimOffset.value < 0f || contentScrollState.value > 0) scrimTop.floatValue
-                else Float.POSITIVE_INFINITY
+                val scrolledTop =
+                    if (scrimOffset.value < 0f || contentScrollState.value > 0) scrimTop.floatValue
+                    else Float.POSITIVE_INFINITY
+                minOf(scrolledTop, viewModel.scrimTopInWindow())
             }
         }
     Layout(

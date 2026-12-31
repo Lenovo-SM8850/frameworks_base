@@ -43,6 +43,7 @@ import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -95,6 +96,7 @@ import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.footer.ui.compose.FooterActionsWithAnimatedVisibility
 import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
 import com.android.systemui.qs.shared.style.GlassFade
+import com.android.systemui.qs.shared.style.LocalGlassClipBottom
 import com.android.systemui.qs.shared.style.ShadeGlass
 import com.android.systemui.qs.shared.ui.QuickSettings
 import com.android.systemui.qs.ui.composable.QuickSettingsScene.Companion.InternalScenes.Edit
@@ -273,6 +275,10 @@ private fun ContentScope.QuickSettingsScene(
         }
         val scrimCornerRadiusPx =
             with(density) { dimensionResource(R.dimen.notification_scrim_corner_radius).toPx() }
+        val glassClipBottom =
+            remember(notificationsPlaceholderViewModel) {
+                { notificationsPlaceholderViewModel.scrimTopInWindow() }
+            }
         NestedSceneTransitionLayout(
             state = sceneState,
             debugName = "QuickSettingsScene",
@@ -283,15 +289,18 @@ private fun ContentScope.QuickSettingsScene(
         ) {
             scene(QS) {
                 Element(QS.rootElementKey, Modifier) {
-                    GlassFade({ QS.rootElementKey.currentAlpha() ?: 1f }) {
-                        QuickSettingsContent(
-                            Modifier,
-                            viewModel,
-                            headerViewModel,
-                            this@QuickSettingsScene.verticalOverscrollEffect,
-                            { isTransitioningFromQuickSettingsToShade },
-                            modularPanel,
-                        )
+                    // The hole for the notification scrim does not cut the glass, so stop it there.
+                    CompositionLocalProvider(LocalGlassClipBottom provides glassClipBottom) {
+                        GlassFade({ QS.rootElementKey.currentAlpha() ?: 1f }) {
+                            QuickSettingsContent(
+                                Modifier,
+                                viewModel,
+                                headerViewModel,
+                                this@QuickSettingsScene.verticalOverscrollEffect,
+                                { isTransitioningFromQuickSettingsToShade },
+                                modularPanel,
+                            )
+                        }
                     }
                 }
             }

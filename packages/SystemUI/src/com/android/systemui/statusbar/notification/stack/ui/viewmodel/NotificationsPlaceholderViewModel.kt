@@ -288,6 +288,14 @@ constructor(
         }
     }
 
+    /**
+     * The top of the notification scrim in the window, or infinity without a scrim. The glass of
+     * the tiles has to stop there, as it follows neither the clip nor the alpha of its content.
+     */
+    fun scrimTopInWindow(): Float =
+        scrimViewModel.scrimBoundsInWindow?.takeUnless { it.isEmpty }?.top
+            ?: Float.POSITIVE_INFINITY
+
     /** Notifies that the bounds of the notification scrim have changed. */
     fun onScrimBoundsChanged(bounds: Rect?) {
         if (bounds != null) {
