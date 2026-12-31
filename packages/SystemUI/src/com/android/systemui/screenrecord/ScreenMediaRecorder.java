@@ -84,7 +84,7 @@ public class ScreenMediaRecorder {
     private static final int VIDEO_BITRATE_BASE_FRAME_RATE = 30;
     private static final int VIDEO_BITRATE_TO_RESOLUTION_RATIO = 6;
     private static final int LOW_VIDEO_BITRATE_TO_RESOLUTION_RATIO = 2;
-    private static final int LOW_VIDEO_FRAME_RATE = 25;
+    private static final int LOW_VIDEO_FRAME_RATE = 30;
     private static final int LOW_VIDEO_MAX_DIMENSION = 1280;
     private static final int LOW_VIDEO_SHORT_DIMENSION = 720;
     private static final int AUDIO_BIT_RATE = 196000;
