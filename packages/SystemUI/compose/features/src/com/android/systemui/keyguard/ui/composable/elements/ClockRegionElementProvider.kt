@@ -38,7 +38,6 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ElementContentScope
 import com.android.systemui.Flags
@@ -278,7 +277,7 @@ constructor(
                 ),
             )
         }
-        LockscreenElement(SynkaeonLockscreenKeys.InfoWidgets, Modifier.padding(top = 12.dp))
-        LockscreenElement(SynkaeonLockscreenKeys.Widgets, Modifier.padding(top = 8.dp))
+        LockscreenElement(SynkaeonLockscreenKeys.InfoWidgets)
+        LockscreenElement(SynkaeonLockscreenKeys.Widgets)
     }
 }

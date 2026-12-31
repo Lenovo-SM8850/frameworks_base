@@ -921,7 +921,7 @@ class ClockStyle @JvmOverloads constructor(
     private fun updateClockPivot(view: View) {
         if (view.width <= 0) return
         view.pivotX = view.width / 2f
-        view.pivotY = view.height / 2f
+        view.pivotY = 0f
     }
 
     private fun observeClockLayout(view: View) {
