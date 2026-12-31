@@ -602,6 +602,9 @@ private fun ContentScope.QuickSettingsLayout(
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                                 dimensions =
                                     QuickSettingsShade.Dimensions.brightnessSliderDimensions,
+                                // Expanded audio details and the Remix grid have their own slider.
+                                allowVolumeSlider =
+                                    volumeSliderViewModel == null && remix?.volumeInGrid != true,
                             )
                             if (contentViewModel.isNightLightButtonVisible) {
                                 Spacer(Modifier.width(8.dp))
