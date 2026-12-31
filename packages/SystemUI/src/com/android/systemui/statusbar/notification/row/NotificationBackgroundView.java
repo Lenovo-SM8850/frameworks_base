@@ -56,6 +56,7 @@ import com.android.systemui.qs.shared.style.LiquidGlassShade;
 import com.android.systemui.qs.shared.style.LockscreenGlass;
 import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
+import com.android.systemui.shade.ui.ShadeColors;
 import com.android.systemui.statusbar.notification.shared.AlphaPropagationHelper;
 import com.android.systemui.statusbar.notification.shared.ParentAlphaListener;
 import com.android.systemui.statusbar.notification.shared.NotificationAddXOnHoverToDismiss;
@@ -308,7 +309,11 @@ public class NotificationBackgroundView extends View implements Dumpable,
         return mIsBlurSupported
                 && mGlassBlurAvailable
                 && mSeeThroughTint
-                && (mHeadsUpGlass || LiquidGlassShade.ownsShade(getContext())
+                && (mHeadsUpGlass
+                        // The flat Nothing panel is opaque, so only the lock screen has glass then.
+                        || (LiquidGlassShade.ownsShade(getContext())
+                                && (mShouldBlurBehind
+                                        || !ShadeColors.isNothingFlatPanel(getContext())))
                         // On the lock screen the ColorOS shade leaves the card as it is.
                         || (!mShouldBlurBehind
                                 && LiquidGlassShade.isColorOsShade(getContext())));

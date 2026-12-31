@@ -168,7 +168,7 @@ object NotificationGlass {
     /** Whether the notifications of the shade sit on glass. */
     @JvmStatic
     fun isShadeOnGlass(context: Context): Boolean =
-        shadeBlurs &&
+        canBeGlass(context) &&
             (LiquidGlassShade.ownsShade(context) || LiquidGlassShade.isColorOsShade(context))
 
     /**
