@@ -55,13 +55,13 @@ object StatusBarIconViewBinder {
         contrastColorUtil: ContrastColorUtil,
     ) {
         iconColors.collectTracingEach("SBIV#bindIconColors") { colors ->
+            val areaColor = colors.staticDrawableColor(view.viewBoundsOnScreen())
             // Set the icon color
             val isPreL = java.lang.Boolean.TRUE == view.getTag(R.id.icon_is_pre_L)
             val isColorized = !isPreL || NotificationUtils.isGrayscale(view, contrastColorUtil)
-            view.staticDrawableColor =
-                if (isColorized) colors.staticDrawableColor(view.viewBoundsOnScreen()) else NO_COLOR
+            view.staticDrawableColor = if (isColorized) areaColor else NO_COLOR
             // Set the color for the overflow dot
-            view.setDecorColor(colors.tint)
+            view.setDecorColor(areaColor)
         }
     }
 }
