@@ -71,6 +71,7 @@ import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements.toElementKey
 import com.android.systemui.qs.tiles.ringer.RingerSliderTileContent
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
+import kotlin.math.roundToInt
 
 /**
  * The tiles and controls of the modular panel in their grid. It is as high as its content, so that
@@ -107,6 +108,7 @@ internal fun ContentScope.AxQsMixedGrid(
     val showTileLabels = axQsViewModel.showTileLabels()
     val controlPositions = axQsViewModel.controlPositions()
     val tileSpecs = tiles.map { it.spec.spec }
+    val tileArea = rememberTileAreaState(controlColumns, listening())
     val controlIds =
         axQsViewModel.orderedIds(
             layout = layout,
@@ -180,10 +182,11 @@ internal fun ContentScope.AxQsMixedGrid(
             .takeIf { AxQsControl.CONNECTIVITY.id in controlIds }
             .orEmpty()
     val bluetoothTile = tiles.firstOrNull { it.spec.spec == BLUETOOTH_TILE_SPEC }
+    // The area of the tiles card listens for its tiles itself.
+    // The wide layout can have more controls in the rows above the notifications.
+    val gridItems = allControlItems + tileItems.takeUnless { hasTilesCard }.orEmpty()
     val visibleTiles =
-        // The wide layout can have more in the rows above the notifications.
-        ((allControlItems + tileItems).mapNotNull { (it.value as? AxQsGridValue.Tile)?.viewModel } +
-                connectivityTiles)
+        (gridItems.mapNotNull { (it.value as? AxQsGridValue.Tile)?.viewModel } + connectivityTiles)
             .distinct()
 
     val tileContent: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit = { item ->
@@ -205,7 +208,8 @@ internal fun ContentScope.AxQsMixedGrid(
             }
         }
     }
-    val cellContent: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit = { item ->
+    @Composable
+    fun CellContent(item: AxQsGridItem<AxQsGridValue>, area: TileAreaPlace?) {
         when (val value = item.value) {
             is AxQsGridValue.Tile -> tileContent(item)
             is AxQsGridValue.Control -> {
@@ -223,13 +227,16 @@ internal fun ContentScope.AxQsMixedGrid(
                             connectivityTiles = connectivityTiles,
                             onDevicesClick = { bluetoothTile?.mainClick(null) },
                             tilesCard = {
-                                ModularTilesCard(
-                                    items = tileItems,
-                                    maxTileSize =
-                                        if (smallCells) SmallCardTileSize * LocalTileScale.current
-                                        else Dp.Infinity,
-                                    content = tileContent,
-                                )
+                                area?.let {
+                                    TileArea(
+                                        items = tileItems,
+                                        state = it.state,
+                                        metrics = it.metrics,
+                                        openable = it.openable,
+                                        listening = listening,
+                                        content = { tile -> CellContent(tile, null) },
+                                    )
+                                }
                             },
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -240,10 +247,11 @@ internal fun ContentScope.AxQsMixedGrid(
     }
 
     // Every layout gives its items the place in their cells that the editor shows.
-    val itemContent: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit = { item ->
-        val control = (item.value as? AxQsGridValue.Control)?.control
-        Box(Modifier.inQsCell(item.span, control)) { cellContent(item) }
-    }
+    val itemContent: @Composable (AxQsGridItem<AxQsGridValue>, TileAreaPlace?) -> Unit =
+        { item, area ->
+            val control = (item.value as? AxQsGridValue.Control)?.control
+            Box(Modifier.inQsCell(item.span, control)) { CellContent(item, area) }
+        }
 
     // A media card as wide as the grid takes one row while it has nothing to play.
     val mediaIdle by
@@ -255,13 +263,22 @@ internal fun ContentScope.AxQsMixedGrid(
             it.id == AxQsControl.MEDIA.id && it.span.columns >= controlColumns && it.span.rows > 1
         }
     val foldedIds = if (foldable && mediaIdle) setOf(AxQsControl.MEDIA.id) else emptySet()
+    // The area moves what is below it with the finger, without an animation.
+    val animateItemBounds = foldable && !tileArea.isRevealing
 
     val look = LocalModularQsLook.current
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val isInPanes = LocalQsPanes.current != null
         if (isInPanes || maxWidth + inset * 2 >= WideMinWidth) {
             if (compact) {
-                AxQsWideCompactGrid(maxWidth, allControlItems, controlColumns, itemContent)
+                AxQsWideCompactGrid(
+                    width = maxWidth,
+                    controlItems = allControlItems,
+                    controlColumns = controlColumns,
+                    tileCount = tileItems.size,
+                    tileArea = tileArea,
+                    content = itemContent,
+                )
             } else {
                 // Controls that the media player is not one of get it above them.
                 val hasMediaAbove =
@@ -274,11 +291,13 @@ internal fun ContentScope.AxQsMixedGrid(
                     controlItems = controlItems,
                     controlColumns = controlColumns,
                     tileItems = tileItems.takeUnless { hasTilesCard }.orEmpty(),
+                    tileCount = tileItems.size,
+                    tileArea = tileArea,
                     tileColumns = tileColumns,
                     tileRows = axQsViewModel.style.tileRows,
                     showTileLabels = showTileLabels,
                     foldedIds = foldedIds,
-                    animateItemBounds = foldable,
+                    animateItemBounds = animateItemBounds,
                     toolbar = { ModularQsSideToolbar(toolbarViewModel) },
                     mediaHeight = if (hasMediaAbove) nonQsGridMediaHeight else 0.dp,
                     media = {
@@ -321,6 +340,15 @@ internal fun ContentScope.AxQsMixedGrid(
         val rowHeight =
             if (circleCells) axQsGridCellWidth(gridWidth, controlColumns, spacing) / look.cellAspect
             else AxTileDefaults.TileHeight * LocalTileScale.current
+        val area =
+            controlItems
+                .tileAreaMetrics(
+                    count = tileItems.size,
+                    cellWidth = axQsGridCellWidth(gridWidth, controlColumns, spacing),
+                    rowHeight = rowHeight,
+                    spacing = spacing,
+                )
+                ?.let { TileAreaPlace(it, tileArea, openable = !compact) }
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = sidePadding),
             verticalArrangement = Arrangement.spacedBy(spacing),
@@ -348,9 +376,10 @@ internal fun ContentScope.AxQsMixedGrid(
                     rowHeight = rowHeight,
                     spacing = spacing,
                     modifier = Modifier.fillMaxWidth(),
-                    animateItemBounds = foldable,
+                    animateItemBounds = animateItemBounds,
                     foldedIds = foldedIds,
-                    content = itemContent,
+                    growth = area?.growth,
+                    content = { itemContent(it, area) },
                 )
             }
             if (tileItems.isNotEmpty() && !hasTilesCard) {
@@ -362,7 +391,7 @@ internal fun ContentScope.AxQsMixedGrid(
                     showLabels = showTileLabels,
                     circleCells = circleCells,
                     modifier = Modifier.fillMaxWidth(),
-                    content = itemContent,
+                    content = { itemContent(it, null) },
                     label = { item ->
                         (item.value as? AxQsGridValue.Tile)?.let {
                             AxTileGridLabel(it.viewModel)
@@ -402,7 +431,7 @@ fun BaseContentScope.glassAlpha(key: ElementKey): Float =
  * in portrait, instead of a portrait grid stretched to the width of the screen. On a phone, the
  * grid is cut between two rows instead if one of them is missing or the controls have too many
  * rows, or if a column is higher than the panel and only the cut shows everything without
- * scrolling.
+ * scrolling. There the tiles card is open for good where the panel has the height for all of it.
  */
 @Composable
 private fun AxQsWideGrid(
@@ -410,6 +439,8 @@ private fun AxQsWideGrid(
     controlItems: List<AxQsGridItem<AxQsGridValue>>,
     controlColumns: Int,
     tileItems: List<AxQsGridItem<AxQsGridValue>>,
+    tileCount: Int,
+    tileArea: TileAreaState,
     tileColumns: Int,
     tileRows: Int?,
     showTileLabels: Boolean,
@@ -418,7 +449,7 @@ private fun AxQsWideGrid(
     toolbar: @Composable () -> Unit,
     mediaHeight: Dp,
     media: @Composable () -> Unit,
-    content: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit,
+    content: @Composable (AxQsGridItem<AxQsGridValue>, TileAreaPlace?) -> Unit,
 ) {
     val spacing = AxTileDefaults.TileSpacing * LocalTileScale.current
     val orderedItems = axQsItemsInDisplayOrder(controlItems, controlColumns)
@@ -445,6 +476,8 @@ private fun AxQsWideGrid(
             spacing = spacing,
         )
     val rowHeight = cellWidth / LocalModularQsLook.current.cellAspect
+    val areaMetrics = cardItems.tileAreaMetrics(tileCount, cellWidth, rowHeight, spacing)
+    val openArea = remember { TileAreaState(initialOpen = 1f) }
     // Only the panel of a phone is cut into panes, the half of Split Shade keeps the arrangement.
     val panes = LocalQsPanes.current
     if (panes != null) {
@@ -475,37 +508,48 @@ private fun AxQsWideGrid(
                         }
                     val higher = maxOf(sideHeight, otherHeight)
                     with(LocalDensity.current) { higher.roundToPx() } > panes.height &&
-                        fitsAxQsPanes(
-                            available = panes.height,
-                            width = width,
-                            controlItems = controlItems,
-                            controlColumns = controlColumns,
-                            tileItems = tileItems,
-                            tileColumns = tileColumns,
-                            tileRows = tileRows,
-                            showTileLabels = showTileLabels,
-                            foldedIds = foldedIds,
-                            mediaHeight = mediaHeight,
-                        )
+                        axQsPanePieces(
+                                cells = axQsPaneCells(width, controlColumns, tileColumns),
+                                controlItems = controlItems,
+                                controlColumns = controlColumns,
+                                tileItems = tileItems,
+                                tileColumns = tileColumns,
+                                tileRows = tileRows,
+                                showTileLabels = showTileLabels,
+                                foldedIds = foldedIds,
+                                mediaHeight = mediaHeight,
+                            )
+                            .let { qsPanesFit(it.heights, it.gaps, panes.height) }
                 }
         if (isCut) {
             AxQsPanesGrid(
                 width = width,
+                availableHeight = panes.height,
                 controlItems = controlItems,
                 controlColumns = controlColumns,
                 tileItems = tileItems,
+                tileCount = tileCount,
+                tileArea = tileArea,
+                openArea = openArea,
                 tileColumns = tileColumns,
                 tileRows = tileRows,
                 showTileLabels = showTileLabels,
                 foldedIds = foldedIds,
                 animateItemBounds = animateItemBounds,
                 toolbar = toolbar,
+                mediaHeight = mediaHeight,
                 media = media,
                 content = content,
             )
             return
         }
     }
+    // Next to the controls the card has a column of its own.
+    val area =
+        areaMetrics?.let {
+            val isOpen = sideBySide && panes != null && it.openHeight.roundToInt() <= panes.height
+            TileAreaPlace(it, if (isOpen) openArea else tileArea, openable = !isOpen)
+        }
     val controls: @Composable (List<AxQsGridItem<AxQsGridValue>>) -> Unit = { items ->
         AxQsGrid(
             items = items,
@@ -515,7 +559,8 @@ private fun AxQsWideGrid(
             modifier = Modifier.fillMaxWidth(),
             animateItemBounds = animateItemBounds,
             foldedIds = foldedIds,
-            content = content,
+            growth = area?.growth,
+            content = { content(it, area) },
         )
     }
     val tiles: @Composable (Int) -> Unit = { columnCount ->
@@ -527,7 +572,7 @@ private fun AxQsWideGrid(
             showLabels = showTileLabels,
             circleCells = true,
             modifier = Modifier.fillMaxWidth(),
-            content = content,
+            content = { content(it, null) },
             label = { item ->
                 (item.value as? AxQsGridValue.Tile)?.let {
                     AxTileGridLabel(it.viewModel)
@@ -564,21 +609,62 @@ private fun AxQsWideGrid(
 @Composable
 private fun AxQsPanesGrid(
     width: Dp,
+    availableHeight: Int,
     controlItems: List<AxQsGridItem<AxQsGridValue>>,
     controlColumns: Int,
     tileItems: List<AxQsGridItem<AxQsGridValue>>,
+    tileCount: Int,
+    tileArea: TileAreaState,
+    openArea: TileAreaState,
     tileColumns: Int,
     tileRows: Int?,
     showTileLabels: Boolean,
     foldedIds: Set<String>,
     animateItemBounds: Boolean,
     toolbar: @Composable () -> Unit,
+    mediaHeight: Dp,
     media: @Composable () -> Unit,
-    content: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit,
+    content: @Composable (AxQsGridItem<AxQsGridValue>, TileAreaPlace?) -> Unit,
 ) {
     val look = LocalModularQsLook.current
     val spacing = AxTileDefaults.TileSpacing * LocalTileScale.current
-    val (paneWidth, circleCells, rowHeight) = axQsPaneCells(width, controlColumns, tileColumns)
+    val cells = axQsPaneCells(width, controlColumns, tileColumns)
+    val (paneWidth, circleCells, rowHeight) = cells
+    val controlGroups = axQsItemsByRows(controlItems, controlColumns)
+    val pieces =
+        axQsPanePieces(
+            cells = cells,
+            controlItems = controlItems,
+            controlColumns = controlColumns,
+            tileItems = tileItems,
+            tileColumns = tileColumns,
+            tileRows = tileRows,
+            showTileLabels = showTileLabels,
+            foldedIds = foldedIds,
+            mediaHeight = mediaHeight,
+        )
+    // The media player is the first piece.
+    val cardPiece =
+        1 + controlGroups.indexOfFirst { items -> items.any { it.id == AxQsControl.TILES.id } }
+    val area =
+        controlItems
+            .tileAreaMetrics(
+                count = tileCount,
+                cellWidth = axQsGridCellWidth(paneWidth, controlColumns, spacing),
+                rowHeight = rowHeight,
+                spacing = spacing,
+            )
+            ?.let {
+                val isOpen =
+                    qsPanesFitExtra(
+                        heights = pieces.heights,
+                        gaps = pieces.gaps,
+                        index = cardPiece,
+                        extra = it.extraHeight.roundToInt(),
+                        available = availableHeight,
+                    )
+                TileAreaPlace(it, if (isOpen) openArea else tileArea, openable = !isOpen)
+            }
     // The tiles of a single page are cut as well. More of them are in a pager, which is one piece.
     val hasPages = tileRows != null && tileItems.size > tileColumns * tileRows
     val tilePieces = if (hasPages) listOf(tileItems) else tileItems.chunked(tileColumns)
@@ -589,9 +675,14 @@ private fun AxQsPanesGrid(
         toolbar()
         QsTwoPanes(paneWidth) {
             QsPaneRow(gap = spacing) { media() }
-            axQsItemsByRows(controlItems, controlColumns).forEach { items ->
+            controlGroups.forEachIndexed { index, items ->
+                // The rows keep their panes while the area opens.
+                val closedHeight =
+                    pieces.heights[index + 1].takeIf {
+                        area?.openable == true && index + 1 == cardPiece
+                    }
                 key(items.first().id) {
-                    QsPaneRow(gap = spacing) {
+                    QsPaneRow(gap = spacing, cutHeight = closedHeight) {
                         AxQsGrid(
                             items = items,
                             columns = controlColumns,
@@ -600,7 +691,8 @@ private fun AxQsPanesGrid(
                             modifier = Modifier.fillMaxWidth(),
                             animateItemBounds = animateItemBounds,
                             foldedIds = foldedIds,
-                            content = content,
+                            growth = area?.growth,
+                            content = { content(it, area) },
                         )
                     }
                 }
@@ -617,7 +709,7 @@ private fun AxQsPanesGrid(
                             showLabels = showTileLabels,
                             circleCells = circleCells,
                             modifier = Modifier.fillMaxWidth(),
-                            content = content,
+                            content = { content(it, null) },
                             label = { item ->
                                 (item.value as? AxQsGridValue.Tile)?.let {
                                     AxTileGridLabel(it.viewModel)
@@ -657,11 +749,16 @@ private fun axQsPaneCells(width: Dp, controlColumns: Int, tileColumns: Int): AxQ
     return AxQsPaneCells(paneWidth, circleCells, rowHeight)
 }
 
-/** Whether [AxQsPanesGrid] shows everything in [available] pixels of height, without scrolling. */
+/** The heights of the pieces of [AxQsPanesGrid] and the gaps above them, in pixels. */
+private class AxQsPanePieces(val heights: List<Int>, val gaps: List<Int>)
+
+/**
+ * The pieces that [AxQsPanesGrid] can be cut between, from top to bottom: the media player, the
+ * controls by their rows, with the tiles card closed, and the tiles.
+ */
 @Composable
-private fun fitsAxQsPanes(
-    available: Int,
-    width: Dp,
+private fun axQsPanePieces(
+    cells: AxQsPaneCells,
     controlItems: List<AxQsGridItem<AxQsGridValue>>,
     controlColumns: Int,
     tileItems: List<AxQsGridItem<AxQsGridValue>>,
@@ -670,28 +767,31 @@ private fun fitsAxQsPanes(
     showTileLabels: Boolean,
     foldedIds: Set<String>,
     mediaHeight: Dp,
-): Boolean {
+): AxQsPanePieces {
     val look = LocalModularQsLook.current
     val spacing = AxTileDefaults.TileSpacing * LocalTileScale.current
-    val cells = axQsPaneCells(width, controlColumns, tileColumns)
     val tileHeight =
         if (cells.circleCells) {
             axQsGridCellWidth(cells.paneWidth, tileColumns, spacing) / look.cellAspect
         } else {
             AxTileDefaults.TileHeight * LocalTileScale.current
         }
-    // The same pieces as in the panes grid, from top to bottom.
-    val pieces = mutableListOf(mediaHeight to spacing)
-    axQsItemsByRows(controlItems, controlColumns).forEach { items ->
-        val rows = axQsGridRowCount(items, controlColumns, null, foldedIds)
-        pieces += cells.rowHeight * rows + spacing * (rows - 1) to spacing
-    }
-    pieces += axQsTilePieces(tileItems, tileColumns, tileRows, tileHeight, showTileLabels)
+    val tilePieces = axQsTilePieces(tileItems, tileColumns, tileRows, tileHeight, showTileLabels)
     return with(LocalDensity.current) {
-        qsPanesFit(
-            heights = pieces.map { it.first.roundToPx() },
-            gaps = pieces.map { it.second.roundToPx() },
-            available = available,
+        // The same rounding as the grid.
+        val controlHeights =
+            axQsItemsByRows(controlItems, controlColumns).map { items ->
+                val rows = axQsGridRowCount(items, controlColumns, null, foldedIds)
+                cells.rowHeight.roundToPx() * rows + spacing.roundToPx() * (rows - 1)
+            }
+        AxQsPanePieces(
+            heights =
+                listOf(mediaHeight.roundToPx()) +
+                    controlHeights +
+                    tilePieces.map { it.first.roundToPx() },
+            gaps =
+                List(1 + controlHeights.size) { spacing.roundToPx() } +
+                    tilePieces.map { it.second.roundToPx() },
         )
     }
 }
@@ -728,7 +828,9 @@ private fun AxQsWideCompactGrid(
     width: Dp,
     controlItems: List<AxQsGridItem<AxQsGridValue>>,
     controlColumns: Int,
-    content: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit,
+    tileCount: Int,
+    tileArea: TileAreaState,
+    content: @Composable (AxQsGridItem<AxQsGridValue>, TileAreaPlace?) -> Unit,
 ) {
     val spacing = AxTileDefaults.TileSpacing * LocalTileScale.current
     val orderedItems = axQsItemsInDisplayOrder(controlItems, controlColumns)
@@ -744,17 +846,33 @@ private fun AxQsWideCompactGrid(
     if (items.isEmpty()) return
     val columns = items.maxOf { (it.position?.column ?: 0) + it.span.columns }
     val cellWidth = wideCellWidth(width, columns, columns - 1, spacing)
+    val rowHeight = cellWidth / LocalModularQsLook.current.cellAspect
+    val area =
+        items.tileAreaMetrics(tileCount, cellWidth, rowHeight, spacing)?.let {
+            TileAreaPlace(it, tileArea, openable = false)
+        }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         AxQsGrid(
             items = items,
             columns = columns,
-            rowHeight = cellWidth / LocalModularQsLook.current.cellAspect,
+            rowHeight = rowHeight,
             spacing = spacing,
             modifier = Modifier.width(cellWidth * columns + spacing * (columns - 1)),
-            content = content,
+            content = { content(it, area) },
         )
     }
 }
+
+/** The sizes for the area of the tiles card, null where the card is not among these. */
+@Composable
+private fun List<AxQsGridItem<AxQsGridValue>>.tileAreaMetrics(
+    count: Int,
+    cellWidth: Dp,
+    rowHeight: Dp,
+    spacing: Dp,
+): TileAreaMetrics? =
+    firstOrNull { it.id == AxQsControl.TILES.id }
+        ?.let { rememberTileAreaMetrics(it.span, count, cellWidth, rowHeight, spacing) }
 
 /** The width of a cell in landscape, at most that of a cell in portrait. */
 @Composable
@@ -897,8 +1015,6 @@ private val PagerDotsHeight = 18.dp
 
 /** The largest cell in split shade, on a phone that is 420dp wide. */
 private val SmallCellSize = 78.dp
-/** The largest circle of the tiles card with these cells, so that two rows still fit in it. */
-private val SmallCardTileSize = 52.dp
 
 private val CONTROL_ELEMENTS =
     AxQsControl.entries.associateWith { control ->

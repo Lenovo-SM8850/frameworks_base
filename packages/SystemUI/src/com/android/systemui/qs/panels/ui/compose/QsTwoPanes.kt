@@ -107,7 +107,8 @@ fun QsTwoPanes(paneWidth: Dp, modifier: Modifier = Modifier, content: @Composabl
             }
         val heights = placeables.map { it.height }
         val gaps = rows.map { it?.gap?.roundToPx() ?: 0 }
-        val cut = qsPaneCut(heights, gaps, panes?.height ?: 0)
+        val cutHeights = heights.mapIndexed { index, height -> rows[index]?.cutHeight ?: height }
+        val cut = qsPaneCut(cutHeights, gaps, panes?.height ?: 0)
         rows.forEachIndexed { index, row -> row?.isInEndPane?.value = index >= cut }
 
         val used = width * 2 + spacing
@@ -135,12 +136,19 @@ fun QsTwoPanes(paneWidth: Dp, modifier: Modifier = Modifier, content: @Composabl
  * Content that stays in one piece in [QsTwoPanes].
  *
  * @param gap the space above it, unless it is the first one in its pane
+ * @param cutHeight the height in pixels to cut the panes by, for content that changes its own while
+ *   it is shown and should not move rows from one pane to the other
  */
 @Composable
-fun QsPaneRow(gap: Dp, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun QsPaneRow(
+    gap: Dp,
+    modifier: Modifier = Modifier,
+    cutHeight: Int? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val isInEndPane = remember { mutableStateOf(false) }
     Column(
-        modifier.then(QsPaneRowData(gap, isInEndPane)).semantics {
+        modifier.then(QsPaneRowData(gap, cutHeight, isInEndPane)).semantics {
             // One pane is read after the other, instead of the rows across both.
             isTraversalGroup = true
             traversalIndex = if (isInEndPane.value) 1f else 0f
@@ -212,8 +220,11 @@ private fun qsTileRows(spans: List<Int>, columns: Int): List<IntRange> {
     return rows
 }
 
-private data class QsPaneRowData(val gap: Dp, val isInEndPane: MutableState<Boolean>) :
-    ParentDataModifier {
+private data class QsPaneRowData(
+    val gap: Dp,
+    val cutHeight: Int?,
+    val isInEndPane: MutableState<Boolean>,
+) : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any = this@QsPaneRowData
 }
 
@@ -245,6 +256,26 @@ internal fun qsPanesFit(heights: List<Int>, gaps: List<Int>, available: Int): Bo
     val cut = qsPaneCut(heights, gaps, available)
     return qsPaneHeight(heights, gaps, 0 until cut) <= available &&
         qsPaneHeight(heights, gaps, cut until heights.size) <= available
+}
+
+/**
+ * Whether row [index] can have [extra] more height for good: its pane then still shows all of it,
+ * and nothing in the other pane has to be scrolled to that would not without it.
+ */
+internal fun qsPanesFitExtra(
+    heights: List<Int>,
+    gaps: List<Int>,
+    index: Int,
+    extra: Int,
+    available: Int,
+): Boolean {
+    val extended =
+        heights.mapIndexed { row, height -> if (row == index) height + extra else height }
+    if (qsPanesFit(extended, gaps, available)) return true
+    if (qsPanesFit(heights, gaps, available)) return false
+    val cut = qsPaneCut(extended, gaps, available)
+    val pane = if (index < cut) 0 until cut else cut until heights.size
+    return qsPaneHeight(extended, gaps, pane) <= available
 }
 
 /**

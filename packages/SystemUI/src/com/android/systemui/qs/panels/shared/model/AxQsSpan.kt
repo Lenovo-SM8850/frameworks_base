@@ -150,7 +150,7 @@ enum class AxQsControl(
         minSpan = AxQsSpan.TileWideDefault,
         maxSpan = AxQsSpan(4, 1),
     ),
-    /** The tiles of the tile grid as pages of small circles, in place of that grid. */
+    /** The tiles of the tile grid as small circles on a card that opens, in place of that grid. */
     TILES(
         id = "control:tiles",
         defaultSpan = AxQsSpan(4, 2),
