@@ -85,6 +85,8 @@ public class ScreenMediaRecorder {
     private static final int VIDEO_BITRATE_TO_RESOLUTION_RATIO = 6;
     private static final int LOW_VIDEO_BITRATE_TO_RESOLUTION_RATIO = 2;
     private static final int LOW_VIDEO_FRAME_RATE = 25;
+    private static final int LOW_VIDEO_MAX_DIMENSION = 1280;
+    private static final int LOW_VIDEO_SHORT_DIMENSION = 720;
     private static final int AUDIO_BIT_RATE = 196000;
     private static final int AUDIO_SAMPLE_RATE = 44100;
     private static final int MAX_DURATION_MS = (int) DateUtils.HOUR_IN_MILLIS;
@@ -245,8 +247,23 @@ public class ScreenMediaRecorder {
         if (!useMaximumFrameRate && mMaxRefreshRate != 0 && refreshRate > mMaxRefreshRate) {
             refreshRate = mMaxRefreshRate;
         }
-        VideoParameters videoParameters = getSupportedSize(metrics.widthPixels,
-                metrics.heightPixels, refreshRate);
+        int targetWidth = metrics.widthPixels;
+        int targetHeight = metrics.heightPixels;
+        if (mLowQuality) {
+            final int maxWidth = targetWidth >= targetHeight
+                    ? LOW_VIDEO_MAX_DIMENSION
+                    : LOW_VIDEO_SHORT_DIMENSION;
+            final int maxHeight = targetWidth >= targetHeight
+                    ? LOW_VIDEO_SHORT_DIMENSION
+                    : LOW_VIDEO_MAX_DIMENSION;
+            final double scale = Math.min(1.0, Math.min(
+                    (double) maxWidth / targetWidth,
+                    (double) maxHeight / targetHeight));
+            targetWidth = Math.max(1, (int) Math.floor(targetWidth * scale));
+            targetHeight = Math.max(1, (int) Math.floor(targetHeight * scale));
+        }
+        VideoParameters videoParameters = getSupportedSize(targetWidth,
+                targetHeight, refreshRate);
         if (!mHEVC) {
             mMediaRecorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
             if (!useMaximumFrameRate) {
