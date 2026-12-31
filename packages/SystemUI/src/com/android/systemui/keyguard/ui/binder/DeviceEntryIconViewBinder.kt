@@ -182,18 +182,21 @@ object DeviceEntryIconViewBinder {
                     if (hidden) DeviceEntryIconView.AccessibilityHintType.NONE else hint
                 effectiveHint to (visible && !hidden)
             }
-        val isOnGlass =
+        val isOnDarkGlass =
             combine(
                 viewModel.useBackgroundProtection,
                 ShadeGlassState.changes(view.context),
                 windowRootViewBlurInteractor.isBlurCurrentlySupported,
                 CosFeatures.state(view.context, CosFeature.LockscreenGlass),
             ) { protection, glass, blur, cos ->
-                protection && glass && blur && isLockscreenBlurEnabled() && !cos
+                protection &&
+                    blur &&
+                    isLockscreenBlurEnabled() &&
+                    (cos || (glass && LiquidGlassShade.isDarkGlass(view.context)))
             }
         val foregroundViewModel =
-            combine(fgViewModel.viewModel, hideLockIcon, isOnGlass) { model, hide, onGlass ->
-                val glassContext = LiquidGlassShade.glassContext(view.context)
+            combine(fgViewModel.viewModel, hideLockIcon, isOnDarkGlass) { model, hide, onGlass ->
+                val glassContext = LiquidGlassShade.darkContext(view.context)
                 val tinted =
                     if (onGlass && !model.useAodVariant && glassContext !== view.context) {
                         // The glass is dark in the light theme too.
