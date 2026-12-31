@@ -45,6 +45,12 @@ data class QsHeaderImageConfig(
     val heightDp: Int = DEFAULT_HEIGHT_DP,
     /** 0 (no shadow) to 255 (image hidden). */
     val shadow: Int = 0,
+    /** Zoom on top of the centre crop, 1 to 4. */
+    val zoom: Float = 1f,
+    /** Which part of the overflow is shown, 0 (left) to 1 (right). */
+    val positionX: Float = 0.5f,
+    /** Which part of the overflow is shown, 0 (top) to 1 (bottom). */
+    val positionY: Float = 0.5f,
 ) {
     companion object {
         const val DEFAULT_HEIGHT_DP = 142
@@ -97,6 +103,18 @@ constructor(
                                         shadow =
                                             TunerService.parseInteger(newValue, 0).coerceIn(0, 255)
                                     )
+                                STATUS_BAR_CUSTOM_HEADER_ZOOM ->
+                                    current.copy(
+                                        zoom = TunerService.parseInteger(newValue, 100) / 100f
+                                    )
+                                STATUS_BAR_CUSTOM_HEADER_POSITION_X ->
+                                    current.copy(
+                                        positionX = TunerService.parseInteger(newValue, 500) / 1000f
+                                    )
+                                STATUS_BAR_CUSTOM_HEADER_POSITION_Y ->
+                                    current.copy(
+                                        positionY = TunerService.parseInteger(newValue, 500) / 1000f
+                                    )
                                 else -> current
                             }
                         trySend(current)
@@ -106,6 +124,9 @@ constructor(
                     STATUS_BAR_CUSTOM_HEADER,
                     STATUS_BAR_CUSTOM_HEADER_HEIGHT,
                     STATUS_BAR_CUSTOM_HEADER_SHADOW,
+                    STATUS_BAR_CUSTOM_HEADER_ZOOM,
+                    STATUS_BAR_CUSTOM_HEADER_POSITION_X,
+                    STATUS_BAR_CUSTOM_HEADER_POSITION_Y,
                 )
                 awaitClose { tunerService.removeTunable(tunable) }
             }
@@ -153,5 +174,11 @@ constructor(
             "system:" + Settings.System.STATUS_BAR_CUSTOM_HEADER_HEIGHT
         const val STATUS_BAR_CUSTOM_HEADER_SHADOW =
             "system:" + Settings.System.STATUS_BAR_CUSTOM_HEADER_SHADOW
+        const val STATUS_BAR_CUSTOM_HEADER_ZOOM =
+            "system:" + Settings.System.STATUS_BAR_CUSTOM_HEADER_ZOOM
+        const val STATUS_BAR_CUSTOM_HEADER_POSITION_X =
+            "system:" + Settings.System.STATUS_BAR_CUSTOM_HEADER_POSITION_X
+        const val STATUS_BAR_CUSTOM_HEADER_POSITION_Y =
+            "system:" + Settings.System.STATUS_BAR_CUSTOM_HEADER_POSITION_Y
     }
 }

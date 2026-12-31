@@ -53,8 +53,8 @@ import com.android.compose.animation.scene.StaticElementContentPicker
 import com.android.compose.animation.scene.content.state.TransitionState
 import com.android.compose.animation.scene.util.ImmutableArraySet.Companion.immutableArraySetOf
 import com.android.compose.lifecycle.DisposableEffectWithLifecycle
+import com.android.internal.util.android.QsHeaderImageGeometry
 import com.android.systemui.scene.shared.model.Scenes
-import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** The QS header image, shared by the collapsed shade and the Quick Settings below it. */
@@ -172,21 +172,32 @@ private fun QsHeaderImageContent(
                 }
                 .drawBehind {
                     player.frame // Redraw on every new frame.
-                    player.drawable?.let { drawCenterCrop(it) }
+                    player.drawable?.let { drawFramed(it, config) }
                 }
     )
 }
 
-/** Like [android.widget.ImageView.ScaleType.CENTER_CROP]. */
-private fun DrawScope.drawCenterCrop(drawable: Drawable) {
+/** A centre crop with the zoom and position of [config] applied. */
+private fun DrawScope.drawFramed(drawable: Drawable, config: QsHeaderImageConfig) {
     val width = drawable.intrinsicWidth.takeIf { it > 0 } ?: size.width.roundToInt()
     val height = drawable.intrinsicHeight.takeIf { it > 0 } ?: size.height.roundToInt()
     if (width <= 0 || height <= 0) return
-    val scale = max(size.width / width, size.height / height)
+    val geometry = FloatArray(3)
+    QsHeaderImageGeometry.calculate(
+        width.toFloat(),
+        height.toFloat(),
+        size.width,
+        size.height,
+        config.zoom,
+        config.positionX,
+        config.positionY,
+        geometry,
+    )
+    val (scale, left, top) = geometry
     drawable.setBounds(0, 0, width, height)
     clipRect {
         withTransform({
-            translate((size.width - width * scale) / 2f, (size.height - height * scale) / 2f)
+            translate(left, top)
             scale(scale, scale, pivot = Offset.Zero)
         }) {
             drawIntoCanvas { drawable.draw(it.nativeCanvas) }
