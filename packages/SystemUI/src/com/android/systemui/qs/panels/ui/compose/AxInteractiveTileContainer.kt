@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -123,7 +124,11 @@ private fun BoxScope.RemoveBadge(contentDescription: String?, onClick: () -> Uni
                 .offset(x = RemoveBadgeSize / 2, y = -RemoveBadgeSize / 2)
                 .size(touchSize)
                 .zIndex(2f)
-                .clickable(onClick = onClick)
+                .clickable(
+                    interactionSource = null,
+                    indication = ripple(bounded = false, radius = touchSize / 2),
+                    onClick = onClick,
+                )
                 .semantics { contentDescription?.let { this.contentDescription = it } }
                 .borderOnFocus(MaterialTheme.colorScheme.secondary, CornerSize(50)),
         contentAlignment = Alignment.Center,
@@ -161,7 +166,11 @@ private fun BoxScope.ResizeHandle(
                 .thenIf(visible) {
                     Modifier.systemGestureExclusion { Rect(Offset.Zero, it.size.toSize()) }
                         .then(modifier)
-                        .clickable(onClick = onClick)
+                        .clickable(
+                            interactionSource = null,
+                            indication = ripple(bounded = false, radius = touchSize / 2),
+                            onClick = onClick,
+                        )
                         .semantics { contentDescription?.let { this.contentDescription = it } }
                 }
                 .borderOnFocus(MaterialTheme.colorScheme.secondary, CornerSize(50))

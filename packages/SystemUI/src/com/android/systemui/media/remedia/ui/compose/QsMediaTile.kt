@@ -293,7 +293,9 @@ private fun SmallContent(card: TileSession?, look: MediaCardLook) {
         val onClick = action?.onClick
         Box(
             modifier =
-                Modifier.size(art).let { if (onClick != null) it.clickable(onClick = onClick) else it },
+                Modifier.size(art).clip(look.artShape).let {
+                    if (onClick != null) it.clickable(onClick = onClick) else it
+                },
             contentAlignment = Alignment.Center,
         ) {
             ArtThumbnail(card?.art, look.artShape, art)

@@ -675,7 +675,9 @@ private fun AxBrightnessSlider(
                 }
                 .then(
                     if (restricted != null) {
-                        Modifier.clickable { viewModel.showPolicyRestrictionDialog(restricted) }
+                        Modifier.clickable(interactionSource = null, indication = null) {
+                            viewModel.showPolicyRestrictionDialog(restricted)
+                        }
                     } else {
                         Modifier
                     }
