@@ -479,10 +479,13 @@ private fun ContentScope.SingleShade(
             contentScrollState = scrollState,
             jankMonitor = jankMonitor,
             statusBarHeader = {
+                // The modular panel under the header can have the time itself.
+                val panelHasClock = modularPanel?.hasClock() == true && viewModel.isQsEnabled
                 CollapsedShadeHeader(
                     viewModel = headerViewModel,
                     isSplitShade = false,
                     modifier = Modifier.element(Shade.Elements.ShadeHeader),
+                    clockAlpha = { if (panelHasClock) 0f else 1f },
                 )
             },
             mediaAndQqsHeader = {

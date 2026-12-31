@@ -14,6 +14,8 @@ package com.android.systemui.qs.panels.shared.model
  * @property id the name of the style in the keys its layout is stored under
  * @property controls the default controls of the open panel, in the order they are packed in
  * @property compactControls the default controls above the notifications in the combined shade
+ * @property collapsedPanel whether a phone in portrait has there, in place of [compactControls], the
+ *   header of the open panel, one row of its tiles and a slim brightness slider
  * @property spans the default sizes of the controls that take more than one cell
  * @property tileRows the rows of a page of the tile grid, null to show all tiles at once
  */
@@ -26,6 +28,7 @@ enum class ModularQsStyle(
     val sliderStyle: AxQsVerticalSliderStyle,
     val showTileLabels: Boolean,
     val tileRows: Int? = null,
+    val collapsedPanel: Boolean = false,
 ) {
     NOTHING_OS(
         settingValue = 3,
@@ -165,6 +168,7 @@ enum class ModularQsStyle(
             ),
         sliderStyle = AxQsVerticalSliderStyle.FLAT,
         showTileLabels = false,
+        collapsedPanel = true,
     );
 
     companion object {

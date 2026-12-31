@@ -107,6 +107,8 @@ enum class ModularQsToolbarLook {
     END,
     /** The name of the panel at the start and everything else at the end. */
     TITLE,
+    /** The time and date where the panel has them, then edit, power, settings and user. */
+    CLOCK,
 }
 
 /** Sizes and shapes of a style, as they are on a phone that is 412dp wide. */
@@ -277,8 +279,11 @@ private val OneUiLook =
         roundSliderFill = true,
         waveProgress = true,
         mediaOutputButton = true,
-        toolbar = ModularQsToolbarLook.END,
+        toolbar = ModularQsToolbarLook.CLOCK,
     )
+
+/** The panel in landscape and on large screens, where the time stays in the header above it. */
+private val OneUiWideLook = OneUiLook.copy(toolbar = ModularQsToolbarLook.END)
 
 private val LocalModularQsPalette = staticCompositionLocalOf<ModularQsPalette?> { null }
 private val LocalOnPanelColor = staticCompositionLocalOf { Color.Unspecified }
@@ -286,6 +291,18 @@ val LocalModularQsLook = staticCompositionLocalOf { NothingLook }
 
 /** Whether the panel only has a side of the screen, as in Dual Shade on a wide one. */
 val LocalQsSidePanel = staticCompositionLocalOf { false }
+
+/** The smallest width of a large screen, in dp. */
+internal const val LargeScreenWidthDp = 600
+
+/** Whether this is a phone in portrait. */
+@Composable
+@ReadOnlyComposable
+internal fun isPhoneInPortrait(): Boolean {
+    val configuration = LocalConfiguration.current
+    return configuration.smallestScreenWidthDp < LargeScreenWidthDp &&
+        configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+}
 
 /** Whether the panel is as wide as a screen in landscape. */
 @Composable
@@ -451,7 +468,7 @@ fun ModularQsTheme(
                 remember(colorOsArtFill) { ColorOsLook.copy(mediaArtFill = colorOsArtFill) }
             ModularQsStyle.MY_UI -> MyUiLook
             ModularQsStyle.HARMONY -> HarmonyLook
-            ModularQsStyle.ONE_UI -> OneUiLook
+            ModularQsStyle.ONE_UI -> if (isPhoneInPortrait()) OneUiLook else OneUiWideLook
         }
     // The other palettes are over the shade of the system, which can be dark in the light theme.
     val isOverShade =

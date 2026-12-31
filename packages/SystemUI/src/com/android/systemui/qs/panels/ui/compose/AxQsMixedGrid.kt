@@ -19,6 +19,7 @@ package com.android.systemui.qs.panels.ui.compose
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,6 +81,7 @@ import kotlin.math.roundToInt
  * @param compact whether these are the rows above the notifications of the combined shade
  * @param inset the space that the host already leaves at each side
  * @param smallCells whether to limit the size of the cells, for a host with little height
+ * @param clock the time and date for the row above the tiles, null where the panel has none
  */
 @Composable
 internal fun ContentScope.AxQsMixedGrid(
@@ -97,6 +99,7 @@ internal fun ContentScope.AxQsMixedGrid(
     inset: Dp,
     modifier: Modifier = Modifier,
     smallCells: Boolean = false,
+    clock: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val values = LinkedHashMap<String, AxQsGridValue>()
     tiles.forEach { tile -> values[tile.spec.spec] = AxQsGridValue.Tile(tile) }
@@ -193,19 +196,15 @@ internal fun ContentScope.AxQsMixedGrid(
         (item.value as? AxQsGridValue.Tile)?.let { value ->
             // The same element in both panels of the combined shade, so that a tile moves from its
             // place in one to its place in the other.
-            val key = value.viewModel.spec.toElementKey(enableRevealEffect = false)
-            Element(key, Modifier.fillMaxSize()) {
-                GlassFade({ glassAlpha(key) }) {
-                    this@AxQsMixedGrid.AxLiveTile(
-                        tile = value.viewModel,
-                        item = item,
-                        listening = listening,
-                        detailsViewModel = detailsViewModel.takeUnless { compact },
-                        tileHapticsViewModelFactory = tileHapticsViewModelFactory,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
+            AxQsTileElement(
+                key = value.viewModel.spec.toElementKey(enableRevealEffect = false),
+                tile = value.viewModel,
+                span = item.span,
+                listening = listening,
+                detailsViewModel = detailsViewModel.takeUnless { compact },
+                tileHapticsViewModelFactory = tileHapticsViewModelFactory,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
     @Composable
@@ -326,9 +325,7 @@ internal fun ContentScope.AxQsMixedGrid(
                 maxWidth
             }
         val sidePadding =
-            ((maxWidth + inset * 2) * look.sidePaddingFraction - inset)
-                .coerceAtLeast((maxWidth - maxGridWidth) / 2)
-                .coerceAtLeast(0.dp)
+            axQsSidePadding(inset).coerceAtLeast((maxWidth - maxGridWidth) / 2)
         val gridWidth = (maxWidth - sidePadding * 2).coerceAtLeast(0.dp)
         val circleCells =
             useAxQsCircleCells(
@@ -354,7 +351,7 @@ internal fun ContentScope.AxQsMixedGrid(
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
             if (!compact) {
-                ModularQsToolbar(toolbarViewModel)
+                ModularQsHeader(toolbarViewModel, clock)
                 // The media control in the grid takes over when it was added to it.
                 if (
                     AxQsControl.MEDIA.id !in controlIds &&
@@ -412,6 +409,37 @@ internal fun ContentScope.AxQsMixedGrid(
             if (tilesListening) {
                 visibleTiles.forEach { it.stopListening(token) }
             }
+        }
+    }
+}
+
+/** The space at each side of the grid, beside the [inset] that the host already leaves there. */
+@Composable
+internal fun BoxWithConstraintsScope.axQsSidePadding(inset: Dp): Dp =
+    ((maxWidth + inset * 2) * LocalModularQsLook.current.sidePaddingFraction - inset)
+        .coerceAtLeast(0.dp)
+
+/** A tile as the element [key]. */
+@Composable
+internal fun ContentScope.AxQsTileElement(
+    key: ElementKey,
+    tile: TileViewModel,
+    span: AxQsSpan,
+    listening: () -> Boolean,
+    detailsViewModel: DetailsViewModel?,
+    tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
+    modifier: Modifier = Modifier,
+) {
+    Element(key, modifier) {
+        GlassFade({ glassAlpha(key) }) {
+            this@AxQsTileElement.AxLiveTile(
+                tile = tile,
+                span = span,
+                listening = listening,
+                detailsViewModel = detailsViewModel,
+                tileHapticsViewModelFactory = tileHapticsViewModelFactory,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
@@ -885,7 +913,7 @@ private fun wideCellWidth(width: Dp, columns: Int, spacings: Int, spacing: Dp): 
 @Composable
 private fun ContentScope.AxLiveTile(
     tile: TileViewModel,
-    item: AxQsGridItem<AxQsGridValue>,
+    span: AxQsSpan,
     listening: () -> Boolean,
     detailsViewModel: DetailsViewModel?,
     tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
@@ -895,13 +923,13 @@ private fun ContentScope.AxLiveTile(
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val shapeOverride =
             when {
-                item.span.rows == 1 -> LocalModularQsLook.current.pillShape
+                span.rows == 1 -> LocalModularQsLook.current.pillShape
                 else -> LocalModularQsLook.current.cardShape
             }
         this@AxLiveTile.AxTile(
             tile = tile,
-            iconOnly = item.span.columns == 1,
-            span = item.span,
+            iconOnly = span.columns == 1,
+            span = span,
             fillHeight = true,
             compactIconSize = LocalModularQsLook.current.tileIconSize(minOf(maxWidth, maxHeight)),
             tileShapeOverride = shapeOverride,
@@ -1019,5 +1047,5 @@ private val SmallCellSize = 78.dp
 private val CONTROL_ELEMENTS =
     AxQsControl.entries.associateWith { control ->
         if (control == AxQsControl.BRIGHTNESS) Elements.BrightnessSlider
-        else ElementKey("ModularQs-${control.id}")
+        else Elements.modularControlKey(control.id)
     }
