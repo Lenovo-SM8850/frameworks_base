@@ -203,7 +203,7 @@ internal fun ContentScope.AxQsMixedGrid(
             }
         }
     }
-    val itemContent: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit = { item ->
+    val cellContent: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit = { item ->
         when (val value = item.value) {
             is AxQsGridValue.Tile -> tileContent(item)
             is AxQsGridValue.Control -> {
@@ -235,6 +235,12 @@ internal fun ContentScope.AxQsMixedGrid(
                 }
             }
         }
+    }
+
+    // Every layout gives its items the place in their cells that the editor shows.
+    val itemContent: @Composable (AxQsGridItem<AxQsGridValue>) -> Unit = { item ->
+        val control = (item.value as? AxQsGridValue.Control)?.control
+        Box(Modifier.inQsCell(item.span, control)) { cellContent(item) }
     }
 
     val look = LocalModularQsLook.current
@@ -749,7 +755,7 @@ private fun ContentScope.AxLiveTile(
             iconOnly = item.span.columns == 1,
             span = item.span,
             fillHeight = true,
-            compactIconSize = axQsTileIconSize(minOf(maxWidth, maxHeight)),
+            compactIconSize = LocalModularQsLook.current.tileIconSize(minOf(maxWidth, maxHeight)),
             tileShapeOverride = shapeOverride,
             squishiness = { 1f },
             coroutineScope = coroutineScope,

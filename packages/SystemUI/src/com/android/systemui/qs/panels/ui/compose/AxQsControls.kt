@@ -43,7 +43,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.common.ui.compose.Icon
@@ -90,7 +89,7 @@ internal fun AxQsBrightnessButton(
                 ),
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(AxButtonControlIconSize),
+            modifier = Modifier.size(LocalModularQsLook.current.buttonIcon),
         )
     }
 }
@@ -111,7 +110,7 @@ internal fun AxQsVolumeMuteButton(
         modifier = modifier,
     ) { tint ->
         state.icon?.let { icon ->
-            Icon(icon = icon, tint = tint, modifier = Modifier.size(AxButtonControlIconSize))
+            Icon(icon = icon, tint = tint, modifier = Modifier.size(LocalModularQsLook.current.buttonIcon))
         }
     }
 }
@@ -170,7 +169,7 @@ internal fun AxQsDarkModeButton(interactive: Boolean = true, modifier: Modifier 
             imageVector = Icons.Rounded.DarkMode,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(AxButtonControlIconSize),
+            modifier = Modifier.size(LocalModularQsLook.current.darkModeIcon),
         )
     }
 }
@@ -195,12 +194,10 @@ internal fun AxQsSoundModeButton(interactive: Boolean = true, modifier: Modifier
             imageVector = viewModel.availableModes[index].icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(AxButtonControlIconSize),
+            modifier = Modifier.size(LocalModularQsLook.current.buttonIcon),
         )
     }
 }
-
-private val AxButtonControlIconSize = 24.dp
 
 @Composable
 fun AxQsControlPreview(

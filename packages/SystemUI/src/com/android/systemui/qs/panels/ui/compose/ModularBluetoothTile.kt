@@ -79,6 +79,7 @@ internal fun ModularBluetoothTileContent(
     val devices = if (isActive) connected else emptyList()
     val pagerState = rememberPagerState { devices.size.coerceAtLeast(1) }
     val scale = LocalTileScale.current
+    val look = LocalModularQsLook.current
 
     Box(modifier.fillMaxSize()) {
         VerticalPager(
@@ -96,7 +97,7 @@ internal fun ModularBluetoothTileContent(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier =
-                        Modifier.size(AxTileDefaults.LargeIconContainerSize * scale)
+                        Modifier.size(look.cardIconContainer * scale)
                             .clip(CircleShape)
                             .background(colors.iconBackground)
                             .then(
@@ -112,7 +113,7 @@ internal fun ModularBluetoothTileContent(
                             if (deviceIcon != null) ({ Icon.Resource(deviceIcon, null) })
                             else iconProvider,
                         color = colors.icon,
-                        size = { AxTileDefaults.LargeIconSize * scale },
+                        size = { look.pillIcon * scale },
                     )
                 }
                 Column(Modifier.fillMaxWidth()) {

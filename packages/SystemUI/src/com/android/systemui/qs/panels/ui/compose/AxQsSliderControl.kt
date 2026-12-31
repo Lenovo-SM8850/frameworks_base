@@ -32,6 +32,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -321,6 +322,8 @@ private fun AxQsSlider(
     verticalStyle: AxQsVerticalSliderStyle,
     trackBackgroundColor: Color = Color.Transparent,
     iconOnFill: Color = ModularQsColors.palette.sliderIconOnFill,
+    /** The part of its height that the icon of a flat slider takes, null for a set size. */
+    flatIconFraction: Float? = null,
     icon: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -346,7 +349,12 @@ private fun AxQsSlider(
                 } else {
                     ModularQsColors.sliderTrack()
                 },
-            icon = { icon(Modifier.size(FlatSliderIconSize).rotate(if (vertical) 90f else 0f)) },
+            icon = {
+                val size =
+                    flatIconFraction?.let { Modifier.fillMaxHeight(it).aspectRatio(1f) }
+                        ?: Modifier.size(FlatSliderIconSize)
+                icon(size.rotate(if (vertical) 90f else 0f))
+            },
             modifier = modifier,
         )
         return
@@ -900,6 +908,7 @@ private fun AxVolumeSliderContent(
         vertical = vertical,
         verticalStyle = verticalStyle,
         iconOnFill = ModularQsColors.palette.volumeIconOnFill,
+        flatIconFraction = LocalModularQsLook.current.volumeIconFraction,
         icon = { iconModifier ->
             val look = LocalModularQsLook.current
             val lookIcon =
