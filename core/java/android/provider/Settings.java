@@ -13121,6 +13121,17 @@ public final class Settings {
         @android.provider.Settings.Readable
         public static final String DUAL_SHADE = "dual_shade";
 
+        /**
+         * Whether quick settings use the whole width of a phone in landscape while
+         * {@link #DUAL_SHADE} is enabled. Otherwise they have one half of it.
+         * <p>
+         * Type: int (0 for false, 1 for true), 1 by default
+         */
+        @Hide
+        @Readable
+        public static final String DUAL_SHADE_FULL_WIDTH_LANDSCAPE =
+                "dual_shade_full_width_landscape";
+
        /**
          * 1 if it is allowed to remove the primary GAIA account. 0 by default.
          */

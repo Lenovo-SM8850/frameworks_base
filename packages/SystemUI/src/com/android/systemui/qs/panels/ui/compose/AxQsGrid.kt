@@ -261,6 +261,16 @@ fun <T> axQsItemsInDisplayOrder(
         .sortedWith(compareBy({ it.row }, { it.column }))
         .map { it.item.copy(position = null) }
 
+/** The items by the rows that no item reaches out of, each group with its own positions. */
+fun <T> axQsItemsByRows(items: List<AxQsGridItem<T>>, columns: Int): List<List<AxQsGridItem<T>>> {
+    val placements = packItems(items, columns, maxRows = null)
+    return qsRowGroups(placements.map { it.row until it.row + it.item.span.rows }).map { rows ->
+        placements
+            .filter { it.row in rows }
+            .map { it.item.copy(position = AxQsGridPosition(it.column, it.row - rows.first)) }
+    }
+}
+
 /** The tiles that are not controls, in pages of [rows] rows, or all at once without it. */
 @Composable
 fun <T> AxQsTileGrid(

@@ -78,6 +78,7 @@ import com.android.systemui.qs.panels.shared.model.snapTile
 import com.android.systemui.qs.panels.shared.model.withLayoutOf
 import com.android.systemui.qs.panels.shared.model.withOriginLayout
 import com.android.systemui.qs.panels.ui.compose.LocalQsEditPreview
+import com.android.systemui.qs.panels.ui.compose.LocalQsPanes
 import com.android.systemui.qs.panels.ui.compose.LocalQsPreviewTiles
 import com.android.systemui.qs.panels.ui.compose.QsFitToHeight
 import com.android.systemui.qs.panels.ui.compose.QsPreviewGrid
@@ -126,7 +127,8 @@ internal fun RemixEditTileGrid(
     val theme by rememberUpdatedState(LocalQsStyle.current)
     val scope = rememberCoroutineScope()
     val haptics by rememberUpdatedState(LocalHapticFeedback.current)
-    val portrait by rememberUpdatedState(!landscape)
+    // In panes the grid has the columns that it has in portrait.
+    val portrait by rememberUpdatedState(!landscape || LocalQsPanes.current != null)
     val free by rememberUpdatedState(LocalQsTweaks.current.freePlacement && portrait)
     val edge = with(LocalDensity.current) { EdgeFlipWidth.toPx() }
     var topBarBottom by remember { mutableFloatStateOf(0f) }

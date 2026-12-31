@@ -29,6 +29,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -41,6 +42,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
@@ -55,6 +57,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -116,14 +119,24 @@ import com.android.systemui.qs.flags.QsDetailedView
 import com.android.systemui.qs.panels.shared.flags.QsLayoutMode
 import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
+import com.android.systemui.qs.panels.ui.compose.LocalQsPaneRowGap
+import com.android.systemui.qs.panels.ui.compose.LocalQsPanes
 import com.android.systemui.qs.panels.ui.compose.LocalQsSidePanel
 import com.android.systemui.qs.panels.ui.compose.LocalRemixQsPanel
+import com.android.systemui.qs.panels.ui.compose.QsPaneRow
+import com.android.systemui.qs.panels.ui.compose.QsPaneSpacing
+import com.android.systemui.qs.panels.ui.compose.QsPanes
+import com.android.systemui.qs.panels.ui.compose.QsPortraitPanelWidth
+import com.android.systemui.qs.panels.ui.compose.QsTwoPanes
 import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
 import com.android.systemui.qs.panels.ui.compose.TileDetails
 import com.android.systemui.qs.panels.ui.compose.TileGrid
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsBrightness
+import com.android.systemui.qs.panels.ui.compose.qsPanesViewport
 import com.android.systemui.qs.panels.ui.compose.remixSliderPlace
+import com.android.systemui.qs.panels.ui.compose.toolbar.SideToolbar
 import com.android.systemui.qs.panels.ui.compose.toolbar.Toolbar
+import com.android.systemui.qs.panels.ui.compose.toolbar.ToolbarTextFeedback
 import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
 import com.android.systemui.qs.shared.style.GlassFade
@@ -238,6 +251,8 @@ constructor(
 
         val shadeDimensions =
             if (Flags.unifiedShadeDimensions()) ShadeDimens.QuickSettings else null
+        val isOverBothHalves = contentViewModel.isOverBothHalves
+        val panes = remember { QsPanes() }
 
         Box(
             modifier =
@@ -255,7 +270,8 @@ constructor(
                         if (LocalResources.current.getBoolean(R.bool.config_dualShadeSidesSwapped)) Alignment.Start
                         else Alignment.End,
                     statusBarHeightPx = contentViewModel.statusBarHeightPx,
-                    dimensions = shadeDimensions,
+                    dimensions = shadeDimensions.takeUnless { isOverBothHalves },
+                    fillWidth = isOverBothHalves,
                     enableTransparency = contentViewModel.isTransparencyEnabled,
                     addShadow = contentViewModel.addShadow,
                     onScrimClicked = contentViewModel::onScrimClicked,
@@ -293,7 +309,8 @@ constructor(
                         CompositionLocalProvider(
                             LocalQsSidePanel provides
                                 (!ShadeDimens.IsFullWidth &&
-                                    LocalConfiguration.current.smallestScreenWidthDp >= 600)
+                                    LocalConfiguration.current.smallestScreenWidthDp >= 600),
+                            LocalQsPanes provides panes.takeIf { isOverBothHalves },
                         ) {
                             QuickSettingsContainer(
                                 contentViewModel = contentViewModel,
@@ -467,7 +484,8 @@ private fun ContentScope.QuickSettingsContainer(
                             containerViewModel = containerViewModel,
                             isDualShade = true,
                             modifier =
-                                Modifier.fillMaxWidth()
+                                Modifier.portraitWidth()
+                                    .fillMaxWidth()
                                     .padding(vertical = QuickSettingsShade.Dimensions.VerticalPadding)
                                     .thenIf(!showScrollbar) {
                                         Modifier.padding(horizontal = horizontalPadding)
@@ -478,7 +496,7 @@ private fun ContentScope.QuickSettingsContainer(
 
                 ShadeBodyState.TileDetails -> {
                     TileDetails(
-                        modifier = Modifier,
+                        modifier = Modifier.portraitWidth(),
                         containerViewModel.detailsViewModel,
                         initialHeight = { currentHeight },
                     )
@@ -490,7 +508,10 @@ private fun ContentScope.QuickSettingsContainer(
                             panel = modularPanel,
                             containerViewModel = containerViewModel,
                             modifier =
-                                Modifier.verticalScroll(rememberScrollState())
+                                Modifier.qsPanesViewport(
+                                        padding = QuickSettingsShade.Dimensions.VerticalPadding * 2
+                                    )
+                                    .verticalScroll(rememberScrollState())
                                     .padding(vertical = QuickSettingsShade.Dimensions.VerticalPadding)
                                     .navigationBarsPadding()
                                     .sysuiResTag("quick_settings_panel"),
@@ -511,6 +532,15 @@ private fun ContentScope.QuickSettingsContainer(
             }
         }
     }
+}
+
+/** In a panel over the whole width, gives content that is not in panes the width of one. */
+@Composable
+private fun Modifier.portraitWidth(): Modifier {
+    if (LocalQsPanes.current == null) return this
+    return fillMaxWidth()
+        .wrapContentWidth(Alignment.CenterHorizontally)
+        .width(QsPortraitPanelWidth)
 }
 
 /** Column containing Brightness and QS tiles. */
@@ -549,17 +579,21 @@ private fun ContentScope.QuickSettingsLayout(
         val toolbarViewModel =
             rememberViewModel("QuickSettingsLayout") { toolbarViewModelFactory.create() }
 
-        Toolbar(
-            modifier =
-                Modifier.sysuiResTag("quick_settings_toolbar")
-                    .element(QuickSettingsShade.Elements.Toolbar)
-                    .fillMaxWidth()
-                    .requiredHeight(QuickSettingsShade.Dimensions.ToolbarHeight),
-            viewModel = toolbarViewModel,
-            isFullyVisible = { layoutState.isIdle(contentKey) },
-        )
+        // Two panes have it at their side.
+        val isInPanes = LocalQsPanes.current != null
+        if (!isInPanes) {
+            Toolbar(
+                modifier =
+                    Modifier.sysuiResTag("quick_settings_toolbar")
+                        .element(QuickSettingsShade.Elements.Toolbar)
+                        .fillMaxWidth()
+                        .requiredHeight(QuickSettingsShade.Dimensions.ToolbarHeight),
+                viewModel = toolbarViewModel,
+                isFullyVisible = { layoutState.isIdle(contentKey) },
+            )
 
-        VerticalSeparator(QuickSettingsShade.Dimensions.ToolbarBottomPadding)
+            VerticalSeparator(QuickSettingsShade.Dimensions.ToolbarBottomPadding)
+        }
 
         // Create the QsShadeComponentsViewModel only if layout mode is enabled
         val shadeComponentsViewModel =
@@ -580,12 +614,16 @@ private fun ContentScope.QuickSettingsLayout(
                 isAtBottom = qsContainerViewModel.isBrightnessSliderAtBottom,
             )
         val showBrightness = slider.isVisible
+        // Without brightness above it, the volume can be at the top of a pane, which has no gap.
+        val isBrightnessAboveVolume =
+            showBrightness && (shadeComponentsViewModel != null || !slider.isAtBottom)
 
         QuickSettingsLayoutContent(
             buildNumberViewModelFactory = buildNumberViewModelFactory,
             showMedia = qsContainerViewModel.showMedia && remix?.mediaInGrid != true,
             isBrightnessAtBottom = showBrightness && slider.isAtBottom,
             shadeComponentsViewModel = shadeComponentsViewModel,
+            paneToolbarViewModel = toolbarViewModel.takeIf { isInPanes },
             media = {
                 Media(
                     viewModelFactory = qsContainerViewModel.mediaViewModelFactory,
@@ -637,7 +675,9 @@ private fun ContentScope.QuickSettingsLayout(
                     val volumeSliderState by
                         volumeSliderViewModel.slider.collectAsStateWithLifecycle()
 
-                    VerticalSeparator(QuickSettingsShade.Dimensions.VolumeSliderExtraPadding)
+                    if (!isInPanes || isBrightnessAboveVolume) {
+                        VerticalSeparator(QuickSettingsShade.Dimensions.VolumeSliderExtraPadding)
+                    }
                     Box(
                         Modifier.systemGestureExclusionInShade(
                             enabled = { layoutState.transitionState is TransitionState.Idle }
@@ -724,6 +764,7 @@ private fun ContentScope.QuickSettingsLayoutContent(
     showMedia: Boolean,
     isBrightnessAtBottom: Boolean,
     shadeComponentsViewModel: QsShadeComponentsViewModel?,
+    paneToolbarViewModel: ToolbarViewModel?,
     media: @Composable ColumnScope.() -> Unit,
     brightness: @Composable ColumnScope.() -> Unit,
     sliders: @Composable ColumnScope.() -> Unit,
@@ -735,7 +776,20 @@ private fun ContentScope.QuickSettingsLayoutContent(
             buildNumberViewModelFactory.create()
         }
 
-    if (shadeComponentsViewModel != null) {
+    if (paneToolbarViewModel != null) {
+        TwoPaneQuickSettingsLayoutContent(
+            buildNumberViewModel = buildNumberViewModel,
+            ordering = shadeComponentsViewModel?.qsShadeComponents,
+            showMedia = showMedia,
+            isBrightnessAtBottom = isBrightnessAtBottom,
+            toolbarViewModel = paneToolbarViewModel,
+            media = media,
+            brightness = brightness,
+            sliders = sliders,
+            tiles = tiles,
+            modifier = modifier,
+        )
+    } else if (shadeComponentsViewModel != null) {
         QuickSettingsLayoutWithAdaptiveScrolling(
             buildNumberViewModel = buildNumberViewModel,
             ordering = shadeComponentsViewModel.qsShadeComponents,
@@ -761,6 +815,107 @@ private fun ContentScope.QuickSettingsLayoutContent(
         )
     }
 }
+
+/**
+ * The content of the panel in portrait cut in two panes, for a panel over the whole width of a
+ * phone in landscape, with the toolbar at their side. All of it scrolls together.
+ *
+ * @param ordering the order that the user gave the components, null without the layout mode
+ */
+@Composable
+private fun ContentScope.TwoPaneQuickSettingsLayoutContent(
+    buildNumberViewModel: BuildNumberViewModel,
+    ordering: QsShadeComponentOrdering?,
+    showMedia: Boolean,
+    isBrightnessAtBottom: Boolean,
+    toolbarViewModel: ToolbarViewModel,
+    media: @Composable ColumnScope.() -> Unit,
+    brightness: @Composable ColumnScope.() -> Unit,
+    sliders: @Composable ColumnScope.() -> Unit,
+    tiles: @Composable ColumnScope.() -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scrollState = rememberScrollState()
+
+    LaunchedEffectWithLifecycle(Unit) { scrollState.scrollTo(0) }
+
+    val verticalPadding = QuickSettingsShade.Dimensions.VerticalPadding
+    val horizontalPadding = QuickSettingsShade.Dimensions.HorizontalPadding
+    // The place of the brightness slider in Settings is for the default order only.
+    val isBrightnessLast = ordering == null && isBrightnessAtBottom
+    val components =
+        (ordering?.elements ?: DefaultComponentOrder).filter {
+            it != QsShadeComponent.MEDIA || showMedia
+        }
+
+    Box(modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement =
+                Arrangement.spacedBy(QsPaneSpacing, Alignment.CenterHorizontally),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .qsPanesViewport(padding = verticalPadding)
+                    .verticalScroll(scrollState)
+                    .padding(bottom = verticalPadding),
+        ) {
+            SideToolbar(
+                viewModel = toolbarViewModel,
+                isFullyVisible = { layoutState.isIdle(contentKey) },
+                modifier =
+                    Modifier.sysuiResTag("quick_settings_toolbar")
+                        .element(QuickSettingsShade.Elements.Toolbar),
+            )
+            // The scope that the content expects.
+            Column {
+                QsTwoPanes(paneWidth = QsPortraitPanelWidth - horizontalPadding * 2) {
+                    components.forEachIndexed { index, component ->
+                        val gap = if (index == 0) 0.dp else verticalPadding
+                        key(component) {
+                            when (component) {
+                                QsShadeComponent.MEDIA -> QsPaneRow(gap) { media() }
+                                QsShadeComponent.BRIGHTNESS ->
+                                    QsPaneRow(gap) {
+                                        if (!isBrightnessLast) brightness()
+                                        sliders()
+                                    }
+                                // Each row of tiles is a row of the panes.
+                                QsShadeComponent.TILES_GRID ->
+                                    CompositionLocalProvider(LocalQsPaneRowGap provides gap) {
+                                        tiles()
+                                    }
+                            }
+                        }
+                    }
+
+                    if (isBrightnessLast) QsPaneRow(verticalPadding) { brightness() }
+
+                    val showDataUsage = ordering == null && rememberShowDataUsage()
+                    if (showDataUsage || buildNumberViewModel.buildNumber != null) {
+                        QsPaneRow(QuickSettingsShade.Dimensions.ShortPadding) {
+                            BuildNumber(
+                                viewModel = buildNumberViewModel,
+                                modifier =
+                                    Modifier.align(Alignment.Start)
+                                        .padding(start = horizontalPadding),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // The toolbar has no room for it at the side. It is gone after a moment.
+        ToolbarTextFeedback(
+            viewModelFactory = toolbarViewModel.textFeedbackContentViewModelFactory,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = verticalPadding),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        )
+    }
+}
+
+/** The order of the components without the layout mode. */
+private val DefaultComponentOrder =
+    listOf(QsShadeComponent.MEDIA, QsShadeComponent.BRIGHTNESS, QsShadeComponent.TILES_GRID)
 
 @Composable
 private fun ContentScope.QuickSettingsLayoutWithAdaptiveScrolling(

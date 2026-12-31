@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
@@ -89,8 +90,11 @@ fun ContentScope.OverlayPanel(
     onBackgroundPlaced: (bounds: Rect, topRadius: Float, bottomRadius: Float) -> Unit = { _, _, _ ->
     },
     glassAlpha: () -> Float = { 1f },
+    /** Whether the panel takes the whole width between its margins. */
+    fillWidth: Boolean = false,
     /** Whether the panel stays in its half of a wide screen. A phone has no room to pass it. */
-    limitedToHalf: Boolean = LocalConfiguration.current.smallestScreenWidthDp < 600,
+    limitedToHalf: Boolean =
+        !fillWidth && LocalConfiguration.current.smallestScreenWidthDp < 600,
     fillHeight: Boolean = false,
     /** Drawn on the background of the panel, below the header and the content. */
     backdrop: @Composable () -> Unit = {},
@@ -134,6 +138,7 @@ fun ContentScope.OverlayPanel(
                     panelWidth = dimensions?.width ?: dimensionResource(R.dimen.overlay_panel_width),
                     enableTransparency = enableTransparency,
                     addShadow = addShadow,
+                    fillWidth = fillWidth,
                     // Next to other content the panel stays as high as what is in it.
                     fillHeight = fillHeight && isFullWidth,
                     onBackgroundPlaced = { bounds, topRadius, bottomRadius ->
@@ -168,6 +173,7 @@ fun ContentScope.VerticalExpandContainer(
     addShadow: Boolean,
     onBackgroundPlaced: (bounds: Rect, topRadius: Float, bottomRadius: Float) -> Unit = { _, _, _ ->
     },
+    fillWidth: Boolean = false,
     fillHeight: Boolean = false,
     backdrop: @Composable () -> Unit = {},
     header: @Composable (() -> Unit)? = null,
@@ -201,7 +207,7 @@ fun ContentScope.VerticalExpandContainer(
                             )
                     } else Modifier
                 )
-                .width(panelWidth)
+                .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(panelWidth))
                 .thenIf(fillHeight) { Modifier.fillMaxHeight() }
                 // TODO(440566878): Investigate if this can be optimized by replacing with
                 // onLayoutRectChanged.

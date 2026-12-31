@@ -41,9 +41,16 @@
 
     <!--
     Whether to show Quick Settings and notifications side by side (Split Shade) instead of Dual
-    Shade, even if the user chose Dual Shade. Only used where Split Shade is available.
+    Shade, even if the user chose Dual Shade. Only used where Split Shade is available and
+    `config_shadeUsesBothHalves` is `false`.
     -->
     <bool name="config_replaceDualShadeWithSplitShade">false</bool>
+
+    <!--
+    Whether Quick Settings of Dual Shade use both halves of the screen, for landscape phones which
+    are wide enough for them. If the user turns it off, they use one half, and Dual Shade stays.
+    -->
+    <bool name="config_shadeUsesBothHalves">false</bool>
 
     <!--
     Whether Dual Shade should be enabled in the absence of an explicit preference set by the user.

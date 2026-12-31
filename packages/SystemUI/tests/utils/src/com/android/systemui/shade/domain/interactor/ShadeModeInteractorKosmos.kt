@@ -79,6 +79,8 @@ class FakeShadeModeInteractorImpl : ShadeModeInteractor {
     )
     override val isFullWidthShadeFlow: Flow<Boolean> = snapshotFlow { isFullWidthShade }
 
+    override var isQuickSettingsOverBothHalves: Boolean by mutableStateOf(false)
+
     override var notificationStackHorizontalAlignment: Alignment.Horizontal by
         mutableStateOf(Alignment.CenterHorizontally)
 }
@@ -168,6 +170,7 @@ private fun Kosmos.overrideShadeResources(
     isLargeScreen: Boolean,
 ) {
     overrideResource(R.bool.config_isFullWidthShade, !isWideLayout)
+    overrideResource(R.bool.config_shadeUsesBothHalves, false)
     overrideResource(R.bool.config_use_split_notification_shade, isSplitShade)
     overrideResource(R.bool.config_use_large_screen_shade_header, isLargeScreen)
     fakeConfigurationRepository.onConfigurationChange()

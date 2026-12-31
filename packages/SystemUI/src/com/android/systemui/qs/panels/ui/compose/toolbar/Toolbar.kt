@@ -32,11 +32,13 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,6 +60,7 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -115,27 +118,86 @@ fun Toolbar(
             }
         }
 
-        val showPowerMenu by rememberSystemSettingEnabled(Settings.System.QS_FOOTER_SHOW_POWER_MENU)
+        PowerButton(viewModel)
+    }
+}
 
-        if (showPowerMenu && viewModel.useInlinePowerMenu) {
-            Box {
-                PowerMenuToggleButton(
-                    viewModel = viewModel.powerMenuToggleButtonUiState,
-                    modifier = Modifier.sysuiResTag("pm_lite"),
-                )
-                if (viewModel.isInlinePowerMenuVisible) {
-                    PowerMenu(
-                        viewModelFactory = viewModel.powerMenuViewModelFactory,
-                        onDismiss = viewModel::onPowerMenuDismissed,
-                    )
-                }
-            }
-        } else if (showPowerMenu) {
-            IconButton(
-                model = viewModel.powerButtonViewModel,
+/**
+ * The buttons of [Toolbar] below each other, at the side of the panel in landscape. The security
+ * info is always collapsed, and [ToolbarTextFeedback] has to be shown somewhere else.
+ */
+@Composable
+fun SideToolbar(
+    viewModel: ToolbarViewModel,
+    isFullyVisible: () -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                // The buttons are square and would take all of the width.
+                .widthIn(max = IconButtonDimensions.MinimumSize)
+                .semantics { isTraversalGroup = true },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        StartButtons(viewModel, isFullyVisible)
+        SecurityInfo(viewModel = viewModel.securityInfoViewModel, showCollapsed = true)
+        PowerButton(viewModel)
+    }
+}
+
+@Composable
+private fun PowerButton(viewModel: ToolbarViewModel) {
+    val showPowerMenu by rememberSystemSettingEnabled(Settings.System.QS_FOOTER_SHOW_POWER_MENU)
+
+    if (showPowerMenu && viewModel.useInlinePowerMenu) {
+        Box {
+            PowerMenuToggleButton(
+                viewModel = viewModel.powerMenuToggleButtonUiState,
                 modifier = Modifier.sysuiResTag("pm_lite"),
             )
+            if (viewModel.isInlinePowerMenuVisible) {
+                PowerMenu(
+                    viewModelFactory = viewModel.powerMenuViewModelFactory,
+                    onDismiss = viewModel::onPowerMenuDismissed,
+                )
+            }
         }
+    } else if (showPowerMenu) {
+        IconButton(
+            model = viewModel.powerButtonViewModel,
+            modifier = Modifier.sysuiResTag("pm_lite"),
+        )
+    }
+}
+
+/** The user switcher, the editor and the settings, for a row or a column. */
+@Composable
+private fun StartButtons(viewModel: ToolbarViewModel, isFullyVisible: () -> Boolean) {
+    val showEdit by rememberSystemSettingEnabled(Settings.System.QS_FOOTER_SHOW_EDIT)
+    val showSettings by rememberSystemSettingEnabled(Settings.System.QS_FOOTER_SHOW_SETTINGS)
+
+    // User switcher button
+    IconButton(
+        model = viewModel.userSwitcherViewModel,
+        Modifier.sysuiResTag("multi_user_switch"),
+        iconColor = Color.Unspecified,
+        useIconColorProtection = true,
+    )
+
+    // Edit mode button
+    val editModeButtonViewModel =
+        rememberViewModel("Toolbar") { viewModel.editModeButtonViewModelFactory.create() }
+    if (showEdit) {
+        EditModeButton(editModeButtonViewModel, isVisible = isFullyVisible())
+    }
+
+    // Settings button
+    if (showSettings) {
+        IconButton(
+            model = viewModel.settingsButtonViewModel,
+            modifier = Modifier.sysuiResTag("settings_button_container"),
+        )
     }
 }
 
@@ -146,32 +208,8 @@ private fun SharedTransitionScope.StandardToolbarLayout(
     isFullyVisible: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val showEdit by rememberSystemSettingEnabled(Settings.System.QS_FOOTER_SHOW_EDIT)
-    val showSettings by rememberSystemSettingEnabled(Settings.System.QS_FOOTER_SHOW_SETTINGS)
-
     Row(modifier) {
-        // User switcher button
-        IconButton(
-            model = viewModel.userSwitcherViewModel,
-            Modifier.sysuiResTag("multi_user_switch"),
-            iconColor = Color.Unspecified,
-            useIconColorProtection = true,
-        )
-
-        // Edit mode button
-        val editModeButtonViewModel =
-            rememberViewModel("Toolbar") { viewModel.editModeButtonViewModelFactory.create() }
-        if (showEdit) {
-            EditModeButton(editModeButtonViewModel, isVisible = isFullyVisible())
-        }
-
-        // Settings button
-        if (showSettings) {
-            IconButton(
-                model = viewModel.settingsButtonViewModel,
-                modifier = Modifier.sysuiResTag("settings_button_container"),
-            )
-        }
+        StartButtons(viewModel, isFullyVisible)
 
         // Security info button
         SecurityInfo(
@@ -338,10 +376,12 @@ private fun ToolbarIcon(icon: Icon, modifier: Modifier = Modifier, tint: Color) 
     }
 }
 
+/** @param containerColor drawn below the chip, for one that is over something else */
 @Composable
-private fun ToolbarTextFeedback(
+fun ToolbarTextFeedback(
     viewModelFactory: TextFeedbackContentViewModel.Factory,
     modifier: Modifier = Modifier,
+    containerColor: Color = Color.Transparent,
 ) {
     Box(modifier = modifier) {
         val context = LocalContext.current
@@ -358,7 +398,10 @@ private fun ToolbarTextFeedback(
             enter = fadeIn(tween(durationMillis = 200)),
             exit = fadeOut(tween(durationMillis = 200)),
         ) {
-            TextFeedback(viewModel = viewModel.textFeedback)
+            TextFeedback(
+                viewModel = viewModel.textFeedback,
+                modifier = Modifier.background(containerColor, CircleShape),
+            )
         }
     }
 }
