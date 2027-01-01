@@ -51,6 +51,7 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.deviceentry.domain.interactor.DeviceUnlockedInteractor
+import com.android.systemui.media.MediaSessionManager
 import com.android.systemui.media.controls.data.model.MediaSortKeyModel
 import com.android.systemui.media.controls.shared.model.MediaData
 import com.android.systemui.media.controls.util.MediaControllerFactory
@@ -361,8 +362,16 @@ constructor(
                 }
 
                 sortedMedia = sortedMap
+                publishActiveMediaArtLocked()
             }
         }
+    }
+
+    @GuardedBy("mediaMutex")
+    private fun publishActiveMediaArtLocked() {
+        val topModel = sortedMedia.values.firstOrNull()
+        val albumArt = (topModel?.background as? Icon.Loaded)?.drawable
+        MediaSessionManager.get().onAlbumArtChanged(albumArt)
     }
 
     @GuardedBy("mediaMutex")
@@ -373,6 +382,7 @@ constructor(
                 putAll(sortedMedia.filter { (_, model) -> model.instanceId != data.instanceId })
             }
         clearControllerStateLocked(data.instanceId)
+        publishActiveMediaArtLocked()
     }
 
     private suspend fun MediaData.toDataModel(

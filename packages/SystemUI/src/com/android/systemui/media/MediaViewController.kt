@@ -436,7 +436,7 @@ class MediaViewController @Inject constructor(
         val resizedBitmap = getResizedBitmap(bitmap)
 
         val processedBitmap = if (effectiveMediaFilter == 7) {
-            applyPixelation(resizedBitmap)
+            applyPixelation(resizedBitmap, recycleSource = resizedBitmap !== bitmap)
         } else {
             resizedBitmap
         }
@@ -466,7 +466,7 @@ class MediaViewController @Inject constructor(
         }
     }
 
-    private fun applyPixelation(source: Bitmap): Bitmap {
+    private fun applyPixelation(source: Bitmap, recycleSource: Boolean): Bitmap {
         val width = source.width
         val height = source.height
         val config = source.config ?: Bitmap.Config.ARGB_8888
@@ -504,7 +504,7 @@ class MediaViewController @Inject constructor(
             y += pixelSize
         }
 
-        if (source != pixelated && !source.isRecycled) {
+        if (recycleSource && source != pixelated && !source.isRecycled) {
             source.recycle()
         }
 
@@ -621,9 +621,8 @@ class MediaViewController @Inject constructor(
     }
 
     override fun onPlaybackStateChanged(state: Int) {
-        isMediaPlaying = state == PlaybackState.STATE_PLAYING
         coroutineScope.launch {
-            if (!isMediaPlaying) artworkDrawable = null
+            isMediaPlaying = state == PlaybackState.STATE_PLAYING
             updateMediaState()
         }
     }
