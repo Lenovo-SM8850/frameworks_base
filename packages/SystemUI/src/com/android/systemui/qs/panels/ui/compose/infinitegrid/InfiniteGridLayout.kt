@@ -354,6 +354,7 @@ constructor(
                             if (unpaged) preview?.pager = it.boundsInRoot()
                         }
                 },
+            bottomSpace = originLabelOverhang(tileHeight, rowSpacing),
         ) { index ->
             if (index >= shownTiles.size) {
                 if (preview != null) {

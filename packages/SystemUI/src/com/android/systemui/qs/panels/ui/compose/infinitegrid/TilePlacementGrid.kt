@@ -6,6 +6,7 @@
 package com.android.systemui.qs.panels.ui.compose.infinitegrid
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import kotlin.math.roundToInt
  * @param raised whether a tile is drawn over the others, like the one that is dragged in the editor
  * @param animate whether the tiles glide to a new place
  * @param emptyRowHeight the height of a row without tiles
+ * @param bottomSpace the space below the last row
  */
 @Composable
 internal fun TilePlacementGrid(
@@ -47,6 +49,7 @@ internal fun TilePlacementGrid(
     raised: (index: Int) -> Boolean = { false },
     animate: Boolean = false,
     emptyRowHeight: Dp = 0.dp,
+    bottomSpace: Dp = 0.dp,
     content: @Composable (index: Int) -> Unit,
 ) {
     val paneGap = LocalQsPaneRowGap.current
@@ -72,6 +75,7 @@ internal fun TilePlacementGrid(
                         raised = { raised(tiles[it]) },
                         animate = animate,
                         emptyRowHeight = emptyRowHeight,
+                        bottomSpace = if (group == groups.lastIndex) bottomSpace else 0.dp,
                     ) {
                         content(tiles[it])
                     }
@@ -94,7 +98,10 @@ internal fun TilePlacementGrid(
                 }
             }
         },
-        modifier = modifier.semantics { collectionInfo = CollectionInfo(placements.size, 1) },
+        modifier =
+            modifier.padding(bottom = bottomSpace).semantics {
+                collectionInfo = CollectionInfo(placements.size, 1)
+            },
     ) { measurables, constraints ->
         val width = constraints.maxWidth
         val gapX = columnSpacing.roundToPx()
