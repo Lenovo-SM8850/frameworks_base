@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -155,6 +156,7 @@ import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
 import com.android.systemui.qs.shared.style.GlassFade
 import com.android.systemui.qs.shared.style.LiquidGlassVolume
 import com.android.systemui.qs.shared.style.shadeButtonColor
+import com.android.systemui.qs.shared.style.shadeButtonGlass
 import com.android.systemui.qs.shared.style.shadeButtonIconColor
 import com.android.systemui.qs.shared.style.shadeSliderColors
 import com.android.systemui.qs.tiles.dialog.AudioDetailsViewModel
@@ -809,9 +811,10 @@ private fun ContentScope.QuickSettingsLayout(
                             IconButton(
                                 modifier =
                                     Modifier.size(
-                                        QuickSettingsShade.Dimensions.VolumeSliderDimensions
-                                            .trackHeight
-                                    ),
+                                            QuickSettingsShade.Dimensions.VolumeSliderDimensions
+                                                .trackHeight
+                                        )
+                                        .shadeButtonGlass(CircleShape, active = false),
                                 colors =
                                     IconButtonDefaults.iconButtonColors(
                                         containerColor = shadeButtonColor(active = false),
@@ -1191,7 +1194,9 @@ private fun NightLightButton(
         checked = isNightLightActivated,
         onCheckedChange = { viewModel.toggleNightLight() },
         modifier =
-            modifier.size(QuickSettingsShade.Dimensions.brightnessSliderDimensions.trackHeight),
+            modifier
+                .size(QuickSettingsShade.Dimensions.brightnessSliderDimensions.trackHeight)
+                .shadeButtonGlass(CircleShape, isNightLightActivated),
         colors =
             IconButtonDefaults.iconToggleButtonColors(
                 containerColor = shadeButtonColor(active = false),

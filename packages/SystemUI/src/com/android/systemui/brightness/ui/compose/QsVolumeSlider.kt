@@ -73,6 +73,7 @@ import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.shared.style.LiquidGlassVolume
 import com.android.systemui.qs.shared.style.shadeButtonColor
+import com.android.systemui.qs.shared.style.shadeButtonGlass
 import com.android.systemui.qs.shared.style.shadeButtonIconColor
 import com.android.systemui.qs.shared.style.shadeSliderColors
 import com.android.systemui.qs.tiles.ringer.QuietSoundEffect
@@ -320,8 +321,8 @@ private fun RingerButton(buttonSize: Dp, gradient: GradientColors?) {
     }
 
     val isOn = ringerMode != AudioManager.RINGER_MODE_SILENT
-    val backgroundColor by animateColorAsState(shadeButtonColor(isOn))
-    val iconTint by animateColorAsState(shadeButtonIconColor(isOn))
+    val backgroundColor by animateColorAsState(shadeButtonColor(isOn, gradient != null))
+    val iconTint by animateColorAsState(shadeButtonIconColor(isOn, gradient != null))
     val animatedCornerRadius by animateDpAsState(if (isOn) 12.dp else buttonSize / 2)
     val shape =
         when (rememberSliderShapeMode()) {
@@ -356,6 +357,7 @@ private fun RingerButton(buttonSize: Dp, gradient: GradientColors?) {
             },
             modifier =
                 Modifier.size(buttonSize)
+                    .shadeButtonGlass(shape, isOn, gradient != null)
                     .clip(shape)
                     .background(backgroundColor)
                     .buttonGradient(gradient.takeIf { isOn }),

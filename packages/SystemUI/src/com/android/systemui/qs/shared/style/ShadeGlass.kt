@@ -16,7 +16,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
@@ -28,6 +30,8 @@ import com.android.systemui.gradient.GradientColors
 import com.android.systemui.qs.panels.shared.model.LocalQsGlass
 import com.android.systemui.qs.panels.shared.model.LocalQsGlassTune
 import com.android.systemui.qs.panels.ui.compose.glassy
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.glassButtonColors
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.glassButtonFill
 import com.android.systemui.qs.panels.ui.compose.qsSliderStyle
 import com.android.systemui.qs.panels.ui.compose.qsStyleSliderColors
 import com.android.systemui.res.R
@@ -180,22 +184,54 @@ fun shadeSliderColors(accent: Color, gradient: GradientColors? = null): SliderCo
     }
 }
 
-/** The background of a button next to a shade slider. */
+/**
+ * The blur, the lit rim and the gradient or outline of a button next to a shade slider with
+ * [shape], as the tiles have them on the glass. It goes below the [shadeButtonColor].
+ */
 @Composable
-fun shadeButtonColor(active: Boolean): Color =
+fun Modifier.shadeButtonGlass(
+    shape: Shape,
+    active: Boolean,
+    hasGradient: Boolean = false,
+): Modifier =
     when {
+        !shadeGlassOn -> this
+        active && hasGradient -> glassRim(shape)
+        else -> glassRim(shape).glassButtonFill(active, shape)
+    }
+
+/**
+ * The background of a button next to a shade slider.
+ *
+ * @param hasGradient whether the button has a gradient over its background while it is [active]
+ */
+@Composable
+fun shadeButtonColor(active: Boolean, hasGradient: Boolean = false): Color {
+    if (!active || !hasGradient) {
+        glassButtonColors(active)?.let {
+            return it.first
+        }
+    }
+    return when {
         !active && shadeGlassOn -> if (isLightGlass) shadeGlassSurface else LiquidGlassControl
         !active -> LocalAndroidColorScheme.current.surfaceEffect1
         // White would not stand out from the buttons that are off on light glass.
         shadeGlassOn && liquidGlassIosSliders && !isLightGlass -> Color.White
         else -> MaterialTheme.colorScheme.primary
     }
+}
 
-/** The icon of a button next to a shade slider. */
+/** The icon of a button next to a shade slider, see [shadeButtonColor]. */
 @Composable
-fun shadeButtonIconColor(active: Boolean): Color =
-    when {
+fun shadeButtonIconColor(active: Boolean, hasGradient: Boolean = false): Color {
+    if (!active || !hasGradient) {
+        glassButtonColors(active)?.let {
+            return it.second
+        }
+    }
+    return when {
         !active -> MaterialTheme.colorScheme.onSurface
         shadeGlassOn && liquidGlassIosSliders && !isLightGlass -> Color.Black
         else -> MaterialTheme.colorScheme.onPrimary
     }
+}
