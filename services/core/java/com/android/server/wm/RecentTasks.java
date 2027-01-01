@@ -468,6 +468,18 @@ class RecentTasks {
                     return false;
                 }
             }
+            if (!verifyQuickstep && !appInfo.enabled) {
+                try {
+                    AppGlobals.getPackageManager().setApplicationEnabledSetting(
+                            cn.getPackageName(),
+                            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+                            0 /* flags */,
+                            userId,
+                            "android");
+                } catch (RemoteException e) {
+                    Slog.w(TAG, "Could not re-enable stock recents package: " + cn.getPackageName());
+                }
+            }
             mRecentsUid = appInfo.uid;
             mRecentsComponent = cn;
             return true;

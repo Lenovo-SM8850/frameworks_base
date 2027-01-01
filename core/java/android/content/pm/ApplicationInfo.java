@@ -56,6 +56,7 @@ import com.android.internal.content.LibraryAlignmentInfo;
 import com.android.internal.util.ArrayUtils;
 import com.android.internal.util.Parcelling;
 import com.android.internal.util.Parcelling.BuiltIn.ForBoolean;
+import com.android.internal.util.synkaeon.RecentsProviderUtils;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -2632,7 +2633,7 @@ public class ApplicationInfo extends PackageItemInfo implements Parcelable {
         } else if (isSystemApp() || isUpdatedSystemApp()) {
             return usesNonSdkApi() || isPackageWhitelistedForHiddenApis();
         } else {
-            return false;
+            return RecentsProviderUtils.isOverridePackage(packageName);
         }
     }
 
