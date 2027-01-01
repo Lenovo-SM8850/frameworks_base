@@ -940,6 +940,9 @@ class ClockStyle @JvmOverloads constructor(
                 // centered as constraints settle, without resetting AOD animations.
                 if (v !== currentClockView) return
                 updateClockPivot(v)
+                // A centered text scrolls to its middle in the next frame, which would not come
+                // by itself when Compose lays the clock out while it draws.
+                v.postInvalidateOnAnimation()
                 if (naturalClockHeight == 0 && v.height > 0) {
                     applyClockScale()
                     if (gradientEnabled) applyClockColors()
