@@ -358,9 +358,9 @@ fun ContentScope.RemixTile(
                             interactionSource = interactionSource,
                         ),
             ) { expandable ->
-                // Use main click on long press for small, available dual target tiles.
-                // Open settings otherwise.
-                val useLongClickToSettings = !(tapToggles && isDualTarget && isClickable)
+                // Use main click on long press for available dual target tiles, which shows their
+                // details. Open settings otherwise.
+                val useLongClickToSettings = !(isDualTarget && isClickable)
                 val longClick: (() -> Unit)? =
                     {
                             hapticsViewModel?.setTileInteractionState(

@@ -57,6 +57,7 @@ import com.android.systemui.Flags
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.longPressLabelMoreDetails
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.longPressLabelSettings
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileColors
 import com.android.systemui.qs.panels.ui.viewmodel.AccessibilityUiState
@@ -141,13 +142,16 @@ fun AxLargeTileContent(
     textScale: () -> Float = { 1f },
     toggleClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    longPressShowsDetails: Boolean = true,
     /** The tile, for the icon that its style may have. */
     spec: String? = null,
     isIconActive: Boolean = tileState == STATE_ACTIVE,
 ) {
     val scale = LocalTileScale.current
     val focusBorderColor = MaterialTheme.colorScheme.secondary
-    val longPressLabel = longPressLabelSettings().takeIf { onLongClick != null }
+    val longPressLabel =
+        (if (longPressShowsDetails) longPressLabelMoreDetails() else longPressLabelSettings())
+            .takeIf { onLongClick != null }
     val chipColor by
         animateColorAsState(
             targetValue = colors.iconBackground,
@@ -242,6 +246,7 @@ fun AxLargeTileContent(
                 scale = scale,
                 toggleClick = toggleClick,
                 onLongClick = onLongClick,
+                longPressShowsDetails = longPressShowsDetails,
                 isIconActive = isIconActive,
                 modifier = Modifier.size(LocalModularQsLook.current.cardIconContainer * scale),
             )
@@ -278,10 +283,13 @@ private fun AxLargeTileIcon(
     scale: Float,
     toggleClick: (() -> Unit)?,
     onLongClick: (() -> Unit)?,
+    longPressShowsDetails: Boolean,
     isIconActive: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val longPressLabel = longPressLabelSettings().takeIf { onLongClick != null }
+    val longPressLabel =
+        (if (longPressShowsDetails) longPressLabelMoreDetails() else longPressLabelSettings())
+            .takeIf { onLongClick != null }
     val focusBorderColor = MaterialTheme.colorScheme.secondary
     val chipColor by
         animateColorAsState(
