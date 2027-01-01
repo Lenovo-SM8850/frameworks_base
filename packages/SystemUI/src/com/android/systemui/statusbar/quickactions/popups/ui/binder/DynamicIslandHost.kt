@@ -34,6 +34,7 @@ import android.widget.TextView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,7 @@ import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.HomeStatusBar
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.DynamicIslandAnchor
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.DynamicIslandEdge
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.LocalIslandOnScreen
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.StatusBarDynamicIslandContainer
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.dynamicIslandAvoidsAppHandles
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.dynamicIslandCameraCenterOffsetYPx
@@ -181,33 +183,37 @@ class DynamicIslandHost(
                         val island =
                             @Composable {
                                 val chips = popupChips()
-                                StatusBarDynamicIslandContainer(
-                                    chips =
-                                        if (statusBarShowing.value) {
-                                            chips
-                                        } else {
-                                            chips.map { it.copy(isPopupShown = false) }
+                                CompositionLocalProvider(
+                                    LocalIslandOnScreen provides statusBarShowing.value
+                                ) {
+                                    StatusBarDynamicIslandContainer(
+                                        chips =
+                                            if (statusBarShowing.value) {
+                                                chips
+                                            } else {
+                                                chips.map { it.copy(isPopupShown = false) }
+                                            },
+                                        onMediaControlPopupVisibilityChanged = {},
+                                        onIslandActiveChanged = { active ->
+                                            this@apply.visibility =
+                                                if (active) View.VISIBLE else View.GONE
                                         },
-                                    onMediaControlPopupVisibilityChanged = {},
-                                    onIslandActiveChanged = { active ->
-                                        this@apply.visibility =
-                                            if (active) View.VISIBLE else View.GONE
-                                    },
-                                    onIslandExpandedChanged = { expanded ->
-                                        islandExpanded = expanded
-                                        publishIslandBounds()
-                                        islandExpandedHandler(expanded)
-                                    },
-                                    onIslandBoundsChanged = { bounds ->
-                                        lastIslandBoundsReported = bounds
-                                        publishIslandBounds()
-                                    },
-                                    appHandleBounds = appHandlesViewModel.appHandleBounds,
-                                    hasHiddenChips =
-                                        statusBarViewModel.islandViewModel.hasHiddenChips,
-                                    onRestoreHiddenChips =
-                                        statusBarViewModel.islandViewModel::restoreHiddenChips,
-                                )
+                                        onIslandExpandedChanged = { expanded ->
+                                            islandExpanded = expanded
+                                            publishIslandBounds()
+                                            islandExpandedHandler(expanded)
+                                        },
+                                        onIslandBoundsChanged = { bounds ->
+                                            lastIslandBoundsReported = bounds
+                                            publishIslandBounds()
+                                        },
+                                        appHandleBounds = appHandlesViewModel.appHandleBounds,
+                                        hasHiddenChips =
+                                            statusBarViewModel.islandViewModel.hasHiddenChips,
+                                        onRestoreHiddenChips =
+                                            statusBarViewModel.islandViewModel::restoreHiddenChips,
+                                    )
+                                }
                             }
                         // A tablet island may step beside an app handle. Span the status
                         // bar so it stays inside this view and keeps receiving taps; empty

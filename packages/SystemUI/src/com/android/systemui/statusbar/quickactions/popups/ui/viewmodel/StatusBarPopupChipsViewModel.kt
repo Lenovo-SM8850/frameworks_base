@@ -30,9 +30,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor
 import com.android.systemui.keyguard.shared.model.KeyguardState
 import com.android.systemui.lifecycle.HydratedActivatable
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.shared.system.ActivityManagerWrapper
 import com.android.systemui.shared.system.TaskStackChangeListener
@@ -75,6 +77,7 @@ constructor(
     @Assisted private val displayId: Int,
     @Application private val context: Context,
     private val keyguardTransitionInteractor: KeyguardTransitionInteractor,
+    private val keyguardInteractor: KeyguardInteractor,
     private val shadeInteractor: ShadeInteractor,
     private val homeStatusBarVisibilityInteractor: HomeStatusBarVisibilityInteractor,
     private val callState: IslandCallState,
@@ -121,6 +124,9 @@ constructor(
         }
 
     private var isOnLockscreen by mutableStateOf(false)
+
+    /** Always-on display or screen off, where nothing may animate or listen to the music. */
+    private var isDozing by mutableStateOf(false)
 
     /** Package of the top activity, so a chip is not shown over the app it stands for. */
     private var foregroundPackage by mutableStateOf<String?>(null)
@@ -210,6 +216,7 @@ constructor(
     private val isIslandVisible: Boolean
         get() =
             isDynamicIslandEnabled &&
+                !isDozing &&
                 !isShadeCoveringIsland &&
                 (if (isForLockscreen) isOnLockscreen && isLockscreenEnabled else !isOnLockscreen)
 
@@ -517,15 +524,33 @@ constructor(
                     }
             }
 
-            launch { mediaControlChip.activate() }
-            launch { screenRecordChip.activate() }
-            launch { liveScoreChip.activate() }
-            launch { flashlightChip.activate() }
-            launch { stopwatchChip.activate() }
-            launch { alarmChip.activate() }
-            launch { chargingChip.activate() }
-            launch { systemEventChips.activate() }
-            launch { liveActivityChips.activate() }
+            launch { keyguardInteractor.isDozing.collect { isDozing = it } }
+            launch { LiquidGlassUser.switches.collect { dynamicIslandObserver.onChange(false) } }
+
+            launch {
+                // The chips follow the battery, media and notifications, so only while in use.
+                snapshotFlow {
+                        isDynamicIslandEnabled && (!isForLockscreen || isLockscreenEnabled)
+                    }
+                    .collectLatest { inUse ->
+                        if (!inUse) return@collectLatest
+                        coroutineScope {
+                            launch { mediaControlChip.activate() }
+                            launch { screenRecordChip.activate() }
+                            launch { liveScoreChip.activate() }
+                            launch { flashlightChip.activate() }
+                            launch { stopwatchChip.activate() }
+                            launch { alarmChip.activate() }
+                            launch { systemEventChips.activate() }
+                            launch { liveActivityChips.activate() }
+                            launch {
+                                // Polls the charging current
+                                snapshotFlow { isDozing }
+                                    .collectLatest { if (!it) chargingChip.activate() }
+                            }
+                        }
+                    }
+            }
             launch { peekChargingOnPlugIn() }
             launch { showRingingCall() }
             launch { peekCallOnFirstShow() }

@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -129,7 +130,8 @@ fun AudioReactiveBars(
     var lastCaptureUptimeMs by remember { mutableStateOf(0L) }
     var reactiveActive by remember { mutableStateOf(false) }
 
-    val bands = rememberAudioBands(enabled = isPlaying, bands = BAR_COUNT)
+    val moving by rememberUpdatedState(isPlaying && LocalIslandOnScreen.current)
+    val bands = rememberAudioBands(enabled = moving, bands = BAR_COUNT)
     LaunchedEffect(Unit) {
         snapshotFlow { bands.value }
             .collect { live ->
@@ -142,7 +144,7 @@ fun AudioReactiveBars(
     }
 
     LaunchedEffect(Unit) {
-        snapshotFlow { rawLevels.toList() to isPlaying }
+        snapshotFlow { rawLevels.toList() to moving }
             .distinctUntilChanged()
             .collect { (targets, playing) ->
                 val spec = if (playing && reactiveActive) BeatSpring else SettleSpring
@@ -157,8 +159,8 @@ fun AudioReactiveBars(
 
     // Idle motion is stepped, not animated each frame, and only while playing without a capture
     // signal. A paused chip holds still, so nothing requests frames and redraws the status bar.
-    LaunchedEffect(isPlaying, reactiveActive) {
-        if (!isPlaying) {
+    LaunchedEffect(moving, reactiveActive) {
+        if (!moving) {
             PausedRestLevels.forEachIndexed { i, v -> rawLevels[i] = v }
             return@LaunchedEffect
         }
@@ -175,8 +177,8 @@ fun AudioReactiveBars(
         }
     }
 
-    LaunchedEffect(isPlaying) {
-        if (!isPlaying) {
+    LaunchedEffect(moving) {
+        if (!moving) {
             reactiveActive = false
             return@LaunchedEffect
         }

@@ -28,6 +28,7 @@ import com.android.settingslib.fuelgauge.BatteryStatus
 import com.android.systemui.common.shared.model.ContentDescription
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.res.R
@@ -46,6 +47,7 @@ import com.android.systemui.statusbar.quickactions.ui.compose.ChipColors
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.awaitClose
@@ -57,6 +59,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /**
@@ -72,6 +75,7 @@ constructor(
     private val batteryInteractor: BatteryInteractor,
     private val batteryController: BatteryController,
     private val activityStarter: ActivityStarter,
+    @Background private val backgroundDispatcher: CoroutineDispatcher,
 ) : StatusBarPopupChipViewModel, HydratedActivatable() {
 
     private val featureEnabled: Flow<Boolean> =
@@ -188,7 +192,7 @@ constructor(
             )
             delay(CURRENT_POLL_INTERVAL_MS)
         }
-    }
+    }.flowOn(backgroundDispatcher)
 
     private fun Intent.toChargingDetails(currentMicroAmps: Float?): List<ChargingDetail> {
         val status = BatteryStatus(this)

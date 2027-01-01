@@ -98,6 +98,16 @@ class PulseViewController @Inject constructor(
 
     fun getPulseView(): PulseView = view
 
+    private fun shouldShowPulse(): Boolean {
+        if (!isMediaPlaying || bouncerShowingOrKeyguardDismissing || !isCollapsed) return false
+        // Dozing does not mean that the always-on display shows anything
+        return if (isDozing || isPulsing) {
+            (isPulsing || !isScreenOff) && settingsRepository.isPulseShowOnAmbient()
+        } else {
+            keyguardShowing && !isScreenOff
+        }
+    }
+
     private fun updateState() {
         if (!pulseEnabled) {
             showDelayJob?.cancel()
@@ -106,11 +116,7 @@ class PulseViewController @Inject constructor(
             return
         }
         
-        val shouldShow = isMediaPlaying 
-                && !bouncerShowingOrKeyguardDismissing
-                && isCollapsed
-                && ((keyguardShowing && !isDozing && !isPulsing && !isScreenOff)
-                || ((isDozing || isPulsing) && settingsRepository.isPulseShowOnAmbient()))
+        val shouldShow = shouldShowPulse()
         
         showDelayJob?.cancel()
         hideDelayJob?.cancel()
@@ -118,22 +124,14 @@ class PulseViewController @Inject constructor(
         if (shouldShow && !pulseRunning) {
             showDelayJob = mainScope.launch {
                 delay(PULSE_SHOW_DELAY_MS)
-                if (isMediaPlaying 
-                    && !bouncerShowingOrKeyguardDismissing
-                    && isCollapsed
-                    && ((keyguardShowing && !isDozing && !isPulsing && !isScreenOff)
-                    || ((isDozing || isPulsing) && settingsRepository.isPulseShowOnAmbient()))) {
+                if (shouldShowPulse()) {
                     pulseRunning = true
                 }
             }
         } else if (!shouldShow && pulseRunning) {
             hideDelayJob = mainScope.launch {
                 delay(PULSE_HIDE_DELAY_MS)
-                if (!(isMediaPlaying 
-                    && !bouncerShowingOrKeyguardDismissing
-                    && isCollapsed
-                    && ((keyguardShowing && !isDozing && !isPulsing && !isScreenOff)
-                    || ((isDozing || isPulsing) && settingsRepository.isPulseShowOnAmbient())))) {
+                if (!shouldShowPulse()) {
                     pulseRunning = false
                 }
             }
@@ -277,6 +275,12 @@ class PulseViewController @Inject constructor(
         hideDelayJob?.cancel()
         pulseRunning = false
         isScreenOff = true
+        updateState()
+    }
+
+    // Also for the always-on display, which can go dark and come back
+    override fun onScreenTurnedOn() {
+        isScreenOff = false
         updateState()
     }
 

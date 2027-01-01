@@ -175,6 +175,8 @@ constructor(
         }
     }
 
+    private var isScreenOff = false
+
     private fun updateVisibility() {
         if (!currentSettings.isEnabled) {
             chargingView.hide()
@@ -200,7 +202,7 @@ constructor(
 
         val shouldShow = when {
             !isPanelCollapsed -> false
-            isDozing -> currentSettings.showOnAod
+            isDozing -> currentSettings.showOnAod && !isScreenOff
             isKeyguardShowing -> currentSettings.showOnLockscreen
             else -> false
         }
@@ -256,10 +258,17 @@ constructor(
     }
 
     override fun onStartedWakingUp() {
+        isScreenOff = false
+        updateVisibility()
+    }
+
+    override fun onScreenTurnedOn() {
+        isScreenOff = false
         updateVisibility()
     }
 
     override fun onScreenTurnedOff() {
+        isScreenOff = true
         updateVisibility()
     }
 

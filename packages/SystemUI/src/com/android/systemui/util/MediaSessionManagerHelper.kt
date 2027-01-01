@@ -26,6 +26,8 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionLegacyHelper
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.TextUtils
@@ -33,6 +35,7 @@ import android.view.KeyEvent
 import android.view.View
 
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.*
 
 class MediaSessionManagerHelper private constructor(private val context: Context) {
@@ -66,32 +69,66 @@ class MediaSessionManagerHelper private constructor(private val context: Context
         }
     }
 
-    private val tickerFlow = flow {
-        while (true) {
-            emit(Unit)
-            delay(1000)
+    // Any session can start to play, so all of them are followed while somebody listens
+    private var watchedControllers: List<MediaController> = emptyList()
+    private val refreshRequests = MutableSharedFlow<Unit>(
+        replay = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val watchCallback = object : MediaController.Callback() {
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            refreshRequests.tryEmit(Unit)
         }
-    }.flowOn(Dispatchers.Default)
+
+        override fun onAudioInfoChanged(info: MediaController.PlaybackInfo) {
+            refreshRequests.tryEmit(Unit)
+        }
+
+        override fun onSessionDestroyed() {
+            refreshRequests.tryEmit(Unit)
+        }
+    }
+
+    private val sessionsListener =
+        MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+            watchSessions(controllers.orEmpty())
+            refreshRequests.tryEmit(Unit)
+        }
+
+    private fun MediaController.isBetweenStates(): Boolean =
+        when (playbackState?.state) {
+            PlaybackState.STATE_BUFFERING,
+            PlaybackState.STATE_CONNECTING,
+            PlaybackState.STATE_FAST_FORWARDING,
+            PlaybackState.STATE_REWINDING,
+            PlaybackState.STATE_SKIPPING_TO_NEXT,
+            PlaybackState.STATE_SKIPPING_TO_PREVIOUS,
+            PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM -> true
+            else -> false
+        }
+
+    private fun watchSessions(controllers: List<MediaController>) {
+        watchedControllers.forEach { it.unregisterCallback(watchCallback) }
+        watchedControllers = controllers
+        controllers.forEach { it.registerCallback(watchCallback, handler) }
+    }
+
+    private fun setActiveController(controller: MediaController?) {
+        activeController?.unregisterCallback(mediaControllerCallback)
+        activeController = controller
+        controller?.registerCallback(mediaControllerCallback, handler)
+        _mediaMetadata.value = controller?.metadata
+        _playbackState.value = controller?.playbackState
+        saveLastNonNullPackageName()
+    }
 
     init {
         lastSavedPackageName = Settings.System.getString(
             context.contentResolver,
             "media_session_last_package_name"
         )
-
-        scope.launch {
-            tickerFlow
-                .map { fetchActiveController() }
-                .distinctUntilChanged { old, new -> sameSessions(old, new) }
-                .collect { controller ->
-                    activeController?.unregisterCallback(mediaControllerCallback)
-                    activeController = controller
-                    controller?.registerCallback(mediaControllerCallback)
-                    _mediaMetadata.value = controller?.metadata
-                    _playbackState.value = controller?.playbackState
-                    saveLastNonNullPackageName()
-                }
-        }
     }
 
     private suspend fun fetchActiveController(): MediaController? = withContext(Dispatchers.IO) {
@@ -138,7 +175,22 @@ class MediaSessionManagerHelper private constructor(private val context: Context
     }
 
     private fun startCollecting() {
+        mediaSessionManager.addOnActiveSessionsChangedListener(sessionsListener, null, handler)
+        watchSessions(mediaSessionManager.getActiveSessions(null))
+        refreshRequests.tryEmit(Unit)
         collectJob = scope.launch {
+            launch {
+                refreshRequests.collect {
+                    val controller = fetchActiveController()
+                    // Seeking or the next song is no pause
+                    if (controller == null && activeController?.isBetweenStates() == true) {
+                        return@collect
+                    }
+                    if (!sameSessions(activeController, controller)) {
+                        setActiveController(controller)
+                    }
+                }
+            }
             launch { mediaMetadata.collect { notifyListeners { onMediaMetadataChanged() } } }
             launch { playbackState.collect { notifyListeners { onPlaybackStateChanged() } } }
         }
@@ -147,10 +199,14 @@ class MediaSessionManagerHelper private constructor(private val context: Context
     private fun stopCollecting() {
         collectJob?.cancel()
         collectJob = null
+        mediaSessionManager.removeOnActiveSessionsChangedListener(sessionsListener)
+        watchSessions(emptyList())
+        setActiveController(null)
     }
 
     private fun notifyListeners(action: MediaMetadataListener.() -> Unit) {
-        listeners.forEach { it.action() }
+        // A listener may remove itself
+        listeners.toList().forEach { it.action() }
     }
 
     fun seekTo(time: Long) {

@@ -200,43 +200,50 @@ constructor(
 
     private fun setupLyricsWorker() {
         backgroundScope.launch {
-            combine(
-                    mediaControlState,
-                    livePlaybackInfo,
-                    DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled(
-                        context,
-                        DynamicIslandFeatureSettings.SHOW_LYRICS,
-                        true,
-                    ),
-                ) { state, playbackInfo, lyricsEnabled ->
-                    val model = state.model
-                    // The title, artist and length come from the one metadata snapshot of the
-                    // player, so they always belong to the same song.
-                    val song =
-                        playbackInfo?.songName?.takeIf { it.isNotBlank() }
-                            ?: model?.songName?.toString()
-                    val artist =
-                        playbackInfo?.artistName?.takeIf { it.isNotBlank() }
-                            ?: model?.artistName?.toString()
-                    val durationMs =
-                        playbackInfo?.durationMs?.takeIf { it > 0L } ?: model?.durationMs ?: 0L
-                    if (model != null && lyricsEnabled && !song.isNullOrBlank() &&
-                        !artist.isNullOrBlank()
-                    ) {
-                        LyricsTrack(model.packageName.orEmpty(), song, artist, durationMs)
-                    } else {
-                        null
-                    }
-                }
-                .distinctUntilChanged()
-                .collectLatest { track ->
-                    currentLyrics.value = null
-                    if (track == null) {
-                        return@collectLatest
-                    }
-                    currentLyrics.value = lookUpLyrics(track)
-                }
+            // Looks every song up online, so not while the island is off
+            isDynamicIslandEnabled.collectLatest { enabled ->
+                if (enabled) followLyrics() else currentLyrics.value = null
+            }
         }
+    }
+
+    private suspend fun followLyrics() {
+        combine(
+                mediaControlState,
+                livePlaybackInfo,
+                DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled(
+                    context,
+                    DynamicIslandFeatureSettings.SHOW_LYRICS,
+                    true,
+                ),
+            ) { state, playbackInfo, lyricsEnabled ->
+                val model = state.model
+                // The title, artist and length come from the one metadata snapshot of the
+                // player, so they always belong to the same song.
+                val song =
+                    playbackInfo?.songName?.takeIf { it.isNotBlank() }
+                        ?: model?.songName?.toString()
+                val artist =
+                    playbackInfo?.artistName?.takeIf { it.isNotBlank() }
+                        ?: model?.artistName?.toString()
+                val durationMs =
+                    playbackInfo?.durationMs?.takeIf { it > 0L } ?: model?.durationMs ?: 0L
+                if (model != null && lyricsEnabled && !song.isNullOrBlank() &&
+                    !artist.isNullOrBlank()
+                ) {
+                    LyricsTrack(model.packageName.orEmpty(), song, artist, durationMs)
+                } else {
+                    null
+                }
+            }
+            .distinctUntilChanged()
+            .collectLatest { track ->
+                currentLyrics.value = null
+                if (track == null) {
+                    return@collectLatest
+                }
+                currentLyrics.value = lookUpLyrics(track)
+            }
     }
 
     /** Lyrics of the playing track: timed lines, or untimed text when only that was found. */

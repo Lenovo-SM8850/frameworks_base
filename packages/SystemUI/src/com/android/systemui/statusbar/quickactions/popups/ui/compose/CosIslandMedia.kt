@@ -95,11 +95,12 @@ internal fun CosVoicePrint(
     colors: Pair<Color, Color> = Color.White to Color(0xFFD9D9D9),
     reactive: Boolean = true,
 ) {
+    val moving = playing && LocalIslandOnScreen.current
     val minimum = 2.67f / 20f
     var heights by remember { mutableStateOf(FloatArray(6) { minimum }) }
     val velocities = remember { FloatArray(6) }
-    val bands = rememberAudioBands(enabled = playing && reactive, bands = 6)
-    LaunchedEffect(playing) {
+    val bands = rememberAudioBands(enabled = moving && reactive, bands = 6)
+    LaunchedEffect(moving) {
         val targets = FloatArray(6) { minimum }
         val countdowns = FloatArray(6) { Random.nextFloat() / 3f }
         val bias = floatArrayOf(2.2f, 1.2f, 0.7f, 0.7f, 1.2f, 2.2f)
@@ -111,17 +112,17 @@ internal fun CosVoicePrint(
             val next = heights.copyOf()
             for (i in next.indices) {
                 val live = bands.value
-                if (playing && live != null) {
+                if (moving && live != null) {
                     targets[i] = minimum + (1f - minimum) * live[i]
-                } else if (playing) {
+                } else if (moving) {
                     countdowns[i] -= elapsed
                     if (countdowns[i] <= 0f) {
                         targets[i] = minimum + (1f - minimum) * Random.nextFloat().pow(bias[i])
                         countdowns[i] += 0.2f + Random.nextFloat() * (1f / 3f - 0.2f)
                     }
                 }
-                val target = if (playing) targets[i] else minimum
-                val follow = playing && live != null
+                val target = if (moving) targets[i] else minimum
+                val follow = moving && live != null
                 val stiffness = if (follow) 700f else 180f
                 val damping = if (follow) 42f else 24f
                 /** Substeps keep the spring stable at both low and high display refresh rates. */
@@ -130,13 +131,13 @@ internal fun CosVoicePrint(
                     velocities[i] += (stiffness * (target - next[i]) - damping * velocities[i]) * step
                     next[i] = (next[i] + velocities[i] * step).coerceIn(minimum, 1f)
                 }
-                if (!playing && abs(next[i] - minimum) < 0.001f && abs(velocities[i]) < 0.01f) {
+                if (!moving && abs(next[i] - minimum) < 0.001f && abs(velocities[i]) < 0.01f) {
                     next[i] = minimum
                     velocities[i] = 0f
                 }
             }
             heights = next
-            if (!playing && next.all { it == minimum } && velocities.all { it == 0f }) break
+            if (!moving && next.all { it == minimum } && velocities.all { it == 0f }) break
         }
     }
     Canvas(Modifier.size(width = size, height = size * (20f / 25.67f))) {

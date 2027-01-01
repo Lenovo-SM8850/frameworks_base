@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import kotlin.math.PI
@@ -49,6 +50,9 @@ private const val BASS_TILT_DB = 10f
 private const val TREBLE_TILT_DB = 24f
 /** Share of the way a bar falls per capture; it rises at once. */
 private const val RELEASE = 0.5f
+
+/** Whether the island can be seen. Apps in full screen hide the status bar and it with it. */
+internal val LocalIslandOnScreen = compositionLocalOf { true }
 
 /** Levels (0..1) of [bands] frequency bands, bass first, or null without audio. */
 @Composable
