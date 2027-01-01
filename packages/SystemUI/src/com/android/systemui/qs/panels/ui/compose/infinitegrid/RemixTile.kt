@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -85,6 +86,7 @@ import com.android.systemui.qs.shared.style.glassPress
 import com.android.systemui.qs.shared.style.glassRim
 import com.android.systemui.qs.tunable.qsTileRevealTunableAsState
 import com.android.systemui.qs.ui.compose.borderOnFocus
+import com.android.systemui.res.R
 import kotlinx.coroutines.CoroutineScope
 import platform.test.motion.compose.values.motionTestValues
 
@@ -151,6 +153,8 @@ fun ContentScope.RemixTile(
                 body == null &&
                 tweaks.iconBacking == null &&
                 (layout == TileLayout.Under || layout == TileLayout.Icon)
+        val roomBelow =
+            tweaks.spacing?.dp ?: look.spacing ?: dimensionResource(R.dimen.qs_tile_margin_vertical)
         val chipFills =
             originChip ||
                 layout == TileLayout.Under &&
@@ -306,6 +310,8 @@ fun ContentScope.RemixTile(
                 color = { animatedColor },
                 // The bare chip has no surface around it, whose corners would cut into the label.
                 shape = if (originChip || chipOnly) RectangleShape else tileShape,
+                clipShape =
+                    if (originChip) remember(roomBelow) { OriginTileShape(roomBelow) } else null,
                 squishiness = squishiness,
                 squishGaps = { squishGaps },
                 hapticsViewModel = hapticsViewModel,
@@ -465,6 +471,7 @@ fun ContentScope.RemixTile(
                                         colors = colors,
                                         iconSize = look.smallIconSize,
                                         room = height ?: look.height,
+                                        roomBelow = roomBelow,
                                         glass = glassModifier.then(fillModifier),
                                         iconModifier = iconBounce,
                                         decor = styleModifier,
@@ -519,6 +526,7 @@ fun ContentScope.RemixTile(
                                     colors = colors,
                                     iconSize = look.smallIconSize,
                                     room = height ?: look.height,
+                                    roomBelow = roomBelow,
                                     glass = glassModifier.then(fillModifier),
                                     iconModifier = iconBounce,
                                     decor = styleModifier,
@@ -578,6 +586,7 @@ private fun RemixTileExpandable(
     hapticsViewModel: TileHapticsViewModel?,
     modifier: Modifier = Modifier,
     glassModifier: Modifier = Modifier,
+    clipShape: Shape? = null,
     squishGaps: () -> Int = { 0 },
     content: @Composable (Expandable) -> Unit,
 ) {
@@ -586,7 +595,7 @@ private fun RemixTileExpandable(
         controller = rememberExpandableController(color = color, shape = shape),
         modifier =
             modifier
-                .clip(shape)
+                .clip(clipShape ?: shape)
                 .motionTestValues { squishiness() exportAs TileMotionTestKeys.Squishness }
                 .verticalSquish(squishGaps, squishiness)
                 .then(glassModifier),

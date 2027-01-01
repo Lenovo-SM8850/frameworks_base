@@ -27,10 +27,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -62,6 +63,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -135,7 +137,7 @@ internal fun tileShapeStyle(): QsStyle = LocalQsTweaks.current.shapeFrom ?: Loca
 @ReadOnlyComposable
 internal fun tilePaintStyle(): QsStyle = LocalQsTweaks.current.paintFrom ?: LocalQsStyle.current
 
-/** Draws [content] in the look one tile picked for itself, on the panel's row height. */
+/** Draws [content] in the look one tile picked for itself, in the rows of the panel. */
 @Composable
 internal fun PerTileLook(spec: TileSpec, content: @Composable () -> Unit) {
     val tweaks = LocalQsTweaks.current
@@ -144,10 +146,16 @@ internal fun PerTileLook(spec: TileSpec, content: @Composable () -> Unit) {
         content()
         return
     }
-    val height = tileLook(tileShapeStyle()).height
+    val panel = tileLook(tileShapeStyle())
+    val spacing = panel.spacing ?: dimensionResource(R.dimen.qs_tile_margin_vertical)
     CompositionLocalProvider(
         LocalQsTweaks provides
-            tweaks.copy(shapeFrom = look, paintFrom = look, tileHeight = height.value.roundToInt())
+            tweaks.copy(
+                shapeFrom = look,
+                paintFrom = look,
+                tileHeight = panel.height.value.roundToInt(),
+                spacing = tweaks.spacing ?: spacing.value.roundToInt(),
+            )
     ) {
         content()
     }
@@ -261,8 +269,39 @@ internal val OriginChip = 56.dp
 private val OriginGap = 4.dp
 // As high as the glyphs of the scripts that are taller than Latin.
 private val OriginLine = 18.sp
-private val OriginLabelSizes =
-    TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp, stepSize = .5.sp)
+// The height of each line where there are two.
+private val OriginWrappedLine = 14.sp
+
+/** The room that the second line of labels takes below the last row of Origin tiles. */
+@Composable
+@ReadOnlyComposable
+internal fun originLabelOverhang(tileHeight: Dp, rowSpacing: Dp): Dp {
+    val tweaks = LocalQsTweaks.current
+    val hasLabels = tweaks.label == null || tweaks.label == QsTileLabel.UNDER
+    if (tileShapeStyle() != QsStyle.ORIGIN || !hasLabels) return 0.dp
+    val overhang = originOverhang(originChipSize(tileHeight), tileHeight)
+    return if (overhang <= rowSpacing) overhang.coerceAtLeast(0.dp) else 0.dp
+}
+
+/** The size of the chip over one line of a label in a tile with this [room]. */
+@Composable
+@ReadOnlyComposable
+private fun originChipSize(room: Dp): Dp =
+    minOf(OriginChip, room - OriginGap - with(LocalDensity.current) { OriginLine.toDp() })
+
+/** How far two lines under a chip of [size] reach below a tile with this [room]. */
+@Composable
+@ReadOnlyComposable
+private fun originOverhang(size: Dp, room: Dp): Dp =
+    size + OriginGap + with(LocalDensity.current) { OriginWrappedLine.toDp() * 2 } - room
+
+/** The bounds of an Origin tile with the [roomBelow] it, which the second line of a label uses. */
+internal class OriginTileShape(private val roomBelow: Dp) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
+        Outline.Rectangle(
+            size.toRect().let { it.copy(bottom = it.bottom + with(density) { roomBelow.toPx() }) }
+        )
+}
 
 @Composable
 @ReadOnlyComposable
@@ -1026,7 +1065,6 @@ private fun StyledLabel(
     style: TextStyle,
     modifier: Modifier = Modifier,
     lines: Int = 1,
-    autoSize: TextAutoSize? = null,
 ) {
     val animated by animateColorAsState(color, label = "QSTileStyledLabelColor")
     val font = LocalQsTweaks.current.font
@@ -1037,7 +1075,6 @@ private fun StyledLabel(
         maxLines = lines,
         minLines = lines,
         overflow = TextOverflow.Ellipsis,
-        autoSize = autoSize,
         modifier = modifier.clearAndSetSemantics {},
     )
 }
@@ -1110,6 +1147,7 @@ internal fun CircleTileContent(
     }
 }
 
+/** An icon chip over its label, whose second line can be in the [roomBelow] the tile. */
 @Composable
 internal fun OriginTileContent(
     label: String?,
@@ -1117,17 +1155,16 @@ internal fun OriginTileContent(
     colors: TileColors,
     iconSize: Dp,
     room: Dp,
+    roomBelow: Dp,
     glass: Modifier,
     modifier: Modifier = Modifier,
     iconModifier: Modifier = Modifier,
     decor: Modifier = Modifier,
 ) {
     val chip by animateColorAsState(colors.iconBackground, label = "QSTileOriginChip")
-    val line = with(LocalDensity.current) { OriginLine.toDp() }
-    // A second label line only where the full chip still fits above it.
-    val lines = if (room - OriginGap - line * 2 >= OriginChip) 2 else 1
-    val size =
-        minOf(OriginChip, if (label == null) room - 8.dp else room - OriginGap - line * lines)
+    val size = if (label == null) minOf(OriginChip, room - 8.dp) else originChipSize(room)
+    // A second label line where it fits in the tile and the gap below it.
+    val lines = if (originOverhang(size, room) <= roomBelow) 2 else 1
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(OriginGap, Alignment.CenterVertically),
@@ -1153,13 +1190,14 @@ internal fun OriginTileContent(
                 style =
                     MaterialTheme.typography.labelSmall.copy(
                         fontSize = 12.sp,
-                        lineHeight = OriginLine,
+                        lineHeight = if (lines == 2) OriginWrappedLine else OriginLine,
                         fontWeight = FontWeight.Medium,
                         textAlign = TextAlign.Center,
                     ),
-                modifier = Modifier.padding(horizontal = 4.dp),
+                modifier =
+                    Modifier.padding(horizontal = 4.dp)
+                        .wrapContentHeight(Alignment.Top, unbounded = true),
                 lines = lines,
-                autoSize = OriginLabelSizes,
             )
         }
     }
