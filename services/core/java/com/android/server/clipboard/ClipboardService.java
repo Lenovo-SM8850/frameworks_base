@@ -124,6 +124,7 @@ import com.android.server.UiThread;
 import com.android.server.companion.virtual.VirtualDeviceManagerInternal;
 import com.android.server.contentcapture.ContentCaptureManagerInternal;
 import com.android.server.dataleakprevention.DataLeakPreventionManagerInternal;
+import com.android.server.pm.UserManagerInternal;
 import com.android.server.uri.UriGrantsManagerInternal;
 import com.android.server.wm.WindowManagerInternal;
 
@@ -171,6 +172,7 @@ public class ClipboardService extends SystemService {
     private BroadcastReceiver mVirtualDeviceRemovedReceiver;
     private VirtualDeviceManager.VirtualDeviceListener mVirtualDeviceListener;
     private final IUserManager mUm;
+    private final UserManagerInternal mUmInternal;
     private final PackageManager mPm;
     private final PackageManagerInternal mPmInternal;
     private final AppOpsManager mAppOps;
@@ -227,6 +229,7 @@ public class ClipboardService extends SystemService {
         mPm = getContext().getPackageManager();
         mPmInternal = LocalServices.getService(PackageManagerInternal.class);
         mUm = IUserManager.Stub.asInterface(ServiceManager.getService(Context.USER_SERVICE));
+        mUmInternal = LocalServices.getService(UserManagerInternal.class);
         mAppOps = (AppOpsManager) getContext().getSystemService(Context.APP_OPS_SERVICE);
         mContentCaptureInternal = LocalServices.getService(ContentCaptureManagerInternal.class);
         mAutofillInternal = LocalServices.getService(AutofillManagerInternal.class);
@@ -672,9 +675,9 @@ public class ClipboardService extends SystemService {
             }
         }
 
-        private boolean isAutoClearEnabled() {
-            return Settings.Secure.getInt(getContext().getContentResolver(),
-                Settings.Secure.CLIPBOARD_AUTO_CLEAR_ENABLED, 1) == 1;
+        private boolean isAutoClearEnabled(@UserIdInt int userId) {
+            return Settings.Secure.getIntForUser(getContext().getContentResolver(),
+                Settings.Secure.CLIPBOARD_AUTO_CLEAR_ENABLED, 1, userId) == 1;
         }
 
         private void scheduleAutoClear(
@@ -682,7 +685,9 @@ public class ClipboardService extends SystemService {
                 @Nullable ClipData clip) {
             final long oldIdentity = Binder.clearCallingIdentity();
             try {
-                if (isAutoClearEnabled()) {
+                // Profiles follow their parent user
+                final int settingsUserId = mUmInternal.getProfileParentId(intendingUserId);
+                if (isAutoClearEnabled(settingsUserId)) {
                     Pair<Integer, Integer> userIdDeviceId = new Pair<>(intendingUserId,
                             intendingDeviceId);
                     mClipboardClearHandler.removeEqualMessages(ClipboardClearHandler.MSG_CLEAR,
@@ -694,7 +699,7 @@ public class ClipboardService extends SystemService {
                                     intendingUserId,
                                     uid,
                                     userIdDeviceId);
-                    long timeout = getTimeoutForAutoClear();
+                    long timeout = getTimeoutForAutoClear(settingsUserId);
                     if (android.companion.Flags.universalClipboard()) {
                         if (clip != null
                                 && clip.getDescription() != null
@@ -709,9 +714,10 @@ public class ClipboardService extends SystemService {
             }
         }
 
-        private long getTimeoutForAutoClear() {
-            return Settings.Secure.getLong(getContext().getContentResolver(),
-                Settings.Secure.CLIPBOARD_AUTO_CLEAR_TIMEOUT, DEFAULT_CLIPBOARD_TIMEOUT_MILLIS);
+        private long getTimeoutForAutoClear(@UserIdInt int userId) {
+            return Settings.Secure.getLongForUser(getContext().getContentResolver(),
+                Settings.Secure.CLIPBOARD_AUTO_CLEAR_TIMEOUT, DEFAULT_CLIPBOARD_TIMEOUT_MILLIS,
+                userId);
         }
 
         @Override
