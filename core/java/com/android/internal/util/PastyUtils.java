@@ -31,8 +31,9 @@ import javax.net.ssl.HttpsURLConnection;
  */
 public final class PastyUtils {
     private static final String TAG = "PastyUtils";
-    private static final String BASE_URL = "https://paste.evolution-x.org";
-    private static final String API_URL = String.format("%s/documents", BASE_URL);
+    private static final String BASE_URL = "https://pastes.dev";
+    private static final String API_URL = "https://api.pastes.dev/post";
+    private static final String USER_AGENT = "Synkaeon (github.com/Synkaeon)";
     private static Handler handler;
 
     private PastyUtils() {
@@ -51,7 +52,8 @@ public final class PastyUtils {
                 try {
                     HttpsURLConnection urlConnection = (HttpsURLConnection) new URL(API_URL).openConnection();
                     try {
-                        urlConnection.setRequestProperty("Content-Type", "text/plain");
+                        urlConnection.setRequestProperty("Content-Type", "text/log");
+                        urlConnection.setRequestProperty("User-Agent", USER_AGENT);
                         urlConnection.setRequestProperty("Accept-Charset", "UTF-8");
                         urlConnection.setDoOutput(true);
 
