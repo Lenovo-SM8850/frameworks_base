@@ -40,6 +40,7 @@ import com.android.systemui.media.remedia.domain.model.MediaSessionModel
 import com.android.systemui.media.remedia.ui.viewmodel.MediaFalsingSystem
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.FalsingManager
+import com.android.systemui.pulse.PulseAudioBridge
 import com.android.systemui.qs.panels.data.repository.AxMediaHistoryRepository
 import com.android.systemui.qs.panels.shared.model.AxMediaSurface
 import com.android.systemui.qs.panels.ui.compose.ModularQsLook
@@ -68,6 +69,7 @@ constructor(
     private val mediaOutputDialogManager: MediaOutputDialogManager,
     private val userTracker: UserTracker,
     private val detailsDialog: AxMediaDetailsDialog,
+    val pulse: PulseAudioBridge,
 ) {
     private var scrubbingSessionKey: Any? by mutableStateOf(null)
     private var gutsSessionKey: Any? by mutableStateOf(null)

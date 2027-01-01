@@ -40,6 +40,7 @@ import com.android.systemui.media.remedia.shared.model.MediaAppIconModel
 import com.android.systemui.media.remedia.shared.model.MediaColorScheme
 import com.android.systemui.media.remedia.shared.model.MediaSessionState
 import com.android.systemui.plugins.FalsingManager
+import com.android.systemui.pulse.PulseAudioBridge
 import com.android.systemui.res.R
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -55,6 +56,7 @@ constructor(
     private val falsingSystem: MediaFalsingSystem,
     val mediaLogger: MediaLogger,
     val mediaUiEventLogger: MediaUiEventLogger,
+    val pulse: PulseAudioBridge,
     @Assisted private val context: Context,
     @Assisted private val carouselVisibility: MediaCarouselVisibility,
     @Assisted private val showOnlySession: InstanceId?,

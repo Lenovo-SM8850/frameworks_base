@@ -81,6 +81,7 @@ import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
 import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
 import com.android.systemui.media.remedia.ui.viewmodel.MediaCarouselVisibility
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
+import com.android.systemui.pulse.PulseMediaBackground
 import com.android.systemui.qs.panels.shared.model.AxMediaSurface
 import com.android.systemui.qs.panels.shared.model.AxQsControl
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
@@ -399,6 +400,12 @@ private fun AxMediaCard(
                                 artwork = artwork,
                                 songKey = songKey,
                                 overlayColor = colors.background,
+                            )
+                            PulseMediaBackground(
+                                pulse = viewModel.pulse,
+                                isPlaying = session.state is MediaSessionState.Playing,
+                                color = colors.primary,
+                                modifier = Modifier.fillMaxSize(),
                             )
                         }
                         AnimatedContent(

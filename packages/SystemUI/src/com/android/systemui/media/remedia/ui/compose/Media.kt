@@ -216,6 +216,7 @@ import com.android.systemui.media.remedia.ui.viewmodel.MediaPlayPauseActionViewM
 import com.android.systemui.media.remedia.ui.viewmodel.MediaSecondaryActionViewModel
 import com.android.systemui.media.remedia.ui.viewmodel.MediaSettingsButtonViewModel
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
+import com.android.systemui.pulse.PulseMediaBackground
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.verticalSquish
 import com.android.systemui.qs.shared.style.glassRim
 import com.android.systemui.qs.shared.style.isLightGlass
@@ -680,6 +681,19 @@ private fun Card(
             )
         }
 
+        if (
+            cardStyle != MediaPresentationStyle.Thumbnail &&
+                carouselStyle != MediaPresentationStyle.Compact
+        ) {
+            CardPulse(
+                mediaViewModel = mediaViewModel,
+                viewModel = viewModel,
+                modifier =
+                    Modifier.matchParentSize()
+                        .clip(look?.let { RoundedCornerShape(it.radius) } ?: cornerShape),
+            )
+        }
+
         CompositionLocalProvider(
             LocalCardRippleEffect provides rippleEffect,
             LocalCardCoordinates provides cardCoordinatesProvider,
@@ -737,6 +751,7 @@ private fun Card(
                         scene(Media.Scenes.Compact) {
                             CompactCardForeground(
                                 expandable = it,
+                                mediaViewModel = mediaViewModel,
                                 viewModel = viewModel,
                                 cornerShape = cornerShape,
                             )
@@ -1594,13 +1609,12 @@ private fun Modifier.progressGlow(color: Color): Modifier = drawBehind {
 @Composable
 private fun ContentScope.CompactCardForeground(
     expandable: Expandable,
+    mediaViewModel: MediaViewModel,
     viewModel: MediaCardViewModel,
     modifier: Modifier = Modifier,
     cornerShape: RoundedCornerShape,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
         modifier =
             modifier
                 .clickable(
@@ -1615,46 +1629,52 @@ private fun ContentScope.CompactCardForeground(
                 )
                 .semantics { contentDescription = viewModel.contentDescription }
                 .then(compactCardBackground(cornerShape))
-                .padding(16.dp),
     ) {
-        AppIcon(viewModel, MaterialTheme.colorScheme.onSurface)
+        CardPulse(mediaViewModel, viewModel, Modifier.matchParentSize().clip(cornerShape))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+        ) {
+            AppIcon(viewModel, MaterialTheme.colorScheme.onSurface)
 
-        Metadata(
-            title = viewModel.title,
-            subtitle = viewModel.subtitle,
-            isExplicit = viewModel.isExplicit,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
+            Metadata(
+                title = viewModel.title,
+                subtitle = viewModel.subtitle,
+                isExplicit = viewModel.isExplicit,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
 
-        SecondaryAction(
-            viewModel = viewModel.outputSwitcherChipButton,
-            resId = MediaRes.OUTPUT_CHIP,
-            element = Media.Elements.OutputSwitcherButton,
-            iconColor = MaterialTheme.colorScheme.onSurface,
-        )
-
-        val rightAction = viewModel.navigation.right
-        if (rightAction !is MediaSecondaryActionViewModel.None) {
             SecondaryAction(
-                viewModel = rightAction,
-                resId = MediaRes.NEXT_BTN,
-                element = Media.Elements.NextButton,
+                viewModel = viewModel.outputSwitcherChipButton,
+                resId = MediaRes.OUTPUT_CHIP,
+                element = Media.Elements.OutputSwitcherButton,
                 iconColor = MaterialTheme.colorScheme.onSurface,
             )
-        }
 
-        AnimatedVisibility(visible = viewModel.playPauseAction != null) {
-            PlayPauseAction(
-                viewModel = viewModel.playPauseAction,
-                buttonColor =
-                    if (shadeGlassOn && !isLightGlass) Color.White
-                    else MaterialTheme.colorScheme.primaryContainer,
-                iconColor =
-                    if (shadeGlassOn && !isLightGlass) LiquidGlassGlyph
-                    else MaterialTheme.colorScheme.onPrimaryContainer,
-                buttonCornerRadius = { isPlaying -> if (isPlaying) 16.dp else 24.dp },
-            )
+            val rightAction = viewModel.navigation.right
+            if (rightAction !is MediaSecondaryActionViewModel.None) {
+                SecondaryAction(
+                    viewModel = rightAction,
+                    resId = MediaRes.NEXT_BTN,
+                    element = Media.Elements.NextButton,
+                    iconColor = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+
+            AnimatedVisibility(visible = viewModel.playPauseAction != null) {
+                PlayPauseAction(
+                    viewModel = viewModel.playPauseAction,
+                    buttonColor =
+                        if (shadeGlassOn && !isLightGlass) Color.White
+                        else MaterialTheme.colorScheme.primaryContainer,
+                    iconColor =
+                        if (shadeGlassOn && !isLightGlass) LiquidGlassGlyph
+                        else MaterialTheme.colorScheme.onPrimaryContainer,
+                    buttonCornerRadius = { isPlaying -> if (isPlaying) 16.dp else 24.dp },
+                )
+            }
         }
     }
 }
@@ -1673,6 +1693,20 @@ private fun compactCardBackground(shape: RoundedCornerShape): Modifier =
 
 /** Dark glyph Liquid Glass puts on its white controls. */
 private val LiquidGlassGlyph = Color(0xFF1C1C1E)
+
+@Composable
+private fun CardPulse(
+    mediaViewModel: MediaViewModel,
+    viewModel: MediaCardViewModel,
+    modifier: Modifier = Modifier,
+) {
+    PulseMediaBackground(
+        pulse = mediaViewModel.pulse,
+        isPlaying = viewModel.playPauseAction?.state is MediaSessionState.Playing,
+        color = viewModel.colorScheme?.primary,
+        modifier = modifier,
+    )
+}
 
 /** Renders the background of a card, loading the artwork and showing an overlay on top of it. */
 @Composable

@@ -28,7 +28,18 @@ class PulseRenderer(
 
     private val context = context.applicationContext
 
-    private val accentColor = context.resources.getColor(android.R.color.system_accent1_100)
+    // Overlays change the color, which also changes the number of the assets
+    private var accentSeq = -1
+    private var accentValue = 0
+    private val accentColor: Int
+        get() {
+            val seq = context.resources.configuration.assetsSeq
+            if (seq != accentSeq) {
+                accentSeq = seq
+                accentValue = context.getColor(android.R.color.system_accent1_100)
+            }
+            return accentValue
+        }
     private var mediaColor = accentColor
 
     private var style: PulseStyleRenderer = createStyle(settingsRepo.getStyleMode())

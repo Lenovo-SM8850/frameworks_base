@@ -25,6 +25,8 @@ import com.android.systemui.media.remedia.domain.interactor.mediaInteractor
 import com.android.systemui.media.remedia.ui.viewmodel.MediaCarouselVisibility
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.media.remedia.ui.viewmodel.mediaFalsingSystem
+import com.android.systemui.pulse.PulseAudioBridge
+import com.android.systemui.pulse.PulseSettingsRepository
 
 val Kosmos.mediaViewModelFactory by Kosmos.Fixture {
     object : MediaViewModel.Factory {
@@ -38,6 +40,7 @@ val Kosmos.mediaViewModelFactory by Kosmos.Fixture {
                 falsingSystem = mediaFalsingSystem,
                 mediaLogger = mediaLogger,
                 mediaUiEventLogger = mediaUiEventLogger,
+                pulse = PulseAudioBridge(context, PulseSettingsRepository(context)),
                 context = context,
                 carouselVisibility = carouselVisibility,
                 showOnlySession = showOnlySession,
