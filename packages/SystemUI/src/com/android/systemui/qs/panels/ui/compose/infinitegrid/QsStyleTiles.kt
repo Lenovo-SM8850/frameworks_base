@@ -85,6 +85,7 @@ import androidx.core.graphics.withSave
 import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.qs.panels.shared.model.LocalQsGlass
+import com.android.systemui.qs.panels.shared.model.LocalQsGlassTune
 import com.android.systemui.qs.panels.shared.model.LocalQsStyle
 import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
 import com.android.systemui.qs.shared.style.glassRim
@@ -96,6 +97,7 @@ import com.android.systemui.qs.panels.shared.model.QsIconBacking
 import com.android.systemui.qs.panels.shared.model.QsOffFill
 import com.android.systemui.qs.panels.shared.model.QsOnFill
 import com.android.systemui.qs.panels.shared.model.QsStyle
+import com.android.systemui.qs.panels.shared.model.QsTileDepth
 import com.android.systemui.qs.panels.shared.model.QsTileFont
 import com.android.systemui.qs.panels.shared.model.QsTileLabel
 import com.android.systemui.qs.panels.shared.model.QsTweaks
@@ -323,6 +325,115 @@ fun hasGlassButtons(): Boolean = LocalQsGlass.current == QsGlass.LIQUID
 @Composable
 fun Modifier.glassButton(shape: Shape): Modifier =
     if (hasGlassButtons()) clip(shape).glassRim(shape) else this
+
+/**
+ * The fill and the icon color of a button next to a slider where [hasGlassButtons]: the ones of a
+ * small tile in the look of the panel. Null without that glass.
+ */
+@Composable
+@ReadOnlyComposable
+fun glassButtonColors(active: Boolean): Pair<Color, Color>? {
+    if (!hasGlassButtons()) return null
+    val tweaks = LocalQsTweaks.current
+    val repainted = isRepainted(active)
+    val colors = glassButtonTileColors(active)
+    val fill =
+        when {
+            // Its icon is only readable on the circle behind it.
+            active && tweaks.onFill == QsOnFill.ICON && tweaks.iconBacking != QsIconBacking.NONE ->
+                colors.iconBackground
+            // glassButtonFill() draws it, below the gradient.
+            hasGlassButtonGradient(active) -> Color.Transparent
+            // The circle behind the icon is all that some looks fill.
+            !repainted && colors.background.alpha == 0f -> colors.iconBackground
+            else -> colors.background
+        }
+    return fill to colors.icon
+}
+
+/** The colors of a small tile without an icon backing in the look of the panel. */
+@Composable
+@ReadOnlyComposable
+private fun glassButtonTileColors(active: Boolean): TileColors {
+    val tweaks = LocalQsTweaks.current
+    val tone = tweaks.accent?.let { Color(it) }
+    val state = if (active) STATE_ACTIVE else STATE_INACTIVE
+    val paint = tilePaintStyle()
+    return (styledTileColors(paint, state, iconOnly = true, tone)
+            ?: if (active) RemixTileDefaults.activeTileColors()
+            else RemixTileDefaults.inactiveTileColors())
+        .withFills(tweaks, state, tone, ownColor = false, chipFills = false)
+        .let {
+            if (active && paint == QsStyle.ORIGIN) it
+            else it.glassy(LocalQsGlass.current, active, LocalQsGlassTune.current)
+        }
+}
+
+/** The gradient or the outline that goes with [glassButtonColors]. */
+@Composable
+fun Modifier.glassButtonFill(active: Boolean, shape: Shape): Modifier =
+    if (hasGlassButtons()) {
+        val tone = LocalQsTweaks.current.accent?.let { Color(it) }
+        clip(shape)
+            .then(
+                if (hasGlassButtonGradient(active)) {
+                    Modifier.background(glassButtonTileColors(active).background)
+                } else {
+                    Modifier
+                }
+            )
+            .tileFill(active, shape, tone, isRepainted(active), chipFills = false)
+    } else {
+        this
+    }
+
+/** Whether the look itself draws a gradient over the fill of what is on. */
+@Composable
+@ReadOnlyComposable
+private fun hasGlassButtonGradient(active: Boolean): Boolean =
+    active && !isRepainted(true) && tilePaintStyle() == QsStyle.REMIX
+
+/** Whether the customizer replaces the fill of the look. */
+@Composable
+@ReadOnlyComposable
+private fun isRepainted(active: Boolean): Boolean =
+    LocalQsTweaks.current.let { if (active) it.onFill != null else it.offFill != null }
+
+/**
+ * What a tile draws over its background for its fill: a gradient, an outline or shadows.
+ *
+ * @param repainted whether the customizer or the tile has a fill that replaces the one of the style
+ * @param chipFills whether only the circle behind the icon is filled
+ */
+@Composable
+internal fun Modifier.tileFill(
+    active: Boolean,
+    shape: Shape,
+    tone: Color?,
+    repainted: Boolean,
+    chipFills: Boolean,
+): Modifier {
+    val tweaks = LocalQsTweaks.current
+    val paint = tilePaintStyle()
+    val glass = LocalQsGlass.current
+    val see = glassAlphas(glass, LocalQsGlassTune.current)?.first ?: 1f
+    return when {
+        active && tweaks.onFill == QsOnFill.GRADIENT && !chipFills -> remixFill(true, see, tone)
+        active && tweaks.onFill == QsOnFill.OUTLINE ->
+            styleOutline(true, shape, Color.Transparent, 1.5.dp, tone)
+        !active && tweaks.offFill == QsOffFill.OUTLINE ->
+            styleOutline(false, shape, panelVeil(.18f), 1.dp)
+        repainted -> this
+        paint == QsStyle.REMIX -> remixFill(active, see, tone)
+        // Liquid Glass draws its own rim.
+        paint == QsStyle.GLASS && glass != QsGlass.LIQUID -> glassBorder(active, shape, tone)
+        paint == QsStyle.NEON ->
+            styleOutline(active, shape, panelVeil(.12f), if (active) 1.5.dp else 1.dp, tone)
+        paint == QsStyle.BLUEPRINT -> styleOutline(active, shape, panelVeil(.18f), 1.dp, tone)
+        paint == QsStyle.SOFT && tweaks.depth != QsTileDepth.FLAT -> softInset(active, shape)
+        else -> this
+    }
+}
 
 /**
  * The surface of a tile or button that is off. The one of the theme disappears on Liquid Glass, so

@@ -140,6 +140,7 @@ import com.android.systemui.qs.panels.ui.compose.qsSliderStyle
 import com.android.systemui.qs.panels.ui.compose.qsStyleSliderDimensions
 import com.android.systemui.qs.shared.style.LiquidGlassBrightness
 import com.android.systemui.qs.shared.style.shadeButtonColor
+import com.android.systemui.qs.shared.style.shadeButtonGlass
 import com.android.systemui.qs.shared.style.shadeButtonIconColor
 import com.android.systemui.qs.shared.style.shadeSliderColors
 import com.android.systemui.res.R
@@ -937,8 +938,8 @@ private fun drawAutoBrightnessButton(
 ) {
     val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
-    val backgroundColor by animateColorAsState(targetValue = shadeButtonColor(autoMode))
-    val iconTint by animateColorAsState(targetValue = shadeButtonIconColor(autoMode))
+    val backgroundColor by animateColorAsState(targetValue = shadeButtonColor(autoMode, gradient != null))
+    val iconTint by animateColorAsState(targetValue = shadeButtonIconColor(autoMode, gradient != null))
     val painterRes = if (autoMode) {
         R.drawable.ic_qs_brightness_auto_on
     } else {
@@ -968,6 +969,7 @@ private fun drawAutoBrightnessButton(
         },
         modifier = Modifier
             .size(52.dp)
+            .shadeButtonGlass(autoIconShape, autoMode, gradient != null)
             .clip(autoIconShape)
             .background(backgroundColor)
             .buttonGradient(gradient.takeIf { autoMode })

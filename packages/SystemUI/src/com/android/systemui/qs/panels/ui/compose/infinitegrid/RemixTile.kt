@@ -70,7 +70,6 @@ import com.android.systemui.qs.panels.shared.model.LocalQsGlassTune
 import com.android.systemui.qs.panels.shared.model.LocalQsTweaks
 import com.android.systemui.qs.panels.shared.model.QsGlass
 import com.android.systemui.qs.panels.shared.model.QsModules
-import com.android.systemui.qs.panels.shared.model.QsOffFill
 import com.android.systemui.qs.panels.shared.model.QsOnFill
 import com.android.systemui.qs.panels.shared.model.QsStyle
 import com.android.systemui.qs.panels.shared.model.QsTileDepth
@@ -219,34 +218,7 @@ fun ContentScope.RemixTile(
                     else -> Modifier
                 }
             )
-        val see = glassAlphas(glass, tune)?.first ?: 1f
-        val fillModifier =
-            when {
-                active && tweaks.onFill == QsOnFill.GRADIENT && !chipFills ->
-                    Modifier.remixFill(true, see, tone)
-                active && tweaks.onFill == QsOnFill.OUTLINE ->
-                    Modifier.styleOutline(true, decorShape, Color.Transparent, 1.5.dp, tone)
-                !active && tweaks.offFill == QsOffFill.OUTLINE ->
-                    Modifier.styleOutline(false, decorShape, panelVeil(.18f), 1.dp)
-                repainted -> Modifier
-                paint == QsStyle.REMIX -> Modifier.remixFill(active, see, tone)
-                // Liquid Glass draws its own rim.
-                paint == QsStyle.GLASS && glass != QsGlass.LIQUID ->
-                    Modifier.glassBorder(active, decorShape, tone)
-                paint == QsStyle.NEON ->
-                    Modifier.styleOutline(
-                        active,
-                        decorShape,
-                        panelVeil(.12f),
-                        if (active) 1.5.dp else 1.dp,
-                        tone,
-                    )
-                paint == QsStyle.BLUEPRINT ->
-                    Modifier.styleOutline(active, decorShape, panelVeil(.18f), 1.dp, tone)
-                paint == QsStyle.SOFT && tweaks.depth != QsTileDepth.FLAT ->
-                    Modifier.softInset(active, decorShape)
-                else -> Modifier
-            }
+        val fillModifier = Modifier.tileFill(active, decorShape, tone, repainted, chipFills)
         val levelModifier =
             if (volume != null) volumeLevelModifier(volume, tweaks, iconOnly, rows) else Modifier
         // Dragging brightness pops the tile out over the faded shade, on the stock bar's backing.
