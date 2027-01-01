@@ -16,12 +16,14 @@ import android.os.UserHandle
 import android.provider.Settings
 import android.view.View
 import androidx.core.graphics.ColorUtils
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.policy.Clock
 import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /** The background chip of the status bar clock, for both the view and the compose status bar. */
 object StatusBarClockChip {
@@ -58,6 +60,7 @@ object StatusBarClockChip {
                     )
                 }
                 context.applicationContext.registerComponentCallbacks(callbacks)
+                launch { LiquidGlassUser.switches.collect { send() } }
                 send()
                 awaitClose {
                     context.applicationContext.unregisterComponentCallbacks(callbacks)

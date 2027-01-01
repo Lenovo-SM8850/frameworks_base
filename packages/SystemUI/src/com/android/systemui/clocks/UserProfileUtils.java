@@ -16,10 +16,10 @@
 
 package com.android.systemui.clocks;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
-import android.os.UserHandle;
 import android.os.UserManager;
 import android.content.pm.UserInfo;
 import android.os.SystemProperties;
@@ -43,10 +43,7 @@ public class UserProfileUtils {
             return null;
         }
 
-        int userId = UserHandle.USER_CURRENT;
-        if (userId < 0) {
-            userId = UserHandle.myUserId();
-        }
+        int userId = ActivityManager.getCurrentUser();
 
         Bitmap userIcon = userManager.getUserIcon(userId);
         if (userIcon == null) {
@@ -74,10 +71,7 @@ public class UserProfileUtils {
             return "User";
         }
 
-        int userId = UserHandle.USER_CURRENT;
-        if (userId < 0) {
-            userId = UserHandle.myUserId();
-        }
+        int userId = ActivityManager.getCurrentUser();
 
         UserInfo userInfo = userManager.getUserInfo(userId);
         if (userInfo == null) {

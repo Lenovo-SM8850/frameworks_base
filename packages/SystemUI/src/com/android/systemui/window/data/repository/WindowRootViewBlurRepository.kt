@@ -27,6 +27,7 @@ import com.android.systemui.common.coroutine.ChannelExt.trySendWithFailureLoggin
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Main
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import com.android.systemui.screenrecord.ScreenRecordingBlurState
 import com.android.systemui.shade.ShadeBlur
 import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 typealias BlurAppliedListener = Consumer<Int>
 
@@ -155,7 +157,9 @@ constructor(
                 Settings.Secure.getUriFor(Settings.Secure.NOTIFICATION_ROW_TRANSPARENCY),
                 true,
                 observer,
+                UserHandle.USER_ALL,
             )
+            launch { LiquidGlassUser.switches.collect { sendUpdate() } }
             sendUpdate()
             awaitClose { resolver.unregisterContentObserver(observer) }
         }
@@ -181,7 +185,9 @@ constructor(
                 ),
                 true,
                 observer,
+                UserHandle.USER_ALL,
             )
+            launch { LiquidGlassUser.switches.collect { sendUpdate() } }
             sendUpdate()
             awaitClose { resolver.unregisterContentObserver(observer) }
         }

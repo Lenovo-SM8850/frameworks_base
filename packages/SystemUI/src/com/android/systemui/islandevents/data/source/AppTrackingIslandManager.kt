@@ -9,16 +9,25 @@ import android.content.pm.PackageManager
 import android.os.RemoteException
 import android.os.UserHandle
 import android.util.Log
+import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.islandevents.model.IslandEvent
 import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.settings.UserTracker
 import com.android.systemui.shared.system.TaskStackChangeListener
 import com.android.systemui.shared.system.TaskStackChangeListeners
+import java.util.concurrent.Executor
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-open class AppTrackingIslandManager @Inject constructor(@Application private val context: Context) {
+open class AppTrackingIslandManager
+@Inject
+constructor(
+    @Application private val context: Context,
+    private val userTracker: UserTracker,
+    @Main private val mainExecutor: Executor,
+) {
     companion object {
         private const val TAG = "AppTrackingIslandManager"
         private const val MAX_RECENT = 8
@@ -95,6 +104,7 @@ open class AppTrackingIslandManager @Inject constructor(@Application private val
                         appName = appName,
                         appIcon = appIcon,
                         taskId = taskInfo.taskId,
+                        userId = taskInfo.userId,
                         lastActiveTime = System.currentTimeMillis(),
                     )
 
@@ -142,13 +152,27 @@ open class AppTrackingIslandManager @Inject constructor(@Application private val
         listening = true
         launcherPackage = resolveLauncherPackage()
         TaskStackChangeListeners.getInstance().registerTaskStackListener(listener)
+        userTracker.addCallback(userCallback, mainExecutor)
     }
+
+    private val userCallback =
+        object : UserTracker.Callback {
+            // The list belongs to the user who left
+            override fun onUserChanged(newUser: Int, userContext: Context) {
+                currentForegroundPkg = null
+                synchronized(recentApps) {
+                    recentApps.clear()
+                    _appSwitchEvent.value = null
+                }
+            }
+        }
 
     fun stopListening() {
         if (!listening) return
         listening = false
         launcherIntentCache.clear()
         TaskStackChangeListeners.getInstance().unregisterTaskStackListener(listener)
+        userTracker.removeCallback(userCallback)
         synchronized(recentApps) {
             recentApps.clear()
             _appSwitchEvent.value = null
@@ -195,7 +219,7 @@ open class AppTrackingIslandManager @Inject constructor(@Application private val
                 }
 
                 val am = ActivityManager.getService() as IActivityManager
-                am.forceStopPackage(pkg, UserHandle.myUserId())
+                am.forceStopPackage(pkg, app.userId)
                 am.removeTask(taskId)
             } catch (e: RemoteException) {
                 Log.w(TAG, "Failed to kill app $pkg (task $taskId)", e)

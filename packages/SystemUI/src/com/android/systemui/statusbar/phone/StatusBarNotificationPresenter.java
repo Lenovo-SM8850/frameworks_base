@@ -14,6 +14,8 @@
 
 package com.android.systemui.statusbar.phone;
 
+import com.android.systemui.qs.shared.style.LiquidGlassUser;
+import kotlin.Unit;
 import static com.android.systemui.statusbar.notification.interruption.VisualInterruptionType.BUBBLE;
 import static com.android.systemui.statusbar.notification.interruption.VisualInterruptionType.PEEK;
 import static com.android.systemui.statusbar.notification.interruption.VisualInterruptionType.PULSE;
@@ -216,8 +218,12 @@ class StatusBarNotificationPresenter implements NotificationPresenter, CommandQu
         context.getContentResolver().registerContentObserver(
                 Settings.System.getUriFor(Settings.System.LESS_BORING_HEADS_UP),
                 true,
-                headsUpObserver);
+                headsUpObserver, UserHandle.USER_ALL);
         headsUpObserver.onChange(true); // set up
+        LiquidGlassUser.INSTANCE.onSwitch(() -> {
+            headsUpObserver.onChange(true);
+            return Unit.INSTANCE;
+        });
 
         String defaultDialerPackage = getDefaultDialerPackage(mTm);
         if (defaultDialerPackage != null && !defaultDialerPackage.isEmpty()) {

@@ -23,10 +23,12 @@ import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 object DynamicIslandFeatureSettings {
     const val MEDIA_CONTROLS = "status_bar_dynamic_island_media_controls"
@@ -116,6 +118,7 @@ object DynamicIslandFeatureSettings {
                 UserHandle.USER_ALL,
             )
             trySend(context.contentResolver.readDynamicIslandPopupColorMode())
+            launch { LiquidGlassUser.switches.collect { observer.onChange(false) } }
             awaitClose { context.contentResolver.unregisterContentObserver(observer) }
         }
 
@@ -137,6 +140,7 @@ object DynamicIslandFeatureSettings {
                 UserHandle.USER_ALL,
             )
             trySend(context.contentResolver.readDynamicIslandInt(key, defaultValue))
+            launch { LiquidGlassUser.switches.collect { observer.onChange(false) } }
             awaitClose { context.contentResolver.unregisterContentObserver(observer) }
         }
 
@@ -196,6 +200,7 @@ object DynamicIslandFeatureSettings {
                 UserHandle.USER_ALL,
             )
             trySend(context.contentResolver.readDynamicIslandFeatureEnabled(key, defaultValue))
+            launch { LiquidGlassUser.switches.collect { observer.onChange(false) } }
             awaitClose { context.contentResolver.unregisterContentObserver(observer) }
         }
 
@@ -231,6 +236,7 @@ object DynamicIslandFeatureSettings {
                 UserHandle.USER_ALL,
             )
             trySend(context.contentResolver.readDynamicIslandScale(key))
+            launch { LiquidGlassUser.switches.collect { observer.onChange(false) } }
             awaitClose { context.contentResolver.unregisterContentObserver(observer) }
         }
 }

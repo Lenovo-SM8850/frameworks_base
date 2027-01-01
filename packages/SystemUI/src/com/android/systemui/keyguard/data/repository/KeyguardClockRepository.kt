@@ -31,6 +31,7 @@ import com.android.systemui.keyguard.shared.model.ClockSize
 import com.android.systemui.keyguard.shared.model.ClockSizeSetting
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockController
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockId
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import com.android.systemui.res.R
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.shade.ShadeDisplayAware
@@ -53,6 +54,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
@@ -102,11 +104,14 @@ constructor(
     /** Receive SMALL or LARGE clock should be displayed on keyguard. */
     private val _clockSize: MutableStateFlow<ClockSize> = MutableStateFlow(ClockSize.LARGE)
     override val clockSize: StateFlow<ClockSize> = _clockSize.asStateFlow()
+    // Each user has an own style, and a switch does not count as a change of the setting
     override val isCustomClockEnabled: StateFlow<Boolean> =
-        secureSettings
-            .observerFlow(
-                names = arrayOf(Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_STYLE),
-                userId = UserHandle.USER_ALL,
+        merge(
+                secureSettings.observerFlow(
+                    names = arrayOf(Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_STYLE),
+                    userId = UserHandle.USER_ALL,
+                ),
+                LiquidGlassUser.switches,
             )
             .onStart { emit(Unit) } // Forces an initial update.
             .map { withContext(backgroundDispatcher) { readCustomClockEnabled() } }

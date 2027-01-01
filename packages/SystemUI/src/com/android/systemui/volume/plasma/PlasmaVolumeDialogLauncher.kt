@@ -363,10 +363,11 @@ constructor(
         val bounds = windowManager.maximumWindowMetrics.bounds
         val cutout = display?.cutout
         val upright = bounds.height() >= bounds.width()
-        var right = LineageSettings.Secure.getInt(
+        var right = LineageSettings.Secure.getIntForUser(
             context.contentResolver,
             LineageSettings.Secure.VOLUME_PANEL_ON_LEFT,
             0,
+            UserHandle.USER_CURRENT,
         ) != 1
         if (cutout != null && (if (right) cutout.safeInsetRight else cutout.safeInsetLeft) > 0) {
             right = !right

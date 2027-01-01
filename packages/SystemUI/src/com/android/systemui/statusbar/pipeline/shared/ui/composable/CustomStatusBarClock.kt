@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.StatusBarClockChip
 import com.android.systemui.statusbar.policy.Clock
@@ -30,6 +31,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /** The clock options that only [Clock] knows about. The compose clock has the other ones. */
 data class StatusBarClockOptions(val hasTextOptions: Boolean, val chip: StatusBarClockChip.Config) {
@@ -106,6 +108,7 @@ private fun textOptions(context: Context): Flow<Boolean> =
                     UserHandle.USER_ALL,
                 )
             }
+            launch { LiquidGlassUser.switches.collect { trySend(readTextOptions(context)) } }
             trySend(readTextOptions(context))
             awaitClose { context.contentResolver.unregisterContentObserver(observer) }
         }

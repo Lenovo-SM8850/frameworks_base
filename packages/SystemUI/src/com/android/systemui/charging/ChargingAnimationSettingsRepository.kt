@@ -24,8 +24,10 @@ import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
 import android.util.Log
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
 
 data class ChargingAnimationSettings(
     val isEnabled: Boolean,
@@ -145,7 +147,7 @@ class ChargingAnimationSettingsRepository(context: Context) {
         }
         
         try {
-            resolver.registerContentObserver(uri, false, observer)
+            resolver.registerContentObserver(uri, false, observer, UserHandle.USER_ALL)
             val initialValue = Settings.System.getIntForUser(resolver, key, default, UserHandle.USER_CURRENT)
             trySend(initialValue)
         } catch (e: Exception) {
@@ -153,6 +155,8 @@ class ChargingAnimationSettingsRepository(context: Context) {
             trySend(default)
         }
         
+        launch { LiquidGlassUser.switches.collect { observer.onChange(false, uri) } }
+
         awaitClose { 
             try {
                 resolver.unregisterContentObserver(observer)

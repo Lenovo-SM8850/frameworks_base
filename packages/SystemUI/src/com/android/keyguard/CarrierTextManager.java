@@ -16,6 +16,7 @@
 
 package com.android.keyguard;
 
+import android.os.Looper;
 import static com.android.keyguard.logging.CarrierTextManagerLogger.REASON_ACTIVE_DATA_SUB_CHANGED;
 import static com.android.keyguard.logging.CarrierTextManagerLogger.REASON_CARRIER_ON_LOCKSCREEN_CHANGED;
 import static com.android.keyguard.logging.CarrierTextManagerLogger.REASON_ON_TELEPHONY_CAPABLE;
@@ -124,8 +125,16 @@ public class CarrierTextManager {
                 }
             };
 
+    private final SettingsObserver mSettingsObserver;
+
     @VisibleForTesting
     protected final KeyguardUpdateMonitorCallback mCallback = new KeyguardUpdateMonitorCallback() {
+        @Override
+        public void onUserSwitchComplete(int userId) {
+            mSettingsObserver.updateSettings();
+            updateCarrierText();
+        }
+
         @Override
         public void onRefreshCarrierInfo() {
             mLogger.logUpdateCarrierTextForReason(REASON_REFRESH_CARRIER_INFO);
@@ -231,6 +240,7 @@ public class CarrierTextManager {
         mBgExecutor = bgExecutor;
         mKeyguardUpdateMonitor = keyguardUpdateMonitor;
         mLogger = logger;
+        mSettingsObserver = new SettingsObserver();
         mBgExecutor.execute(() -> {
             if (hasTelephony && mNetworkSupported.compareAndSet(false, hasTelephony)) {
                 // This will set/remove the listeners appropriately. Note that it will never double
@@ -241,8 +251,7 @@ public class CarrierTextManager {
                 });
             }
         });
-        SettingsObserver observer = new SettingsObserver();
-        observer.observe();
+        mSettingsObserver.updateSettings();
     }
 
     private TelephonyManager getTelephonyManager() {
@@ -305,6 +314,7 @@ public class CarrierTextManager {
     private void handleSetListening(CarrierTextCallback callback) {
         if (callback != null) {
             mCarrierTextCallback = callback;
+            mSettingsObserver.observe();
             if (mNetworkSupported.get()) {
                 // Keyguard update monitor expects callbacks from main thread
                 mMainExecutor.execute(() -> {
@@ -331,6 +341,7 @@ public class CarrierTextManager {
             }
         } else {
             mCarrierTextCallback = null;
+            mContext.getContentResolver().unregisterContentObserver(mSettingsObserver);
             mMainExecutor.execute(() -> {
                 mWakefulnessLifecycle.removeObserver(mWakefulnessObserver);
             });
@@ -693,10 +704,12 @@ public class CarrierTextManager {
 
     private class SettingsObserver extends ContentObserver {
         SettingsObserver() {
-            super(new Handler());
+            super(new Handler(Looper.getMainLooper()));
         }
 
         void observe() {
+            // The listener can be set more than once
+            mContext.getContentResolver().unregisterContentObserver(this);
             mContext.getContentResolver().registerContentObserver(Settings.System.getUriFor(
                     Settings.System.LOCKSCREEN_SHOW_CARRIER), false, this,
                     UserHandle.USER_ALL);

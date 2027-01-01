@@ -4,6 +4,7 @@ import android.app.Notification as FrameworkNotification
 import android.app.RemoteInput
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.UserHandle
 import android.service.notification.StatusBarNotification
 import com.android.systemui.statusbar.chips.ui.model.OngoingActivityChipModel
 
@@ -263,6 +264,7 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val appIcon: Drawable? = null,
         val taskId: Int = -1,
         val lastActiveTime: Long = System.currentTimeMillis(),
+        val userId: Int = UserHandle.USER_SYSTEM,
     )
 
     data class NotificationAction(val label: CharSequence, val action: FrameworkNotification.Action)

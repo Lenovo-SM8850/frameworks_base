@@ -12,15 +12,26 @@ import android.util.Log
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.dagger.qualifiers.Background
+import com.android.systemui.dagger.qualifiers.Main
+import com.android.systemui.settings.UserTracker
 import com.android.systemui.shared.system.TaskStackChangeListener
 import com.android.systemui.shared.system.TaskStackChangeListeners
+import java.util.concurrent.Executor
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 @SysUISingleton
-class AppTrackingIslandManager @Inject constructor(@Application private val context: Context) {
+class AppTrackingIslandManager
+@Inject
+constructor(
+    @Application private val context: Context,
+    private val userTracker: UserTracker,
+    @Main private val mainExecutor: Executor,
+    @Background private val backgroundExecutor: Executor,
+) {
     companion object {
         private const val TAG = "AppTrackingIslandManager"
         private const val MAX_RECENT = 8
@@ -54,7 +65,12 @@ class AppTrackingIslandManager @Inject constructor(@Application private val cont
 
     private val listener =
         object : TaskStackChangeListener {
+            // Loads names and icons, which would drop frames while the app opens
             override fun onTaskMovedToFront(taskInfo: ActivityManager.RunningTaskInfo) {
+                backgroundExecutor.execute { onTaskInFront(taskInfo) }
+            }
+
+            private fun onTaskInFront(taskInfo: ActivityManager.RunningTaskInfo) {
                 if (!listening) return
                 val topActivity = taskInfo.topActivity ?: return
                 val pkg = topActivity.packageName
@@ -103,6 +119,7 @@ class AppTrackingIslandManager @Inject constructor(@Application private val cont
                         appName = appName,
                         appIcon = appIcon,
                         taskId = taskInfo.taskId,
+                        userId = taskInfo.userId,
                         lastActiveTime = System.currentTimeMillis(),
                     )
 
@@ -160,7 +177,20 @@ class AppTrackingIslandManager @Inject constructor(@Application private val cont
         switchesSincePrune = 0
         launcherPackage = resolveLauncherPackage()
         TaskStackChangeListeners.getInstance().registerTaskStackListener(listener)
+        userTracker.addCallback(userCallback, mainExecutor)
     }
+
+    private val userCallback =
+        object : UserTracker.Callback {
+            // The list belongs to the user who left
+            override fun onUserChanged(newUser: Int, userContext: Context) {
+                currentForegroundPkg = null
+                synchronized(recentApps) {
+                    recentApps.clear()
+                    _appSwitchEvent.value = null
+                }
+            }
+        }
 
     fun stopListening() {
         if (!listening) return
@@ -169,6 +199,7 @@ class AppTrackingIslandManager @Inject constructor(@Application private val cont
         switchesSincePrune = 0
         synchronized(launcherIntentCache) { launcherIntentCache.clear() }
         TaskStackChangeListeners.getInstance().unregisterTaskStackListener(listener)
+        userTracker.removeCallback(userCallback)
         synchronized(recentApps) {
             recentApps.clear()
             _appSwitchEvent.value = null
@@ -225,7 +256,7 @@ class AppTrackingIslandManager @Inject constructor(@Application private val cont
                 }
 
                 val am = ActivityManager.getService() as IActivityManager
-                am.forceStopPackage(pkg, UserHandle.myUserId())
+                am.forceStopPackage(pkg, app.userId)
                 am.removeTask(taskId)
             } catch (e: RemoteException) {
                 Log.w(TAG, "Failed to kill app $pkg (task $taskId)", e)

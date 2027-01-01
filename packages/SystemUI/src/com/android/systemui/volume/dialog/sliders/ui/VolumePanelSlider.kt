@@ -6,6 +6,7 @@
 package com.android.systemui.volume.dialog.sliders.ui
 
 import android.os.SystemClock
+import android.os.UserHandle
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
@@ -410,10 +411,11 @@ fun VolumePanelSlider(
                 label = "cosVolumeSlim",
             )
         val onLeft =
-            LineageSettings.Secure.getInt(
+            LineageSettings.Secure.getIntForUser(
                 LocalContext.current.contentResolver,
                 LineageSettings.Secure.VOLUME_PANEL_ON_LEFT,
                 0,
+                UserHandle.USER_CURRENT,
             ) == 1
         val width = dimensionResource(R.dimen.volume_panel_cos_slider_width)
         val edgeShift = width * ((1f - COS_VOLUME_SLIM_WIDTH) * 0.5f) * if (onLeft) -1f else 1f

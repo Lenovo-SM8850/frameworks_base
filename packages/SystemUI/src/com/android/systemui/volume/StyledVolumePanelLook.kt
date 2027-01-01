@@ -15,6 +15,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.media.AudioManager
+import android.os.UserHandle
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
@@ -469,10 +470,11 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
     }
 
     private fun isPanelOnLeft(view: View): Boolean =
-        LineageSettings.Secure.getInt(
+        LineageSettings.Secure.getIntForUser(
             view.context.contentResolver,
             LineageSettings.Secure.VOLUME_PANEL_ON_LEFT,
             0,
+            UserHandle.USER_CURRENT,
         ) == 1
 }
 

@@ -27,6 +27,7 @@ import android.provider.Settings
 import com.android.systemui.common.ui.data.repository.ConfigurationRepository
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.util.kotlin.emitOnStart
@@ -71,7 +72,11 @@ constructor(
     }
 
     val rows: Flow<Int> =
-        merge(configurationRepository.onConfigurationChange, settingsChanges())
+        merge(
+                configurationRepository.onConfigurationChange,
+                settingsChanges(),
+                LiquidGlassUser.switches,
+            )
             .emitOnStart()
             .mapDirect { readRows() }
 
