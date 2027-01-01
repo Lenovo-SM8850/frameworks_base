@@ -42,6 +42,12 @@ interface LightBarController : CoreStartable {
     /** Set if Quick Settings is fully expanded, which affects notification scrim visibility. */
     fun setQsExpanded(expanded: Boolean)
 
+    /**
+     * Sets whether the shade that is over the app has a light background, or `null` while there is
+     * none. The navigation bar is on the shade then, and not on the app.
+     */
+    fun setShadeBackgroundLight(isLight: Boolean?)
+
     /** Set if Global Actions dialog is visible, which requires dark mode (light buttons). */
     fun setGlobalActionsVisible(visible: Boolean)
 

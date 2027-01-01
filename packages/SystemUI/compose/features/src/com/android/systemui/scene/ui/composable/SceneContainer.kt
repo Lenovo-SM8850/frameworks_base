@@ -53,6 +53,7 @@ import com.android.compose.animation.scene.OverlayKey
 import com.android.compose.animation.scene.PassthroughSwipeDetector
 import com.android.compose.animation.scene.SceneKey
 import com.android.compose.animation.scene.SceneTransitionLayout
+import com.android.compose.animation.scene.SceneTransitionLayoutState
 import com.android.compose.animation.scene.SwipeDetector
 import com.android.compose.animation.scene.SwipeSourceDetector
 import com.android.compose.animation.scene.UserAction
@@ -68,6 +69,7 @@ import com.android.systemui.Flags
 import com.android.systemui.Flags.blackScreenOnSceneContainerStartFix
 import com.android.systemui.lifecycle.rememberActivated
 import com.android.systemui.lifecycle.rememberViewModel
+import com.android.systemui.qs.shared.style.rememberShadeBackgroundLight
 import com.android.systemui.res.R
 import com.android.systemui.scene.shared.flag.DepthControllerCleanupFlag
 import com.android.systemui.scene.shared.model.Overlays
@@ -141,6 +143,33 @@ fun SceneContainer(
             swipeVelocityThreshold = swipeVelocityThreshold,
             implicitTestTags = implicitTestTags,
         )
+    }
+}
+
+/** Gives the buttons of the navigation bar the color for the shade while it is over the app. */
+@Composable
+private fun NavigationBarOnShade(
+    viewModel: SceneContainerViewModel,
+    state: SceneTransitionLayoutState,
+) {
+    val isLight = rememberShadeBackgroundLight(viewModel.isShadeBlurSupported)
+    val displayId = LocalView.current.display?.displayId ?: return
+    val isOnShade by
+        remember(state) {
+            derivedStateOf {
+                val overlays = state.currentOverlays
+                Overlays.Bouncer !in overlays &&
+                    (Overlays.NotificationsShade in overlays ||
+                        Overlays.QuickSettingsShade in overlays ||
+                        state.currentScene == Scenes.Shade ||
+                        state.currentScene == Scenes.QuickSettings)
+            }
+        }
+    LaunchedEffect(viewModel, displayId, isOnShade, isLight) {
+        viewModel.setShadeBackgroundLight(displayId, isLight.takeIf { isOnShade })
+    }
+    DisposableEffect(viewModel, displayId) {
+        onDispose { viewModel.setShadeBackgroundLight(displayId, null) }
     }
 }
 
@@ -365,6 +394,7 @@ private fun InternalSceneContainer(
         }
 
     SceneFrameworkTracing.Trace(state)
+    NavigationBarOnShade(viewModel, state)
 
     Box(
         modifier =
