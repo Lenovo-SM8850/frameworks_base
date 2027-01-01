@@ -13132,6 +13132,17 @@ public final class Settings {
         public static final String DUAL_SHADE_FULL_WIDTH_LANDSCAPE =
                 "dual_shade_full_width_landscape";
 
+        /**
+         * Whether quick settings and notifications change sides while {@link #DUAL_SHADE} is
+         * enabled, so that quick settings open from the top start and notifications from the top
+         * end.
+         * <p>
+         * Type: int (0 for false, 1 for true), 0 by default
+         */
+        @Hide
+        @Readable
+        public static final String DUAL_SHADE_SWAP_SIDES = "dual_shade_swap_sides";
+
        /**
          * 1 if it is allowed to remove the primary GAIA account. 0 by default.
          */

@@ -157,6 +157,10 @@ constructor(
     val useSplitEdgeGestureDetection: Boolean
         get() = shadeModeInteractor.isDualShade
 
+    /** @see ShadeModeInteractor.areDualShadeSidesSwapped */
+    val areDualShadeSidesSwapped: Boolean
+        get() = shadeModeInteractor.areDualShadeSidesSwapped
+
     /** The height of the status bar, in pixels. */
     val statusBarHeightPx: Int by
         systemBarUtilsState.statusBarHeight.hydratedStateOf(initialValue = 0)

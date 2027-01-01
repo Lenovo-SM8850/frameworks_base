@@ -19,6 +19,7 @@ package com.android.systemui.shade.domain.interactor
 import android.platform.test.annotations.DisableFlags
 import android.platform.test.annotations.EnableFlags
 import android.provider.Settings
+import androidx.compose.ui.Alignment
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.systemui.Flags.FLAG_DUAL_SHADE
@@ -237,6 +238,22 @@ class ShadeModeInteractorImplTest : SysuiTestCase() {
 
         assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Dual)
         assertThat(underTest.isQuickSettingsOverBothHalves).isFalse()
+    }
+
+    @Test
+    @EnableFlags(FLAG_DUAL_SHADE)
+    fun swapSidesSetting_movesNotificationsToTheEnd() = kosmos.runTest {
+        overrideResource(R.bool.config_notificationShadeOnTopEnd, false)
+        overrideResource(R.bool.config_dualShadeSidesSwapped, false)
+        enableDualShade(wideLayout = true)
+
+        assertThat(underTest.areDualShadeSidesSwapped).isFalse()
+        assertThat(underTest.notificationStackHorizontalAlignment).isEqualTo(Alignment.Start)
+
+        secureSettingsRepository.setBoolean(Settings.Secure.DUAL_SHADE_SWAP_SIDES, true)
+
+        assertThat(underTest.areDualShadeSidesSwapped).isTrue()
+        assertThat(underTest.notificationStackHorizontalAlignment).isEqualTo(Alignment.End)
     }
 
     private fun Kosmos.setUsesBothHalves(usesBothHalves: Boolean) {

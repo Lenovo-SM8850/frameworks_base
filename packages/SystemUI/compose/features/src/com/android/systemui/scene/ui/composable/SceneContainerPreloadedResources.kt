@@ -187,6 +187,7 @@ private fun rememberSceneContainerPreloadedResourcesWithShadeDimensions(
 
     val isFullWidth = viewModel.isFullWidthShade
     val shadeMode = viewModel.shadeMode
+    val areDualShadeSidesSwapped = viewModel.areDualShadeSidesSwapped
 
     return remember(
         resources,
@@ -198,6 +199,7 @@ private fun rememberSceneContainerPreloadedResourcesWithShadeDimensions(
         windowInsetBottom,
         isFullWidth,
         shadeMode,
+        areDualShadeSidesSwapped,
     ) {
         calculatePreloadedResources(
             resources = resources,
@@ -209,6 +211,7 @@ private fun rememberSceneContainerPreloadedResourcesWithShadeDimensions(
             windowInsetBottom = windowInsetBottom,
             isFullWidthShade = isFullWidth,
             shadeMode = shadeMode,
+            areDualShadeSidesSwapped = areDualShadeSidesSwapped,
         )
     }
 }

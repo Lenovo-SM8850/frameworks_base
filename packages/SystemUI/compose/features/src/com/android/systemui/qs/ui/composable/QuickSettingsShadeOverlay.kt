@@ -268,8 +268,7 @@ constructor(
                 OverlayPanel(
                     panelElement = QuickSettingsShade.Elements.Panel,
                     alignmentOnWideScreens =
-                        if (LocalResources.current.getBoolean(R.bool.config_dualShadeSidesSwapped)) Alignment.Start
-                        else Alignment.End,
+                        if (contentViewModel.areSidesSwapped) Alignment.Start else Alignment.End,
                     statusBarHeightPx = contentViewModel.statusBarHeightPx,
                     dimensions = shadeDimensions.takeUnless { isOverBothHalves },
                     fillWidth = isOverBothHalves,

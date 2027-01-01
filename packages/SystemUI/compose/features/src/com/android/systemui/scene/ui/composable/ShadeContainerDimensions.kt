@@ -77,6 +77,7 @@ fun calculatePreloadedResources(
     windowInsetTop: Dp,
     windowInsetEnd: Dp,
     windowInsetBottom: Dp,
+    areDualShadeSidesSwapped: Boolean = false,
 ): SceneContainerPreloadedResources {
     return with(density) {
         when (shadeMode) {
@@ -108,6 +109,7 @@ fun calculatePreloadedResources(
                         windowInsetTop = windowInsetTop,
                         windowInsetEnd = windowInsetEnd,
                         windowInsetBottom = windowInsetBottom,
+                        sidesSwapped = areDualShadeSidesSwapped,
                     )
                 }
         }
@@ -215,8 +217,8 @@ private fun Density.calculateFloatingDualShadeResources(
     windowInsetTop: Dp,
     windowInsetEnd: Dp,
     windowInsetBottom: Dp,
+    sidesSwapped: Boolean,
 ): SceneContainerPreloadedResources {
-    val sidesSwapped = resources.getBoolean(R.bool.config_dualShadeSidesSwapped)
     val alignNotificationsToEnd =
         sidesSwapped || resources.getBoolean(R.bool.config_notificationShadeOnTopEnd)
 

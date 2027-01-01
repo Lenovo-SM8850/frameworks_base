@@ -23,6 +23,7 @@ import com.android.systemui.shade.domain.interactor.NotificationShadeElement
 import com.android.systemui.shade.domain.interactor.QSShadeElement
 import com.android.systemui.shade.domain.interactor.QuickActionsShadeElement
 import com.android.systemui.shade.domain.interactor.ShadeExpandedStateInteractor.ShadeElement
+import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import dagger.Lazy
 import javax.inject.Inject
 
@@ -35,6 +36,7 @@ constructor(
     private val focusedDisplayRepository: FocusedDisplayRepository,
     private val qsShadeElement: Lazy<QSShadeElement>,
     private val notificationElement: Lazy<NotificationShadeElement>,
+    private val shadeModeInteractor: ShadeModeInteractor,
 ) {
 
     /** Called when the status bar on the given display is touched/clicked. */
@@ -105,7 +107,9 @@ constructor(
         // For LTR, this is the left edge (xPercentage).
         // For RTL, this is the right edge (1 - xPercentage).
         val xPercentage = eventX / statusBarWidth
-        val percentageFromStart = if (isRtl) 1 - xPercentage else xPercentage
+        // With swapped sides, notifications are measured from the other edge.
+        val isFromRight = isRtl != shadeModeInteractor.areDualShadeSidesSwapped
+        val percentageFromStart = if (isFromRight) 1 - xPercentage else xPercentage
 
         return if (percentageFromStart < shadeInvocationSplitRatio) {
             notificationElement.get()

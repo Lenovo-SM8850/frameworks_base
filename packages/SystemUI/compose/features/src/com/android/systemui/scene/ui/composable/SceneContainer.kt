@@ -317,6 +317,7 @@ private fun InternalSceneContainer(
         rememberSwipeSourceDetector(
             statusBarHeightPx = viewModel.statusBarHeightPx,
             useSplitEdgeGesture = viewModel.useSplitEdgeGestureDetection,
+            sidesSwapped = viewModel.areDualShadeSidesSwapped,
         )
 
     val aodOrDozing = viewModel.isAodOrDozing
@@ -485,12 +486,12 @@ private fun InternalSceneContainer(
 private fun rememberSwipeSourceDetector(
     statusBarHeightPx: Int,
     useSplitEdgeGesture: Boolean,
+    sidesSwapped: Boolean,
 ): SwipeSourceDetector {
     val layoutDirection = LocalLayoutDirection.current
     val localResources = LocalResources.current
     val ltrSplitRatio =
         ResourcesCompat.getFloat(localResources, R.dimen.config_invocationGestureSplitRatio)
-    val sidesSwapped = localResources.getBoolean(R.bool.config_dualShadeSidesSwapped)
 
     return remember(
         statusBarHeightPx,
