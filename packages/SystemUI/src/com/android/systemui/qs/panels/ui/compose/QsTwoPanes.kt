@@ -5,9 +5,15 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
@@ -20,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.ParentDataModifier
@@ -49,6 +56,12 @@ val LocalQsViewport = staticCompositionLocalOf<QsViewport?> { null }
 
 /** Set in the panel that takes the whole width of a phone in landscape, null in any other. */
 val LocalQsPanes = staticCompositionLocalOf<QsViewport?> { null }
+
+/**
+ * The side of the panel that has its buttons below each other, in one half of a phone in landscape.
+ * Null where they are in a row above the tiles, and in two panes, which place them on their own.
+ */
+val LocalQsSideToolbar = staticCompositionLocalOf<Alignment.Horizontal?> { null }
 
 /** Set right inside of [QsTwoPanes] for a grid of tiles: the gap above its first row. */
 val LocalQsPaneRowGap = staticCompositionLocalOf<Dp?> { null }
@@ -158,6 +171,58 @@ fun QsPaneRow(
         }
     ) {
         CompositionLocalProvider(LocalQsPaneRowGap provides null) { content() }
+    }
+}
+
+/**
+ * Shows [toolbar] at the edge of a panel over the whole width and [content] in the middle of what
+ * is left, so that the buttons take no more room than they need.
+ */
+@Composable
+fun QsEdgeToolbarRow(
+    toolbar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(QsSideToolbarGap),
+    ) {
+        toolbar()
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement =
+                Arrangement.spacedBy(QsPaneSpacing, Alignment.CenterHorizontally),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Shows [toolbar] beside [content] where [LocalQsSideToolbar] has a side. It takes
+ * [QsSideToolbarSpace], which the panel is wider by, so that [content] keeps its width.
+ *
+ * @param padding the space at the sides of [content], which the buttons don't need at the edge
+ */
+@Composable
+fun QsWithSideToolbar(
+    toolbar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    padding: Dp = 0.dp,
+    content: @Composable () -> Unit,
+) {
+    val side = LocalQsSideToolbar.current
+    if (side == null) {
+        content()
+        return
+    }
+    val buttons: @Composable (Modifier) -> Unit = {
+        Box(it.width(QsSideToolbarWidth), contentAlignment = Alignment.TopCenter) { toolbar() }
+    }
+    Row(modifier.fillMaxWidth()) {
+        if (side == Alignment.Start) buttons(Modifier.padding(end = QsSideToolbarGap + padding))
+        Box(Modifier.weight(1f)) { content() }
+        if (side == Alignment.End) buttons(Modifier.padding(start = QsSideToolbarGap + padding))
     }
 }
 
@@ -324,3 +389,10 @@ internal fun qsRowGroups(items: List<IntRange>): List<IntRange> {
 }
 
 val QsPaneSpacing = 20.dp
+private val QsSideToolbarWidth = 48.dp
+
+/** The content has space at its sides already. */
+private val QsSideToolbarGap = 4.dp
+
+/** What the buttons take beside the content, see [LocalQsSideToolbar]. */
+val QsSideToolbarSpace = QsSideToolbarWidth + QsSideToolbarGap

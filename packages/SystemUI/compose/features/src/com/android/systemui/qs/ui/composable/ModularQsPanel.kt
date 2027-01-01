@@ -60,7 +60,9 @@ import com.android.systemui.qs.panels.ui.compose.AxQsMixedGrid
 import com.android.systemui.qs.panels.ui.compose.LocalConnectedBluetoothDevices
 import com.android.systemui.qs.panels.ui.compose.LocalQsSidePanel
 import com.android.systemui.qs.panels.ui.compose.ModularQsClock
+import com.android.systemui.qs.panels.ui.compose.ModularQsSideToolbar
 import com.android.systemui.qs.panels.ui.compose.ModularQsTheme
+import com.android.systemui.qs.panels.ui.compose.QsWithSideToolbar
 import com.android.systemui.qs.panels.ui.compose.glassAlpha
 import com.android.systemui.qs.panels.ui.compose.isPhoneInPortrait
 import com.android.systemui.qs.panels.ui.edit.AxQsEditUi
@@ -230,24 +232,35 @@ fun ContentScope.ModularQsGrid(
             // The blur of the glass ignores the alpha of the layers above it, so it has to be told
             // how far the panel is faded in. Without that it shows before the tiles do.
             GlassFade({ if (compact) 1f else glassAlpha(Elements.QuickSettingsContent) }) {
-                AxQsMixedGrid(
-                    tiles = containerViewModel.tileGridViewModel.tileViewModels,
-                    toolbarViewModel = panel.toolbarViewModel,
-                    axQsViewModel = panel.axQsViewModel,
-                    mediaViewModel = panel.axMediaViewModel,
-                    mediaViewModelFactory = containerViewModel.mediaViewModelFactory,
-                    tileHapticsViewModelFactory = panel.tileHapticsViewModelFactory,
-                    detailsViewModel = containerViewModel.detailsViewModel,
-                    brightnessSliderViewModel = containerViewModel.brightnessSliderViewModel,
-                    volumeSliderViewModel = panel.volumeSliderViewModel,
-                    compact = compact,
-                    listening = { listening },
-                    inset = gridInset,
-                    smallCells = smallCells,
-                    clock = clock.takeIf { showClock },
-                    modifier =
-                        if (compact) Modifier else Modifier.element(Elements.QuickSettingsContent),
-                )
+                val grid: @Composable () -> Unit = {
+                    AxQsMixedGrid(
+                        tiles = containerViewModel.tileGridViewModel.tileViewModels,
+                        toolbarViewModel = panel.toolbarViewModel,
+                        axQsViewModel = panel.axQsViewModel,
+                        mediaViewModel = panel.axMediaViewModel,
+                        mediaViewModelFactory = containerViewModel.mediaViewModelFactory,
+                        tileHapticsViewModelFactory = panel.tileHapticsViewModelFactory,
+                        detailsViewModel = containerViewModel.detailsViewModel,
+                        brightnessSliderViewModel = containerViewModel.brightnessSliderViewModel,
+                        volumeSliderViewModel = panel.volumeSliderViewModel,
+                        compact = compact,
+                        listening = { listening },
+                        inset = gridInset,
+                        smallCells = smallCells,
+                        clock = clock.takeIf { showClock },
+                        modifier =
+                            if (compact) Modifier
+                            else Modifier.element(Elements.QuickSettingsContent),
+                    )
+                }
+                if (compact) {
+                    grid()
+                } else {
+                    QsWithSideToolbar(
+                        toolbar = { ModularQsSideToolbar(panel.toolbarViewModel) },
+                        content = grid,
+                    )
+                }
             }
         }
     }

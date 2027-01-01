@@ -109,6 +109,9 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.development.ui.compose.BuildNumber
 import com.android.systemui.development.ui.compose.rememberShowDataUsage
 import com.android.systemui.development.ui.viewmodel.BuildNumberViewModel
+import com.android.systemui.qs.panels.ui.compose.LocalQsSideToolbar
+import com.android.systemui.qs.panels.ui.compose.QsSideToolbarSpace
+import com.android.systemui.qs.panels.ui.compose.QsWithSideToolbar
 import com.android.systemui.synkaeon.scene.shade.QsHeaderImagePanelLayer
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.ui.compose.Media
@@ -125,7 +128,7 @@ import com.android.systemui.qs.panels.ui.compose.LocalQsViewport
 import com.android.systemui.qs.panels.ui.compose.LocalQsSidePanel
 import com.android.systemui.qs.panels.ui.compose.LocalRemixQsPanel
 import com.android.systemui.qs.panels.ui.compose.QsPaneRow
-import com.android.systemui.qs.panels.ui.compose.QsPaneSpacing
+import com.android.systemui.qs.panels.ui.compose.QsEdgeToolbarRow
 import com.android.systemui.qs.panels.ui.compose.QsViewport
 import com.android.systemui.qs.panels.ui.compose.QsPortraitPanelWidth
 import com.android.systemui.qs.panels.ui.compose.QsTwoPanes
@@ -254,6 +257,13 @@ constructor(
             if (Flags.unifiedShadeDimensions()) ShadeDimens.QuickSettings else null
         val isOverBothHalves = contentViewModel.isOverBothHalves
         val viewport = remember { QsViewport() }
+        // In one half the buttons are at the edge of the screen too.
+        val sideToolbar =
+            when {
+                !contentViewModel.isInOneHalf -> null
+                contentViewModel.areSidesSwapped -> Alignment.Start
+                else -> Alignment.End
+            }
 
         Box(
             modifier =
@@ -272,6 +282,10 @@ constructor(
                     statusBarHeightPx = contentViewModel.statusBarHeightPx,
                     dimensions = shadeDimensions.takeUnless { isOverBothHalves },
                     fillWidth = isOverBothHalves,
+                    extraWidth = if (sideToolbar != null) QsSideToolbarSpace else 0.dp,
+                    marginHorizontal =
+                        if (sideToolbar != null || isOverBothHalves) SideToolbarMargin
+                        else dimensionResource(R.dimen.overlay_panel_margin_horizontal),
                     enableTransparency = contentViewModel.isTransparencyEnabled,
                     addShadow = contentViewModel.addShadow,
                     onScrimClicked = contentViewModel::onScrimClicked,
@@ -308,10 +322,12 @@ constructor(
                     RemixQsTheme(modularQsPanelFactory.remixQsInteractor) {
                         CompositionLocalProvider(
                             LocalQsSidePanel provides
-                                (!ShadeDimens.IsFullWidth &&
-                                    LocalConfiguration.current.smallestScreenWidthDp >= 600),
+                                (contentViewModel.isInOneHalf ||
+                                    !ShadeDimens.IsFullWidth &&
+                                        LocalConfiguration.current.smallestScreenWidthDp >= 600),
                             LocalQsViewport provides viewport,
                             LocalQsPanes provides viewport.takeIf { isOverBothHalves },
+                            LocalQsSideToolbar provides sideToolbar,
                         ) {
                             QuickSettingsContainer(
                                 contentViewModel = contentViewModel,
@@ -330,6 +346,9 @@ constructor(
         }
     }
 }
+
+/** The space between the edge of the screen and a panel that has its buttons there. */
+private val SideToolbarMargin = 8.dp
 
 /** The possible states of the `ShadeBody`. */
 private sealed interface ShadeBodyState {
@@ -470,9 +489,10 @@ private fun ContentScope.QuickSettingsContainer(
                             panel = modularPanel,
                             containerViewModel = containerViewModel,
                             modifier =
-                                Modifier.padding(
-                                    vertical = QuickSettingsShade.Dimensions.VerticalPadding
-                                ),
+                                Modifier.withoutSideToolbarSpace()
+                                    .padding(
+                                        vertical = QuickSettingsShade.Dimensions.VerticalPadding
+                                    ),
                         )
                     } else {
                         val showScrollbar =
@@ -535,10 +555,17 @@ private fun ContentScope.QuickSettingsContainer(
     }
 }
 
+/** Gives content without buttons beside it the width that it has with them. */
+@Composable
+private fun Modifier.withoutSideToolbarSpace(): Modifier {
+    if (LocalQsSideToolbar.current == null) return this
+    return padding(horizontal = QsSideToolbarSpace / 2)
+}
+
 /** In a panel over the whole width, gives content that is not in panes the width of one. */
 @Composable
 private fun Modifier.portraitWidth(): Modifier {
-    if (LocalQsPanes.current == null) return this
+    if (LocalQsPanes.current == null) return withoutSideToolbarSpace()
     return fillMaxWidth()
         .wrapContentWidth(Alignment.CenterHorizontally)
         .width(QsPortraitPanelWidth)
@@ -556,9 +583,17 @@ private fun ContentScope.QuickSettingsLayout(
     audioDetailsViewModelFactory: AudioDetailsViewModel.Factory,
     modifier: Modifier = Modifier,
 ) {
+    val horizontalPadding = QuickSettingsShade.Dimensions.HorizontalPadding
+    // Buttons at the edge need no space there.
+    val toolbarSide =
+        if (LocalQsPanes.current != null) Alignment.Start else LocalQsSideToolbar.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.padding(horizontal = QuickSettingsShade.Dimensions.HorizontalPadding),
+        modifier =
+            modifier.padding(
+                start = if (toolbarSide == Alignment.Start) 0.dp else horizontalPadding,
+                end = if (toolbarSide == Alignment.End) 0.dp else horizontalPadding,
+            ),
     ) {
         if (ShadeDimens.IsFullWidth) {
             QuickSettingsOverlayPrivacyChip(qsContainerViewModel.shadeHeaderViewModel)
@@ -580,9 +615,10 @@ private fun ContentScope.QuickSettingsLayout(
         val toolbarViewModel =
             rememberViewModel("QuickSettingsLayout") { toolbarViewModelFactory.create() }
 
-        // Two panes have it at their side.
+        // Two panes and one half of the screen have it at their side.
         val isInPanes = LocalQsPanes.current != null
-        if (!isInPanes) {
+        val hasSideToolbar = isInPanes || LocalQsSideToolbar.current != null
+        if (!hasSideToolbar) {
             Toolbar(
                 modifier =
                     Modifier.sysuiResTag("quick_settings_toolbar")
@@ -624,7 +660,7 @@ private fun ContentScope.QuickSettingsLayout(
             showMedia = qsContainerViewModel.showMedia && remix?.mediaInGrid != true,
             isBrightnessAtBottom = showBrightness && slider.isAtBottom,
             shadeComponentsViewModel = shadeComponentsViewModel,
-            paneToolbarViewModel = toolbarViewModel.takeIf { isInPanes },
+            sideToolbarViewModel = toolbarViewModel.takeIf { hasSideToolbar },
             media = {
                 Media(
                     viewModelFactory = qsContainerViewModel.mediaViewModelFactory,
@@ -765,7 +801,7 @@ private fun ContentScope.QuickSettingsLayoutContent(
     showMedia: Boolean,
     isBrightnessAtBottom: Boolean,
     shadeComponentsViewModel: QsShadeComponentsViewModel?,
-    paneToolbarViewModel: ToolbarViewModel?,
+    sideToolbarViewModel: ToolbarViewModel?,
     media: @Composable ColumnScope.() -> Unit,
     brightness: @Composable ColumnScope.() -> Unit,
     sliders: @Composable ColumnScope.() -> Unit,
@@ -777,42 +813,74 @@ private fun ContentScope.QuickSettingsLayoutContent(
             buildNumberViewModelFactory.create()
         }
 
-    if (paneToolbarViewModel != null) {
+    if (sideToolbarViewModel != null && LocalQsPanes.current != null) {
         TwoPaneQuickSettingsLayoutContent(
             buildNumberViewModel = buildNumberViewModel,
             ordering = shadeComponentsViewModel?.qsShadeComponents,
             showMedia = showMedia,
             isBrightnessAtBottom = isBrightnessAtBottom,
-            toolbarViewModel = paneToolbarViewModel,
+            toolbarViewModel = sideToolbarViewModel,
             media = media,
             brightness = brightness,
             sliders = sliders,
             tiles = tiles,
             modifier = modifier,
         )
-    } else if (shadeComponentsViewModel != null) {
-        QuickSettingsLayoutWithAdaptiveScrolling(
-            buildNumberViewModel = buildNumberViewModel,
-            ordering = shadeComponentsViewModel.qsShadeComponents,
-            showMedia = showMedia,
-            media = media,
-            sliders = {
-                brightness()
-                sliders()
+        return
+    }
+
+    val column: @Composable () -> Unit = {
+        if (shadeComponentsViewModel != null) {
+            QuickSettingsLayoutWithAdaptiveScrolling(
+                buildNumberViewModel = buildNumberViewModel,
+                ordering = shadeComponentsViewModel.qsShadeComponents,
+                showMedia = showMedia,
+                media = media,
+                sliders = {
+                    brightness()
+                    sliders()
+                },
+                tiles = tiles,
+                modifier = modifier,
+            )
+        } else {
+            LegacyQuickSettingsLayoutContent(
+                buildNumberViewModel = buildNumberViewModel,
+                showMedia = showMedia,
+                isBrightnessAtBottom = isBrightnessAtBottom,
+                media = media,
+                brightness = brightness,
+                sliders = sliders,
+                tiles = tiles,
+                modifier = modifier,
+            )
+        }
+    }
+    if (sideToolbarViewModel == null) {
+        column()
+        return
+    }
+    Box {
+        QsWithSideToolbar(
+            toolbar = {
+                SideToolbar(
+                    viewModel = sideToolbarViewModel,
+                    isFullyVisible = { layoutState.isIdle(contentKey) },
+                    modifier =
+                        Modifier.sysuiResTag("quick_settings_toolbar")
+                            .element(QuickSettingsShade.Elements.Toolbar),
+                )
             },
-            tiles = tiles,
-            modifier = modifier,
+            padding = QuickSettingsShade.Dimensions.HorizontalPadding,
+            content = column,
         )
-    } else {
-        LegacyQuickSettingsLayoutContent(
-            buildNumberViewModel = buildNumberViewModel,
-            showMedia = showMedia,
-            isBrightnessAtBottom = isBrightnessAtBottom,
-            media = media,
-            brightness = brightness,
-            sliders = sliders,
-            tiles = tiles,
-            modifier = modifier,
+        // The toolbar has no room for it at the side. It is gone after a moment.
+        ToolbarTextFeedback(
+            viewModelFactory = sideToolbarViewModel.textFeedbackContentViewModelFactory,
+            modifier =
+                Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = QuickSettingsShade.Dimensions.VerticalPadding),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
     }
 }
@@ -850,22 +918,21 @@ private fun ContentScope.TwoPaneQuickSettingsLayoutContent(
         }
 
     Box(modifier.fillMaxWidth()) {
-        Row(
-            horizontalArrangement =
-                Arrangement.spacedBy(QsPaneSpacing, Alignment.CenterHorizontally),
+        QsEdgeToolbarRow(
+            toolbar = {
+                SideToolbar(
+                    viewModel = toolbarViewModel,
+                    isFullyVisible = { layoutState.isIdle(contentKey) },
+                    modifier =
+                        Modifier.sysuiResTag("quick_settings_toolbar")
+                            .element(QuickSettingsShade.Elements.Toolbar),
+                )
+            },
             modifier =
-                Modifier.fillMaxWidth()
-                    .qsViewport(padding = verticalPadding)
+                Modifier.qsViewport(padding = verticalPadding)
                     .verticalScroll(scrollState)
                     .padding(bottom = verticalPadding),
         ) {
-            SideToolbar(
-                viewModel = toolbarViewModel,
-                isFullyVisible = { layoutState.isIdle(contentKey) },
-                modifier =
-                    Modifier.sysuiResTag("quick_settings_toolbar")
-                        .element(QuickSettingsShade.Elements.Toolbar),
-            )
             // The scope that the content expects.
             Column {
                 QsTwoPanes(paneWidth = QsPortraitPanelWidth - horizontalPadding * 2) {

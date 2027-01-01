@@ -123,6 +123,10 @@ constructor(
     val isOverBothHalves: Boolean
         get() = shadeModeInteractor.isQuickSettingsOverBothHalves
 
+    /** @see ShadeModeInteractor.isQuickSettingsInOneHalf */
+    val isInOneHalf: Boolean
+        get() = shadeModeInteractor.isQuickSettingsInOneHalf
+
     /** @see ShadeModeInteractor.areDualShadeSidesSwapped */
     val areSidesSwapped: Boolean
         get() = shadeModeInteractor.areDualShadeSidesSwapped

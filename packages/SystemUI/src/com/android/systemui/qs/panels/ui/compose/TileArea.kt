@@ -190,22 +190,33 @@ internal fun rememberTileAreaMetrics(
     val look = LocalModularQsLook.current
     val density = LocalDensity.current
     return remember(span, count, cellWidth, rowHeight, spacing, look, density) {
-        with(density) {
-            TileAreaMetrics(
-                width = (cellWidth * span.columns + spacing * (span.columns - 1)).toPx(),
-                // The same rounding as the grid.
-                closedHeight =
-                    (rowHeight.roundToPx() * span.rows + spacing.roundToPx() * (span.rows - 1))
-                        .toFloat(),
-                count = count,
-                columns = look.cardTileColumns,
-                tileSize = look.cardTileSize,
-                tileGap = look.cardTileGap,
-                density = density,
-            )
-        }
+        tileAreaMetrics(span, count, cellWidth, rowHeight, spacing, look, density)
     }
 }
+
+internal fun tileAreaMetrics(
+    span: AxQsSpan,
+    count: Int,
+    cellWidth: Dp,
+    rowHeight: Dp,
+    spacing: Dp,
+    look: ModularQsLook,
+    density: Density,
+): TileAreaMetrics =
+    with(density) {
+        TileAreaMetrics(
+            width = (cellWidth * span.columns + spacing * (span.columns - 1)).toPx(),
+            // The same rounding as the grid.
+            closedHeight =
+                (rowHeight.roundToPx() * span.rows + spacing.roundToPx() * (span.rows - 1))
+                    .toFloat(),
+            count = count,
+            columns = look.cardTileColumns,
+            tileSize = look.cardTileSize,
+            tileGap = look.cardTileGap,
+            density = density,
+        )
+    }
 
 /**
  * A card with the first of [items]. A pull down on it opens it in place with all of them and their

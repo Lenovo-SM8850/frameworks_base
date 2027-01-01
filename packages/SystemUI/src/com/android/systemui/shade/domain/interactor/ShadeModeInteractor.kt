@@ -69,6 +69,13 @@ interface ShadeModeInteractor {
         get() = false
 
     /**
+     * Whether the user keeps quick settings in one half of the screen where they could use both.
+     * Nothing else is in the other half.
+     */
+    val isQuickSettingsInOneHalf: Boolean
+        get() = false
+
+    /**
      * Whether quick settings open from the top start and notifications from the top end, instead of
      * the other way round. Only meaningful in Dual Shade.
      */
@@ -160,12 +167,18 @@ constructor(
         isFullWidthShade
     }
 
+    private val canQuickSettingsUseBothHalves: Boolean
+        get() = isDualShadeEnabled && !isFullWidthShade && shadeConfigRepository.usesBothHalves
+
     override val isQuickSettingsOverBothHalves: Boolean
         get() =
-            isDualShadeEnabled &&
-                !isFullWidthShade &&
-                shadeConfigRepository.usesBothHalves &&
+            canQuickSettingsUseBothHalves &&
                 shadeConfigRepository.isFullWidthLandscapeSettingEnabled
+
+    override val isQuickSettingsInOneHalf: Boolean
+        get() =
+            canQuickSettingsUseBothHalves &&
+                !shadeConfigRepository.isFullWidthLandscapeSettingEnabled
 
     override val areDualShadeSidesSwapped: Boolean
         get() = shadeConfigRepository.areDualShadeSidesSwapped
