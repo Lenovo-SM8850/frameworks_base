@@ -41,6 +41,7 @@ import com.android.systemui.qs.QSHost;
 import com.android.systemui.qs.QsEventLogger;
 import com.android.systemui.qs.logging.QSLogger;
 import com.android.systemui.qs.tileimpl.QSTileImpl;
+import com.android.systemui.qs.tiles.ringer.RingerModeFeedback;
 
 import javax.inject.Inject;
 
@@ -49,6 +50,7 @@ public class SoundTile extends QSTileImpl<BooleanState> {
     public static final String TILE_SPEC = "sound";
 
     private final AudioManager mAudioManager;
+    private final RingerModeFeedback mFeedback;
 
     private boolean mListening = false;
 
@@ -71,6 +73,7 @@ public class SoundTile extends QSTileImpl<BooleanState> {
         super(host, uiEventLogger, backgroundLooper, mainHandler, falsingManager, metricsLogger,
                 statusBarStateController, activityStarter, qsLogger);
         mAudioManager = (AudioManager) mContext.getSystemService(Context.AUDIO_SERVICE);
+        mFeedback = new RingerModeFeedback(mContext);
         mReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
@@ -134,6 +137,7 @@ public class SoundTile extends QSTileImpl<BooleanState> {
             default:
                 break;
         }
+        if (newState != oldState) mFeedback.onModePicked(newState);
     }
 
     @Override

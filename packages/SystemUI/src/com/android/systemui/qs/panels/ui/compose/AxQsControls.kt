@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoundEffect
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -53,6 +55,7 @@ import com.android.systemui.qs.panels.ui.media.AxMediaPanel
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
 import com.android.systemui.qs.shared.style.rememberSystemDarkTheme
 import com.android.systemui.qs.tiles.ringer.LocalRingerSliderViewModel
+import com.android.systemui.qs.tiles.ringer.QuietSoundEffect
 import com.android.systemui.qs.tiles.ringer.RingerSliderTileContent
 import com.android.systemui.res.R
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
@@ -181,28 +184,31 @@ internal fun AxQsSoundModeButton(interactive: Boolean = true, modifier: Modifier
     val viewModel = LocalRingerSliderViewModel.current
     val mode by viewModel.ringerModeChanges.collectAsStateWithLifecycle(viewModel.currentMode)
     val index = viewModel.availableModes.indexOfFirst { it.mode == mode }.coerceAtLeast(0)
-    AxQsButtonControl(
-        description = stringResource(R.string.volume_ringer_mode),
-        active =
-            mode !=
-                if (LocalModularQsLook.current.soundModeOffWhenSilent) {
-                    AudioManager.RINGER_MODE_SILENT
-                } else {
-                    AudioManager.RINGER_MODE_NORMAL
-                },
-        interactive = interactive,
-        onClick = {
-            val modes = viewModel.availableModes
-            viewModel.setRingerMode(modes[(index + 1) % modes.size].mode)
-        },
-        modifier = modifier,
-    ) { tint ->
-        MaterialIcon(
-            painter = ringerModePainter(viewModel.availableModes[index]),
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(LocalModularQsLook.current.buttonIcon),
-        )
+    // The new mode answers the click, not the old one.
+    CompositionLocalProvider(LocalSoundEffect provides QuietSoundEffect) {
+        AxQsButtonControl(
+            description = stringResource(R.string.volume_ringer_mode),
+            active =
+                mode !=
+                    if (LocalModularQsLook.current.soundModeOffWhenSilent) {
+                        AudioManager.RINGER_MODE_SILENT
+                    } else {
+                        AudioManager.RINGER_MODE_NORMAL
+                    },
+            interactive = interactive,
+            onClick = {
+                val modes = viewModel.availableModes
+                viewModel.setRingerMode(modes[(index + 1) % modes.size].mode)
+            },
+            modifier = modifier,
+        ) { tint ->
+            MaterialIcon(
+                painter = ringerModePainter(viewModel.availableModes[index]),
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(LocalModularQsLook.current.buttonIcon),
+            )
+        }
     }
 }
 

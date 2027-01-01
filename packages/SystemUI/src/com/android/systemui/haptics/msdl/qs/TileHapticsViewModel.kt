@@ -20,6 +20,7 @@ import android.service.quicksettings.Tile
 import com.android.systemui.animation.Expandable
 import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
+import com.android.systemui.qs.tiles.ringer.RingerModeFeedback
 import com.android.systemui.util.kotlin.mapDirect
 import com.android.systemui.util.kotlin.pairwise
 import com.google.android.msdl.data.model.MSDLToken
@@ -47,7 +48,8 @@ constructor(
     private val canPlayToggleHaptics: Boolean
         get() =
             tileAnimationState.value == TileAnimationState.IDLE &&
-                tileInteractionState.value == TileInteractionState.CLICKED
+                tileInteractionState.value == TileInteractionState.CLICKED &&
+                !RingerModeFeedback.isAnsweredBy(tileViewModel.spec)
 
     val isIdle: Boolean
         get() =

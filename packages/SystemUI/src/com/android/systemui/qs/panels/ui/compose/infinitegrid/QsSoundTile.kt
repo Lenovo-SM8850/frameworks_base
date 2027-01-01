@@ -11,8 +11,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.Vibrator
-import android.view.HapticFeedbackConstants
-import android.view.View
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -45,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -53,6 +50,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.android.systemui.qs.panels.shared.model.QsStyle
 import com.android.systemui.qs.panels.shared.model.QsVolumeLook
+import com.android.systemui.qs.tiles.ringer.RingerModeFeedback
 import com.android.systemui.res.R
 import kotlin.math.roundToInt
 
@@ -80,7 +78,7 @@ private val Silent =
 internal class SoundModeState(
     private val audio: AudioManager,
     vibrates: Boolean,
-    private val view: View,
+    private val feedback: RingerModeFeedback,
 ) : QsModuleBody {
     val modes = if (vibrates) listOf(Ring, Vibrate, Silent) else listOf(Ring, Silent)
 
@@ -95,7 +93,7 @@ internal class SoundModeState(
         if (next == mode) return
         audio.setRingerModeInternal(next)
         mode = next
-        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        feedback.onModePicked(next)
     }
 
     @Composable
@@ -114,14 +112,13 @@ internal class SoundModeState(
 @Composable
 internal fun rememberSoundMode(): SoundModeState {
     val context = LocalContext.current
-    val view = LocalView.current
     val state =
-        remember(context, view) {
+        remember(context) {
             val vibrator = context.getSystemService(Vibrator::class.java)
             SoundModeState(
                 context.getSystemService(AudioManager::class.java),
                 vibrator?.hasVibrator() == true,
-                view,
+                RingerModeFeedback(context),
             )
         }
     DisposableEffect(context, state) {
