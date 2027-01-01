@@ -57,6 +57,7 @@ import kotlinx.coroutines.CoroutineScope;
 
 import java.io.PrintWriter;
 import java.util.ArrayList;
+import java.util.Objects;
 
 /**
  * Controls how light status bar flag applies to the icons.
@@ -116,6 +117,8 @@ public class LightBarControllerImpl implements
 
     private boolean mQsCustomizing;
     private boolean mQsExpanded;
+    /** Whether the shade over the app has a light background, null without a shade. */
+    @Nullable private Boolean mShadeBackgroundLight;
     private boolean mBouncerVisible;
     private boolean mGlobalActionsVisible;
 
@@ -234,8 +237,11 @@ public class LightBarControllerImpl implements
             final boolean lightForScrim = mForceLightForScrim && !ignoreScrimForce;
             final boolean darkForQs = (mQsCustomizing || mQsExpanded) && !mBouncerVisible;
             final boolean darkForTop = darkForQs || mGlobalActionsVisible;
-            mNavigationLight =
-                    ((mHasLightNavigationBar && !darkForScrim) || lightForScrim) && !darkForTop;
+            final boolean onShade = mShadeBackgroundLight != null && !mBouncerVisible
+                    && !mGlobalActionsVisible && !ignoreScrimForce;
+            mNavigationLight = onShade
+                    ? mShadeBackgroundLight
+                    : ((mHasLightNavigationBar && !darkForScrim) || lightForScrim) && !darkForTop;
             if (DEBUG_NAVBAR) {
                 mLastNavigationBarAppearanceChangedLog = getLogStringBuilder()
                         .append("onNavigationBarAppearanceChanged()")
@@ -249,6 +255,7 @@ public class LightBarControllerImpl implements
                         .append(" lightForScrim=").append(lightForScrim)
                         .append(" darkForQs=").append(darkForQs)
                         .append(" darkForTop=").append(darkForTop)
+                        .append(" onShade=").append(onShade)
                         .append(" mNavigationLight=").append(mNavigationLight)
                         .append(" last=").append(last)
                         .append(" timestamp=").append(System.currentTimeMillis())
@@ -291,6 +298,13 @@ public class LightBarControllerImpl implements
     public void setQsExpanded(boolean expanded) {
         if (mQsExpanded == expanded) return;
         mQsExpanded = expanded;
+        reevaluate();
+    }
+
+    @Override
+    public void setShadeBackgroundLight(@Nullable Boolean isLight) {
+        if (Objects.equals(mShadeBackgroundLight, isLight)) return;
+        mShadeBackgroundLight = isLight;
         reevaluate();
     }
 

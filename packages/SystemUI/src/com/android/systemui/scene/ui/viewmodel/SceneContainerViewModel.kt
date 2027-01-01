@@ -53,11 +53,13 @@ import com.android.systemui.scene.ui.composable.Overlay
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.statusbar.core.StatusBarForDesktop
+import com.android.systemui.statusbar.data.repository.LightBarControllerStore
 import com.android.systemui.statusbar.domain.interactor.RemoteInputInteractor
 import com.android.systemui.statusbar.notification.domain.interactor.NotificationContainerInteractor
 import com.android.systemui.statusbar.notification.stack.ui.view.SharedNotificationContainer
 import com.android.systemui.statusbar.ui.SystemBarUtilsState
 import com.android.systemui.wallpapers.ui.viewmodel.WallpaperViewModel
+import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
 import dagger.Lazy
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -98,6 +100,8 @@ constructor(
     lockscreenNotificationsShadeViewModelFactory: LockscreenNotificationsShadeViewModel.Factory,
     navigationInteractor: NavigationInteractor,
     private val bouncerInteractor: Lazy<BouncerInteractor>,
+    private val lightBarControllerStore: Lazy<LightBarControllerStore>,
+    windowRootViewBlurInteractor: WindowRootViewBlurInteractor,
 ) : HydratedActivatable() {
 
     /** The scene that should be rendered. */
@@ -108,6 +112,16 @@ constructor(
     val toBouncerTransitionViewModel = toBouncerTransitionViewModelFactory.create()
     val lockscreenNotificationsShadeViewModel =
         lockscreenNotificationsShadeViewModelFactory.create()
+
+    /** Whether the shade can blur what is behind it, or is opaque instead. */
+    val isShadeBlurSupported: Boolean by
+        windowRootViewBlurInteractor.isShadeBlurCurrentlySupported
+            .map { it && windowRootViewBlurInteractor.isBlurredWallpaperOnShadeSupported }
+            .hydratedStateOf(
+                initialValue =
+                    windowRootViewBlurInteractor.isShadeBlurCurrentlySupported.value &&
+                        windowRootViewBlurInteractor.isBlurredWallpaperOnShadeSupported
+            )
 
     /** Whether the container is visible. */
     val isVisible: Boolean
@@ -160,6 +174,14 @@ constructor(
     /** @see ShadeModeInteractor.areDualShadeSidesSwapped */
     val areDualShadeSidesSwapped: Boolean
         get() = shadeModeInteractor.areDualShadeSidesSwapped
+
+    /**
+     * Tells the navigation bar of the display whether the shade it is on has a light background, or
+     * that there is none for `null`.
+     */
+    fun setShadeBackgroundLight(displayId: Int, isLight: Boolean?) {
+        lightBarControllerStore.get().forDisplay(displayId)?.setShadeBackgroundLight(isLight)
+    }
 
     /** The height of the status bar, in pixels. */
     val statusBarHeightPx: Int by

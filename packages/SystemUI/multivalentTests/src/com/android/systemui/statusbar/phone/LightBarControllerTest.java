@@ -404,6 +404,35 @@ public class LightBarControllerTest extends SysuiTestCase {
     }
 
     @Test
+    public void navBarFollowsShadeOverLightApp() {
+        mLightBarController.onNavigationBarAppearanceChanged(
+                APPEARANCE_LIGHT_NAVIGATION_BARS, /* nbModeChanged = */ true,
+                MODE_TRANSPARENT, /* navbarColorManagedByIme = */ false);
+        mLightBarController.setNavigationBar(mNavBarController);
+        verifyNavBarIconsDark(true, /* didFireEvent= */ true);
+
+        // WHEN a dark shade opens, THEN icons become light
+        mLightBarController.setShadeBackgroundLight(false);
+        verifyNavBarIconsDark(false, /* didFireEvent= */ true);
+
+        // WHEN the shade closes, THEN icons are for the app again
+        mLightBarController.setShadeBackgroundLight(null);
+        verifyNavBarIconsDark(true, /* didFireEvent= */ true);
+    }
+
+    @Test
+    public void navBarFollowsLightShadeOverDarkApp() {
+        mLightBarController.onNavigationBarAppearanceChanged(
+                0, /* nbModeChanged = */ true,
+                MODE_TRANSPARENT, /* navbarColorManagedByIme = */ false);
+        mLightBarController.setNavigationBar(mNavBarController);
+        verifyNavBarIconsDark(false, /* didFireEvent= */ true);
+
+        mLightBarController.setShadeBackgroundLight(true);
+        verifyNavBarIconsDark(true, /* didFireEvent= */ true);
+    }
+
+    @Test
     public void navBarHasLightIconsInLockedShade_darkMode() {
         // On the locked shade QS in light mode buttons are light
         mLightBarController.setScrimState(ScrimState.SHADE_LOCKED, 1f, COLORS_DARK);
