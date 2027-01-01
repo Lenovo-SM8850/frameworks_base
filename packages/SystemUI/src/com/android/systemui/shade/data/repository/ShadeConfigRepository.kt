@@ -93,8 +93,22 @@ constructor(
      * `config_isFullWidthShade` is `false`. Ignored in all other cases.
      */
     @Deprecated("Remove once unified_shade_dimensions is enabled by default")
-    var isNotificationShadeOnTopEnd: Boolean by mutableStateOf(false)
-        private set
+    val isNotificationShadeOnTopEnd: Boolean
+        get() = isNotificationShadeOnTopEndByDefault || areDualShadeSidesSwapped
+
+    private var isNotificationShadeOnTopEndByDefault: Boolean by mutableStateOf(false)
+
+    /**
+     * Whether Quick Settings are on the top start and notifications on the top end, by the
+     * configuration of the device or by the choice of the user. Only used in Dual Shade mode.
+     */
+    val areDualShadeSidesSwapped: Boolean
+        get() = areDualShadeSidesSwappedByDefault || isSwapSidesSettingEnabled
+
+    private var areDualShadeSidesSwappedByDefault: Boolean by
+        mutableStateOf(resources.getBoolean(R.bool.config_dualShadeSidesSwapped))
+
+    private var isSwapSidesSettingEnabled: Boolean by mutableStateOf(false)
 
     /**
      * Whether the shade layout should be Split Shade (`true`) or Single Shade (`false`). Only
@@ -130,9 +144,10 @@ constructor(
         isDualShadeEnabledByDefault = resources.getBoolean(R.bool.config_dualShadeEnabledByDefault)
         useDualShadeSetting =
             resources.getBoolean(com.android.settingslib.R.bool.config_useDualShadeSetting)
-        isNotificationShadeOnTopEnd =
-            resources.getBoolean(R.bool.config_notificationShadeOnTopEnd) ||
-                resources.getBoolean(R.bool.config_dualShadeSidesSwapped)
+        isNotificationShadeOnTopEndByDefault =
+            resources.getBoolean(R.bool.config_notificationShadeOnTopEnd)
+        areDualShadeSidesSwappedByDefault =
+            resources.getBoolean(R.bool.config_dualShadeSidesSwapped)
 
         replaceDualShadeWithSplitShade =
             resources.getBoolean(R.bool.config_replaceDualShadeWithSplitShade)
@@ -155,6 +170,13 @@ constructor(
             }
 
             if (SceneContainerFlag.isEnabled) {
+                launch {
+                    secureSettingsRepository
+                        .boolSetting(Settings.Secure.DUAL_SHADE_SWAP_SIDES, defaultValue = false)
+                        .flowOn(backgroundDispatcher)
+                        .collect { settingValue -> isSwapSidesSettingEnabled = settingValue }
+                }
+
                 launch {
                     secureSettingsRepository
                         .boolSetting(

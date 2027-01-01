@@ -69,6 +69,13 @@ interface ShadeModeInteractor {
         get() = false
 
     /**
+     * Whether quick settings open from the top start and notifications from the top end, instead of
+     * the other way round. Only meaningful in Dual Shade.
+     */
+    val areDualShadeSidesSwapped: Boolean
+        get() = false
+
+    /**
      * The horizontal alignment of the notification stack on the screen. This determines the
      * position of the notifications shade, lockscreen content columns, HUNs, etc.
      */
@@ -159,6 +166,9 @@ constructor(
                 !isFullWidthShade &&
                 shadeConfigRepository.usesBothHalves &&
                 shadeConfigRepository.isFullWidthLandscapeSettingEnabled
+
+    override val areDualShadeSidesSwapped: Boolean
+        get() = shadeConfigRepository.areDualShadeSidesSwapped
 
     override val shadeMode: ShadeMode
         get() {

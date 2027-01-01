@@ -178,8 +178,7 @@ private constructor(
             event.displayId,
             mView.width,
             shadeInvocationSplitRatio,
-            // Notifications are measured from the other side when the panels are swapped.
-            isRtl != resources.getBoolean(R.bool.config_dualShadeSidesSwapped),
+            isRtl,
         )
     }
 

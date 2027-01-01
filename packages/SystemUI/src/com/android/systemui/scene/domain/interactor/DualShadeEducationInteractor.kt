@@ -311,6 +311,11 @@ constructor(
     }
 
     private suspend fun showTooltip(shownOverlay: OverlayKey, overlayToEducateAbout: OverlayKey) {
+        if (shadeModeInteractor.areDualShadeSidesSwapped) {
+            // The tooltips name the sides of the default layout.
+            return
+        }
+
         try {
             logD(TAG) {
                 "${shownOverlay.debugName} shown, waiting ${TOOLTIP_APPEARANCE_DELAY_MS}ms before starting to educate about ${overlayToEducateAbout.debugName}"
