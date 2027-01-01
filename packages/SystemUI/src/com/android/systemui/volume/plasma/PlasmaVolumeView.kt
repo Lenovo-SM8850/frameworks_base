@@ -452,6 +452,8 @@ internal class PlasmaVolumeView(
         super.onConfigurationChanged(newConfig)
         vanish()
         applyMetrics()
+        // The window is placed once, so the next key press opens a new one.
+        listener.onDismissRequested(Events.DISMISS_REASON_VOLUME_CONTROLLER)
     }
 
     private fun outline() {
