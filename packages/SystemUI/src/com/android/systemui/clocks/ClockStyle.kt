@@ -607,7 +607,12 @@ class ClockStyle @JvmOverloads constructor(
 
         fun add(view: View, left: Int, top: Int, right: Int, bottom: Int) {
             rect.set(left, top, right, bottom)
-            if (view !== clock) (clock as? ViewGroup)?.offsetDescendantRectToMyCoords(view, rect)
+            if (view !== clock) {
+                // The offset also takes the scroll of the view itself away, which the bounds
+                // given here do not have. It is large for a centered text in a single line.
+                rect.offset(view.scrollX, view.scrollY)
+                (clock as? ViewGroup)?.offsetDescendantRectToMyCoords(view, rect)
+            }
             if (found) {
                 bounds.union(rect.left.toFloat(), rect.top.toFloat(), rect.right.toFloat(), rect.bottom.toFloat())
             } else {
