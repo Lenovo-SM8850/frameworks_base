@@ -662,13 +662,19 @@ public class SettingsProvider extends ContentProvider {
         }
 
         String settings = null;
+        final int callingUserId = UserHandle.getCallingUserId();
+        // The sandbox only answers the system
+        final long identity = Binder.clearCallingIdentity();
         try {
             AxSandboxManager sandboxManager =
                     getContext().getSystemService(AxSandboxManager.class);
             if (sandboxManager != null) {
-                settings = sandboxManager.getSpoofedSetting(callingPackage, name, UserHandle.getCallingUserId());
+                settings = sandboxManager.getSpoofedSetting(callingPackage, name, callingUserId);
             }
-        } catch (Exception e) {}
+        } catch (Exception e) {
+        } finally {
+            Binder.restoreCallingIdentity(identity);
+        }
 
         return settings;
     }
@@ -2590,6 +2596,11 @@ public class SettingsProvider extends ContentProvider {
         ApplicationInfo ai = getCallingApplicationInfoOrThrow();
         if (ai.isSystemApp() || ai.isSignedWithPlatformKey()) {
             return;
+        }
+        // Lists the hidden and locked apps
+        if (settingsType == SETTINGS_TYPE_SECURE
+                && AxSandboxManager.SETTING_SANDBOX_CONFIG.equals(settingName)) {
+            throw new SecurityException("The sandbox settings are system-only");
         }
         if ((ai.flags & ApplicationInfo.FLAG_TEST_ONLY) == 0) {
             // Skip checking readable annotations for test_only apps
