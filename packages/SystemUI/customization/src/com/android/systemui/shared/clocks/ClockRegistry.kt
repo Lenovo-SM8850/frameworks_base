@@ -129,6 +129,11 @@ open class ClockRegistry(
     // them immediately only creates a load/unload loop, so wait for a state change instead.
     private val failedManagers = mutableSetOf<PluginLifecycleManager<ClockProviderPlugin>>()
 
+    // Serializes loading and unloading. Plugins take their own lock to load, then availableClocks
+    // in the callbacks, so this must be taken before either, and availableClocks must not be held
+    // while calling loadPlugin() or unloadPlugin().
+    private val loadLock = Any()
+
     private val clockChangeListeners = mutableListOf<ClockChangeListener>()
     private val settingObserver =
         object : ContentObserver(null) {
@@ -745,56 +750,58 @@ open class ClockRegistry(
         }
 
         scope.launch(bgDispatcher) {
-            // TODO(b/267372164): Use better threading approach when converting to flows
-            val toLoad = LinkedHashSet<PluginLifecycleManager<ClockProviderPlugin>>()
-            val toUnload = LinkedHashSet<PluginLifecycleManager<ClockProviderPlugin>>()
+            synchronized(loadLock) {
+                // TODO(b/267372164): Use better threading approach when converting to flows
+                val toLoad = LinkedHashSet<PluginLifecycleManager<ClockProviderPlugin>>()
+                val toUnload = LinkedHashSet<PluginLifecycleManager<ClockProviderPlugin>>()
 
-            synchronized(availableClocks) {
-                isQueued.set(false)
-                if (keepAllLoaded) {
-                    logger.i("verifyLoadedProviders: keepAllLoaded=true")
-                    // Enforce that all plugins are loaded if requested
-                    for ((_, info) in availableClocks) {
-                        val manager = info.manager ?: continue
-                        if (manager !in detachedManagers && manager !in failedManagers) {
-                            toLoad.add(manager)
-                        }
-                    }
-                } else {
-                    val currentClock = availableClocks[currentClockId]
-                    if (currentClock == null) {
-                        logger.i("verifyLoadedProviders: currentClock=null")
-                        // Current Clock missing, load no plugins and use default
+                synchronized(availableClocks) {
+                    isQueued.set(false)
+                    if (keepAllLoaded) {
+                        logger.i("verifyLoadedProviders: keepAllLoaded=true")
+                        // Enforce that all plugins are loaded if requested
                         for ((_, info) in availableClocks) {
                             val manager = info.manager ?: continue
-                            if (manager !in detachedManagers) {
-                                toUnload.add(manager)
+                            if (manager !in detachedManagers && manager !in failedManagers) {
+                                toLoad.add(manager)
                             }
                         }
                     } else {
-                        logger.i("verifyLoadedProviders: load currentClock")
-                        val currentManager = currentClock.manager
-                        if (currentManager != null &&
-                            currentManager !in detachedManagers &&
-                            currentManager !in failedManagers
-                        ) {
-                            toLoad.add(currentManager)
-                        }
+                        val currentClock = availableClocks[currentClockId]
+                        if (currentClock == null) {
+                            logger.i("verifyLoadedProviders: currentClock=null")
+                            // Current Clock missing, load no plugins and use default
+                            for ((_, info) in availableClocks) {
+                                val manager = info.manager ?: continue
+                                if (manager !in detachedManagers) {
+                                    toUnload.add(manager)
+                                }
+                            }
+                        } else {
+                            logger.i("verifyLoadedProviders: load currentClock")
+                            val currentManager = currentClock.manager
+                            if (currentManager != null &&
+                                currentManager !in detachedManagers &&
+                                currentManager !in failedManagers
+                            ) {
+                                toLoad.add(currentManager)
+                            }
 
-                        for ((_, info) in availableClocks) {
-                            val manager = info.manager ?: continue
-                            if (manager !== currentManager && manager !in detachedManagers) {
-                                toUnload.add(manager)
+                            for ((_, info) in availableClocks) {
+                                val manager = info.manager ?: continue
+                                if (manager !== currentManager && manager !in detachedManagers) {
+                                    toUnload.add(manager)
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // Run lifecycle callbacks outside the lock. Loading a plugin can synchronously
-            // call back into this listener, which may need to take the same lock.
-            toLoad.forEach { it.loadPlugin() }
-            toUnload.forEach { it.unloadPlugin() }
+                // Run lifecycle callbacks outside the lock. Loading a plugin can synchronously
+                // call back into this listener, which may need to take the same lock.
+                toLoad.forEach { it.loadPlugin() }
+                toUnload.forEach { it.unloadPlugin() }
+            }
         }
     }
 
@@ -882,7 +889,7 @@ open class ClockRegistry(
     ): Deferred<ClockController> {
         return withContext(bgDispatcher) {
             async {
-                synchronized(availableClocks) {
+                synchronized(loadLock) {
                     availableClocks[settings.clockId]?.manager?.loadPlugin()
                     val result = createClock(ctx, settings, assets)
                     verifyLoadedProviders()
