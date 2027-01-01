@@ -356,13 +356,15 @@ constructor(
             flowOf(0f)
         }
 
-    /** Blur radius to be applied to Notifications. */
+    /** Blur radius to be applied to Notifications, 0 while the stack has nothing to draw. */
     val blurRadius: Flow<Float> =
         combine(
             blurFraction,
             configuration.getDimensionPixelSize(R.dimen.max_shade_content_blur_radius),
-        ) { fraction, maxRadius ->
-            fraction * maxRadius
+            stackVisibilityInteractor.isStackAtAllVisible,
+            headsUpNotificationInteractor.isHeadsUpOrAnimatingAway,
+        ) { fraction, maxRadius, isStackVisible, isHeadsUp ->
+            if (isStackVisible || isHeadsUp) fraction * maxRadius else 0f
         }
             .distinctUntilChanged()
 
