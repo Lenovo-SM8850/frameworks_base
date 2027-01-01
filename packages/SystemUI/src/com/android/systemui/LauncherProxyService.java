@@ -18,7 +18,6 @@ package com.android.systemui;
 
 import static android.content.Intent.ACTION_PACKAGE_ADDED;
 import static android.content.Intent.EXTRA_CHANGED_COMPONENT_NAME_LIST;
-import static android.content.pm.PackageManager.MATCH_SYSTEM_ONLY;
 import static android.view.KeyEvent.KEYCODE_BACK;
 import static android.view.MotionEvent.ACTION_DOWN;
 import static android.view.WindowManagerPolicyConstants.NAV_BAR_MODE_3BUTTON;
@@ -72,6 +71,8 @@ import android.os.Trace;
 import android.os.UserHandle;
 import android.os.UserManager;
 import android.util.Log;
+
+import com.android.internal.util.synkaeon.RecentsProviderUtils;
 import android.view.Display;
 import android.view.DisplayInfo;
 import android.view.InputDevice;
@@ -632,8 +633,12 @@ public class LauncherProxyService implements CallbackController<LauncherProxyLis
             }
 
             // Only rebind for TouchInteractionService component from launcher
-            ResolveInfo ri = context.getPackageManager()
-                    .resolveService(new Intent(ACTION_QUICKSTEP), 0);
+            final Intent quickStepIntent = new Intent(ACTION_QUICKSTEP)
+                    .setPackage(mRecentsComponentName.getPackageName());
+            ResolveInfo ri = context.getPackageManager().resolveService(
+                    quickStepIntent,
+                    RecentsProviderUtils.getQuickstepResolveFlags(
+                            mRecentsComponentName.getPackageName()));
             if (ri == null) {
                 return;
             }
@@ -841,8 +846,7 @@ public class LauncherProxyService implements CallbackController<LauncherProxyLis
         mShadeExpansionTargetDisplayInteractor = shadeExpansionTargetDisplayInteractor;
         mUserTracker = userTracker;
         mConnectionBackoffAttempts = 0;
-        mRecentsComponentName = ComponentName.unflattenFromString(context.getString(
-                com.android.internal.R.string.config_recentsComponentName));
+        mRecentsComponentName = RecentsProviderUtils.getEffectiveRecentsComponent(context);
         mQuickStepIntent = new Intent(ACTION_QUICKSTEP)
                 .setPackage(mRecentsComponentName.getPackageName());
         mPerDisplaySysUiStateRepository = perDisplaySysUiStateRepository;
@@ -1416,7 +1420,9 @@ public class LauncherProxyService implements CallbackController<LauncherProxyLis
     private void updateEnabledState() {
         final int currentUser = mUserTracker.getUserId();
         mIsEnabled = mContext.getPackageManager().resolveServiceAsUser(mQuickStepIntent,
-                MATCH_SYSTEM_ONLY, currentUser) != null;
+                RecentsProviderUtils.getQuickstepResolveFlags(
+                        mRecentsComponentName.getPackageName()),
+                currentUser) != null;
     }
 
     @Override

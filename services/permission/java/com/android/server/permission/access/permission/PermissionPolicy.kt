@@ -31,6 +31,7 @@ import android.util.Slog
 import com.android.internal.os.RoSystemProperties
 import com.android.internal.pm.permission.CompatibilityPermissionInfo
 import com.android.internal.pm.pkg.component.ParsedUsesPermission
+import com.android.internal.util.synkaeon.RecentsProviderUtils
 import com.android.modules.utils.BinaryXmlPullParser
 import com.android.modules.utils.BinaryXmlSerializer
 import com.android.server.permission.access.AccessState
@@ -1915,6 +1916,14 @@ class PermissionPolicy : Policy() {
             // Special permission for the recents app.
             return true
         }
+        if (
+            packageName in knownPackages[KnownPackages.PACKAGE_RECENTS]!! &&
+                permission.name in RECENTS_OVERRIDE_EXTRA_PERMISSIONS &&
+                RecentsProviderUtils.isOverridePackage(packageName)
+        ) {
+            // Minimal non-recents signature|privileged permissions needed by Launcher3 forks.
+            return true
+        }
         if (permission.isModule && packageState.apexModuleName != null) {
             // Special permission granted for APKs inside APEX modules.
             return true
@@ -2209,6 +2218,24 @@ class PermissionPolicy : Policy() {
          */
         private const val SYSTEM_OR_POLICY_FIXED_MASK =
             PermissionFlags.SYSTEM_FIXED or PermissionFlags.POLICY_FIXED
+
+        private val RECENTS_OVERRIDE_EXTRA_PERMISSIONS =
+            setOf(
+                Manifest.permission.BIND_APPWIDGET,
+                Manifest.permission.READ_WALLPAPER_INTERNAL,
+                Manifest.permission.ACCESS_HIDDEN_PROFILES_FULL,
+                Manifest.permission.WRITE_SECURE_SETTINGS,
+                Manifest.permission.GET_ROLE_HOLDERS,
+                Manifest.permission.OBSERVE_ROLE_HOLDERS,
+                Manifest.permission.READ_DEVICE_CONFIG,
+                Manifest.permission.ACCESS_CONTEXTUAL_SEARCH,
+                Manifest.permission.READ_REMOTE_TASKS,
+                Manifest.permission.REQUEST_TASK_HANDOFF,
+                Manifest.permission.REAL_GET_TASKS,
+                Manifest.permission.INJECT_EVENTS,
+                Manifest.permission.INTERACT_ACROSS_USERS,
+                Manifest.permission.START_ACTIVITIES_FROM_BACKGROUND,
+            )
     }
 
     /** Listener for permission flags changes. */

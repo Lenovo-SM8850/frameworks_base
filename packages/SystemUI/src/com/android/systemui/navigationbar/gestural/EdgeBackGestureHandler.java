@@ -58,6 +58,8 @@ import android.os.Trace;
 import android.os.UserHandle;
 import android.provider.DeviceConfig;
 import android.provider.Settings;
+
+import com.android.internal.util.synkaeon.RecentsProviderUtils;
 import android.util.ArraySet;
 import android.util.DisplayMetrics;
 import android.util.Log;
@@ -583,8 +585,8 @@ public class EdgeBackGestureHandler implements TunerService.Tunable {
         mDisplayBackGestureHandlerFactory = displayBackGestureHandlerFactory;
         mDesktopState = desktopState;
 
-        ComponentName recentsComponentName = ComponentName.unflattenFromString(
-                context.getString(com.android.internal.R.string.config_recentsComponentName));
+        ComponentName recentsComponentName =
+                RecentsProviderUtils.getEffectiveRecentsComponent(context);
         if (recentsComponentName != null) {
             String recentsPackageName = recentsComponentName.getPackageName();
             PackageManager manager = context.getPackageManager();

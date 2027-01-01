@@ -82,6 +82,7 @@ import android.view.WindowManagerPolicyConstants.PointerEventListener;
 
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.protolog.ProtoLog;
+import com.android.internal.util.synkaeon.RecentsProviderUtils;
 import com.android.server.am.ActivityManagerService;
 import com.android.server.wm.utils.OptPropFactory;
 import com.android.window.flags.Flags;
@@ -426,6 +427,10 @@ class RecentTasks {
      * any dependent services (like SystemUI) is started.
      */
     void loadRecentsComponent(Resources res) {
+        final ComponentName override = RecentsProviderUtils.getOverrideComponent();
+        if (override != null && tryLoadRecentsComponent(override, true /* verifyQuickstep */)) {
+            return;
+        }
         final String rawRecentsComponent = res.getString(
                 com.android.internal.R.string.config_recentsComponentName);
         if (TextUtils.isEmpty(rawRecentsComponent)) {
@@ -434,19 +439,41 @@ class RecentTasks {
 
         final ComponentName cn = ComponentName.unflattenFromString(rawRecentsComponent);
         if (cn != null) {
-            try {
-                final ApplicationInfo appInfo = AppGlobals.getPackageManager().getApplicationInfo(
-                        cn.getPackageName(),
-                        PackageManager.MATCH_UNINSTALLED_PACKAGES
-                                | PackageManager.MATCH_DISABLED_COMPONENTS,
-                        mService.mContext.getUserId());
-                if (appInfo != null) {
-                    mRecentsUid = appInfo.uid;
-                    mRecentsComponent = cn;
-                }
-            } catch (RemoteException e) {
-                Slog.w(TAG, "Could not load application info for recents component: " + cn);
+            tryLoadRecentsComponent(cn, false /* verifyQuickstep */);
+        }
+    }
+
+    private boolean tryLoadRecentsComponent(ComponentName cn, boolean verifyQuickstep) {
+        try {
+            final int userId = mService.mContext.getUserId();
+            final long flags = PackageManager.MATCH_UNINSTALLED_PACKAGES
+                    | PackageManager.MATCH_DISABLED_COMPONENTS;
+            final ApplicationInfo appInfo = AppGlobals.getPackageManager().getApplicationInfo(
+                    cn.getPackageName(), flags, userId);
+            if (appInfo == null) {
+                return false;
             }
+            if (verifyQuickstep) {
+                final long qFlags = PackageManager.MATCH_DISABLED_COMPONENTS
+                        | PackageManager.MATCH_DIRECT_BOOT_AWARE
+                        | PackageManager.MATCH_DIRECT_BOOT_UNAWARE;
+                final boolean hasActivity = AppGlobals.getPackageManager()
+                        .getActivityInfo(cn, qFlags, userId) != null;
+                final Intent quickStepIntent = new Intent(RecentsProviderUtils.ACTION_QUICKSTEP)
+                        .setPackage(cn.getPackageName());
+                final boolean hasService = AppGlobals.getPackageManager().resolveService(
+                        quickStepIntent, null /* resolvedType */, qFlags, userId) != null;
+                if (!hasActivity || !hasService) {
+                    Slog.w(TAG, "Ignoring invalid recents override component: " + cn);
+                    return false;
+                }
+            }
+            mRecentsUid = appInfo.uid;
+            mRecentsComponent = cn;
+            return true;
+        } catch (RemoteException e) {
+            Slog.w(TAG, "Could not load application info for recents component: " + cn);
+            return false;
         }
     }
 

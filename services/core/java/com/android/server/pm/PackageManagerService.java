@@ -214,6 +214,7 @@ import com.android.internal.util.DumpUtils;
 import com.android.internal.util.FrameworkStatsLog;
 import com.android.internal.util.FunctionalUtils;
 import com.android.internal.util.Preconditions;
+import com.android.internal.util.synkaeon.RecentsProviderUtils;
 import com.android.modules.utils.TypedXmlPullParser;
 import com.android.modules.utils.TypedXmlSerializer;
 import com.android.permission.persistence.RuntimePermissionsPersistence;
@@ -2525,8 +2526,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService 
             mRetailDemoPackage = getRetailDemoPackageName();
             mOverlayConfigSignaturePackage = ensureSystemPackageName(computer,
                     mInjector.getSystemConfig().getOverlayConfigSignaturePackage());
-            mRecentsPackage = ensureSystemPackageName(computer,
-                    getPackageFromComponentString(R.string.config_recentsComponentName));
+            mRecentsPackage = getRecentsPackageName(computer);
             mAmbientContextDetectionPackage = ensureSystemPackageName(computer,
                     getPackageFromComponentString(
                             R.string.config_defaultAmbientContextDetectionService));
@@ -4137,6 +4137,34 @@ public class PackageManagerService implements PackageSender, TestUtilityService 
             return null;
         }
         return component.getPackageName();
+    }
+
+    @Nullable
+    private String getRecentsPackageName(@NonNull Computer computer) {
+        final ComponentName override = RecentsProviderUtils.getOverrideComponent();
+        if (override != null) {
+            final long flags = MATCH_DISABLED_COMPONENTS
+                    | MATCH_DIRECT_BOOT_AWARE | MATCH_DIRECT_BOOT_UNAWARE;
+            final boolean hasActivity = computer.getActivityInfo(
+                    override, flags, UserHandle.USER_SYSTEM) != null;
+            final Intent quickStepIntent = new Intent(RecentsProviderUtils.ACTION_QUICKSTEP)
+                    .setPackage(override.getPackageName());
+            final List<ResolveInfo> services = computer.queryIntentServicesInternal(
+                    quickStepIntent,
+                    /* resolvedType= */ null,
+                    flags,
+                    UserHandle.USER_SYSTEM,
+                    /* callingUid= */ Process.myUid(),
+                    Process.INVALID_PID,
+                    /* includeInstantApps= */ false,
+                    /* resolveForStart= */ false);
+            if (hasActivity && !services.isEmpty()) {
+                return override.getPackageName();
+            }
+            Slog.w(TAG, "Ignoring invalid recents override component: " + override);
+        }
+        return ensureSystemPackageName(computer,
+                getPackageFromComponentString(R.string.config_recentsComponentName));
     }
 
     @Nullable

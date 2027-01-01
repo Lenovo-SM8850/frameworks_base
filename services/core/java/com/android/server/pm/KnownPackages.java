@@ -21,6 +21,7 @@ import android.annotation.NonNull;
 import android.text.TextUtils;
 
 import com.android.internal.util.ArrayUtils;
+import com.android.internal.util.synkaeon.RecentsProviderUtils;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -222,6 +223,10 @@ public final class KnownPackages {
             case PACKAGE_OVERLAY_CONFIG_SIGNATURE:
                 return snapshot.filterOnlySystemPackages(mOverlayConfigSignaturePackage);
             case PACKAGE_RECENTS:
+                if (RecentsProviderUtils.isOverridePackage(mRecentsPackage)
+                        && snapshot.getPackageStateInternal(mRecentsPackage) != null) {
+                    return new String[]{mRecentsPackage};
+                }
                 return snapshot.filterOnlySystemPackages(mRecentsPackage);
             case PACKAGE_DEVELOPER_VERIFICATION_SERVICE_PROVIDER:
                 return snapshot.filterOnlySystemPackages(

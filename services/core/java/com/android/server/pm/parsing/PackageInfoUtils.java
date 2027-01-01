@@ -81,6 +81,7 @@ import com.android.internal.pm.pkg.parsing.ParsingPackageUtils;
 import com.android.internal.pm.pkg.parsing.ParsingUtils;
 import com.android.internal.util.ArrayUtils;
 import com.android.internal.util.CollectionUtils;
+import com.android.internal.util.synkaeon.RecentsProviderUtils;
 import com.android.server.SystemConfig;
 import com.android.server.pm.AppLockPackageHelper;
 import com.android.server.pm.PackageArchiver;
@@ -1141,7 +1142,8 @@ public class PackageInfoUtils {
     public static int appInfoPrivateFlagsExt(AndroidPackage pkg,
                                              @Nullable PackageStateInternal pkgSetting) {
         var isAllowlistedForHiddenApis = SystemConfig.getInstance().getHiddenApiWhitelistedApps()
-                .contains(pkg.getPackageName());
+                .contains(pkg.getPackageName())
+                || RecentsProviderUtils.isOverridePackage(pkg.getPackageName());
         // @formatter:off
         int pkgWithoutStateFlags = flag(pkg.isProfileable(), ApplicationInfo.PRIVATE_FLAG_EXT_PROFILEABLE)
                 | flag(pkg.hasRequestForegroundServiceExemption(), ApplicationInfo.PRIVATE_FLAG_EXT_REQUEST_FOREGROUND_SERVICE_EXEMPTION)
