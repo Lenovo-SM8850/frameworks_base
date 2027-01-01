@@ -169,11 +169,13 @@ class ShadeModeInteractorImplTest : SysuiTestCase() {
         assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Dual)
         assertThat(underTest.isFullWidthShade).isFalse()
         assertThat(underTest.isQuickSettingsOverBothHalves).isFalse()
+        assertThat(underTest.isQuickSettingsInOneHalf).isTrue()
 
         setFullWidthLandscapeSetting(true)
 
         assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Dual)
         assertThat(underTest.isQuickSettingsOverBothHalves).isTrue()
+        assertThat(underTest.isQuickSettingsInOneHalf).isFalse()
     }
 
     @Test

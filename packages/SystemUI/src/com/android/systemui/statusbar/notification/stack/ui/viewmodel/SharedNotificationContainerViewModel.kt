@@ -1263,9 +1263,16 @@ constructor(
                 0
             }
 
+        val marginStart = marginHorizontal.coerceAtLeast(insetStart)
+        val marginEnd = marginHorizontal.coerceAtLeast(insetEnd)
+        // A panel is as wide at one side as at the other, so what the other side has more of a
+        // margin is left free at the middle.
+        val widestMargin = if (shadeMode is Dual) maxOf(marginStart, marginEnd) else 0
         return when (horizontalAlignment) {
-            Alignment.Start -> marginHorizontal.coerceAtLeast(insetStart) to marginFromMiddle
-            Alignment.End -> marginFromMiddle to marginHorizontal.coerceAtLeast(insetEnd)
+            Alignment.Start ->
+                marginStart to marginFromMiddle + (widestMargin - marginStart).coerceAtLeast(0)
+            Alignment.End ->
+                marginFromMiddle + (widestMargin - marginEnd).coerceAtLeast(0) to marginEnd
             else -> 0 to 0
         }
     }

@@ -370,6 +370,7 @@ internal fun ContentScope.AxQsMixedGrid(
         }
         var tileRows = axQsViewModel.style.tileRows
         var headerHeight by remember { mutableIntStateOf(0) }
+        val hasHeader = !compact && LocalQsSideToolbar.current == null
         val viewportHeight = LocalQsViewport.current?.height ?: 0
         val styleTileRows = tileRows
         // A style that has its tiles in pages fits them to the height, where others scroll.
@@ -395,7 +396,13 @@ internal fun ContentScope.AxQsMixedGrid(
                 )
             }
             val available =
-                viewportHeight - headerHeight - with(LocalDensity.current) { spacing.roundToPx() }
+                if (hasHeader) {
+                    viewportHeight -
+                        headerHeight -
+                        with(LocalDensity.current) { spacing.roundToPx() }
+                } else {
+                    viewportHeight
+                }
             val fittingRows =
                 (1..styleTileRows)
                     .map { it to pieces(cells, it) }
@@ -427,8 +434,10 @@ internal fun ContentScope.AxQsMixedGrid(
                             .padding(horizontal = (maxWidth - pageCells.paneWidth) / 2),
                     verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
-                    Box(Modifier.reportHeight { headerHeight = it }) {
-                        ModularQsHeader(toolbarViewModel, clock)
+                    if (hasHeader) {
+                        Box(Modifier.reportHeight { headerHeight = it }) {
+                            ModularQsHeader(toolbarViewModel, clock)
+                        }
                     }
                     AxQsColumnPages(
                         pieces = pieces(pageCells, null),
@@ -453,12 +462,12 @@ internal fun ContentScope.AxQsMixedGrid(
             modifier = Modifier.fillMaxWidth().padding(horizontal = sidePadding),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
-            if (!compact) {
+            if (hasHeader) {
                 Box(Modifier.reportHeight { headerHeight = it }) {
                     ModularQsHeader(toolbarViewModel, clock)
                 }
-                media()
             }
+            if (!compact) media()
             if (controlItems.isNotEmpty()) {
                 AxQsGrid(
                     items = controlItems,
@@ -557,10 +566,9 @@ fun BaseContentScope.glassAlpha(key: ElementKey): Float =
 
 /**
  * The open panel in landscape: the controls and the tiles next to each other with cells as large as
- * in portrait, instead of a portrait grid stretched to the width of the screen. On a phone, the
- * grid is cut between two rows instead if one of them is missing or the controls have too many
- * rows, or if a column is higher than the panel and only the cut shows everything without
- * scrolling. There the tiles card is open for good where the panel has the height for all of it.
+ * in portrait, instead of a portrait grid stretched to the width of the screen. On a phone,
+ * [axQsWideCells] has their size, and whether the grid is cut between two rows instead. There the
+ * tiles card is open for good where the panel has the height for all of it.
  * The pages of a style that has its tiles in pages get fewer rows if [maxTileRows] are too high.
  */
 @Composable
@@ -582,13 +590,50 @@ private fun AxQsWideGrid(
     content: @Composable (AxQsGridItem<AxQsGridValue>, TileAreaPlace?) -> Unit,
 ) {
     val spacing = AxTileDefaults.TileSpacing * LocalTileScale.current
+    val openArea = remember { TileAreaState(initialOpen = 1f) }
+    // Only the panel of a phone is cut into panes, the half of Split Shade keeps the arrangement.
+    val panes = LocalQsPanes.current
+    val wideCells =
+        panes?.let {
+            axQsWideCells(
+                width = width,
+                controlItems = controlItems,
+                controlColumns = controlColumns,
+                tileItems = tileItems,
+                tileCount = tileCount,
+                tileColumns = tileColumns,
+                maxTileRows = maxTileRows,
+                showTileLabels = showTileLabels,
+                foldedIds = foldedIds,
+                mediaHeight = mediaHeight,
+                availableHeight = it.height,
+            )
+        }
+    if (panes != null && wideCells?.isCut == true) {
+        AxQsPanesGrid(
+            width = width,
+            availableHeight = panes.height,
+            controlItems = controlItems,
+            controlColumns = controlColumns,
+            tileItems = tileItems,
+            tileCount = tileCount,
+            tileArea = tileArea,
+            openArea = openArea,
+            tileColumns = tileColumns,
+            tileRows = wideCells.tileRows,
+            showTileLabels = showTileLabels,
+            foldedIds = foldedIds,
+            animateItemBounds = animateItemBounds,
+            toolbar = toolbar,
+            mediaHeight = mediaHeight,
+            media = media,
+            content = content,
+        )
+        return
+    }
     val orderedItems = axQsItemsInDisplayOrder(controlItems, controlColumns)
-    val (cardItems, otherItems) = orderedItems.partition { it.id == AxQsControl.TILES.id }
-    val sideControls = if (cardItems.isEmpty()) controlItems else otherItems
-    val sideBySide =
-        sideControls.isNotEmpty() &&
-            (cardItems.isNotEmpty() || tileItems.isNotEmpty()) &&
-            axQsGridRowCount(sideControls, controlColumns, null) <= WIDE_MAX_ROWS
+    val (sideControls, cardItems) = axQsWideSides(controlItems, controlColumns)
+    val sideBySide = fitsAxQsWideSides(sideControls, cardItems, tileItems, controlColumns)
     // The controls that don't fit next to the tiles take the whole width above them instead.
     val columns = if (sideBySide) controlColumns else controlColumns * 2
     val otherColumns =
@@ -597,95 +642,32 @@ private fun AxQsWideGrid(
             cardItems.isNotEmpty() -> controlColumns
             else -> tileColumns
         }
-    val gaps = PaneSpacing + if (sideBySide) PaneSpacing else 0.dp
+    val gap = if (sideBySide) PaneSpacing else 0.dp
     val cellWidth =
-        wideCellWidth(
-            width = width - ModularQsSideToolbarWidth - gaps,
-            columns = columns + otherColumns,
-            spacings = columns - 1 + (otherColumns - 1).coerceAtLeast(0),
-            spacing = spacing,
-        )
+        wideCells?.cellWidth
+            ?: wideCellWidth(
+                width = width - QsSideToolbarSpace - gap,
+                columns = columns + otherColumns,
+                spacings = columns - 1 + (otherColumns - 1).coerceAtLeast(0),
+                spacing = spacing,
+            )
     val rowHeight = cellWidth / LocalModularQsLook.current.cellAspect
     val areaMetrics = cardItems.tileAreaMetrics(tileCount, cellWidth, rowHeight, spacing)
-    val openArea = remember { TileAreaState(initialOpen = 1f) }
-    val density = LocalDensity.current
     val viewportHeight = LocalQsViewport.current?.height ?: 0
-    val rowsToTry = if (maxTileRows == null) listOf(null) else (1..maxTileRows).toList()
-    val tileHeights =
-        rowsToTry.map { rows ->
-            val pieces =
-                axQsTilePieces(tileItems, tileColumns, rows, rowHeight, showTileLabels)
-            val heights = pieces.map { it.first }
-            rows to qsPaneHeight(heights, pieces.map { it.second }, heights.indices)
-        }
-    val (tileRows, tilesHeight) =
+    val tileRows =
         when {
-            !sideBySide || viewportHeight == 0 -> tileHeights.last()
-            else -> tileHeights.lastOrNull { it.second <= viewportHeight } ?: tileHeights.first()
+            wideCells != null -> wideCells.tileRows
+            !sideBySide || viewportHeight == 0 -> maxTileRows
+            else ->
+                axQsWideTileRows(
+                    tileItems,
+                    tileColumns,
+                    maxTileRows,
+                    rowHeight,
+                    showTileLabels,
+                    viewportHeight,
+                )
         }
-    // Only the panel of a phone is cut into panes, the half of Split Shade keeps the arrangement.
-    val panes = LocalQsPanes.current
-    if (panes != null) {
-        val cells = axQsPaneCells(width, controlColumns, tileColumns)
-        val fittingPanes =
-            rowsToTry
-                .map { rows ->
-                    rows to
-                        axQsPanePieces(
-                            cells = cells,
-                            controlItems = controlItems,
-                            controlColumns = controlColumns,
-                            tileItems = tileItems,
-                            tileColumns = tileColumns,
-                            tileRows = rows,
-                            showTileLabels = showTileLabels,
-                            foldedIds = foldedIds,
-                            mediaHeight = mediaHeight,
-                        )
-                }
-                .lastOrNull { (_, it) -> qsPanesFit(it.heights, it.gaps, panes.height) }
-        val isCut =
-            !sideBySide ||
-                with(density) {
-                    val gap = spacing.roundToPx()
-                    val rows = axQsGridRowCount(sideControls, controlColumns, null, foldedIds)
-                    val sideHeight =
-                        rowHeight.roundToPx() * rows +
-                            gap * (rows - 1) +
-                            if (mediaHeight > 0.dp) mediaHeight.roundToPx() + gap else 0
-                    val otherHeight =
-                        if (cardItems.isNotEmpty()) {
-                            val cardRows =
-                                axQsGridRowCount(cardItems, controlColumns, null, foldedIds)
-                            rowHeight.roundToPx() * cardRows + gap * (cardRows - 1)
-                        } else {
-                            tilesHeight
-                        }
-                    maxOf(sideHeight, otherHeight) > panes.height && fittingPanes != null
-                }
-        if (isCut) {
-            AxQsPanesGrid(
-                width = width,
-                availableHeight = panes.height,
-                controlItems = controlItems,
-                controlColumns = controlColumns,
-                tileItems = tileItems,
-                tileCount = tileCount,
-                tileArea = tileArea,
-                openArea = openArea,
-                tileColumns = tileColumns,
-                tileRows = if (fittingPanes != null) fittingPanes.first else maxTileRows,
-                showTileLabels = showTileLabels,
-                foldedIds = foldedIds,
-                animateItemBounds = animateItemBounds,
-                toolbar = toolbar,
-                mediaHeight = mediaHeight,
-                media = media,
-                content = content,
-            )
-            return
-        }
-    }
     // Next to the controls the card has a column of its own.
     val area =
         areaMetrics?.let {
@@ -722,11 +704,7 @@ private fun AxQsWideGrid(
             },
         )
     }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(PaneSpacing, Alignment.CenterHorizontally),
-    ) {
-        toolbar()
+    QsEdgeToolbarRow(toolbar) {
         Column(
             modifier = Modifier.width(cellWidth * columns + spacing * (columns - 1)),
             verticalArrangement = Arrangement.spacedBy(spacing),
@@ -810,11 +788,7 @@ private fun AxQsPanesGrid(
     // The tiles of a single page are cut as well. More of them are in a pager, which is one piece.
     val hasPages = tileRows != null && tileItems.size > tileColumns * tileRows
     val tilePieces = if (hasPages) listOf(tileItems) else tileItems.chunked(tileColumns)
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(PaneSpacing, Alignment.CenterHorizontally),
-    ) {
-        toolbar()
+    QsEdgeToolbarRow(toolbar) {
         QsTwoPanes(paneWidth) {
             QsPaneRow(gap = spacing) { media() }
             controlGroups.forEachIndexed { index, items ->
@@ -958,6 +932,203 @@ private fun AxQsColumnPages(
     }
 }
 
+/**
+ * How the open panel has its grid over the whole width of a phone in landscape.
+ *
+ * @property isCut whether it is the grid of portrait, cut between two rows, with the cells of
+ *   [axQsPaneCells]. The controls are next to the tiles otherwise, with cells of [cellWidth].
+ * @property tileRows the rows of a page of tiles, null for a style without pages
+ */
+internal class AxQsWideCells(val isCut: Boolean, val cellWidth: Dp, val tileRows: Int?)
+
+/**
+ * The grid is cut if the controls or the tiles are missing or the controls have too many rows, or if
+ * one side is higher than [availableHeight] and only the cut shows everything without scrolling. The
+ * cells next to each other are as large as the height has room for, but not larger than in portrait.
+ *
+ * @param tileItems the tiles that are not in a card
+ * @param tileCount the number of tiles, in a card or not
+ */
+@Composable
+internal fun <T> axQsWideCells(
+    width: Dp,
+    controlItems: List<AxQsGridItem<T>>,
+    controlColumns: Int,
+    tileItems: List<AxQsGridItem<T>>,
+    tileCount: Int,
+    tileColumns: Int,
+    maxTileRows: Int?,
+    showTileLabels: Boolean,
+    foldedIds: Set<String>,
+    mediaHeight: Dp,
+    availableHeight: Int,
+): AxQsWideCells {
+    val look = LocalModularQsLook.current
+    val density = LocalDensity.current
+    val spacing = AxTileDefaults.TileSpacing * LocalTileScale.current
+    val cells = axQsPaneCells(width, controlColumns, tileColumns)
+    val portraitCell = axQsGridCellWidth(cells.paneWidth, controlColumns, spacing)
+    val (sideControls, cardItems) = axQsWideSides(controlItems, controlColumns)
+    val otherColumns = if (cardItems.isNotEmpty()) controlColumns else tileColumns
+    val smallestCell =
+        wideCellWidth(
+                width = width - QsSideToolbarSpace - PaneSpacing,
+                columns = controlColumns + otherColumns,
+                spacings = controlColumns + otherColumns - 2,
+                spacing = spacing,
+            )
+            .let { if (cells.circleCells) minOf(it, portraitCell) else it }
+    val rowHeight = smallestCell / look.cellAspect
+    val fittingPanes =
+        (if (maxTileRows == null) listOf(null) else (1..maxTileRows).toList())
+            .map { rows ->
+                rows to
+                    axQsPanePieces(
+                        cells = cells,
+                        controlItems = controlItems,
+                        controlColumns = controlColumns,
+                        tileItems = tileItems,
+                        tileColumns = tileColumns,
+                        tileRows = rows,
+                        showTileLabels = showTileLabels,
+                        foldedIds = foldedIds,
+                        mediaHeight = mediaHeight,
+                    )
+            }
+            .lastOrNull { (_, it) -> qsPanesFit(it.heights, it.gaps, availableHeight) }
+    val cut =
+        AxQsWideCells(
+            isCut = true,
+            cellWidth = portraitCell,
+            tileRows = if (fittingPanes != null) fittingPanes.first else maxTileRows,
+        )
+    if (!fitsAxQsWideSides(sideControls, cardItems, tileItems, controlColumns)) return cut
+
+    val tileRows =
+        if (availableHeight == 0) maxTileRows
+        else
+            axQsWideTileRows(
+                tileItems,
+                tileColumns,
+                maxTileRows,
+                rowHeight,
+                showTileLabels,
+                availableHeight,
+            )
+    val controlRows = axQsGridRowCount(sideControls, controlColumns, null, foldedIds)
+    val otherRows =
+        if (cardItems.isNotEmpty()) {
+            axQsGridRowCount(cardItems, controlColumns, null, foldedIds)
+        } else {
+            val rows = tileItems.chunked(tileColumns).size
+            if (tileRows != null) minOf(rows, tileRows) else rows
+        }
+    val tilesHeight =
+        axQsTilesHeight(tileItems, tileColumns, tileRows, rowHeight, showTileLabels)
+    return with(density) {
+        val rowPx = rowHeight.roundToPx()
+        val gap = spacing.roundToPx()
+        val controlsHeight =
+            rowPx * controlRows +
+                gap * (controlRows - 1) +
+                if (mediaHeight > 0.dp) mediaHeight.roundToPx() + gap else 0
+        val otherHeight =
+            if (cardItems.isNotEmpty()) rowPx * otherRows + gap * (otherRows - 1) else tilesHeight
+        val height = maxOf(controlsHeight, otherHeight)
+        if (height > availableHeight && fittingPanes != null) return@with cut
+
+        fun isCardOpenWith(cell: Dp): Boolean =
+            cardItems.all {
+                val metrics =
+                    tileAreaMetrics(
+                        it.span,
+                        tileCount,
+                        cell,
+                        cell / look.cellAspect,
+                        spacing,
+                        look,
+                        density,
+                    )
+                metrics.openHeight.roundToInt() <= availableHeight
+            }
+        // Each row gets the same share of the height that is left on the side with less of it.
+        val share =
+            minOf(
+                (availableHeight - controlsHeight) / controlRows.coerceAtLeast(1),
+                (availableHeight - otherHeight) / otherRows.coerceAtLeast(1),
+            )
+        val isCardOpen = isCardOpenWith(smallestCell)
+        val cellWidth =
+            if (!cells.circleCells) {
+                smallestCell
+            } else {
+                (share downTo 1)
+                    .asSequence()
+                    // Below the row, as the width and then the height of a tile are rounded up.
+                    .map { minOf(((rowPx + it - 1) * look.cellAspect).toDp(), portraitCell) }
+                    // A card that is open for good has to stay so.
+                    .firstOrNull { !isCardOpen || isCardOpenWith(it) }
+                    ?.coerceAtLeast(smallestCell) ?: smallestCell
+            }
+        AxQsWideCells(isCut = false, cellWidth = cellWidth, tileRows = tileRows)
+    }
+}
+
+/** The controls that are next to the tiles in landscape, and the tiles card if there is one. */
+private fun <T> axQsWideSides(
+    controlItems: List<AxQsGridItem<T>>,
+    controlColumns: Int,
+): Pair<List<AxQsGridItem<T>>, List<AxQsGridItem<T>>> {
+    val (cardItems, otherItems) =
+        axQsItemsInDisplayOrder(controlItems, controlColumns).partition {
+            it.id == AxQsControl.TILES.id
+        }
+    return (if (cardItems.isEmpty()) controlItems else otherItems) to cardItems
+}
+
+/** Whether there is something for both sides, with few enough rows of controls. */
+private fun <T> fitsAxQsWideSides(
+    sideControls: List<AxQsGridItem<T>>,
+    cardItems: List<AxQsGridItem<T>>,
+    tileItems: List<AxQsGridItem<T>>,
+    controlColumns: Int,
+): Boolean =
+    sideControls.isNotEmpty() &&
+        (cardItems.isNotEmpty() || tileItems.isNotEmpty()) &&
+        axQsGridRowCount(sideControls, controlColumns, null) <= WIDE_MAX_ROWS
+
+/** The rows of a page of tiles that are [available] pixels high, null for a style without pages. */
+@Composable
+private fun axQsWideTileRows(
+    tileItems: List<AxQsGridItem<*>>,
+    tileColumns: Int,
+    maxTileRows: Int?,
+    tileHeight: Dp,
+    showTileLabels: Boolean,
+    available: Int,
+): Int? {
+    if (maxTileRows == null) return null
+    val heights =
+        (1..maxTileRows).map {
+            axQsTilesHeight(tileItems, tileColumns, it, tileHeight, showTileLabels)
+        }
+    return heights.indexOfLast { it <= available }.coerceAtLeast(0) + 1
+}
+
+/** The height of the tiles below each other in pixels, or of a pager with pages of [tileRows]. */
+@Composable
+private fun axQsTilesHeight(
+    tileItems: List<AxQsGridItem<*>>,
+    tileColumns: Int,
+    tileRows: Int?,
+    tileHeight: Dp,
+    showTileLabels: Boolean,
+): Int {
+    val pieces = axQsTilePieces(tileItems, tileColumns, tileRows, tileHeight, showTileLabels)
+    val heights = pieces.map { it.first }
+    return qsPaneHeight(heights, pieces.map { it.second }, heights.indices)
+}
+
 private data class AxQsPaneCells(val paneWidth: Dp, val circleCells: Boolean, val rowHeight: Dp)
 
 /** The width of a pane of [AxQsPanesGrid] and the cells in it, when [width] is for both. */
@@ -968,7 +1139,7 @@ private fun axQsPaneCells(width: Dp, controlColumns: Int, tileColumns: Int): AxQ
     val paneWidth =
         minOf(
                 QsPortraitPanelWidth * (1f - look.sidePaddingFraction * 2),
-                (width - ModularQsSideToolbarWidth - PaneSpacing * 2) / 2,
+                (width - QsSideToolbarSpace - PaneSpacing) / 2,
             )
             .coerceAtLeast(0.dp)
     val circleCells =
@@ -992,11 +1163,11 @@ private class AxQsPanePieces(val heights: List<Int>, val gaps: List<Int>)
  * controls by their rows, with the tiles card closed, and the tiles.
  */
 @Composable
-private fun axQsPanePieces(
+private fun <T> axQsPanePieces(
     cells: AxQsPaneCells,
-    controlItems: List<AxQsGridItem<AxQsGridValue>>,
+    controlItems: List<AxQsGridItem<T>>,
     controlColumns: Int,
-    tileItems: List<AxQsGridItem<AxQsGridValue>>,
+    tileItems: List<AxQsGridItem<*>>,
     tileColumns: Int,
     tileRows: Int?,
     showTileLabels: Boolean,
@@ -1037,7 +1208,7 @@ private fun axQsPanePieces(
  */
 @Composable
 private fun axQsTilePieces(
-    tileItems: List<AxQsGridItem<AxQsGridValue>>,
+    tileItems: List<AxQsGridItem<*>>,
     tileColumns: Int,
     tileRows: Int?,
     tileHeight: Dp,
@@ -1114,7 +1285,7 @@ private fun List<AxQsGridItem<AxQsGridValue>>.tileAreaMetrics(
     firstOrNull { it.id == AxQsControl.TILES.id }
         ?.let { rememberTileAreaMetrics(it.span, count, cellWidth, rowHeight, spacing) }
 
-/** The width of a cell in landscape, at most that of a cell in portrait. */
+/** The width of a cell in landscape, at most that of a tile. */
 @Composable
 private fun wideCellWidth(width: Dp, columns: Int, spacings: Int, spacing: Dp): Dp =
     ((width - spacing * spacings) / columns).coerceIn(

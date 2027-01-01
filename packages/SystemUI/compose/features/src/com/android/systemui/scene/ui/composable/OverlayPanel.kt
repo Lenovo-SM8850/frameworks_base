@@ -19,8 +19,8 @@ package com.android.systemui.scene.ui.composable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -95,6 +95,10 @@ fun ContentScope.OverlayPanel(
     /** Whether the panel stays in its half of a wide screen. A phone has no room to pass it. */
     limitedToHalf: Boolean =
         !fillWidth && LocalConfiguration.current.smallestScreenWidthDp < 600,
+    /** What the panel is wider by towards the middle, for something beside its usual content. */
+    extraWidth: Dp = 0.dp,
+    /** The least space at the sides of the panel. It doesn't change how wide a panel is. */
+    marginHorizontal: Dp = dimensionResource(R.dimen.overlay_panel_margin_horizontal),
     fillHeight: Boolean = false,
     /** Drawn on the background of the panel, below the header and the content. */
     backdrop: @Composable () -> Unit = {},
@@ -112,12 +116,7 @@ fun ContentScope.OverlayPanel(
 
     val panelMargins =
         dimensions?.let { Modifier.padding(it.margins) }
-            ?: Modifier.panelContainerPadding(
-                isFullWidth,
-                alignmentOnWideScreens,
-                statusBarHeightPx,
-                limitedToHalf,
-            )
+            ?: Modifier.panelContainerPadding(isFullWidth, statusBarHeightPx, marginHorizontal)
 
     val panelBottom = remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
     ShadeGlass(
@@ -135,7 +134,9 @@ fun ContentScope.OverlayPanel(
                 VerticalExpandContainer(
                     panelElement = panelElement,
                     panelSpec = panelSpec,
-                    panelWidth = dimensions?.width ?: dimensionResource(R.dimen.overlay_panel_width),
+                    panelWidth =
+                        (dimensions?.width ?: panelWidth(limitedToHalf && !isFullWidth)) +
+                            extraWidth,
                     enableTransparency = enableTransparency,
                     addShadow = addShadow,
                     fillWidth = fillWidth,
@@ -285,6 +286,26 @@ private fun ContentScope.Panel(
 
 private fun Modifier.consumePanelTaps(): Modifier = this.pointerInput(Unit) { detectTapGestures() }
 
+/**
+ * The width of a panel at the side of the screen. In [limitedToHalf] it is the same at both sides,
+ * also where only one of them has a navigation bar or a cutout.
+ */
+@Composable
+private fun panelWidth(limitedToHalf: Boolean): Dp {
+    val width = dimensionResource(R.dimen.overlay_panel_width)
+    if (!limitedToHalf) return width
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    val layoutDirection = LocalLayoutDirection.current
+    val margin =
+        maxOf(
+            dimensionResource(R.dimen.overlay_panel_margin_horizontal),
+            insets.calculateLeftPadding(layoutDirection),
+            insets.calculateRightPadding(layoutDirection),
+        )
+    val half = LocalConfiguration.current.screenWidthDp.dp / 2
+    return minOf(width, half - dimensionResource(R.dimen.overlay_panel_margin_from_middle) - margin)
+}
+
 @Composable
 @Deprecated(
     "Remove once unified_shade_dimensions is enabled by default",
@@ -292,36 +313,16 @@ private fun Modifier.consumePanelTaps(): Modifier = this.pointerInput(Unit) { de
 )
 private fun Modifier.panelContainerPadding(
     isFullWidthPanel: Boolean,
-    alignment: Alignment.Horizontal,
     statusBarHeightPx: Int,
-    limitedToHalf: Boolean,
+    marginHorizontal: Dp,
 ): Modifier {
     if (isFullWidthPanel) {
         return this
     }
-    val panelMarginHorizontal = dimensionResource(R.dimen.overlay_panel_margin_horizontal)
-    val panelMarginFromMiddle = dimensionResource(R.dimen.overlay_panel_margin_from_middle)
-    val halfScreenWidth = LocalConfiguration.current.screenWidthDp.dp / 2
-    val (startPadding, endPadding) =
-        when {
-            !limitedToHalf -> panelMarginHorizontal to panelMarginHorizontal
-            alignment == Alignment.Start ->
-                panelMarginHorizontal to halfScreenWidth + panelMarginFromMiddle
-            alignment == Alignment.End ->
-                halfScreenWidth + panelMarginFromMiddle to panelMarginHorizontal
-            else -> panelMarginHorizontal to panelMarginHorizontal
-        }
-    val paddings = PaddingValues(start = startPadding, end = endPadding)
-    val layoutDirection = LocalLayoutDirection.current
     return windowInsetsPadding(
         WindowInsets.safeDrawing
             .union(WindowInsets(top = statusBarHeightPx))
-            .union(
-                WindowInsets(
-                    left = paddings.calculateLeftPadding(layoutDirection),
-                    right = paddings.calculateRightPadding(layoutDirection),
-                )
-            )
+            .union(WindowInsets(left = marginHorizontal, right = marginHorizontal))
     )
 }
 
