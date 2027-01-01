@@ -2614,6 +2614,7 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
 
         @Override
         public void onScreenTurnedOn() {
+            ScrimUtils.get(mContext).onScreenTurnedOn();
             if (SceneContainerFlag.isEnabled()) {
                 // Scrims handled in Compose when the scene framework is enabled.
                 return;

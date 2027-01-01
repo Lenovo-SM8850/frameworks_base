@@ -24,6 +24,7 @@ import android.view.View
 import android.view.ViewTreeObserver
 import com.android.systemui.Dependency
 import com.android.systemui.keyguard.KeyguardUnlockAnimationController
+import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.statusbar.StatusBarState.KEYGUARD
 import com.android.systemui.statusbar.StatusBarState.SHADE_LOCKED
 import com.android.systemui.statusbar.phone.ScrimController
@@ -44,6 +45,7 @@ class ScrimUtils private constructor(context: Context?) {
         fun onQsVisibilityChanged(visible: Boolean) {}
         fun onStartedWakingUp() {}
         fun onScreenTurnedOff() {}
+        fun onScreenTurnedOn() {}
         fun onUserChanged() {}
         fun setPulsing(pulsing: Boolean) {}
         fun onNotificationPosted(sbn: StatusBarNotification, isSilent: Boolean) {}
@@ -187,7 +189,7 @@ class ScrimUtils private constructor(context: Context?) {
         if (mExpandedFraction == null ||
             ((fraction == 0.0f || fraction == 1.0f) && mExpandedFraction != fraction)) {
             mExpandedFraction = fraction
-            listeners.notifyOnBackground { it.onExpandedFractionChanged(fraction) }
+            listeners.notifyOnMain { it.onExpandedFractionChanged(fraction) }
         }
     }
 
@@ -223,13 +225,16 @@ class ScrimUtils private constructor(context: Context?) {
             if (visible) {
                 mWallpaperDepthUtils?.getDepthWallpaperView()?.translationZ = -100f
                 mWallpaperDepthUtils?.getBackgroundView()?.translationZ = -100f
-            } else if (mStateIsKeyguard) {
+            } else {
+                // Also while unlocked, or the next lock screen has them behind the background
                 mWallpaperDepthUtils?.getDepthWallpaperView()?.translationZ = 0f
                 mWallpaperDepthUtils?.getBackgroundView()?.translationZ = 0f
-                mainHandler.postDelayed({
-                    mWallpaperDepthUtils?.updateDepthWallpaper()
-                    mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
-                }, 100)
+                if (mStateIsKeyguard) {
+                    mainHandler.postDelayed({
+                        mWallpaperDepthUtils?.updateDepthWallpaper()
+                        mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
+                    }, 100)
+                }
             }
         }
     }
@@ -255,6 +260,10 @@ class ScrimUtils private constructor(context: Context?) {
                 mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
             }, 150)
         }
+    }
+
+    fun onScreenTurnedOn() {
+        listeners.notify { it.onScreenTurnedOn() }
     }
 
     fun onScreenTurnedOff() {
@@ -331,7 +340,9 @@ class ScrimUtils private constructor(context: Context?) {
 
     fun isPanelFullyCollapsed(): Boolean =
         if (mStateIsKeyguard) {
-            !mQsVisible.get()
+            !mQsVisible.get() &&
+                // The legacy panel counts as expanded on the lock screen
+                (!SceneContainerFlag.isEnabled || (mExpandedFraction ?: 0.0f) <= 0.0f)
         } else {
             (mExpandedFraction ?: 0.0f) <= 0.0f
         }

@@ -83,6 +83,7 @@ import com.android.systemui.statusbar.notification.domain.interactor.HeadsUpNoti
 import com.android.systemui.statusbar.phone.CentralSurfaces
 import com.android.systemui.statusbar.policy.domain.interactor.DeviceProvisioningInteractor
 import com.android.systemui.user.domain.interactor.SelectedUserInteractor
+import com.android.systemui.util.ScrimUtils
 import com.android.systemui.util.kotlin.collectDirect
 import com.android.systemui.util.kotlin.getOrNull
 import com.android.systemui.util.kotlin.pairwise
@@ -103,6 +104,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
@@ -168,6 +170,24 @@ constructor(
     private val hardwareVibrationAttributes =
         VibrationAttributes.createForUsage(VibrationAttributes.USAGE_HARDWARE_FEEDBACK)
 
+    /** The legacy panels tell it when they open, which do not run with the scene container. */
+    private fun hydrateScrimUtils() {
+        applicationScope.launch {
+            shadeInteractor.anyExpansion
+                .map { it > 0f }
+                .distinctUntilChanged()
+                .dropWhile { !it }
+                .collect { ScrimUtils.get().setExpandedFraction(if (it) 1f else 0f) }
+        }
+        applicationScope.launch {
+            shadeInteractor.qsExpansionFlow
+                .map { it > 0f }
+                .distinctUntilChanged()
+                .dropWhile { !it }
+                .collect { ScrimUtils.get().setQsVisible(it) }
+        }
+    }
+
     /** Whether the unlock token was played since the lockscreen could last be swiped away. */
     private var unlockTokenPlayed = false
 
@@ -186,6 +206,7 @@ constructor(
             respondToFalsingDetections()
             hydrateInteractionState()
             handleBouncerOverscroll()
+            hydrateScrimUtils()
             if (DriveDreamStateFromOcclusion.isEnabled) {
                 sharedSceneContainerInteractor.handleOcclusionAndDreaming(applicationScope)
             } else {
