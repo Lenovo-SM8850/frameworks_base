@@ -18,11 +18,14 @@ package com.android.systemui.keyguard.ui.transitions
 
 import android.content.Context
 import android.content.res.Resources
+import android.database.ContentObserver
 import android.os.UserHandle
 import com.android.axion.blur.AxBlurConfig
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import com.android.systemui.util.settings.SecureSettings
 import com.android.systemui.util.settings.SettingsProxyExt.observerFlow
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.Flow
@@ -63,10 +66,28 @@ class BlurConfig(
 
     /** The user's blur strength, from 0 to 1. */
     val strength: Float
-        get() {
-            val percent = readBlurPercent()?.takeIf { it.isFinite() } ?: return 1f
-            return percent.coerceIn(MIN_BLUR_RADIUS_PCT, MAX_BLUR_RADIUS_PCT) / MAX_BLUR_RADIUS_PCT
+        get() = strengthOf(blurPercent.value.value)
+
+    private fun strengthOf(percent: Float?): Float {
+        if (percent == null || !percent.isFinite()) return 1f
+        return percent.coerceIn(MIN_BLUR_RADIUS_PCT, MAX_BLUR_RADIUS_PCT) / MAX_BLUR_RADIUS_PCT
+    }
+
+    // Read for each frame of the shade, which would be a binder call for every user but the first
+    private val blurPercent = lazy {
+        MutableStateFlow(readBlurPercent()).also { percent ->
+            secureSettings?.registerContentObserverForUserSync(
+                KEY_BLUR_RADIUS_PCT,
+                object : ContentObserver(null) {
+                    override fun onChange(selfChange: Boolean) {
+                        percent.value = readBlurPercent()
+                    }
+                },
+                UserHandle.USER_ALL,
+            )
+            if (resources != null) LiquidGlassUser.onSwitch { percent.value = readBlurPercent() }
         }
+    }
 
     private fun readBlurPercent(): Float? =
         secureSettings?.getFloatForUser(KEY_BLUR_RADIUS_PCT, DEFAULT_BLUR_RADIUS_PCT, UserHandle.USER_CURRENT)
@@ -74,7 +95,7 @@ class BlurConfig(
     val maxBlurRadiusFlow: Flow<Float> = secureSettings?.let { settings ->
         settings.observerFlow(KEY_BLUR_RADIUS_PCT)
             .onStart { emit(Unit) }
-            .map { maxBlurRadiusPx }
+            .map { baseMaxRadius * strengthOf(readBlurPercent()) }
             .distinctUntilChanged()
     } ?: emptyFlow()
 

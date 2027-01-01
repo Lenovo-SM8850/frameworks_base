@@ -95,6 +95,8 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 
 /** Rereads the settings of Liquid Glass, which every user has their own of. */
@@ -118,6 +120,16 @@ internal object LiquidGlassUser {
         }
         readers += read
     }
+
+    private val switchEvents by lazy {
+        MutableSharedFlow<Unit>(extraBufferCapacity = 1).also { events ->
+            onSwitch { events.tryEmit(Unit) }
+        }
+    }
+
+    /** Emits after each switch to another user, for readers that do not live forever. */
+    val switches: Flow<Unit>
+        get() = switchEvents
 
     // On a copy, as a reader can lead to a state that is read for the first time and registers here.
     private fun rereadAll() = synchronized(this) { readers.toList() }.forEach { it() }
@@ -620,8 +632,9 @@ object LiquidGlassTune {
         }
 
     internal fun start(context: Context) {
+        // Only for tuning over adb: set debug.lg.gen, then restart SystemUI once.
         handler.removeCallbacks(poll)
-        handler.post(poll)
+        if (SystemProperties.get("debug.lg.gen").isNotEmpty()) handler.post(poll)
         startAx(context)
         if (userResolver != null) return
         val resolver = context.contentResolver

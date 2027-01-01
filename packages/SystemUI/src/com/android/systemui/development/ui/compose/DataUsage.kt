@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.android.settingslib.net.DataUsageController
 import com.android.systemui.res.R
+import com.android.systemui.util.settings.SharedSetting
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -95,29 +96,15 @@ private val usageDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParalle
 
 @Composable
 internal fun rememberShowDataUsage(): Boolean {
-    val context = LocalContext.current
-    val cr = context.contentResolver
-
-    fun readShowDataUsage(): Boolean =
-        Settings.System.getIntForUser(
-            cr, Settings.System.QS_SHOW_DATA_USAGE, 0, UserHandle.USER_CURRENT
-        ) != 0
-
-    var showDataUsage by remember { mutableStateOf(readShowDataUsage()) }
-
-    DisposableEffect(cr) {
-        val observer = object : ContentObserver(null) {
-            override fun onChange(selfChange: Boolean) {
-                context.mainExecutor.execute { showDataUsage = readShowDataUsage() }
-            }
+    val key = Settings.System.QS_SHOW_DATA_USAGE
+    val showDataUsage by
+        SharedSetting.state(
+            LocalContext.current,
+            key,
+            listOf(Settings.System.getUriFor(key)),
+        ) {
+            Settings.System.getIntForUser(it, key, 0, UserHandle.USER_CURRENT) != 0
         }
-        cr.registerContentObserver(
-            Settings.System.getUriFor(Settings.System.QS_SHOW_DATA_USAGE),
-            false, observer, UserHandle.USER_ALL
-        )
-        onDispose { cr.unregisterContentObserver(observer) }
-    }
-
     return showDataUsage
 }
 

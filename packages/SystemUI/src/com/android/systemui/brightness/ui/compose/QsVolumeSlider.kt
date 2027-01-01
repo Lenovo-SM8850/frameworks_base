@@ -17,11 +17,9 @@
 package com.android.systemui.brightness.ui.compose
 
 import android.content.BroadcastReceiver
-import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.database.ContentObserver
 import android.media.AudioManager
 import android.os.UserHandle
 import android.os.Vibrator
@@ -79,6 +77,7 @@ import com.android.systemui.qs.shared.style.shadeSliderColors
 import com.android.systemui.qs.tiles.ringer.QuietSoundEffect
 import com.android.systemui.qs.tiles.ringer.RingerModeFeedback
 import com.android.systemui.res.R
+import com.android.systemui.util.settings.SharedSetting
 import kotlin.math.roundToInt
 
 /** Values of [Settings.System.QS_SHOW_VOLUME_SLIDER]. */
@@ -100,32 +99,14 @@ internal fun rememberVolumeSliderMode(): State<Int> =
     rememberSystemSetting(Settings.System.QS_SHOW_VOLUME_SLIDER, VolumeSliderMode.DEFAULT)
 
 @Composable
-private fun rememberSystemSetting(name: String, default: Int): State<Int> {
-    val context = LocalContext.current
-    val resolver = context.contentResolver
-    val state = remember(resolver, name) { mutableIntStateOf(readSetting(resolver, name, default)) }
-    DisposableEffect(resolver, name) {
-        val observer =
-            object : ContentObserver(null) {
-                override fun onChange(selfChange: Boolean) {
-                    context.mainExecutor.execute {
-                        state.intValue = readSetting(resolver, name, default)
-                    }
-                }
-            }
-        resolver.registerContentObserver(
-            Settings.System.getUriFor(name),
-            false,
-            observer,
-            UserHandle.USER_ALL,
-        )
-        onDispose { resolver.unregisterContentObserver(observer) }
+private fun rememberSystemSetting(name: String, default: Int): State<Int> =
+    SharedSetting.state(
+        LocalContext.current,
+        "int:$name:$default",
+        listOf(Settings.System.getUriFor(name)),
+    ) {
+        Settings.System.getIntForUser(it, name, default, UserHandle.USER_CURRENT)
     }
-    return state
-}
-
-private fun readSetting(resolver: ContentResolver, name: String, default: Int): Int =
-    Settings.System.getIntForUser(resolver, name, default, UserHandle.USER_CURRENT)
 
 /**
  * The stream that the volume sliders of Quick Settings change, which is the one of the volume keys:

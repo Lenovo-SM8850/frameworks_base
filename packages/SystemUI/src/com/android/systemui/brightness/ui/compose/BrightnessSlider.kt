@@ -145,6 +145,7 @@ import com.android.systemui.qs.shared.style.shadeButtonIconColor
 import com.android.systemui.qs.shared.style.shadeSliderColors
 import com.android.systemui.res.R
 import com.android.systemui.util.policy.PolicyRestriction
+import com.android.systemui.util.settings.SharedSetting
 import lineageos.providers.LineageSettings
 import platform.test.motion.compose.values.MotionTestValueKey
 import platform.test.motion.compose.values.motionTestValues
@@ -340,36 +341,15 @@ internal fun sliderTrackCorner(shapeMode: Int): Dp =
 
 @Composable
 internal fun rememberSliderShapeMode(): Int {
-    val context = LocalContext.current
-    val contentResolver = context.contentResolver
-
-    fun readShapeMode(): Int =
-        Settings.System.getIntForUser(
-            contentResolver,
+    val value by
+        SharedSetting.state(
+            LocalContext.current,
             Settings.System.QS_BRIGHTNESS_SLIDER_SHAPE,
-            0,
-            UserHandle.USER_CURRENT,
-        )
-
-    var shapeMode by remember { mutableIntStateOf(readShapeMode()) }
-
-    DisposableEffect(contentResolver) {
-        val observer =
-            object : ContentObserver(null) {
-                override fun onChange(selfChange: Boolean) {
-                    context.mainExecutor.execute { shapeMode = readShapeMode() }
-                }
-            }
-        contentResolver.registerContentObserver(
-            Settings.System.getUriFor(Settings.System.QS_BRIGHTNESS_SLIDER_SHAPE),
-            false,
-            observer,
-            UserHandle.USER_ALL,
-        )
-        onDispose { contentResolver.unregisterContentObserver(observer) }
-    }
-
-    return shapeMode
+            listOf(Settings.System.getUriFor(Settings.System.QS_BRIGHTNESS_SLIDER_SHAPE)),
+        ) {
+            Settings.System.getIntForUser(it, Settings.System.QS_BRIGHTNESS_SLIDER_SHAPE, 0, UserHandle.USER_CURRENT)
+        }
+    return value
 }
 
 private fun Modifier.sliderBackground(

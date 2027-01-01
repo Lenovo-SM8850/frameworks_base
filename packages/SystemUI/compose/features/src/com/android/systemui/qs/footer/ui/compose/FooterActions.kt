@@ -16,9 +16,6 @@
 
 package com.android.systemui.qs.footer.ui.compose
 
-import android.database.ContentObserver
-import android.os.Handler
-import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
@@ -63,7 +60,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -136,6 +132,7 @@ import com.android.systemui.qs.shared.ui.QuickSettings
 import com.android.systemui.qs.ui.composable.QuickSettingsTheme
 import com.android.systemui.qs.ui.compose.borderOnFocus
 import com.android.systemui.res.R
+import com.android.systemui.util.settings.SharedSetting
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -173,29 +170,14 @@ fun ContentScope.FooterActionsWithAnimatedVisibility(
 }
 
 @Composable
-fun rememberSystemSettingEnabled(
-    key: String,
-    defaultValue: Int = 1,
-    userId: Int = UserHandle.USER_CURRENT,
-): State<Boolean> {
-    val context = LocalContext.current
-    val resolver = context.contentResolver
-    val uri = remember(key) { Settings.System.getUriFor(key) }
-
-    return produceState(
-        initialValue = Settings.System.getIntForUser(resolver, key, defaultValue, userId) == 1,
-        key1 = uri,
-        key2 = userId,
+fun rememberSystemSettingEnabled(key: String, defaultValue: Int = 1): State<Boolean> =
+    SharedSetting.state(
+        LocalContext.current,
+        "$key:$defaultValue",
+        listOf(Settings.System.getUriFor(key)),
     ) {
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) {
-                value = Settings.System.getIntForUser(resolver, key, defaultValue, userId) == 1
-            }
-        }
-        resolver.registerContentObserver(uri, false, observer, userId)
-        awaitDispose { resolver.unregisterContentObserver(observer) }
+        Settings.System.getIntForUser(it, key, defaultValue, UserHandle.USER_CURRENT) == 1
     }
-}
 
 /** The Quick Settings footer actions row. */
 @Composable

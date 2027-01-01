@@ -674,10 +674,19 @@ public class NotificationShadeWindowControllerImpl
         }
     }
 
-    private long getLockScreenDisplayTimeout() {
+    // Needed on each change of the window state, where a binder call would cost time
+    private long mLockScreenDisplayTimeout = -1;
+
+    private void readLockScreenDisplayTimeout() {
         final int configured = Settings.System.getIntForUser(mContext.getContentResolver(),
                 Settings.System.LOCKSCREEN_DISPLAY_TIMEOUT, -1, UserHandle.USER_CURRENT);
-        return configured > 0 ? configured : mDefaultLockScreenDisplayTimeout;
+        mLockScreenDisplayTimeout =
+                configured > 0 ? configured : mDefaultLockScreenDisplayTimeout;
+    }
+
+    private long getLockScreenDisplayTimeout() {
+        if (mLockScreenDisplayTimeout < 0) readLockScreenDisplayTimeout();
+        return mLockScreenDisplayTimeout;
     }
 
     private void applyUserActivityTimeout(NotificationShadeWindowState state) {
@@ -1213,6 +1222,7 @@ public class NotificationShadeWindowControllerImpl
 
                 @Override
                 public void onUserChanged(int newUser, Context userContext) {
+                    readLockScreenDisplayTimeout();
                     setIsSwitchingUsers(false);
                 }
 
@@ -1248,6 +1258,7 @@ public class NotificationShadeWindowControllerImpl
 
         @Override
         public void onChange(boolean selfChange) {
+            readLockScreenDisplayTimeout();
             // update the state
             apply(mCurrentState);
         }
