@@ -291,7 +291,7 @@ private fun Modifier.consumePanelTaps(): Modifier = this.pointerInput(Unit) { de
  * also where only one of them has a navigation bar or a cutout.
  */
 @Composable
-private fun panelWidth(limitedToHalf: Boolean): Dp {
+internal fun panelWidth(limitedToHalf: Boolean): Dp {
     val width = dimensionResource(R.dimen.overlay_panel_width)
     if (!limitedToHalf) return width
     val insets = WindowInsets.safeDrawing.asPaddingValues()

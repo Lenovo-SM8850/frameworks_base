@@ -52,6 +52,7 @@ import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.panels.data.repository.AxQsSettingsRepository
 import com.android.systemui.qs.panels.domain.interactor.EditTilesResetInteractor
 import com.android.systemui.qs.panels.domain.interactor.RemixQsInteractor
+import com.android.systemui.qs.panels.shared.model.AxMediaSurface
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
 import com.android.systemui.qs.panels.ui.compose.AxQsCollapsedPanel
@@ -296,6 +297,9 @@ fun ModularQsEdit(
             },
             animateItemBounds = true,
             onResetTiles = { panel.editTilesResetInteractor.reset() },
+            isMediaIdle = {
+                !panel.axMediaViewModel.hasVisibleSessions(AxMediaSurface.CONTROL)
+            },
             modifier = panelModifier,
         )
     }

@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.android.systemui.common.ui.compose.PagerDots
 import com.android.systemui.qs.panels.shared.model.AxQsGridItem
@@ -65,6 +66,7 @@ fun <T> AxQsGrid(
     onItemBounds: (String, Rect) -> Unit = { _, _ -> },
     onCells: ((List<AxQsGridCell>) -> Unit)? = null,
     growth: AxQsGridGrowth? = null,
+    panes: AxQsGridPanes? = null,
     content: @Composable (AxQsGridItem<T>) -> Unit,
 ) {
     require(columns > 0)
@@ -99,10 +101,23 @@ fun <T> AxQsGrid(
             modifier = modifier,
         ) { measurables, constraints ->
             val width = constraints.maxWidth
+            val gridWidth = panes?.width?.roundToPx() ?: width
             val horizontalSpacingPx = spacing.roundToPx()
             val verticalSpacingPx = rowSpacing.roundToPx()
-            val availableWidth = (width - horizontalSpacingPx * (columns - 1)).coerceAtLeast(0)
+            val availableWidth = (gridWidth - horizontalSpacingPx * (columns - 1)).coerceAtLeast(0)
             val rowHeightPx = if (squareCells) availableWidth / columns else rowHeight.roundToPx()
+
+            // Where it is drawn, for what is dragged over it.
+            fun bounds(start: Int, top: Int, itemWidth: Int, itemHeight: Int): Rect {
+                val left =
+                    if (layoutDirection == LayoutDirection.Rtl) width - start - itemWidth else start
+                return Rect(
+                    left = left.toFloat(),
+                    top = top.toFloat(),
+                    right = (left + itemWidth).toFloat(),
+                    bottom = (top + itemHeight).toFloat(),
+                )
+            }
 
             fun columnStart(column: Int): Int {
                 return availableWidth * column / columns + horizontalSpacingPx * column
@@ -112,9 +127,21 @@ fun <T> AxQsGrid(
             val grownEndRow = grown?.let { it.row + it.item.span.rows } ?: Int.MAX_VALUE
             val extra = if (grown != null) growth.extraPx() else 0
 
+            fun isInEndPane(row: Int): Boolean = panes != null && row >= panes.cutRow
+
+            fun paneStart(row: Int): Int = if (isInEndPane(row)) width - gridWidth else 0
+
             fun rowTop(row: Int): Int {
-                return row * (rowHeightPx + verticalSpacingPx) +
-                    axQsGridShift(row, grownEndRow, extra)
+                val top =
+                    when {
+                        panes == null -> row * (rowHeightPx + verticalSpacingPx)
+                        isInEndPane(row) ->
+                            panes.endTop +
+                                (row - panes.cutRow) * (rowHeightPx + verticalSpacingPx) +
+                                panes.spacedRows.count { it <= row } * panes.extraSpace
+                        else -> panes.startTop + row * (rowHeightPx + verticalSpacingPx)
+                    }
+                return top + axQsGridShift(row, grownEndRow, extra)
             }
 
             val placeables =
@@ -129,15 +156,11 @@ fun <T> AxQsGrid(
                         rowHeightPx * placement.item.span.rows +
                             verticalSpacingPx * (placement.item.span.rows - 1) +
                             if (placement === grown) extra else 0
+                    val left = paneStart(placement.row) + start
                     val top = rowTop(placement.row)
                     onItemBounds(
                         placement.item.id,
-                        Rect(
-                            left = start.toFloat(),
-                            top = top.toFloat(),
-                            right = (start + itemWidth).toFloat(),
-                            bottom = (top + itemHeight).toFloat(),
-                        ),
+                        bounds(left, top, itemWidth, itemHeight),
                     )
                     measurable.measure(Constraints.fixed(itemWidth, itemHeight))
                 }
@@ -147,27 +170,36 @@ fun <T> AxQsGrid(
                 buildList {
                     repeat(rows) { row ->
                         repeat(columns) { column ->
-                            val left = columnStart(column)
-                            val top = row * (rowHeightPx + verticalSpacingPx)
+                            val left = paneStart(row) + columnStart(column)
+                            val top =
+                                if (panes == null) row * (rowHeightPx + verticalSpacingPx)
+                                else rowTop(row)
                             add(
                                 AxQsGridCell(
                                     position = AxQsGridPosition(column, row),
                                     bounds =
-                                        Rect(
-                                            left = left.toFloat(),
-                                            top = top.toFloat(),
-                                            right =
-                                                (columnStart(column + 1) - horizontalSpacingPx)
-                                                    .toFloat(),
-                                            bottom = (top + rowHeightPx).toFloat(),
+                                        bounds(
+                                            start = left,
+                                            top = top,
+                                            itemWidth =
+                                                columnStart(column + 1) -
+                                                    horizontalSpacingPx -
+                                                    columnStart(column),
+                                            itemHeight = rowHeightPx,
                                         ),
+                                    isInEndPane = isInEndPane(row),
                                 )
                             )
                         }
                     }
                 }
             )
-            val rowsHeight = rowHeightPx * rows + verticalSpacingPx * (rows - 1).coerceAtLeast(0)
+            val rowsHeight =
+                if (panes == null) {
+                    rowHeightPx * rows + verticalSpacingPx * (rows - 1).coerceAtLeast(0)
+                } else {
+                    (0 until rows).maxOfOrNull { rowTop(it) + rowHeightPx } ?: 0
+                }
             // What grew, and what it moved down, may end below the rows.
             val bottom =
                 placeables.indices.maxOfOrNull {
@@ -184,7 +216,7 @@ fun <T> AxQsGrid(
                 placeables.forEachIndexed { index, placeable ->
                     val placement = placements[index]
                     placeable.placeRelative(
-                        x = columnStart(placement.column),
+                        x = paneStart(placement.row) + columnStart(placement.column),
                         y = rowTop(placement.row),
                     )
                 }
@@ -193,7 +225,29 @@ fun <T> AxQsGrid(
     }
 }
 
-data class AxQsGridCell(val position: AxQsGridPosition, val bounds: Rect)
+data class AxQsGridCell(
+    val position: AxQsGridPosition,
+    val bounds: Rect,
+    val isInEndPane: Boolean = false,
+)
+
+/**
+ * Cuts a grid in two panes of [width] at the start and the end of what it has for them. No item can
+ * reach over the cut.
+ *
+ * @param cutRow the first row of the second pane
+ * @param startTop where the rows of the first pane start, in pixels
+ * @param endTop where the rows of the second pane start, in pixels
+ * @param spacedRows rows of the second pane with [extraSpace] more pixels above them
+ */
+data class AxQsGridPanes(
+    val width: Dp,
+    val cutRow: Int,
+    val startTop: Int,
+    val endTop: Int,
+    val spacedRows: List<Int> = emptyList(),
+    val extraSpace: Int = 0,
+)
 
 /**
  * Makes the item [id] higher than its rows by [extraPx], which is read while measuring. What starts
