@@ -26,7 +26,6 @@ import android.media.AudioManager
 import android.os.UserHandle
 import android.os.Vibrator
 import android.provider.Settings
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -42,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -54,7 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalSoundEffect
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +74,8 @@ import com.android.systemui.qs.shared.style.LiquidGlassVolume
 import com.android.systemui.qs.shared.style.shadeButtonColor
 import com.android.systemui.qs.shared.style.shadeButtonIconColor
 import com.android.systemui.qs.shared.style.shadeSliderColors
+import com.android.systemui.qs.tiles.ringer.QuietSoundEffect
+import com.android.systemui.qs.tiles.ringer.RingerModeFeedback
 import com.android.systemui.res.R
 import kotlin.math.roundToInt
 
@@ -238,7 +240,6 @@ internal fun QsVolumeSlider(
         if (showRinger != 0) {
             Spacer(modifier = Modifier.width(10.dp))
             RingerButton(
-                hapticsEnabled = hapticsEnabled != 0,
                 // As the button at the end of the brightness slider.
                 buttonSize = 52.dp,
                 gradient = gradient,
@@ -248,10 +249,10 @@ internal fun QsVolumeSlider(
 }
 
 @Composable
-private fun RingerButton(hapticsEnabled: Boolean, buttonSize: Dp, gradient: GradientColors?) {
+private fun RingerButton(buttonSize: Dp, gradient: GradientColors?) {
     val context = LocalContext.current
-    val view = LocalView.current
     val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
+    val feedback = remember(context) { RingerModeFeedback(context) }
     val hasVibrator =
         remember(context) {
             context.getSystemService(Vibrator::class.java)?.hasVibrator() == true
@@ -299,30 +300,28 @@ private fun RingerButton(hapticsEnabled: Boolean, buttonSize: Dp, gradient: Grad
             else -> stringResource(R.string.stream_ring)
         }
 
-    IconButton(
-        onClick = {
-            if (hapticsEnabled) {
-                view.performHapticFeedback(
-                    if (isOn) HapticFeedbackConstants.TOGGLE_ON
-                    else HapticFeedbackConstants.TOGGLE_OFF
-                )
-            }
-            val next = nextRingerMode(ringerMode, hasVibrator)
-            // Can throw when DND policy access is not granted; fall back to the real state.
-            val applied = runCatching { audioManager?.setRingerModeInternal(next) }.isSuccess
-            ringerMode = if (applied) next else readRingerMode(audioManager)
-        },
-        modifier =
-            Modifier.size(buttonSize)
-                .clip(shape)
-                .background(backgroundColor)
-                .buttonGradient(gradient.takeIf { isOn }),
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = contentDescription,
-            tint = iconTint,
-        )
+    // The new mode answers the click, not the old one.
+    CompositionLocalProvider(LocalSoundEffect provides QuietSoundEffect) {
+        IconButton(
+            onClick = {
+                val next = nextRingerMode(ringerMode, hasVibrator)
+                // Can throw when DND policy access is not granted; fall back to the real state.
+                val applied = runCatching { audioManager?.setRingerModeInternal(next) }.isSuccess
+                ringerMode = if (applied) next else readRingerMode(audioManager)
+                if (applied) feedback.onModePicked(next)
+            },
+            modifier =
+                Modifier.size(buttonSize)
+                    .clip(shape)
+                    .background(backgroundColor)
+                    .buttonGradient(gradient.takeIf { isOn }),
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                tint = iconTint,
+            )
+        }
     }
 }
 

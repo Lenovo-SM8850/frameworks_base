@@ -33,6 +33,7 @@ import com.android.systemui.qs.QSHost;
 import com.android.systemui.qs.QsEventLogger;
 import com.android.systemui.qs.logging.QSLogger;
 import com.android.systemui.qs.tileimpl.QSTileImpl;
+import com.android.systemui.qs.tiles.ringer.RingerModeFeedback;
 import com.android.systemui.res.R;
 
 import javax.inject.Inject;
@@ -43,6 +44,7 @@ public class RemixSoundTile extends QSTileImpl<State> {
 
     private final AudioManager mAudio;
     private final boolean mVibrates;
+    private final RingerModeFeedback mFeedback;
     private final BroadcastDispatcher mBroadcastDispatcher;
     private boolean mListening;
 
@@ -72,6 +74,7 @@ public class RemixSoundTile extends QSTileImpl<State> {
         mAudio = mContext.getSystemService(AudioManager.class);
         final Vibrator vibrator = mContext.getSystemService(Vibrator.class);
         mVibrates = vibrator != null && vibrator.hasVibrator();
+        mFeedback = new RingerModeFeedback(mContext);
     }
 
     @Override
@@ -105,6 +108,7 @@ public class RemixSoundTile extends QSTileImpl<State> {
             next = AudioManager.RINGER_MODE_NORMAL;
         }
         mAudio.setRingerModeInternal(next);
+        mFeedback.onModePicked(next);
     }
 
     @Override

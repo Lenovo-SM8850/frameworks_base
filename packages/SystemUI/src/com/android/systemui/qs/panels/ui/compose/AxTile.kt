@@ -49,6 +49,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoundEffect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -110,6 +112,8 @@ import com.android.systemui.qs.panels.ui.viewmodel.toIconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.toUiState
 import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.qs.tileimpl.QSTileImpl
+import com.android.systemui.qs.tiles.ringer.QuietSoundEffect
+import com.android.systemui.qs.tiles.ringer.RingerModeFeedback
 import com.android.systemui.qs.ui.compose.borderOnFocus
 import com.android.systemui.res.R
 import kotlinx.coroutines.CoroutineScope
@@ -134,6 +138,30 @@ fun ContentScope.AxTile(
     compactIconSize: Dp = AxTileDefaults.IconSize,
     tileShapeOverride: RoundedCornerShape? = null,
 ) {
+    // The tile answers in the mode it changes to, not in the old one.
+    if (RingerModeFeedback.isAnsweredBy(tile.spec) && LocalSoundEffect.current != QuietSoundEffect) {
+        CompositionLocalProvider(LocalSoundEffect provides QuietSoundEffect) {
+            AxTile(
+                tile = tile,
+                iconOnly = iconOnly,
+                squishiness = squishiness,
+                coroutineScope = coroutineScope,
+                bounceableInfo = bounceableInfo,
+                tileHapticsViewModelFactory = tileHapticsViewModelFactory,
+                interactionSource = interactionSource,
+                modifier = modifier,
+                isVisible = isVisible,
+                requestToggleTextFeedback = requestToggleTextFeedback,
+                detailsViewModel = detailsViewModel,
+                enableRevealEffect = enableRevealEffect,
+                span = span,
+                fillHeight = fillHeight,
+                compactIconSize = compactIconSize,
+                tileShapeOverride = tileShapeOverride,
+            )
+        }
+        return
+    }
     trace(tile.spec.spec) {
         val compact = span.columns == 1
         val currentBounceableInfo by rememberUpdatedState(bounceableInfo)
