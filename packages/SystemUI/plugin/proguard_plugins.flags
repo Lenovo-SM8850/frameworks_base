@@ -8,6 +8,42 @@
     *;
 }
 
+# PluginInstance makes plugins load these from SystemUI too, see FILTERED_PACKAGES there. Without
+# a keep rule, R8 can inline or change the methods the lock screen clocks call, and the clock is
+# disabled on the resulting LinkageError.
+-keep class com.android.systemui.log.LogcatOnlyMessageBuffer { *; }
+
+-keep class androidx.compose.runtime.Composer { *; }
+-keep class androidx.compose.runtime.ComposablesKt { public *; }
+-keep class androidx.compose.runtime.ComposerKt { public *; }
+-keep class androidx.compose.runtime.MutableState { *; }
+-keep class androidx.compose.runtime.RecomposeScopeImplKt { public *; }
+-keep class androidx.compose.runtime.ScopeUpdateScope { *; }
+-keep class androidx.compose.runtime.SnapshotStateKt { public *; }
+-keep class androidx.compose.runtime.State { *; }
+-keep class androidx.compose.runtime.internal.ComposableLambda { *; }
+-keep class androidx.compose.runtime.internal.ComposableLambdaKt { public *; }
+
+-keep class androidx.compose.foundation.layout.AspectRatioKt { public *; }
+-keep class androidx.compose.foundation.layout.PaddingKt { public *; }
+-keep class androidx.compose.foundation.layout.SizeKt { public *; }
+
+-keep class androidx.compose.ui.Modifier { *; }
+-keep class androidx.compose.ui.Modifier$Companion { *; }
+-keep class androidx.compose.ui.layout.LayoutModifierKt { public *; }
+-keep class androidx.compose.ui.layout.Measurable { *; }
+-keep class androidx.compose.ui.layout.MeasurePolicy { *; }
+-keep class androidx.compose.ui.layout.MeasureResult { *; }
+-keep class androidx.compose.ui.layout.MeasureScope { *; }
+-keep class androidx.compose.ui.layout.OnGloballyPositionedModifierKt { public *; }
+-keep class androidx.compose.ui.layout.Placeable { public *; }
+-keep class androidx.compose.ui.layout.Placeable$PlacementScope { public *; }
+-keep class androidx.compose.ui.unit.Constraints { public *; }
+-keep class androidx.compose.ui.unit.Dp { public *; }
+-keep class androidx.compose.ui.unit.IntOffset { public *; }
+-keep class androidx.compose.ui.unit.IntOffset$Companion { *; }
+-keep class androidx.compose.ui.viewinterop.AndroidView_androidKt { public *; }
+
 # This type is used in the plugin API boundary, so ensure the used public methods are kept.
 -keepclassmembers class androidx.constraintlayout.widget.ConstraintSet {
     public void connect(int, int, int, int, int);
