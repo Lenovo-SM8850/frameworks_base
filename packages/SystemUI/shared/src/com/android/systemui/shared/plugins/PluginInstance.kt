@@ -22,6 +22,7 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import android.text.TextUtils
 import android.view.LayoutInflater
 import androidx.core.content.edit
@@ -98,6 +99,7 @@ class PluginInstance<T : Plugin>(
         getSharedPreferences().edit(commit = true) {
             clear()
             putLong(FAIL_TIME, System.currentTimeMillis())
+            putLong(FAIL_BUILD_TIME, Build.TIME)
             putString(FAIL_MESSAGE, failure.message)
             var i = 0
             while (i < failure.stackTrace.size && i < FAIL_MAX_STACK) {
@@ -120,6 +122,12 @@ class PluginInstance<T : Plugin>(
         // TODO(b/438515243): Check apk checksums for differences (systemui & plugin)
         // If the failure occurred too long ago, we ignore it to check if it's still happening.
         if (sharedPrefs.getLong(FAIL_TIME, 0) < System.currentTimeMillis() - FAIL_TIMEOUT_MILLIS) {
+            hasError = false
+            return false
+        }
+
+        // The build that failed has been replaced, so the plugin may work again.
+        if (sharedPrefs.getLong(FAIL_BUILD_TIME, 0) != Build.TIME) {
             hasError = false
             return false
         }
@@ -446,6 +454,7 @@ class PluginInstance<T : Plugin>(
     companion object {
         private const val TAG = "PluginInstance"
         private const val FAIL_TIME = "FailureTime"
+        private const val FAIL_BUILD_TIME = "FailureBuildTime"
         private const val FAIL_MESSAGE = "ErrorMessage"
         private const val FAIL_MAX_STACK = 20
         private const val FAIL_TIMEOUT_MILLIS = (24 * 60 * 60 * 1000).toLong()
