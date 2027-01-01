@@ -57,6 +57,33 @@ class QsTwoPanesTest : SysuiTestCase() {
         assertThat(fitsExtra(listOf(100, 400), index = 1, extra = 1)).isFalse()
     }
 
+    @Test
+    fun pages_takeAsManyRowsAsFit() {
+        val heights = listOf(100, 100, 100, 100, 100)
+
+        assertThat(pages(heights, available = 210)).containsExactly(0..1, 2..3, 4..4).inOrder()
+        assertThat(pages(heights, available = 209)).hasSize(5)
+        assertThat(pages(heights, available = 540)).containsExactly(0..4)
+    }
+
+    @Test
+    fun pages_rowHigherThanAvailable_hasItsOwn() {
+        val heights = listOf(100, 300, 100)
+
+        assertThat(pages(heights, available = 250)).containsExactly(0..0, 1..1, 2..2).inOrder()
+    }
+
+    @Test
+    fun pages_rowWithoutHeight_startsNone() {
+        assertThat(pages(listOf(0, 300, 100), available = 250))
+            .containsExactly(0..1, 2..2)
+            .inOrder()
+        assertThat(pages(emptyList(), available = 250)).isEmpty()
+    }
+
+    private fun pages(heights: List<Int>, available: Int): List<IntRange> =
+        qsPages(heights, gaps = heights.map { 10 }, available)
+
     private fun fitsExtra(heights: List<Int>, index: Int, extra: Int): Boolean =
         qsPanesFitExtra(heights, List(heights.size) { 10 }, index, extra, available = 250)
 }

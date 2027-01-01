@@ -37,15 +37,18 @@ import androidx.compose.ui.unit.dp
 import com.android.systemui.grid.ui.compose.VerticalSpannedGrid
 import com.android.systemui.res.R
 
-/** The panel that takes the whole width of a phone in landscape. */
+/** What is visible of a panel without scrolling. */
 @Stable
-class QsPanes {
-    /** The height that its rows can have without scrolling, in pixels. */
+class QsViewport {
+    /** The height that the rows can have without scrolling, in pixels, 0 until it is known. */
     internal var height by mutableIntStateOf(0)
 }
 
+/** Set in a panel that fits its rows to the height that is visible. */
+val LocalQsViewport = staticCompositionLocalOf<QsViewport?> { null }
+
 /** Set in the panel that takes the whole width of a phone in landscape, null in any other. */
-val LocalQsPanes = staticCompositionLocalOf<QsPanes?> { null }
+val LocalQsPanes = staticCompositionLocalOf<QsViewport?> { null }
 
 /** Set right inside of [QsTwoPanes] for a grid of tiles: the gap above its first row. */
 val LocalQsPaneRowGap = staticCompositionLocalOf<Dp?> { null }
@@ -61,17 +64,17 @@ val QsPortraitPanelWidth: Dp
         )
 
 /**
- * Goes around what scrolls in the panel, for [QsTwoPanes] in it to know how much is visible.
+ * Goes around what scrolls in the panel, for what is in it to know how much is visible.
  *
  * @param padding the height that is taken by something else in what scrolls
  */
 @Composable
-fun Modifier.qsPanesViewport(padding: Dp): Modifier {
-    val panes = LocalQsPanes.current ?: return this
+fun Modifier.qsViewport(padding: Dp): Modifier {
+    val viewport = LocalQsViewport.current ?: return this
     return layout { measurable, constraints ->
         // Not the height while the panel opens, which would move rows from one pane to the other.
         if (isLookingAhead) {
-            panes.height = (constraints.maxHeight - padding.roundToPx()).coerceAtLeast(0)
+            viewport.height = (constraints.maxHeight - padding.roundToPx()).coerceAtLeast(0)
         }
         val placeable = measurable.measure(constraints)
         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
@@ -229,7 +232,7 @@ private data class QsPaneRowData(
 }
 
 /** The height of [rows] in a pane. What is empty has no gap either. */
-private fun qsPaneHeight(heights: List<Int>, gaps: List<Int>, rows: IntRange): Int {
+internal fun qsPaneHeight(heights: List<Int>, gaps: List<Int>, rows: IntRange): Int {
     var height = 0
     rows.forEach { row ->
         if (heights[row] > 0) height += heights[row] + if (height > 0) gaps[row] else 0
@@ -249,6 +252,27 @@ private fun qsPaneCut(heights: List<Int>, gaps: List<Int>, available: Int): Int 
             qsPaneHeight(heights, gaps, it until heights.size),
         )
     }
+}
+
+/**
+ * The rows of each page that is at most [available] high, as many as fit on one before the next. A
+ * row that is higher has a page of its own.
+ */
+internal fun qsPages(heights: List<Int>, gaps: List<Int>, available: Int): List<IntRange> {
+    val pages = mutableListOf<IntRange>()
+    var first = 0
+    for (row in heights.indices) {
+        if (
+            heights[row] > 0 &&
+                qsPaneHeight(heights, gaps, first until row) > 0 &&
+                qsPaneHeight(heights, gaps, first..row) > available
+        ) {
+            pages += first until row
+            first = row
+        }
+    }
+    if (first < heights.size) pages += first until heights.size
+    return pages
 }
 
 /** Whether no pane is higher than [available] when rows of [heights] are cut in two panes. */

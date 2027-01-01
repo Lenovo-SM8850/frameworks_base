@@ -134,10 +134,13 @@ import com.android.systemui.qs.footer.ui.compose.FooterActionsWithAnimatedVisibi
 import com.android.systemui.qs.panels.shared.flags.QsLayoutMode
 import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
+import com.android.systemui.qs.panels.ui.compose.LocalQsViewport
 import com.android.systemui.qs.panels.ui.compose.LocalRemixQsPanel
+import com.android.systemui.qs.panels.ui.compose.QsViewport
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
 import com.android.systemui.qs.panels.ui.compose.glassAlpha
+import com.android.systemui.qs.panels.ui.compose.qsViewport
 import com.android.systemui.qs.panels.ui.compose.remixPlayerInQqs
 import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
 import com.android.systemui.qs.shared.style.GlassFade
@@ -1076,47 +1079,53 @@ private fun ContentScope.SplitShade(
 
                                     Element(QS.rootElementKey, Modifier) {
                                         GlassFade({ glassAlpha(QS.rootElementKey) }) {
-                                            Column {
-                                                Box(
-                                                    Modifier.weight(1f)
-                                                        .sysuiResTag("expanded_qs_scroll_view")
-                                                        .verticalScroll(rememberScrollState())
-                                                        .wrapContentHeight(
-                                                            align = Alignment.Top,
-                                                            unbounded = true,
-                                                        )
-                                                ) {
-                                                    if (modularPanel != null) {
-                                                        ModularQsGrid(
-                                                            panel = modularPanel,
-                                                            containerViewModel = qsContainerViewModel,
-                                                            smallCells = true,
-                                                        )
-                                                    } else {
-                                                        QuickSettingsContent(
-                                                            qsContainerViewModel,
-                                                            mediaInRow = false,
-                                                            mediaSquishiness =
-                                                                if (TileRevealFlag.isEnabledInSingleShade) {
-                                                                    { 1f }
-                                                                } else {
-                                                                    { tileSquishiness }
-                                                                },
-                                                            // In Split Shade, the notification scrim does not
-                                                            // slide down from the top of the screen.
-                                                            enableRevealEffect = false,
+                                            val viewport = remember { QsViewport() }
+                                            CompositionLocalProvider(
+                                                LocalQsViewport provides viewport
+                                            ) {
+                                                Column {
+                                                    Box(
+                                                        Modifier.weight(1f)
+                                                            .sysuiResTag("expanded_qs_scroll_view")
+                                                            .qsViewport(padding = 0.dp)
+                                                            .verticalScroll(rememberScrollState())
+                                                            .wrapContentHeight(
+                                                                align = Alignment.Top,
+                                                                unbounded = true,
+                                                            )
+                                                    ) {
+                                                        if (modularPanel != null) {
+                                                            ModularQsGrid(
+                                                                panel = modularPanel,
+                                                                containerViewModel = qsContainerViewModel,
+                                                                smallCells = true,
+                                                            )
+                                                        } else {
+                                                            QuickSettingsContent(
+                                                                qsContainerViewModel,
+                                                                mediaInRow = false,
+                                                                mediaSquishiness =
+                                                                    if (TileRevealFlag.isEnabledInSingleShade) {
+                                                                        { 1f }
+                                                                    } else {
+                                                                        { tileSquishiness }
+                                                                    },
+                                                                // In Split Shade, the notification scrim does not
+                                                                // slide down from the top of the screen.
+                                                                enableRevealEffect = false,
+                                                            )
+                                                        }
+                                                    }
+                                                    if (modularPanel == null) {
+                                                        FooterActionsWithAnimatedVisibility(
+                                                            viewModel = footerActionsViewModel,
+                                                            isCustomizing = false,
+                                                            customizingAnimationDuration = 0,
+                                                            modifier =
+                                                                Modifier.align(Alignment.CenterHorizontally)
+                                                                    .sysuiResTag("qs_footer_actions"),
                                                         )
                                                     }
-                                                }
-                                                if (modularPanel == null) {
-                                                    FooterActionsWithAnimatedVisibility(
-                                                        viewModel = footerActionsViewModel,
-                                                        isCustomizing = false,
-                                                        customizingAnimationDuration = 0,
-                                                        modifier =
-                                                            Modifier.align(Alignment.CenterHorizontally)
-                                                                .sysuiResTag("qs_footer_actions"),
-                                                    )
                                                 }
                                             }
                                         }

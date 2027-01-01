@@ -121,18 +121,19 @@ import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
 import com.android.systemui.qs.panels.ui.compose.LocalQsPaneRowGap
 import com.android.systemui.qs.panels.ui.compose.LocalQsPanes
+import com.android.systemui.qs.panels.ui.compose.LocalQsViewport
 import com.android.systemui.qs.panels.ui.compose.LocalQsSidePanel
 import com.android.systemui.qs.panels.ui.compose.LocalRemixQsPanel
 import com.android.systemui.qs.panels.ui.compose.QsPaneRow
 import com.android.systemui.qs.panels.ui.compose.QsPaneSpacing
-import com.android.systemui.qs.panels.ui.compose.QsPanes
+import com.android.systemui.qs.panels.ui.compose.QsViewport
 import com.android.systemui.qs.panels.ui.compose.QsPortraitPanelWidth
 import com.android.systemui.qs.panels.ui.compose.QsTwoPanes
 import com.android.systemui.qs.panels.ui.compose.RemixQsTheme
 import com.android.systemui.qs.panels.ui.compose.TileDetails
 import com.android.systemui.qs.panels.ui.compose.TileGrid
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsBrightness
-import com.android.systemui.qs.panels.ui.compose.qsPanesViewport
+import com.android.systemui.qs.panels.ui.compose.qsViewport
 import com.android.systemui.qs.panels.ui.compose.remixSliderPlace
 import com.android.systemui.qs.panels.ui.compose.toolbar.SideToolbar
 import com.android.systemui.qs.panels.ui.compose.toolbar.Toolbar
@@ -252,7 +253,7 @@ constructor(
         val shadeDimensions =
             if (Flags.unifiedShadeDimensions()) ShadeDimens.QuickSettings else null
         val isOverBothHalves = contentViewModel.isOverBothHalves
-        val panes = remember { QsPanes() }
+        val viewport = remember { QsViewport() }
 
         Box(
             modifier =
@@ -310,7 +311,8 @@ constructor(
                             LocalQsSidePanel provides
                                 (!ShadeDimens.IsFullWidth &&
                                     LocalConfiguration.current.smallestScreenWidthDp >= 600),
-                            LocalQsPanes provides panes.takeIf { isOverBothHalves },
+                            LocalQsViewport provides viewport,
+                            LocalQsPanes provides viewport.takeIf { isOverBothHalves },
                         ) {
                             QuickSettingsContainer(
                                 contentViewModel = contentViewModel,
@@ -508,7 +510,7 @@ private fun ContentScope.QuickSettingsContainer(
                             panel = modularPanel,
                             containerViewModel = containerViewModel,
                             modifier =
-                                Modifier.qsPanesViewport(
+                                Modifier.qsViewport(
                                         padding = QuickSettingsShade.Dimensions.VerticalPadding * 2
                                     )
                                     .verticalScroll(rememberScrollState())
@@ -854,7 +856,7 @@ private fun ContentScope.TwoPaneQuickSettingsLayoutContent(
                 Arrangement.spacedBy(QsPaneSpacing, Alignment.CenterHorizontally),
             modifier =
                 Modifier.fillMaxWidth()
-                    .qsPanesViewport(padding = verticalPadding)
+                    .qsViewport(padding = verticalPadding)
                     .verticalScroll(scrollState)
                     .padding(bottom = verticalPadding),
         ) {
