@@ -26,6 +26,7 @@ import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,10 +59,13 @@ internal class AxQsEditListState<T>(initialItems: List<AxQsGridItem<T>>) {
     private val gridCells = mutableMapOf<AxQsGridSection, List<AxQsGridCell>>()
     private val gridOrigins = mutableMapOf<AxQsGridSection, Offset>()
     private val _items: SnapshotStateList<AxQsGridItem<T>> = initialItems.toMutableStateList()
+    private val gridAreas = mutableMapOf<AxQsGridSection, List<Rect>>()
     private var dragSnapshot: List<AxQsGridItem<T>>? = null
     private var dragAnchor = Offset.Zero
 
     val items: List<AxQsGridItem<T>> = _items
+
+    internal var isRtl = false
 
     var draggedId by mutableStateOf<String?>(null)
         private set
@@ -164,6 +168,23 @@ internal class AxQsEditListState<T>(initialItems: List<AxQsGridItem<T>>) {
         gridCells[section] = cells
     }
 
+    fun updateGridArea(section: AxQsGridSection, cells: List<AxQsGridCell>) {
+        gridAreas[section] = cells.map { it.bounds }
+    }
+
+    /** The section with the cell closest to [offset], for sections that share a drop target. */
+    fun sectionAt(offset: Offset): AxQsGridSection {
+        fun distance(section: AxQsGridSection): Float {
+            val (x, y) = offsetInGrid(offset, section)
+            return gridAreas[section]?.minOfOrNull {
+                Offset(x - x.coerceIn(it.left, it.right), y - y.coerceIn(it.top, it.bottom))
+                    .getDistanceSquared()
+            } ?: Float.POSITIVE_INFINITY
+        }
+        val current = itemBounds[draggedId]?.first ?: AxQsGridSection.CONTROLS
+        return AxQsGridSection.entries.minWith(compareBy({ distance(it) }, { it != current }))
+    }
+
     fun onMoved(offset: Offset) {
         draggedPosition = offset
     }
@@ -196,18 +217,24 @@ internal class AxQsEditListState<T>(initialItems: List<AxQsGridItem<T>>) {
         val item = _items[index]
         val cells = gridCells[section] ?: return false
         val localOffset = offsetInGrid(offset, section)
-        val itemTopLeft = localOffset - dragAnchor
+        val width = if (isRtl) itemBounds[id]?.second?.width ?: 0f else 0f
+        val itemTopStart = localOffset - dragAnchor + Offset(width, 0f)
         val columns = cells.maxOfOrNull { it.position.column }?.plus(1) ?: return false
         val rowLimit = maxRows ?: Int.MAX_VALUE
+        val rowPanes = cells.associate { it.position.row to it.isInEndPane }
         val start =
             cells
                 .asSequence()
                 .filter { cell ->
                     cell.position.column + item.span.columns <= columns &&
-                        cell.position.row + item.span.rows <= rowLimit
+                        cell.position.row + item.span.rows <= rowLimit &&
+                        rowPanes.getOrDefault(
+                            cell.position.row + item.span.rows - 1,
+                            cell.isInEndPane,
+                        ) == cell.isInEndPane
                 }
                 .minByOrNull { cell ->
-                    (cell.bounds.topLeft - itemTopLeft).getDistanceSquared()
+                    (cell.bounds.topStart - itemTopStart).getDistanceSquared()
                 } ?: return false
         if (item.position == start.position) return true
         val sectionIds =
@@ -316,6 +343,9 @@ internal class AxQsEditListState<T>(initialItems: List<AxQsGridItem<T>>) {
         return _items.indexOfFirst { it.id == id }
     }
 
+    private val Rect.topStart: Offset
+        get() = if (isRtl) topRight else topLeft
+
     private fun capturePositions() {
         _items.indices.forEach { index ->
             val item = _items[index]
@@ -323,7 +353,7 @@ internal class AxQsEditListState<T>(initialItems: List<AxQsGridItem<T>>) {
             val position =
                 gridCells[section]
                     ?.minByOrNull { cell ->
-                        (cell.bounds.topLeft - bounds.topLeft).getDistanceSquared()
+                        (cell.bounds.topStart - bounds.topStart).getDistanceSquared()
                     }
                     ?.position ?: return@forEach
             if (item.position != position) {
@@ -368,7 +398,7 @@ internal fun <T> Modifier.axQsDragSource(
 @Composable
 internal fun <T> Modifier.axQsDropTarget(
     state: AxQsEditListState<T>,
-    section: AxQsGridSection,
+    sectionAt: (Offset) -> AxQsGridSection,
     sectionOf: (AxQsGridItem<T>) -> AxQsGridSection,
     transform: (AxQsGridItem<T>, AxQsGridSection) -> AxQsGridItem<T>?,
     onDrop: () -> Unit,
@@ -376,7 +406,10 @@ internal fun <T> Modifier.axQsDropTarget(
 ): Modifier {
     val currentOnDrop by rememberUpdatedState(onDrop)
     val currentMaxRows by rememberUpdatedState(maxRows)
+    val currentSectionAt by rememberUpdatedState(sectionAt)
+    val currentTransform by rememberUpdatedState(transform)
     val layoutDirection = LocalLayoutDirection.current
+    SideEffect { state.isRtl = layoutDirection == LayoutDirection.Rtl }
     val target =
         remember(state, layoutDirection) {
             object : DragAndDropTarget {
@@ -384,7 +417,8 @@ internal fun <T> Modifier.axQsDropTarget(
                     val dragEvent = event.toAndroidDragEvent()
                     val offset = Offset(dragEvent.x, dragEvent.y)
                     state.onMoved(offset)
-                    if (!state.moveToSection(section, sectionOf, transform)) return
+                    val section = currentSectionAt(offset)
+                    if (!state.moveToSection(section, sectionOf, currentTransform)) return
                     if (state.moveToCell(offset, section, currentMaxRows)) return
                     val target = state.findItemAt(offset, section)
                     if (target != null) {

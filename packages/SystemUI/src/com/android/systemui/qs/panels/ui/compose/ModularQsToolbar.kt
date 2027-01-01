@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -249,6 +252,54 @@ internal fun ModularQsSideToolbar(viewModel: ToolbarViewModel, modifier: Modifie
             ToolbarAction(it, isRound, "settings_button_container")
         }
         ToolbarAction(viewModel.powerButtonViewModel, isRound, "pm_lite")
+    }
+}
+
+/** The buttons of the editor in the place of [ModularQsSideToolbar]. */
+@Composable
+internal fun ModularQsSideEditToolbar(
+    onDone: () -> Unit,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isRound = LocalModularQsLook.current.toolbar == ModularQsToolbarLook.ROUND
+    Column(
+        modifier.width(ModularQsSideToolbarWidth),
+        Arrangement.spacedBy(if (isRound) 10.dp else 0.dp),
+        Alignment.CenterHorizontally,
+    ) {
+        EditorAction(
+            onDone,
+            Icons.AutoMirrored.Outlined.ArrowBack,
+            stringResource(com.android.internal.R.string.action_bar_up_description),
+            isRound,
+            "qs_edit_done_button",
+        )
+        EditorAction(
+            onReset,
+            Icons.Outlined.Refresh,
+            stringResource(com.android.internal.R.string.reset),
+            isRound,
+            "qs_edit_reset_button",
+        )
+    }
+}
+
+@Composable
+private fun EditorAction(
+    onClick: () -> Unit,
+    icon: ImageVector,
+    description: String,
+    isRound: Boolean,
+    tag: String,
+) {
+    ActionButton({ onClick() }, null, isRound, tag, actionButtonSize(isRound)) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = ModularQsColors.onPanel(),
+            modifier = Modifier.size(ActionIconSize),
+        )
     }
 }
 

@@ -28,8 +28,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -39,6 +41,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -194,6 +197,9 @@ val LocalQsSearchFocus = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 /**
  * The customizer docked under the panel in edit mode. With a [tile] tapped it shows that tile's
  * options, otherwise a row of tabs for the whole panel, whose content folds out under the lit one.
+ *
+ * @param fillsHeight whether it is beside the panel, as high as there is room, instead of under it.
+ *   [QsCustomizerTabs] has the tabs then.
  */
 @Composable
 internal fun QsCustomizerDock(
@@ -212,12 +218,14 @@ internal fun QsCustomizerDock(
     onOriginLayout: () -> Unit,
     onResizeTile: (TileSpec, (QsTweaks) -> QsTweaks) -> Unit,
     modifier: Modifier = Modifier,
+    fillsHeight: Boolean = false,
 ) {
     val edit: ((QsTweaks) -> QsTweaks) -> Unit = repository::editTweaks
     var typing by remember { mutableStateOf(false) }
     val keyboard = WindowInsets.ime
+    val navigationBars = WindowInsets.navigationBars
 
-    BackHandler(enabled = tab != null || tile != null) {
+    BackHandler(enabled = tab != null && !fillsHeight || tile != null) {
         if (tile != null) onCloseTile() else onTabChange(null)
     }
 
@@ -227,10 +235,13 @@ internal fun QsCustomizerDock(
             modifier
                 .fillMaxWidth()
                 .thenIf(typing) { Modifier.windowInsetsPadding(keyboard) }
-                .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .thenIf(fillsHeight) { Modifier.fillMaxHeight() }
+                .clip(
+                    if (fillsHeight) RoundedCornerShape(26.dp)
+                    else RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+                )
                 .animateContentSize()
-                .windowInsetsPadding(WindowInsets.navigationBars)
+                .thenIf(!fillsHeight) { Modifier.windowInsetsPadding(navigationBars) }
                 .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         if (tile != null) {
@@ -260,6 +271,12 @@ internal fun QsCustomizerDock(
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                 )
             }
+        } else if (fillsHeight) {
+            Text(
+                text = stringResource(R.string.qs_custom_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = .8f),
+            )
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 CustomizerTab.entries.forEach { entry ->
@@ -279,7 +296,7 @@ internal fun QsCustomizerDock(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier =
                         Modifier.fillMaxWidth()
-                            .height(240.dp)
+                            .then(if (fillsHeight) Modifier.weight(1f) else Modifier.height(240.dp))
                             .verticalScroll(rememberScrollState())
                             .padding(bottom = 6.dp),
                 ) {
@@ -310,6 +327,34 @@ internal fun QsCustomizerDock(
     }
 }
 
+/** The tabs of [QsCustomizerDock] as pills below each other, for a dock beside the panel. */
+@Composable
+internal fun QsCustomizerTabs(
+    tab: CustomizerTab?,
+    onTabChange: (CustomizerTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier =
+            modifier
+                .width(IntrinsicSize.Max)
+                .widthIn(max = 112.dp)
+                .verticalScroll(rememberScrollState()),
+    ) {
+        CustomizerTab.entries.forEach { entry ->
+            TabButton(
+                text = stringResource(entry.label),
+                selected = entry == tab,
+                modifier = Modifier.fillMaxWidth(),
+                isPill = true,
+            ) {
+                onTabChange(entry)
+            }
+        }
+    }
+}
+
 /** The tiles not on the panel, by group; a tap adds one at the end. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -323,7 +368,7 @@ private fun AddTab(
         Text(
             text = stringResource(R.string.qs_custom_all_added),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = .8f),
         )
         return
     }
@@ -343,7 +388,7 @@ private fun AddTab(
         Text(
             text = stringResource(R.string.qs_custom_search_none),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = .8f),
         )
     }
     shown.forEach { (group, tiles) ->
@@ -470,13 +515,13 @@ private fun TraySearch(state: TextFieldState, onTyping: (Boolean) -> Unit) {
                     modifier =
                         Modifier.height(44.dp)
                             .clip(RoundedCornerShape(22.dp))
-                            .background(scheme.surfaceContainerHighest)
+                            .background(panelVeil(.14f))
                             .padding(start = 14.dp, end = 6.dp),
                 ) {
                     Icon(
                         Icons.Default.Search,
                         contentDescription = null,
-                        tint = scheme.onSurfaceVariant,
+                        tint = scheme.onSurface.copy(alpha = .8f),
                         modifier = Modifier.size(20.dp),
                     )
                     Box(Modifier.weight(1f)) {
@@ -484,7 +529,7 @@ private fun TraySearch(state: TextFieldState, onTyping: (Boolean) -> Unit) {
                             Text(
                                 text = stringResource(R.string.qs_custom_search),
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = scheme.onSurfaceVariant,
+                                color = scheme.onSurface.copy(alpha = .8f),
                                 maxLines = 1,
                             )
                         }
@@ -506,7 +551,7 @@ private fun TraySearch(state: TextFieldState, onTyping: (Boolean) -> Unit) {
                             Icon(
                                 Icons.Default.Close,
                                 contentDescription = null,
-                                tint = scheme.onSurfaceVariant,
+                                tint = scheme.onSurface.copy(alpha = .8f),
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -528,7 +573,7 @@ private fun TrayChip(tile: EditTileViewModel, onClick: () -> Unit) {
         modifier =
             Modifier.height(40.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(scheme.surfaceContainerHighest)
+                .background(panelVeil(.14f))
                 .clickable(onClickLabel = label, onClick = onClick)
                 .padding(start = 10.dp, end = 14.dp),
     ) {
@@ -941,7 +986,7 @@ private fun ThemeTab(repository: RemixStyleRepository) {
         Text(
             text = stringResource(it),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = .8f),
         )
     }
     if (myThemes.isNotEmpty()) {
@@ -1390,7 +1435,7 @@ private fun RowTitle(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = .8f),
     )
 }
 
@@ -1458,7 +1503,7 @@ private fun OptionChip(
         modifier =
             Modifier.height(40.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(if (selected) scheme.primary else scheme.surfaceContainerHighest)
+                .background(if (selected) scheme.primary else panelVeil(.14f))
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
                 .semantics {
                     role = Role.RadioButton
@@ -1501,6 +1546,7 @@ private fun TabButton(
     text: String,
     selected: Boolean,
     modifier: Modifier = Modifier,
+    isPill: Boolean = false,
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -1508,14 +1554,15 @@ private fun TabButton(
         contentAlignment = Alignment.Center,
         modifier =
             modifier
-                .height(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (selected) scheme.primary else scheme.surfaceContainerHighest)
+                .height(if (isPill) 40.dp else 44.dp)
+                .clip(if (isPill) CircleShape else RoundedCornerShape(14.dp))
+                .background(if (selected) scheme.primary else panelVeil(.14f))
                 .clickable(onClick = onClick)
                 .semantics {
                     role = Role.Tab
                     this.selected = selected
-                },
+                }
+                .thenIf(isPill) { Modifier.padding(horizontal = 16.dp) },
     ) {
         Text(
             text = text,
@@ -1523,6 +1570,7 @@ private fun TabButton(
             fontWeight = FontWeight.SemiBold,
             color = if (selected) scheme.onPrimary else scheme.onSurface,
             maxLines = 1,
+            overflow = if (isPill) TextOverflow.Ellipsis else TextOverflow.Clip,
         )
     }
 }
@@ -1591,7 +1639,7 @@ private fun IconRow(selected: String?, onPick: (String?) -> Unit) {
                         Modifier.size(40.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(
-                                if (active) scheme.primary else scheme.surfaceContainerHighest
+                                if (active) scheme.primary else panelVeil(.14f)
                             )
                             .clickable { onPick(name) },
                 ) {
@@ -1642,7 +1690,7 @@ private fun SliderRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = .8f),
                 modifier = Modifier.weight(1f),
             )
             Text(

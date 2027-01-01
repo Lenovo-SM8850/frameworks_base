@@ -5,12 +5,14 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -62,6 +64,12 @@ val LocalQsPanes = staticCompositionLocalOf<QsViewport?> { null }
  * Null where they are in a row above the tiles, and in two panes, which place them on their own.
  */
 val LocalQsSideToolbar = staticCompositionLocalOf<Alignment.Horizontal?> { null }
+
+/**
+ * The width of the half of a phone in landscape that the panel is in, set in the editor of that
+ * panel, which has the other half too. Null in any other editor.
+ */
+val LocalQsEditHalfWidth = staticCompositionLocalOf<Dp?> { null }
 
 /** Set right inside of [QsTwoPanes] for a grid of tiles: the gap above its first row. */
 val LocalQsPaneRowGap = staticCompositionLocalOf<Dp?> { null }
@@ -176,30 +184,46 @@ fun QsPaneRow(
 
 /**
  * Shows [toolbar] at the edge of a panel over the whole width and [content] in the middle of what
- * is left, so that the buttons take no more room than they need.
+ * is left, so that the buttons take no more room than they need. The editor of a panel in one half
+ * has them at the same edge as that panel.
+ *
+ * @param inset the space between the buttons and [content] instead, to have it where a panel does
  */
 @Composable
 fun QsEdgeToolbarRow(
     toolbar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    inset: Dp? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(
         modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(QsSideToolbarGap),
     ) {
-        toolbar()
+        val isAtEnd = isEditedHalfAtEnd
+        if (!isAtEnd) toolbar()
+        val alignment =
+            when {
+                inset == null -> Alignment.CenterHorizontally
+                isAtEnd -> Alignment.End
+                else -> Alignment.Start
+            }
         Row(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement =
-                Arrangement.spacedBy(QsPaneSpacing, Alignment.CenterHorizontally),
+            modifier =
+                Modifier.weight(1f)
+                    .padding(
+                        start = inset.takeIf { !isAtEnd } ?: 0.dp,
+                        end = inset.takeIf { isAtEnd } ?: 0.dp,
+                    ),
+            horizontalArrangement = Arrangement.spacedBy(QsPaneSpacing, alignment),
             content = content,
         )
+        if (isAtEnd) toolbar()
     }
 }
 
 /**
- * Shows [toolbar] beside [content] where [LocalQsSideToolbar] has a side. It takes
+ * Shows [toolbar] beside [content] where there is a side for it. It takes
  * [QsSideToolbarSpace], which the panel is wider by, so that [content] keeps its width.
  *
  * @param padding the space at the sides of [content], which the buttons don't need at the edge
@@ -225,6 +249,58 @@ fun QsWithSideToolbar(
         if (side == Alignment.End) buttons(Modifier.padding(start = QsSideToolbarGap + padding))
     }
 }
+
+/** Whether the editor has both halves of a phone in landscape, for its parts to be side by side. */
+val isQsEditorInHalves: Boolean
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQsEditHalfWidth.current != null || LocalQsPanes.current != null
+
+/**
+ * Shows what is edited in the half that the panel is in, where it stays in place, and [other] in
+ * the one that is free. An editor of the panel over the whole width has both of them as wide.
+ *
+ * @param bar the buttons of the editor, which are at the edge of the screen and not between the
+ *   halves. [content] is as wide as the one of the panel then.
+ * @param padding the space at the sides that the panel has around its content
+ */
+@Composable
+fun QsEditHalves(
+    other: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    bar: (@Composable () -> Unit)? = null,
+    padding: Dp = 0.dp,
+    content: @Composable () -> Unit,
+) {
+    val halfWidth = LocalQsEditHalfWidth.current
+    val isAtEnd = isEditedHalfAtEnd
+    // The buttons need no space at the edge.
+    val startPadding = if (bar != null && !isAtEnd) 0.dp else padding
+    val endPadding = if (bar != null && isAtEnd) 0.dp else padding
+    Row(
+        modifier.fillMaxSize().padding(start = startPadding, end = endPadding),
+        horizontalArrangement = Arrangement.spacedBy(QsPaneSpacing),
+    ) {
+        val free = Modifier.weight(1f)
+        val edited =
+            if (halfWidth != null) {
+                val barSpace = if (bar != null) QsSideToolbarSpace else 0.dp
+                Modifier.width(halfWidth - padding * 2 - barSpace)
+            } else {
+                free
+            }
+        if (isAtEnd) Box(free) { other() } else bar?.invoke()
+        Box(edited) { content() }
+        if (isAtEnd) bar?.invoke() else Box(free) { other() }
+    }
+}
+
+/** Whether [QsEditHalves] has what is edited at the end, where the panel is that it edits. */
+internal val isEditedHalfAtEnd: Boolean
+    @Composable
+    @ReadOnlyComposable
+    get() =
+        LocalQsEditHalfWidth.current != null && LocalQsSideToolbar.current == Alignment.End
 
 /** A [VerticalSpannedGrid] that is cut between its rows when it is in [QsTwoPanes]. */
 @Composable
@@ -306,7 +382,7 @@ internal fun qsPaneHeight(heights: List<Int>, gaps: List<Int>, rows: IntRange): 
 }
 
 /** The first row of the second pane when [available] is the height that is visible. */
-private fun qsPaneCut(heights: List<Int>, gaps: List<Int>, available: Int): Int {
+internal fun qsPaneCut(heights: List<Int>, gaps: List<Int>, available: Int): Int {
     val cuts = heights.size downTo 1
     if (cuts.isEmpty()) return 0
     val filled = cuts.firstOrNull { qsPaneHeight(heights, gaps, 0 until it) <= available } ?: 1
@@ -389,7 +465,7 @@ internal fun qsRowGroups(items: List<IntRange>): List<IntRange> {
 }
 
 val QsPaneSpacing = 20.dp
-private val QsSideToolbarWidth = 48.dp
+internal val QsSideToolbarWidth = 48.dp
 
 /** The content has space at its sides already. */
 private val QsSideToolbarGap = 4.dp

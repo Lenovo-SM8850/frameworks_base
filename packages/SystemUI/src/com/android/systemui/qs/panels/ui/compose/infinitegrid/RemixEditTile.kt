@@ -12,6 +12,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -33,7 +36,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,6 +46,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -80,15 +83,19 @@ import com.android.systemui.qs.panels.shared.model.withOriginLayout
 import com.android.systemui.qs.panels.ui.compose.LocalQsEditPreview
 import com.android.systemui.qs.panels.ui.compose.LocalQsPanes
 import com.android.systemui.qs.panels.ui.compose.LocalQsPreviewTiles
+import com.android.systemui.qs.panels.ui.compose.QsEditHalves
 import com.android.systemui.qs.panels.ui.compose.QsFitToHeight
 import com.android.systemui.qs.panels.ui.compose.QsPreviewGrid
 import com.android.systemui.qs.panels.ui.compose.QsPreviewHost
 import com.android.systemui.qs.panels.ui.compose.QsPreviewTiles
+import com.android.systemui.qs.panels.ui.compose.isEditedHalfAtEnd
+import com.android.systemui.qs.panels.ui.compose.isQsEditorInHalves
 import com.android.systemui.qs.panels.ui.compose.qsPreviewDrag
 import com.android.systemui.qs.panels.ui.viewmodel.EditTileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.EditTopBarActionViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.InfiniteGridSnapshotViewModel
 import com.android.systemui.qs.pipeline.shared.TileSpec
+import com.android.systemui.qs.ui.composable.QuickSettingsShade
 import com.android.systemui.res.R
 import kotlin.math.abs
 import kotlinx.coroutines.Job
@@ -131,7 +138,7 @@ internal fun RemixEditTileGrid(
     val portrait by rememberUpdatedState(!landscape || LocalQsPanes.current != null)
     val free by rememberUpdatedState(LocalQsTweaks.current.freePlacement && portrait)
     val edge = with(LocalDensity.current) { EdgeFlipWidth.toPx() }
-    var topBarBottom by remember { mutableFloatStateOf(0f) }
+    var removeZone by remember { mutableStateOf(Rect.Zero) }
     var tapped by remember { mutableStateOf<TileSpec?>(null) }
     var tab by remember { mutableStateOf<CustomizerTab?>(null) }
 
@@ -241,7 +248,7 @@ internal fun RemixEditTileGrid(
                         val moving = p.dragging ?: return
                         lastPointer = pointer
                         p.dragCorner = pointer - p.grab
-                        p.removeArmed = pointer.y < topBarBottom
+                        p.removeArmed = removeZone.contains(pointer)
                         val pager = p.pager
                         val direction =
                             when {
@@ -370,6 +377,75 @@ internal fun RemixEditTileGrid(
         }
     }
 
+    val areHalves = isQsEditorInHalves
+    val dock: @Composable (fillsHeight: Boolean) -> Unit = { fillsHeight ->
+        QsCustomizerDock(
+            repository = qsStyleRepository,
+            tile = tappedTile,
+            allTiles = allTiles,
+            columns = tiles.columns,
+            fillsHeight = fillsHeight,
+            // With room for it the list of tiles is always open.
+            tab = tab ?: CustomizerTab.Add.takeIf { fillsHeight },
+            onTabChange = { tab = it },
+            onRemoveTile = { tile ->
+                tapped = null
+                onEditAction(EditAction.RemoveTile(tile.tileSpec))
+            },
+            onCloseTile = { tapped = null },
+            onAddTile = { spec ->
+                if (free) {
+                    qsStyleRepository.editTweaks {
+                        it.withTile(spec.spec) { tile -> tile.copy(slot = null) }
+                    }
+                }
+                onEditAction(EditAction.AddTile(spec))
+                preview.reveal = spec
+            },
+            currentTiles = specs,
+            onSetTiles = { onEditAction(EditAction.SetTiles(it)) },
+            onFreePlacement = { on ->
+                qsStyleRepository.editTweaks {
+                    val tweaks = it.copy(freePlacement = on)
+                    when {
+                        !on -> tweaks.withoutSlots()
+                        portrait -> tweaks.placed(preview.places)
+                        else -> tweaks
+                    }
+                }
+            },
+            onOriginLayout = {
+                val style = theme
+                val places = preview.places
+                val order =
+                    OriginModules.map { TileSpec.create(it) } +
+                        currentTiles.specs
+                            .filter { it.spec !in OriginModules }
+                            .sortedWith(compareBy({ places[it]?.row }, { places[it]?.column }))
+                var before = QsTweaks()
+                qsStyleRepository.editTweaks(style) {
+                    before = it
+                    it.withOriginLayout(style, order.map { spec -> spec.spec })
+                }
+                onEditAction(
+                    EditAction.SetTiles(order) {
+                        qsStyleRepository.editTweaks(style) { it.withLayoutOf(before) }
+                    }
+                )
+            },
+            onResizeTile = { spec, change ->
+                qsStyleRepository.editTweaks {
+                    val sized = change(it)
+                    if (it.freePlacement && portrait) {
+                        preview.resizedInPlace(spec, sized, theme, currentTiles) ?: it
+                    } else {
+                        sized
+                    }
+                }
+            },
+        )
+    }
+
     // The bar stays on its compact row, so the panel keeps the room.
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     LaunchedEffect(scrollBehavior) {
@@ -383,96 +459,40 @@ internal fun RemixEditTileGrid(
                 .sysuiResTag(EDIT_MODE_ROOT_TEST_TAG),
         containerColor = Color.Transparent,
         topBar = {
-            EditModeExpandableTopBar(
-                onStopEditing = onStopEditing,
-                useSingleLineTopBar = false,
-                subtitle = {
-                    Text(
-                        text = stringResource(R.string.qs_custom_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier =
-                    Modifier.onGloballyPositioned {
-                        topBarBottom = it.boundsInRoot().bottom
+            if (!areHalves) {
+                EditModeExpandableTopBar(
+                    onStopEditing = onStopEditing,
+                    useSingleLineTopBar = false,
+                    subtitle = {
+                        Text(
+                            text = stringResource(R.string.qs_custom_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     },
-                scrollBehavior = scrollBehavior,
-                collapsibleActions = topBarActions,
-                dragging = preview.dragging != null,
-                removeArmed = preview.removeArmed,
-                actions = {
-                    undoAction()
-                    resetAction()
-                },
-            )
+                    modifier =
+                        Modifier.onGloballyPositioned {
+                            removeZone =
+                                Rect(
+                                    Float.NEGATIVE_INFINITY,
+                                    Float.NEGATIVE_INFINITY,
+                                    Float.POSITIVE_INFINITY,
+                                    it.boundsInRoot().bottom,
+                                )
+                        },
+                    scrollBehavior = scrollBehavior,
+                    collapsibleActions = topBarActions,
+                    dragging = preview.dragging != null,
+                    removeArmed = preview.removeArmed,
+                    actions = {
+                        undoAction()
+                        resetAction()
+                    },
+                )
+            }
         },
-        bottomBar = {
-            QsCustomizerDock(
-                repository = qsStyleRepository,
-                tile = tappedTile,
-                allTiles = allTiles,
-                columns = tiles.columns,
-                tab = tab,
-                onTabChange = { tab = it },
-                onRemoveTile = { tile ->
-                    tapped = null
-                    onEditAction(EditAction.RemoveTile(tile.tileSpec))
-                },
-                onCloseTile = { tapped = null },
-                onAddTile = { spec ->
-                    if (free) {
-                        qsStyleRepository.editTweaks {
-                            it.withTile(spec.spec) { tile -> tile.copy(slot = null) }
-                        }
-                    }
-                    onEditAction(EditAction.AddTile(spec))
-                    preview.reveal = spec
-                },
-                currentTiles = specs,
-                onSetTiles = { onEditAction(EditAction.SetTiles(it)) },
-                onFreePlacement = { on ->
-                    qsStyleRepository.editTweaks {
-                        val tweaks = it.copy(freePlacement = on)
-                        when {
-                            !on -> tweaks.withoutSlots()
-                            portrait -> tweaks.placed(preview.places)
-                            else -> tweaks
-                        }
-                    }
-                },
-                onOriginLayout = {
-                    val style = theme
-                    val places = preview.places
-                    val order =
-                        OriginModules.map { TileSpec.create(it) } +
-                            currentTiles.specs
-                                .filter { it.spec !in OriginModules }
-                                .sortedWith(compareBy({ places[it]?.row }, { places[it]?.column }))
-                    var before = QsTweaks()
-                    qsStyleRepository.editTweaks(style) {
-                        before = it
-                        it.withOriginLayout(style, order.map { spec -> spec.spec })
-                    }
-                    onEditAction(
-                        EditAction.SetTiles(order) {
-                            qsStyleRepository.editTweaks(style) { it.withLayoutOf(before) }
-                        }
-                    )
-                },
-                onResizeTile = { spec, change ->
-                    qsStyleRepository.editTweaks {
-                        val sized = change(it)
-                        if (it.freePlacement && portrait) {
-                            preview.resizedInPlace(spec, sized, theme, currentTiles) ?: it
-                        } else {
-                            sized
-                        }
-                    }
-                },
-            )
-        },
+        bottomBar = { if (!areHalves) dock(false) },
     ) { innerPadding ->
         val panel = LocalQsEditPreview.current ?: return@Scaffold
         // A theme change relays the panel out at once; it fades in instead of tumbling.
@@ -488,14 +508,57 @@ internal fun RemixEditTileGrid(
         }
         var area by remember { mutableStateOf<LayoutCoordinates?>(null) }
         CompositionLocalProvider(LocalQsPreviewTiles provides preview) {
-            QsFitToHeight(
-                Modifier.fillMaxSize()
-                    .padding(innerPadding)
-                    .graphicsLayer { alpha = fade.value }
-                    .onGloballyPositioned { area = it }
-                    .qsPreviewDrag(preview) { area },
-                panel,
-            )
+            val fittedPanel: @Composable (Modifier) -> Unit = { panelModifier ->
+                QsFitToHeight(
+                    panelModifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = fade.value }
+                        .onGloballyPositioned { area = it }
+                        .qsPreviewDrag(preview) { area },
+                    panel,
+                )
+            }
+            if (areHalves) {
+                QsEditHalves(
+                    other = {
+                        // The tabs are at the edge, across from the buttons.
+                        val areTabsAtStart = isEditedHalfAtEnd
+                        val tabs: @Composable () -> Unit = {
+                            QsCustomizerTabs(
+                                tab = (tab ?: CustomizerTab.Add).takeIf { tappedTile == null },
+                                onTabChange = {
+                                    tapped = null
+                                    tab = it
+                                },
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (areTabsAtStart) tabs()
+                            Box(Modifier.weight(1f)) { dock(true) }
+                            if (!areTabsAtStart) tabs()
+                        }
+                    },
+                    modifier = Modifier.padding(innerPadding),
+                    bar = {
+                        EditModeSideBar(
+                            onStopEditing = onStopEditing,
+                            collapsibleActions = topBarActions,
+                            dragging = preview.dragging != null,
+                            removeArmed = preview.removeArmed,
+                            modifier =
+                                Modifier.onGloballyPositioned { removeZone = it.boundsInRoot() },
+                        ) {
+                            Row { undoAction() }
+                            Row { resetAction() }
+                        }
+                    },
+                    padding = QuickSettingsShade.Dimensions.HorizontalPadding,
+                ) {
+                    fittedPanel(Modifier)
+                }
+            } else {
+                fittedPanel(Modifier.padding(innerPadding))
+            }
         }
     }
 }

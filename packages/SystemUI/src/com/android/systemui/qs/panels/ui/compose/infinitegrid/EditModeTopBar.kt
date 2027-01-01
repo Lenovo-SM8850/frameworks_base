@@ -21,19 +21,25 @@ package com.android.systemui.qs.panels.ui.compose.infinitegrid
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidthIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -70,6 +76,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.systemui.common.ui.icons.MoreVert
+import com.android.systemui.qs.panels.ui.compose.QsSideToolbarWidth
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.EditModeTopBarDefaults.editModeTopAppBarColors
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.EditModeTopBarDefaults.menuItemColors
 import com.android.systemui.qs.panels.ui.viewmodel.EditTopBarActionViewModel
@@ -134,6 +141,71 @@ fun EditModeExpandableTopBar(
             },
             modifier = modifier.padding(vertical = 8.dp),
             windowInsets = WindowInsets(0.dp),
+        )
+    }
+}
+
+/**
+ * [EditModeExpandableTopBar] for an editor that has its parts side by side, with the buttons below
+ * each other at the side and without the title.
+ */
+@Composable
+internal fun EditModeSideBar(
+    onStopEditing: () -> Unit,
+    collapsibleActions: SnapshotStateList<EditTopBarActionViewModel>,
+    modifier: Modifier = Modifier,
+    dragging: Boolean = false,
+    removeArmed: Boolean = false,
+    actions: @Composable () -> Unit = {},
+) {
+    Box(modifier.width(QsSideToolbarWidth).fillMaxHeight()) {
+        if (dragging) {
+            SideDropTarget(removeArmed)
+            return@Box
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            NavigationArrow(onStopEditing)
+            actions()
+            CollapsibleActions(collapsibleActions)
+        }
+    }
+}
+
+/** The button of [EditModeSideBar] that removes the selected tile. */
+@Composable
+internal fun SideBarRemoveButton(enabled: Boolean, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        colors =
+            IconButtonDefaults.iconButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+    ) {
+        Icon(
+            Icons.Default.Delete,
+            contentDescription = stringResource(R.string.qs_customize_remove),
+        )
+    }
+}
+
+/** [DropTarget] over the height of [EditModeSideBar]. */
+@Composable
+private fun SideDropTarget(armed: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            Modifier.fillMaxSize()
+                .clip(CircleShape)
+                .background(if (armed) scheme.primary.copy(alpha = .35f) else Color.Transparent)
+                .border(1.5.dp, scheme.primary, CircleShape),
+    ) {
+        Icon(
+            Icons.Default.Delete,
+            contentDescription = stringResource(R.string.qs_custom_drop_remove),
+            tint = scheme.primary,
         )
     }
 }

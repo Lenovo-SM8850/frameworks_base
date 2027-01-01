@@ -411,23 +411,7 @@ internal fun ContentScope.AxQsMixedGrid(
                     }
                     ?.first
             if (fittingRows == null) {
-                // Cells that are a little smaller, if a page then has room for one more row.
-                val pageCells =
-                    with(LocalDensity.current) {
-                        val gap = spacing.roundToPx()
-                        val pageHeight = available - PagerDotsHeight.roundToPx()
-                        val rowHeight = (pageHeight - gap * (MinPageRows - 1)) / MinPageRows
-                        // Below the row, as the width and then the height of a tile are rounded up.
-                        val cellWidth = ((rowHeight - 1f) * look.cellAspect).toDp()
-                        val width = cellWidth * controlColumns + spacing * (controlColumns - 1)
-                        val smallest =
-                            AxTileDefaults.TileHeight * LocalTileScale.current * MinPageCellScale
-                        if (circleCells && cellWidth >= smallest && width < gridWidth) {
-                            AxQsPaneCells(width, circleCells, rowHeight.toDp())
-                        } else {
-                            cells
-                        }
-                    }
+                val pageCells = axQsPageCells(cells, controlColumns, available)
                 Column(
                     modifier =
                         Modifier.fillMaxWidth()
@@ -1129,19 +1113,31 @@ private fun axQsTilesHeight(
     return qsPaneHeight(heights, pieces.map { it.second }, heights.indices)
 }
 
-private data class AxQsPaneCells(val paneWidth: Dp, val circleCells: Boolean, val rowHeight: Dp)
+internal data class AxQsPaneCells(val paneWidth: Dp, val circleCells: Boolean, val rowHeight: Dp)
 
 /** The width of a pane of [AxQsPanesGrid] and the cells in it, when [width] is for both. */
 @Composable
-private fun axQsPaneCells(width: Dp, controlColumns: Int, tileColumns: Int): AxQsPaneCells {
+internal fun axQsPaneCells(width: Dp, controlColumns: Int, tileColumns: Int): AxQsPaneCells {
     val look = LocalModularQsLook.current
-    val spacing = AxTileDefaults.TileSpacing * LocalTileScale.current
     val paneWidth =
         minOf(
                 QsPortraitPanelWidth * (1f - look.sidePaddingFraction * 2),
                 (width - QsSideToolbarSpace - PaneSpacing) / 2,
             )
             .coerceAtLeast(0.dp)
+    return axQsCells(paneWidth, controlColumns, tileColumns)
+}
+
+/** The cells that the panel has in one half of a phone in landscape, which is [width] wide. */
+@Composable
+internal fun axQsHalfCells(width: Dp, controlColumns: Int, tileColumns: Int): AxQsPaneCells {
+    val sides = LocalModularQsLook.current.sidePaddingFraction * 2
+    return axQsCells((width - QsSideToolbarSpace) * (1f - sides), controlColumns, tileColumns)
+}
+
+@Composable
+private fun axQsCells(paneWidth: Dp, controlColumns: Int, tileColumns: Int): AxQsPaneCells {
+    val spacing = AxTileDefaults.TileSpacing * LocalTileScale.current
     val circleCells =
         useAxQsCircleCells(
             gridWidth = paneWidth,
@@ -1150,9 +1146,37 @@ private fun axQsPaneCells(width: Dp, controlColumns: Int, tileColumns: Int): AxQ
             allowCircles = controlColumns == tileColumns,
         )
     val rowHeight =
-        if (circleCells) axQsGridCellWidth(paneWidth, controlColumns, spacing) / look.cellAspect
+        if (circleCells)
+            axQsGridCellWidth(paneWidth, controlColumns, spacing) /
+                LocalModularQsLook.current.cellAspect
         else AxTileDefaults.TileHeight * LocalTileScale.current
     return AxQsPaneCells(paneWidth, circleCells, rowHeight)
+}
+
+/**
+ * The cells of pages that are [available] pixels high with their dots: [cells], or a little smaller
+ * ones if a page then has room for one more row.
+ */
+@Composable
+internal fun axQsPageCells(cells: AxQsPaneCells, columns: Int, available: Int): AxQsPaneCells {
+    if (!cells.circleCells) return cells
+    val scale = LocalTileScale.current
+    val spacing = AxTileDefaults.TileSpacing * scale
+    val cellAspect = LocalModularQsLook.current.cellAspect
+    return with(LocalDensity.current) {
+        val gap = spacing.roundToPx()
+        val pageHeight = available - PagerDotsHeight.roundToPx()
+        val rowHeight = (pageHeight - gap * (MinPageRows - 1)) / MinPageRows
+        // Below the row, as the width and then the height of a tile are rounded up.
+        val cellWidth = ((rowHeight - 1f) * cellAspect).toDp()
+        val width = cellWidth * columns + spacing * (columns - 1)
+        val smallest = AxTileDefaults.TileHeight * scale * MinPageCellScale
+        if (cellWidth >= smallest && width < cells.paneWidth) {
+            AxQsPaneCells(width, true, rowHeight.toDp())
+        } else {
+            cells
+        }
+    }
 }
 
 /** The heights of the pieces of the grid and the gaps above them, in pixels. */
@@ -1399,10 +1423,16 @@ private fun AxLiveControl(
 
 @Composable
 private fun AxTileGridLabel(tile: TileViewModel) {
-    val look = LocalModularQsLook.current
     val state by tile.state.collectAsStateWithLifecycle(initialValue = tile.currentState)
+    AxTileGridLabelText(state.label?.toString().orEmpty())
+}
+
+/** The name below a tile. */
+@Composable
+internal fun AxTileGridLabelText(text: String) {
+    val look = LocalModularQsLook.current
     Text(
-        text = state.label?.toString().orEmpty(),
+        text = text,
         color = ModularQsColors.onPanel(),
         style = MaterialTheme.typography.labelSmall.merge(look.tileLabelStyle),
         maxLines = TILE_LABEL_LINES,
@@ -1418,11 +1448,11 @@ private const val COMPACT_ROWS = 2
 
 /** From this width on, the grid of the full screen shade is laid out for landscape. */
 private val WideMinWidth = 600.dp
-private const val WIDE_MAX_ROWS = 4
+internal const val WIDE_MAX_ROWS = 4
 private val PaneSpacing = QsPaneSpacing
-private val PanelCornerMargin = 8.dp
+internal val PanelCornerMargin = 8.dp
 /** The dots under a pager of tiles, with the space above them. */
-private val PagerDotsHeight = 18.dp
+internal val PagerDotsHeight = 18.dp
 
 /** The rows to have room for on a page of controls, which is the sliders below a row of tiles. */
 private const val MinPageRows = 3

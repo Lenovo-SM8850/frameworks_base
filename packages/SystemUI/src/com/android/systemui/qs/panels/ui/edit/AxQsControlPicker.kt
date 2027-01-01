@@ -308,10 +308,6 @@ private fun AxEditContainerCard(
         modifier =
             modifier
                 .fillMaxWidth()
-                .background(
-                    MaterialTheme.colorScheme.surface.copy(alpha = .32f),
-                    preferenceShape(LocalPreferencePosition.current),
-                )
                 .padding(contentPadding),
         verticalArrangement = verticalArrangement,
         content = content,

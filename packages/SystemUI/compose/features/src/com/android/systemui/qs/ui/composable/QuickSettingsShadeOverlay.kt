@@ -29,6 +29,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,12 +58,14 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -109,9 +116,11 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.development.ui.compose.BuildNumber
 import com.android.systemui.development.ui.compose.rememberShowDataUsage
 import com.android.systemui.development.ui.viewmodel.BuildNumberViewModel
+import com.android.systemui.qs.panels.ui.compose.LocalQsEditHalfWidth
 import com.android.systemui.qs.panels.ui.compose.LocalQsSideToolbar
 import com.android.systemui.qs.panels.ui.compose.QsSideToolbarSpace
 import com.android.systemui.qs.panels.ui.compose.QsWithSideToolbar
+import com.android.systemui.qs.panels.ui.compose.isQsEditorInHalves
 import com.android.systemui.synkaeon.scene.shade.QsHeaderImagePanelLayer
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.ui.compose.Media
@@ -158,6 +167,7 @@ import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.ui.composable.Overlay
 import com.android.systemui.scene.ui.composable.OverlayPanel
 import com.android.systemui.scene.ui.composable.ShadeDimens
+import com.android.systemui.scene.ui.composable.panelWidth
 import com.android.systemui.shade.shared.flag.DualShadeFlag
 import com.android.systemui.shade.ui.composable.ChipHighlightModel
 import com.android.systemui.shade.ui.composable.OverlayShadeHeader
@@ -265,6 +275,18 @@ constructor(
                 else -> Alignment.End
             }
 
+        // The editor has the free half too, and the panel keeps its place while they fade.
+        var isEditorShown by remember { mutableStateOf(false) }
+        val halfWidth =
+            if (
+                sideToolbar != null &&
+                    (isEditorShown || quickSettingsContainerViewModel.editModeViewModel.isEditing)
+            ) {
+                (shadeDimensions?.width ?: panelWidth(limitedToHalf = true)) + QsSideToolbarSpace
+            } else {
+                null
+            }
+
         Box(
             modifier =
                 modifier
@@ -280,8 +302,9 @@ constructor(
                     alignmentOnWideScreens =
                         if (contentViewModel.areSidesSwapped) Alignment.Start else Alignment.End,
                     statusBarHeightPx = contentViewModel.statusBarHeightPx,
-                    dimensions = shadeDimensions.takeUnless { isOverBothHalves },
-                    fillWidth = isOverBothHalves,
+                    dimensions =
+                        shadeDimensions.takeUnless { isOverBothHalves || halfWidth != null },
+                    fillWidth = isOverBothHalves || halfWidth != null,
                     extraWidth = if (sideToolbar != null) QsSideToolbarSpace else 0.dp,
                     marginHorizontal =
                         if (sideToolbar != null || isOverBothHalves) SideToolbarMargin
@@ -328,11 +351,13 @@ constructor(
                             LocalQsViewport provides viewport,
                             LocalQsPanes provides viewport.takeIf { isOverBothHalves },
                             LocalQsSideToolbar provides sideToolbar,
+                            LocalQsEditHalfWidth provides halfWidth,
                         ) {
                             QuickSettingsContainer(
                                 contentViewModel = contentViewModel,
                                 containerViewModel = quickSettingsContainerViewModel,
                                 modularPanel = modularPanel,
+                                onEditorShown = { isEditorShown = it },
                             )
                         }
                     }
@@ -372,6 +397,7 @@ private fun ContentScope.QuickSettingsContainer(
     contentViewModel: QuickSettingsShadeOverlayContentViewModel,
     containerViewModel: QuickSettingsContainerViewModel,
     modularPanel: ModularQsPanel?,
+    onEditorShown: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isEditing = containerViewModel.editModeViewModel.isEditing
@@ -484,12 +510,17 @@ private fun ContentScope.QuickSettingsContainer(
         GlassFade({ fade }) {
             when (state) {
                 ShadeBodyState.Editing -> {
+                    DisposableEffect(Unit) {
+                        onEditorShown(true)
+                        onDispose { onEditorShown(false) }
+                    }
+                    val areHalves = isQsEditorInHalves
                     if (modularPanel != null) {
                         ModularQsEdit(
                             panel = modularPanel,
                             containerViewModel = containerViewModel,
                             modifier =
-                                Modifier.withoutSideToolbarSpace()
+                                (if (areHalves) Modifier.withoutOverdrag() else Modifier)
                                     .padding(
                                         vertical = QuickSettingsShade.Dimensions.VerticalPadding
                                     ),
@@ -505,10 +536,10 @@ private fun ContentScope.QuickSettingsContainer(
                             containerViewModel = containerViewModel,
                             isDualShade = true,
                             modifier =
-                                Modifier.portraitWidth()
-                                    .fillMaxWidth()
+                                Modifier.fillMaxWidth()
+                                    .then(if (areHalves) Modifier.withoutOverdrag() else Modifier)
                                     .padding(vertical = QuickSettingsShade.Dimensions.VerticalPadding)
-                                    .thenIf(!showScrollbar) {
+                                    .thenIf(!showScrollbar && !areHalves) {
                                         Modifier.padding(horizontal = horizontalPadding)
                                     },
                         )
@@ -529,7 +560,8 @@ private fun ContentScope.QuickSettingsContainer(
                             panel = modularPanel,
                             containerViewModel = containerViewModel,
                             modifier =
-                                Modifier.qsViewport(
+                                Modifier.inItsHalf()
+                                    .qsViewport(
                                         padding = QuickSettingsShade.Dimensions.VerticalPadding * 2
                                     )
                                     .verticalScroll(rememberScrollState())
@@ -546,7 +578,7 @@ private fun ContentScope.QuickSettingsContainer(
                             isTransparencyEnabled = contentViewModel.isTransparencyEnabled,
                             volumeSliderViewModel = contentViewModel.volumeSliderViewModel,
                             audioDetailsViewModelFactory = contentViewModel.audioDetailsViewModelFactory,
-                            modifier = Modifier.sysuiResTag("quick_settings_panel"),
+                            modifier = Modifier.inItsHalf().sysuiResTag("quick_settings_panel"),
                         )
                     }
                 }
@@ -555,6 +587,23 @@ private fun ContentScope.QuickSettingsContainer(
     }
 }
 
+/**
+ * Takes the vertical drags that nothing in an editor scrolls with. The panel would move with them,
+ * and it can't close while it is edited.
+ */
+@Composable
+private fun Modifier.withoutOverdrag(): Modifier =
+    scrollable(
+        state = rememberScrollableState { it },
+        orientation = Orientation.Vertical,
+        flingBehavior = NoFling,
+    )
+
+private val NoFling =
+    object : FlingBehavior {
+        override suspend fun ScrollScope.performFling(initialVelocity: Float): Float = 0f
+    }
+
 /** Gives content without buttons beside it the width that it has with them. */
 @Composable
 private fun Modifier.withoutSideToolbarSpace(): Modifier {
@@ -562,10 +611,18 @@ private fun Modifier.withoutSideToolbarSpace(): Modifier {
     return padding(horizontal = QsSideToolbarSpace / 2)
 }
 
+/** Keeps content in the half that the panel is in when the editor of it has both. */
+@Composable
+private fun Modifier.inItsHalf(): Modifier {
+    val halfWidth = LocalQsEditHalfWidth.current ?: return this
+    val side = LocalQsSideToolbar.current ?: return this
+    return fillMaxWidth().wrapContentWidth(side).width(halfWidth)
+}
+
 /** In a panel over the whole width, gives content that is not in panes the width of one. */
 @Composable
 private fun Modifier.portraitWidth(): Modifier {
-    if (LocalQsPanes.current == null) return withoutSideToolbarSpace()
+    if (LocalQsPanes.current == null) return inItsHalf().withoutSideToolbarSpace()
     return fillMaxWidth()
         .wrapContentWidth(Alignment.CenterHorizontally)
         .width(QsPortraitPanelWidth)
