@@ -421,6 +421,20 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         }
 
         @Override
+        public boolean hasKeySettings() {
+            return mDeviceProvisioned;
+        }
+
+        @Override
+        public void onKeySettings() {
+            if (mStyledDialog != null) {
+                mStyledDialog.dismiss();
+            }
+            mActivityStarter.postStartActivityDismissingKeyguard(
+                    new Intent(Settings.ACTION_POWER_MENU_SETTINGS), 0 /* delay */);
+        }
+
+        @Override
         public void onLongPress(Action action) {
             if (mStyledDialog != null) {
                 mStyledDialog.dismiss();

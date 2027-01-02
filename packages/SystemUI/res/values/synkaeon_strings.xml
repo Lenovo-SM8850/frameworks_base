@@ -425,6 +425,8 @@
     <!-- What a tap on the icons or the number of the notifications does, for TalkBack [CHAR LIMIT=NONE] -->
     <string name="lockscreen_notification_summary_expand">Expand</string>
 
+    <!-- Link at the bottom of the power menu to the settings of the power button [CHAR LIMIT=40] -->
+    <string name="power_menu_key_settings">Power button settings</string>
     <!-- How to use the slider of the power menu, for TalkBack. %s is the name of the action, like "Restart". [CHAR LIMIT=NONE] -->
     <string name="power_menu_slide_up">Slide up: %s</string>
     <string name="power_menu_slide_down">Slide down: %s</string>

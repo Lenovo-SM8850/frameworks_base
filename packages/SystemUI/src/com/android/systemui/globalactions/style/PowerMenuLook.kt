@@ -37,6 +37,8 @@ internal class PowerMenuLook(
     val blurredDim: Float,
     val plainDim: Float,
     val fontFamily: FontFamily?,
+    /** Whether the settings of the power button are a link at the bottom. */
+    val hasKeySettings: Boolean = false,
     /** Keeps the texts readable where little dims what is behind them. */
     val textShadow: Shadow? = null,
 ) {
@@ -149,6 +151,7 @@ internal class PowerMenuLook(
                 fontFamily =
                     if (OneUiFont.isUsed(context)) FontFamily(Typeface(OneUiFont.typeface(context, 600)))
                     else null,
+                hasKeySettings = true,
             )
     }
 }

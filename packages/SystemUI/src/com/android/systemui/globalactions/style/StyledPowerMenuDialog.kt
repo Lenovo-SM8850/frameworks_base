@@ -65,6 +65,12 @@ class StyledPowerMenuDialog(
         /** Closes the menu and does [action]. */
         fun onAction(action: Action)
 
+        /** Whether the settings of the power button can be opened now. */
+        fun hasKeySettings(): Boolean
+
+        /** Closes the menu and opens the settings of the power button. */
+        fun onKeySettings()
+
         /** Closes the menu and does what a long press on [action] does. */
         fun onLongPress(action: Action)
 
@@ -138,6 +144,9 @@ class StyledPowerMenuDialog(
                         notice = notice,
                         hasLongPress = host::hasLongPress,
                         onLongPress = host::onLongPress,
+                        onKeySettings =
+                            if (look.hasKeySettings && host.hasKeySettings()) host::onKeySettings
+                            else null,
                         onBack = ::goBack,
                         onTapOutside = {
                             host.onTapOutside()

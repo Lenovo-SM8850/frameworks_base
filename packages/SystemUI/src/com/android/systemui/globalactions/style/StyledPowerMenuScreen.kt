@@ -89,6 +89,7 @@ internal fun StyledPowerMenuScreen(
     notice: CharSequence?,
     hasLongPress: (Action) -> Boolean,
     onLongPress: (Action) -> Unit,
+    onKeySettings: (() -> Unit)?,
     onBack: () -> Unit,
     onTapOutside: () -> Unit,
     onClose: () -> Unit,
@@ -116,7 +117,7 @@ internal fun StyledPowerMenuScreen(
         ) {
             Crossfade(navigator.page, animationSpec = tween(PAGE_MILLIS), label = "page") { page ->
                 when (page) {
-                    PowerMenuPage.Main -> menu.MainPage(notice)
+                    PowerMenuPage.Main -> menu.MainPage(notice, onKeySettings)
                     is PowerMenuPage.More ->
                         menu.ListPage(
                             title = stringResource(com.android.internal.R.string.more_item_label),
@@ -228,7 +229,7 @@ private class PowerMenuScope(
 }
 
 @Composable
-private fun PowerMenuScope.MainPage(notice: CharSequence?) {
+private fun PowerMenuScope.MainPage(notice: CharSequence?, onKeySettings: (() -> Unit)?) {
     val title = stringResource(com.android.internal.R.string.global_actions)
     Column(
         Modifier.fillMaxSize().semantics { paneTitle = title },
@@ -244,6 +245,28 @@ private fun PowerMenuScope.MainPage(notice: CharSequence?) {
         } else {
             Box(Modifier.weight(1f).fillMaxWidth()) { ButtonGrid() }
         }
+        if (onKeySettings != null) KeySettingsLink(onKeySettings)
+    }
+}
+
+/** The way to choose what the power button does, as it may have opened this menu by mistake. */
+@Composable
+private fun PowerMenuScope.KeySettingsLink(onClick: () -> Unit) {
+    Box(
+        Modifier.padding(bottom = 36.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .widthIn(min = 200.dp)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            stringResource(R.string.power_menu_key_settings),
+            style = textStyle(17.sp, FontWeight.SemiBold),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
