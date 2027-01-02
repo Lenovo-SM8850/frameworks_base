@@ -12,7 +12,9 @@
         android:layout_width="fill_parent"
         android:layout_height="wrap_content">
         <TextClock
-            android:textSize="100.0dip"
+            android:textSize="82dp"
+            android:textFontWeight="200"
+            android:includeFontPadding="false"
             android:textColor="@android:color/white"
             android:layout_width="fill_parent"
             android:layout_height="wrap_content"
@@ -21,29 +23,34 @@
             android:format12Hour="hh:mm"
             android:format24Hour="HH:mm"/>
         <TextClock
-            android:textSize="60.0dip"
+            android:textSize="66dp"
+            android:textFontWeight="200"
+            android:includeFontPadding="false"
+            android:alpha="0.7"
             android:textColor="@android:color/white"
             android:layout_width="fill_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="-15.0dip"
+            android:layout_marginTop="-24dp"
             android:singleLine="true"
             android:textAlignment="viewStart"
             android:fontFamily="@*android:string/config_clockFontFamily"
-            android:textAllCaps="true"
             android:format12Hour="EEE"
             android:format24Hour="EEE"/>
         <TextClock
             android:id="@+id/miui_date"
-            android:textSize="60.0dip"
+            android:textSize="66dp"
+            android:textFontWeight="200"
+            android:includeFontPadding="false"
+            android:alpha="0.7"
             android:textColor="@android:color/white"
             android:layout_width="fill_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="-10.0dip"
+            android:layout_marginTop="-20dp"
             android:singleLine="true"
             android:textAlignment="viewStart"
             android:fontFamily="@*android:string/config_clockFontFamily"
-            android:format12Hour="MM/dd"
-            android:format24Hour="MM/dd"/>
+            android:format12Hour="M/d"
+            android:format24Hour="M/d"/>
         <LinearLayout
             android:orientation="horizontal"
             android:layout_width="wrap_content"
