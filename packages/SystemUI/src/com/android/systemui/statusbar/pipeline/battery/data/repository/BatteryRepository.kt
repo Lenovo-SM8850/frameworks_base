@@ -18,6 +18,8 @@ package com.android.systemui.statusbar.pipeline.battery.data.repository
 
 import android.content.Context
 import android.database.ContentObserver
+import android.net.Uri
+import androidx.annotation.VisibleForTesting
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
@@ -29,6 +31,7 @@ import com.android.systemui.statusbar.pipeline.dagger.BatteryTableLog
 import com.android.systemui.statusbar.policy.BatteryController
 import com.android.systemui.statusbar.policy.ConfigurationController
 import com.android.systemui.statusbar.policy.onThemeChanged
+import com.android.systemui.style.SystemStyle
 import com.android.systemui.user.data.repository.UserRepository
 import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
 import javax.inject.Inject
@@ -82,13 +85,16 @@ interface BatteryRepository {
 
     /**
      * [LineageSettings.System.STATUS_BAR_BATTERY_STYLE]. A user setting to indicate the battery
-     * style in the home screen status bar
+     * style in the home screen status bar. While it is the default one, the battery has the look of
+     * [SystemStyle.Part.STATUS_BAR_BATTERY], which is one of [ICON_STYLE_COLOR_OS],
+     * [ICON_STYLE_ONE_UI] and [ICON_STYLE_HYPER_OS].
      */
     val batteryIconStyle: StateFlow<Int>
 
     /**
      * [LineageSettings.System.STATUS_BAR_SHOW_BATTERY_PERCENT]. A user setting to indicate whether
-     * we should show the battery percentage in the home screen status bar
+     * we should show the battery percentage in the home screen status bar. Until the user picks one,
+     * the battery of another system shows it as that system does.
      */
     val showBatteryPercentMode: StateFlow<Int>
 
@@ -98,6 +104,11 @@ interface BatteryRepository {
         const val ICON_STYLE_TEXT = 2
         const val ICON_STYLE_CIRCLE_DOTTED = 3
         const val ICON_STYLE_THEMED = 4
+
+        // Never stored, these come from the system style.
+        const val ICON_STYLE_COLOR_OS = 100
+        const val ICON_STYLE_ONE_UI = 101
+        const val ICON_STYLE_HYPER_OS = 102
         const val SHOW_PERCENT_HIDDEN = 0
         const val SHOW_PERCENT_INSIDE = 1
         const val SHOW_PERCENT_NEXT_TO = 2
@@ -279,9 +290,7 @@ constructor(
             .stateIn(scope, SharingStarted.WhileSubscribed(), batteryState.value.isStateUnknown)
 
     override val batteryIconStyle =
-        lineageSystemSettingFlow(LineageSettings.System.STATUS_BAR_BATTERY_STYLE) { userId ->
-                readBatteryIconStyle(userId)
-            }
+        settingFlow(BATTERY_STYLE_URIS) { userId -> readBatteryIconStyle(userId) }
             .stateIn(
                 scope = scope,
                 started = SharingStarted.Lazily,
@@ -289,17 +298,20 @@ constructor(
             )
 
     override val showBatteryPercentMode =
-        lineageSystemSettingFlow(
-                LineageSettings.System.STATUS_BAR_BATTERY_STYLE,
-                LineageSettings.System.STATUS_BAR_SHOW_BATTERY_PERCENT,
+        settingFlow(
+                BATTERY_STYLE_URIS +
+                    LineageSettings.System.getUriFor(
+                        LineageSettings.System.STATUS_BAR_SHOW_BATTERY_PERCENT
+                    )
             ) { userId ->
-                if (readBatteryIconStyle(userId) == BatteryRepository.ICON_STYLE_TEXT) {
+                val iconStyle = readBatteryIconStyle(userId)
+                if (iconStyle == BatteryRepository.ICON_STYLE_TEXT) {
                     BatteryRepository.SHOW_PERCENT_NEXT_TO
                 } else {
                     LineageSettings.System.getIntForUser(
                         context.contentResolver,
                         LineageSettings.System.STATUS_BAR_SHOW_BATTERY_PERCENT,
-                        BatteryRepository.SHOW_PERCENT_HIDDEN,
+                        defaultPercentMode(iconStyle),
                         userId,
                     )
                 }
@@ -320,22 +332,31 @@ constructor(
             // A battery theme is applied
             BatteryRepository.ICON_STYLE_THEMED
         } else {
-            LineageSettings.System.getIntForUser(
-                context.contentResolver,
-                LineageSettings.System.STATUS_BAR_BATTERY_STYLE,
-                BatteryRepository.ICON_STYLE_DEFAULT,
-                userId,
+            iconStyle(
+                picked =
+                    LineageSettings.System.getIntForUser(
+                        context.contentResolver,
+                        LineageSettings.System.STATUS_BAR_BATTERY_STYLE,
+                        BatteryRepository.ICON_STYLE_DEFAULT,
+                        userId,
+                    ),
+                system = SystemStyle.of(context, SystemStyle.Part.STATUS_BAR_BATTERY, userId),
             )
         }
 
-    private fun lineageSystemSettingFlow(
-        vararg names: String,
-        read: (userId: Int) -> Int,
-    ): Flow<Int> =
+    /** One UI and HyperOS have the number in the battery until it is turned off. */
+    private fun defaultPercentMode(iconStyle: Int): Int =
+        when (iconStyle) {
+            BatteryRepository.ICON_STYLE_ONE_UI,
+            BatteryRepository.ICON_STYLE_HYPER_OS -> BatteryRepository.SHOW_PERCENT_INSIDE
+            else -> BatteryRepository.SHOW_PERCENT_HIDDEN
+        }
+
+    private fun settingFlow(uris: List<Uri>, read: (userId: Int) -> Int): Flow<Int> =
         userRepository.selectedUserInfo
             .flatMapLatest { userInfo ->
                 merge(
-                        lineageSystemSettingChanges(userInfo.id, *names),
+                        settingChanges(userInfo.id, uris),
                         configurationController.onThemeChanged,
                     )
                     .onStart { emit(Unit) }
@@ -344,7 +365,7 @@ constructor(
             .distinctUntilChanged()
             .flowOn(bgDispatcher)
 
-    private fun lineageSystemSettingChanges(userId: Int, vararg names: String): Flow<Unit> =
+    private fun settingChanges(userId: Int, uris: List<Uri>): Flow<Unit> =
         conflatedCallbackFlow {
             val observer =
                 object : ContentObserver(null) {
@@ -352,9 +373,9 @@ constructor(
                         trySend(Unit)
                     }
                 }
-            names.forEach { name ->
+            uris.forEach { uri ->
                 context.contentResolver.registerContentObserver(
-                    LineageSettings.System.getUriFor(name),
+                    uri,
                     /* notifyForDescendants = */ false,
                     observer,
                     userId,
@@ -392,6 +413,21 @@ constructor(
     }
 
     companion object {
+        private val BATTERY_STYLE_URIS =
+            SystemStyle.Part.STATUS_BAR_BATTERY.uris +
+                LineageSettings.System.getUriFor(LineageSettings.System.STATUS_BAR_BATTERY_STYLE)
+
+        /** What the user [picked], or the battery of the [system] style if that is the default. */
+        @VisibleForTesting
+        fun iconStyle(picked: Int, system: SystemStyle): Int =
+            when {
+                picked != BatteryRepository.ICON_STYLE_DEFAULT -> picked
+                system == SystemStyle.COLOR_OS -> BatteryRepository.ICON_STYLE_COLOR_OS
+                system == SystemStyle.ONE_UI -> BatteryRepository.ICON_STYLE_ONE_UI
+                system == SystemStyle.HYPER_OS -> BatteryRepository.ICON_STYLE_HYPER_OS
+                else -> BatteryRepository.ICON_STYLE_DEFAULT
+            }
+
         private const val COL_PLUGGED_IN = "pluggedIn"
         private const val COL_POWER_SAVE = "powerSave"
         private const val COL_EXTREME_POWER_SAVE = "extremePowerSave"

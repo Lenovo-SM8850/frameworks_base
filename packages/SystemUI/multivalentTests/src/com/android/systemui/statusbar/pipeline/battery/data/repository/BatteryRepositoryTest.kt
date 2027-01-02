@@ -17,6 +17,7 @@
 package com.android.systemui.statusbar.pipeline.battery.data.repository
 
 import android.content.testableContext
+import android.provider.Settings
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.systemui.SysuiTestCase
@@ -32,7 +33,9 @@ import com.android.systemui.statusbar.pipeline.battery.shared.BATTERY_FULL
 import com.android.systemui.statusbar.policy.batteryController
 import com.android.systemui.statusbar.policy.configurationController
 import com.android.systemui.statusbar.policy.fake
+import com.android.systemui.style.SystemStyle
 import com.android.systemui.testKosmos
+import com.android.systemui.user.data.repository.FakeUserRepository
 import com.android.systemui.user.data.repository.userRepository
 import com.google.common.truth.Truth.assertThat
 import kotlin.time.Duration.Companion.minutes
@@ -352,5 +355,51 @@ class BatteryRepositoryTest : SysuiTestCase() {
 
         // Verify we didn't drop the middle isIncompatibleCharging=false event
         assertThat(latest).isFalse()
+    }
+
+    @Test
+    fun iconStyle_followsTheSystemStyle() = kosmos.runTest {
+        putSecure(SystemStyle.SETTING, SystemStyle.HYPER_OS.value)
+        val style by collectLastValue(underTest.batteryIconStyle)
+        val percent by collectLastValue(underTest.showBatteryPercentMode)
+
+        assertThat(style).isEqualTo(BatteryRepository.ICON_STYLE_HYPER_OS)
+        assertThat(percent).isEqualTo(BatteryRepository.SHOW_PERCENT_INSIDE)
+    }
+
+    @Test
+    fun iconStyle_ofThePart_goesBeforeTheSystemStyle() = kosmos.runTest {
+        putSecure(SystemStyle.SETTING, SystemStyle.HYPER_OS.value)
+        putSecure(SystemStyle.Part.STATUS_BAR_BATTERY.setting, SystemStyle.COLOR_OS.value)
+        val style by collectLastValue(underTest.batteryIconStyle)
+        val percent by collectLastValue(underTest.showBatteryPercentMode)
+
+        assertThat(style).isEqualTo(BatteryRepository.ICON_STYLE_COLOR_OS)
+        assertThat(percent).isEqualTo(BatteryRepository.SHOW_PERCENT_HIDDEN)
+    }
+
+    @Test
+    fun iconStyle_pickedByTheUser_wins() {
+        for (system in SystemStyle.entries) {
+            for (picked in BatteryRepository.ICON_STYLE_CIRCLE..BatteryRepository.ICON_STYLE_THEMED) {
+                assertThat(BatteryRepositoryImpl.iconStyle(picked, system)).isEqualTo(picked)
+            }
+        }
+        assertThat(
+                BatteryRepositoryImpl.iconStyle(
+                    BatteryRepository.ICON_STYLE_DEFAULT,
+                    SystemStyle.STOCK,
+                )
+            )
+            .isEqualTo(BatteryRepository.ICON_STYLE_DEFAULT)
+    }
+
+    private fun Kosmos.putSecure(name: String, value: Int) {
+        Settings.Secure.putIntForUser(
+            testableContext.contentResolver,
+            name,
+            value,
+            FakeUserRepository.DEFAULT_SELECTED_USER,
+        )
     }
 }

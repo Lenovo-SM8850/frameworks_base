@@ -67,6 +67,7 @@ import com.android.systemui.statusbar.pipeline.battery.shared.BATTERY_FULL
 import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryColors
 import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryFrame
 import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryGlyph
+import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryLook
 import com.android.systemui.statusbar.pipeline.battery.shared.ui.PathSpec
 import com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.BatteryViewModel
 import kotlin.math.ceil
@@ -143,8 +144,18 @@ fun BatteryLayout(
     Layout(
         content = {
             val iconStyle = iconStyleProvider()
+            val look = BatteryLook.of(iconStyle)
 
-            if (iconStyle == BatteryRepository.ICON_STYLE_THEMED) {
+            if (look != null) {
+                StyledBatteryBody(
+                    look = look,
+                    levelProvider = levelProvider,
+                    glyphsProvider = glyphsProvider,
+                    attribution = attribution,
+                    colorsProvider = colorsProvider,
+                    contentDescription = contentDescription,
+                )
+            } else if (iconStyle == BatteryRepository.ICON_STYLE_THEMED) {
                 ThemedBatteryBody(
                     levelProvider = levelProvider,
                     colorsProvider = colorsProvider,
@@ -213,6 +224,9 @@ class BatteryMeasurePolicy : MeasurePolicy {
         /** A frame from a theme overlay, which has its own proportions */
         data class FrameThemed(val width: Float, val height: Float) : LayoutId()
 
+        /** A frame in the look of another system, [width] is in the units of [StyledBattery] */
+        data class FrameStyled(val width: Float) : LayoutId()
+
         data object Cap : LayoutId()
 
         // We don't have to depend on the whole [BatteryGlyph] here, we just need to know the
@@ -228,7 +242,8 @@ class BatteryMeasurePolicy : MeasurePolicy {
             measurables.fastFirstOrNull {
                 it.layoutId == LayoutId.Frame ||
                     it.layoutId == LayoutId.FrameCircle ||
-                    it.layoutId is LayoutId.FrameThemed
+                    it.layoutId is LayoutId.FrameThemed ||
+                    it.layoutId is LayoutId.FrameStyled
             } ?: return layout(0, 0) {}
         val isCircle = batteryFrame.layoutId == LayoutId.FrameCircle
 
@@ -249,6 +264,13 @@ class BatteryMeasurePolicy : MeasurePolicy {
             return layout(width, totalHeight) {
                 placeable.place(0, (totalHeight - height) / 2)
             }
+        }
+
+        (batteryFrame.layoutId as? LayoutId.FrameStyled)?.let { styled ->
+            val height = constraints.maxHeight
+            val width = (styled.width * height / STYLED_BATTERY_HEIGHT).roundToInt()
+            val placeable = batteryFrame.measure(Constraints.fixed(width, height))
+            return layout(width, height) { placeable.place(0, 0) }
         }
 
         val batteryFramePlaceable =
