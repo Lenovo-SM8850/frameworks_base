@@ -416,4 +416,10 @@
         <item quantity="one">%d more notification</item>
         <item quantity="other">%d more notifications</item>
     </plurals>
+
+    <!-- How to use the slider of the power menu, for TalkBack. %s is the name of the action, like "Restart". [CHAR LIMIT=NONE] -->
+    <string name="power_menu_slide_up">Slide up: %s</string>
+    <string name="power_menu_slide_down">Slide down: %s</string>
+    <string name="power_menu_slide_left">Slide left: %s</string>
+    <string name="power_menu_slide_right">Slide right: %s</string>
 </resources>
