@@ -1291,8 +1291,8 @@ class ClockStyle @JvmOverloads constructor(
             ClockDef(81, R.layout.keyguard_clock_taller3),
             ClockDef(82, R.layout.keyguard_clock_modak),
             ClockDef(83, R.layout.keyguard_clock_galada),
-            ClockDef(84, R.layout.keyguard_clock_cos1),
-            ClockDef(85, R.layout.keyguard_clock_cos2),
+            ClockDef(84, R.layout.keyguard_clock_cos1, fixedSize = true),
+            ClockDef(85, R.layout.keyguard_clock_cos2, fixedSize = true),
             ClockDef(86, R.layout.keyguard_clock_neu),
             ClockDef(87, R.layout.keyguard_clock_neu2),
             ClockDef(88, R.layout.keyguard_clock_neu3),
@@ -1305,6 +1305,9 @@ class ClockStyle @JvmOverloads constructor(
             ClockDef(95, R.layout.keyguard_clock_hyperos_magazine2, fixedSize = true),
             ClockDef(96, R.layout.keyguard_clock_hyperos_frame, fixedSize = true),
             ClockDef(97, R.layout.keyguard_clock_hyperos_poster, fixedSize = true),
+            ClockDef(98, R.layout.keyguard_clock_coloros, fixedSize = true),
+            ClockDef(99, R.layout.keyguard_clock_coloros_stack, fixedSize = true),
+            ClockDef(100, R.layout.keyguard_clock_coloros_start, fixedSize = true),
         ).associateBy { it.id }
 
         @JvmField val CLOCK_STYLE_KEY: String = Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_STYLE
