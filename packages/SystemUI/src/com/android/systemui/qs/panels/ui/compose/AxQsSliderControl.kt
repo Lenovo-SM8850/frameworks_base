@@ -161,6 +161,9 @@ internal fun Modifier.axQsEntrance(progress: () -> Float): Modifier {
 /** The alpha of a flat slider, which the glass around it does not get from its layer. */
 private val LocalFlatSliderAlpha = staticCompositionLocalOf<MutableFloatState?> { null }
 
+/** The level of a flat slider, for a style that moves the whole control past its ends. */
+private val LocalFlatSliderLevel = staticCompositionLocalOf<MutableFloatState?> { null }
+
 @Composable
 private fun AxQsSliderControl(
     vertical: Boolean,
@@ -173,7 +176,11 @@ private fun AxQsSliderControl(
     content: @Composable (sliderHeight: Dp, vertical: Boolean) -> Unit,
 ) {
     val sliderAlpha = remember { mutableFloatStateOf(1f) }
-    CompositionLocalProvider(LocalFlatSliderAlpha provides sliderAlpha) {
+    val sliderLevel = remember { mutableFloatStateOf(0f) }
+    CompositionLocalProvider(
+        LocalFlatSliderAlpha provides sliderAlpha,
+        LocalFlatSliderLevel provides sliderLevel,
+    ) {
         // The other styles only have a rim there.
         val fades = fillHeight && ModularQsColors.palette.surfaceOffGlass != null
         GlassFade({ if (fades) sliderAlpha.floatValue else 1f }) {
@@ -213,6 +220,8 @@ private fun AxQsSliderSurface(
         if (fillHeight) Modifier.modularSurface(LocalModularQsLook.current.pillShape) else Modifier
     val touchModifier =
         if (vertical && LocalModularQsLook.current.cosTouch) Modifier.cosStretch(limits)
+        else if (vertical && fillHeight && LocalModularQsLook.current.hyperOsTouch)
+            Modifier.hyperOsSliderDrag(LocalFlatSliderLevel.current)
         else Modifier
     Box(
         modifier = modifier.then(touchModifier).then(surfaceModifier).then(mirrorModifier),
@@ -379,7 +388,9 @@ private fun AxQsSlider(
                 icon = {
                     val size =
                         flatIconFraction?.let { Modifier.fillMaxHeight(it).aspectRatio(1f) }
-                            ?: Modifier.size(FlatSliderIconSize)
+                            ?: Modifier.size(
+                                LocalModularQsLook.current.sliderIconSize ?: FlatSliderIconSize
+                            )
                     icon(size.rotate(if (vertical) 90f else 0f))
                 },
             )
@@ -577,7 +588,11 @@ private fun AxQsFlatSlider(
         )
     val sliderAlpha = if (enabled) 1f else 0.38f
     val glassAlpha = LocalFlatSliderAlpha.current
-    SideEffect { glassAlpha?.floatValue = sliderAlpha }
+    val level = LocalFlatSliderLevel.current
+    SideEffect {
+        glassAlpha?.floatValue = sliderAlpha
+        level?.floatValue = fraction
+    }
     Slider(
         value = value,
         onValueChange = onValueChange,
@@ -630,12 +645,19 @@ private fun AxQsFlatSlider(
                 val iconCenter = maxHeight / 2
                 val fill = maxWidth * fraction
                 // The round fill is never narrower than the circle that the icon is in.
-                val isOnFill = if (look.roundSliderFill) fill > 0.dp else fill >= iconCenter
+                val isOnFill =
+                    when {
+                        look.sliderIconLitLevel != null -> fraction >= look.sliderIconLitLevel
+                        look.roundSliderFill -> fill > 0.dp
+                        else -> fill >= iconCenter
+                    }
                 val tint = if (isOnFill) iconOnFill else iconOnTrack
                 CompositionLocalProvider(LocalContentColor provides tint) {
                     Box(
                         Modifier.padding(
-                            start = (iconCenter - FlatSliderIconSize / 2).coerceAtLeast(0.dp)
+                            start =
+                                (iconCenter - (look.sliderIconSize ?: FlatSliderIconSize) / 2)
+                                    .coerceAtLeast(0.dp)
                         ),
                     ) {
                         icon()

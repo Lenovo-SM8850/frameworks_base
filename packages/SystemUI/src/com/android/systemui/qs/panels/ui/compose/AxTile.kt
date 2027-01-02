@@ -251,6 +251,8 @@ fun ContentScope.AxTile(
         val touchModifier =
             if (look.cosTouch) {
                 Modifier.cosPress(pressSource).cosSpotLight(tileShape, CosSpotLightMedium)
+            } else if (look.hyperOsTouch) {
+                Modifier.hyperOsPress(pressSource)
             } else {
                 Modifier
             }
@@ -300,7 +302,8 @@ fun ContentScope.AxTile(
                 }
             AxTileContainer(
                 interactionSource =
-                    if (look.cosTouch) pressSource else interactionSource.takeIf { bounceContainer },
+                    if (look.cosTouch || look.hyperOsTouch) pressSource
+                    else interactionSource.takeIf { bounceContainer },
                 onClick = onClick@{
                     if (!isClickable) return@onClick
 
@@ -681,6 +684,9 @@ object AxTileColorsDefaults {
     ): TileColors {
         if (isOneByOne) {
             return compactTileColors(uiState.visualState)
+        }
+        ModularQsColors.palette.litTileText?.let {
+            return litTileColors(uiState.visualState, it)
         }
         return when (uiState.visualState) {
             STATE_ACTIVE -> activeTileColors()

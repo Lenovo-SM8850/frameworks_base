@@ -7902,8 +7902,8 @@ public final class Settings {
 
         /**
          * Quick Settings panel style: 0 for the AOSP panel, 2 for ColorOS, 3 for Nothing, 5 for
-         * MyUI, 6 for Harmony and 7 for One UI. The other values are kept for styles that are not
-         * there yet.
+         * MyUI, 6 for Harmony, 7 for One UI and 8 for HyperOS. The other values are kept for styles
+         * that are not there yet.
          * @hide
          */
         @android.annotation.Hide

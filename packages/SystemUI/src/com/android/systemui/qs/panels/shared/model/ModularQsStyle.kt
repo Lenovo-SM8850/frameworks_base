@@ -169,6 +169,29 @@ enum class ModularQsStyle(
         sliderStyle = AxQsVerticalSliderStyle.FLAT,
         showTileLabels = false,
         collapsedPanel = true,
+    ),
+    HYPER_OS(
+        settingValue = 8,
+        id = "hyperos",
+        controls =
+            listOf(
+                "wifi",
+                "internet",
+                "bt",
+                AxQsControl.MEDIA.id,
+                AxQsControl.BRIGHTNESS.id,
+                AxQsControl.VOLUME.id,
+            ),
+        compactControls =
+            listOf("wifi", "internet", "bt", "flashlight", "rotation", "dnd", "airplane"),
+        spans =
+            mapOf(
+                "wifi" to AxQsSpan(2, 1),
+                "internet" to AxQsSpan(2, 1),
+                "bt" to AxQsSpan(2, 1),
+            ),
+        sliderStyle = AxQsVerticalSliderStyle.FLAT,
+        showTileLabels = true,
     );
 
     companion object {

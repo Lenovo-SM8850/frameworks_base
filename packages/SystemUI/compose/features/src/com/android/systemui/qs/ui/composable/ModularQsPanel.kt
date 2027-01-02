@@ -339,7 +339,7 @@ fun ModularQsEdit(
         panel.axQsViewModel.nothingPalette.takeUnless {
             it == NothingQsPalette.CLASSIC && !isSystemInDarkTheme()
         } ?: NothingQsPalette.TRANSLUCENT
-    ModularQsWidth(panel, modifier, palette) { panelModifier, _ ->
+    ModularQsWidth(panel, modifier, palette, isEditor = true) { panelModifier, _ ->
         AxQsEditUi(
             editModeViewModel = containerViewModel.editModeViewModel,
             axQsViewModel = panel.axQsViewModel,
@@ -374,6 +374,7 @@ private fun ModularQsWidth(
     panel: ModularQsPanel,
     modifier: Modifier,
     nothingPalette: NothingQsPalette = panel.axQsViewModel.nothingPalette,
+    isEditor: Boolean = false,
     content: @Composable (modifier: Modifier, hasOwnWidth: Boolean) -> Unit,
 ) {
     val hasOwnWidth =
@@ -381,12 +382,12 @@ private fun ModularQsWidth(
             !LocalQsSidePanel.current &&
             !LocalInSplitShade.current
     if (!hasOwnWidth) {
-        ModularQsLocals(panel, nothingPalette) { content(modifier, false) }
+        ModularQsLocals(panel, nothingPalette, isEditor) { content(modifier, false) }
         return
     }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Box(Modifier.width(dimensionResource(R.dimen.overlay_panel_width))) {
-            ModularQsLocals(panel, nothingPalette) { content(Modifier, true) }
+            ModularQsLocals(panel, nothingPalette, isEditor) { content(Modifier, true) }
         }
     }
 }
@@ -395,6 +396,7 @@ private fun ModularQsWidth(
 private fun ModularQsLocals(
     panel: ModularQsPanel,
     nothingPalette: NothingQsPalette = panel.axQsViewModel.nothingPalette,
+    isEditor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     QuickSettingsTheme {
@@ -403,6 +405,7 @@ private fun ModularQsLocals(
             nothingPalette = nothingPalette,
             colorOsArtFill = panel.axQsViewModel.colorOsArtFill,
             isDualShade = panel.isDualShade,
+            isEditor = isEditor,
         ) {
             val tileStatus = remember { ColorOSTileStatus() }
             CompositionLocalProvider(

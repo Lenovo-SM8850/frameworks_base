@@ -84,6 +84,27 @@ enum class ModularSliderIcons {
         override fun muteSpec(muted: Boolean): FiniteAnimationSpec<Float> =
             if (muted) spring(dampingRatio = .58f, stiffness = 300f)
             else tween(durationMillis = 100, easing = LinearEasing)
+    },
+    /** The rays of the sun grow. A speaker has three waves, or a slash while muted. */
+    HYPER_OS {
+        override val isMuteSlash = true
+        override val showsOutput = true
+
+        override fun waves(level: Float): List<Float> =
+            listOf(level > 0f, level >= 1f / 3, level >= 2f / 3).map { if (it) 1f else 0f }
+
+        override fun volumeGlyph(
+            @DrawableRes icon: Int?,
+            output: ColorOSMediaOutput,
+            isDesktop: Boolean,
+        ): AxVolumeGlyphShape =
+            when {
+                output == ColorOSMediaOutput.Wired ||
+                    output == ColorOSMediaOutput.Bluetooth ||
+                    icon == R.drawable.ic_volume_media_bt ||
+                    icon == R.drawable.ic_volume_media_bt_mute -> AxVolumeGlyphShape.HEADPHONES
+                else -> AxVolumeGlyphShape.SPEAKER
+            }
     };
 
     /** Whether the sun turns with the level instead of growing its rays. */

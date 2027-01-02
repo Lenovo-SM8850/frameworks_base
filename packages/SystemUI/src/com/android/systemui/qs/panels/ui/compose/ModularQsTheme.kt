@@ -98,6 +98,8 @@ data class ModularQsPalette(
      * draws it lit in every mode. Null where it is on in the ring mode only.
      */
     val soundAccents: Pair<ModularQsAccent, ModularQsAccent>? = null,
+    /** The text of wide tiles that are lit as a whole while they are on, null for the others. */
+    val litTileText: ModularQsLitTileText? = null,
 )
 
 data class ModularQsAccent(val active: Color, val content: Color)
@@ -186,9 +188,21 @@ data class ModularQsLook(
     val tileTitleLines: Int = 1,
     /** Whether the page dots are all round, with a highlight that follows the swipe. */
     val roundPageDots: Boolean = false,
+    /** Whether anything of one cell is a circle where [pillCorner] is for what is wider. */
+    val roundCells: Boolean = false,
+    /** The size of the icon in a flat slider, null for the usual one. */
+    val sliderIconSize: Dp? = null,
+    /** The level from which on that icon has its color on the fill, null for where it is. */
+    val sliderIconLitLevel: Float? = null,
+    /** Whether tiles and sliders press and follow the finger as on HyperOS. */
+    val hyperOsTouch: Boolean = false,
 ) {
     val pillShape: RoundedCornerShape =
-        pillCorner?.let { RoundedCornerShape(it) } ?: RoundedCornerShape(percent = 50)
+        when {
+            pillCorner == null -> RoundedCornerShape(percent = 50)
+            roundCells -> roundCellShape(pillCorner)
+            else -> RoundedCornerShape(pillCorner)
+        }
     val cardShape: RoundedCornerShape = RoundedCornerShape(cardCorner)
 }
 
@@ -435,6 +449,8 @@ object ModularQsColors {
         val accent = soundAccent ?: palette.tileAccents[spec] ?: return colors
         return if (isSmall) {
             colors.copy(background = accent.active, label = accent.content, icon = accent.content)
+        } else if (palette.litTileText != null && colors.iconBackground == Color.Transparent) {
+            colors.copy(background = accent.active, icon = accent.content)
         } else {
             colors.copy(iconBackground = accent.active, icon = accent.content)
         }
@@ -465,6 +481,7 @@ fun ModularQsTheme(
     nothingPalette: NothingQsPalette,
     colorOsArtFill: Boolean,
     isDualShade: Boolean,
+    isEditor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val palette =
@@ -474,6 +491,7 @@ fun ModularQsTheme(
             ModularQsStyle.MY_UI -> myUiPalette()
             ModularQsStyle.HARMONY -> harmonyPalette()
             ModularQsStyle.ONE_UI -> oneUiPalette()
+            ModularQsStyle.HYPER_OS -> hyperOsPalette(isEditor)
         }.onGlass()
     val look =
         when (style) {
@@ -483,10 +501,12 @@ fun ModularQsTheme(
             ModularQsStyle.MY_UI -> MyUiLook
             ModularQsStyle.HARMONY -> HarmonyLook
             ModularQsStyle.ONE_UI -> if (isPhoneInPortrait()) OneUiLook else OneUiWideLook
+            ModularQsStyle.HYPER_OS -> HyperOsLook
         }
     // The other palettes are over the shade of the system, which can be dark in the light theme.
     val isOverShade =
-        style == ModularQsStyle.NOTHING_OS && nothingPalette != NothingQsPalette.FLAT
+        style == ModularQsStyle.HYPER_OS ||
+            (style == ModularQsStyle.NOTHING_OS && nothingPalette != NothingQsPalette.FLAT)
     val onPanel = if (isOverShade) MaterialTheme.colorScheme.onSurface else palette.content
     MaterialTheme(
         colorScheme =
@@ -495,7 +515,10 @@ fun ModularQsTheme(
                 onPrimary = palette.contentOnActive,
                 onSurface = palette.content,
                 onSurfaceVariant = palette.content.copy(alpha = .65f),
-            )
+            ),
+        typography =
+            if (style == ModularQsStyle.HYPER_OS) hyperOsTypography(MaterialTheme.typography)
+            else MaterialTheme.typography,
     ) {
         CompositionLocalProvider(
             LocalModularQsPalette provides palette,
