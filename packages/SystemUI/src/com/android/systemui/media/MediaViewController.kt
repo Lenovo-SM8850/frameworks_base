@@ -476,7 +476,14 @@ class MediaViewController @Inject constructor(
         }
     }
 
-    private fun applyPixelation(source: Bitmap, recycleSource: Boolean): Bitmap {
+    private fun applyPixelation(original: Bitmap, recycleSource: Boolean): Bitmap {
+        // The pixels of a hardware bitmap can neither be read nor drawn to
+        val source =
+            if (original.config == Bitmap.Config.HARDWARE) {
+                original.copy(Bitmap.Config.ARGB_8888, false)
+            } else {
+                original
+            }
         val width = source.width
         val height = source.height
         val config = source.config ?: Bitmap.Config.ARGB_8888
@@ -514,8 +521,9 @@ class MediaViewController @Inject constructor(
             y += pixelSize
         }
 
-        if (recycleSource && source != pixelated && !source.isRecycled) {
-            source.recycle()
+        if (source !== original) source.recycle()
+        if (recycleSource && original != pixelated && !original.isRecycled) {
+            original.recycle()
         }
 
         return pixelated
