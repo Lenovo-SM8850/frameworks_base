@@ -29,6 +29,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.compose.modifiers.nativeBackgroundBlur
 import com.android.compose.modifiers.thenIf
 import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.haptics.slider.SliderHapticFeedbackFilter
@@ -86,7 +89,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.android.systemui.cos.rememberCosSliderLight
 import com.android.systemui.qs.composefragment.cosGlass
 import com.android.systemui.qs.composefragment.cosSliderFill
-import com.android.systemui.qs.composefragment.rememberCosSliderGlass
 import lineageos.providers.LineageSettings
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -98,6 +100,7 @@ fun VolumePanelSlider(
     isVolumeDialogVertical: Boolean,
     panelStyle: VolumePanelStyle = VolumePanelStyle.DEFAULT,
     showLabel: Boolean = false,
+    isBlurred: Boolean = false,
     onLabel: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     dimensions: VolumeSliderDimensions =
@@ -474,30 +477,49 @@ fun VolumePanelSlider(
             )
         val inward = COS_VOLUME_HELD_SHIFT * if (onLeft) 1f else -1f
         val shape = RoundedCornerShape(50)
-        val glass = rememberCosSliderGlass()
+        val track =
+            colorResource(
+                when {
+                    showLabel -> R.color.volume_panel_cos_track_expanded
+                    isBlurred -> R.color.volume_panel_cos_track_blur
+                    else -> R.color.volume_panel_cos_track_fallback
+                }
+            )
+        val fill =
+            colorResource(
+                if (isBlurred) R.color.volume_panel_cos_fill_blur
+                else R.color.volume_panel_cos_fill_fallback
+            )
+        // The expanded panel has a blur of its own behind all of its sliders.
+        val blurRadius = dimensionResource(R.dimen.volume_panel_cos_slider_blur_radius)
+        var touchWidth by remember { mutableIntStateOf(0) }
         val light =
-            rememberCosSliderLight(glass && !sliderStateModel.isDisabled) { point ->
+            rememberCosSliderLight(isBlurred && !sliderStateModel.isDisabled) { point ->
                 val scale = heldScale(grown)
                 val center =
-                    width.roundToPx() / 2f + shift.roundToPx() + inward.toPx() * grown
+                    touchWidth / 2f + shift.roundToPx() + inward.toPx() * grown
                 val x = (point.x - center) / scale + size.width / 2f
                 val y = point.y / scale
                 point.copy(x = x.coerceIn(0f, size.width), y = y.coerceIn(0f, size.height))
             }
         Box(
-            modifier.width(width).then(light.input).pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        touching = event.changes.any { it.pressed }
-                        lastTouch[0] = SystemClock.uptimeMillis()
-                        if (touching) {
-                            slim = false
-                            nudge = false
+            modifier
+                .width(width)
+                .onSizeChanged { touchWidth = it.width }
+                .then(light.input)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            touching = event.changes.any { it.pressed }
+                            lastTouch[0] = SystemClock.uptimeMillis()
+                            if (touching) {
+                                slim = false
+                                nudge = false
+                            }
                         }
                     }
                 }
-            }
         ) {
             Box(
                 Modifier.align(Alignment.Center)
@@ -514,18 +536,25 @@ fun VolumePanelSlider(
                         // Up past the top, where the bottom stays where it is.
                         translationY = -stretch.coerceAtLeast(0f).dp.toPx() * scale
                     }
-                    .cosGlass(shape)
+                    .thenIf(isBlurred && !showLabel) {
+                        Modifier.nativeBackgroundBlur(cornerRadius = width * barWidth / 2) {
+                            blurRadius.roundToPx()
+                        }
+                    }
+                    .cosGlass(shape, track)
                     .then(light.overlay)
-                    .cosSliderFill(fraction, glass),
+                    .cosSliderFill(fraction, fill, isBlurred),
             ) {
+                val iconMargin = dimensionResource(R.dimen.volume_panel_cos_slider_icon_margin)
                 val covered =
-                    dimensionResource(R.dimen.volume_panel_cos_slider_height) * fraction > 32.dp
+                    dimensionResource(R.dimen.volume_panel_cos_slider_height) * fraction >
+                        iconMargin + 12.dp
                 Icon(
                     icon = sliderStateModel.icon,
                     tint = { if (covered) Color(0xB3000000) else Color(0xE6FFFFFF) },
                     modifier =
                         Modifier.align(Alignment.BottomCenter)
-                            .padding(bottom = 20.dp)
+                            .padding(bottom = iconMargin)
                             .requiredSize(24.dp)
                             .graphicsLayer {
                                 alpha =

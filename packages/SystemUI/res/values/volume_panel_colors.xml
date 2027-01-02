@@ -33,6 +33,18 @@
     <color name="volume_panel_oneui_icon">#FF252525</color>
     <color name="volume_panel_oneui_title">#FF010102</color>
     <color name="volume_panel_oneui_button_selected">#33000000</color>
+    <!-- ColorOS volume panel style, light theme; values-night has the dark one. -->
+    <!-- Tint over the blurred screen behind the expanded panel. -->
+    <color name="volume_panel_cos_backdrop_blur">#92000000</color>
+    <!-- Hides the screen when blur is unavailable. -->
+    <color name="volume_panel_cos_backdrop_fallback">#FF333333</color>
+    <!-- The only slider of the collapsed panel, and the button below it. -->
+    <color name="volume_panel_cos_track_blur">#4D595959</color>
+    <color name="volume_panel_cos_track_fallback">#E53E3E3E</color>
+    <!-- The sliders and the buttons of the expanded panel. -->
+    <color name="volume_panel_cos_track_expanded">#33FFFFFF</color>
+    <color name="volume_panel_cos_fill_blur">#8CFFFFFF</color>
+    <color name="volume_panel_cos_fill_fallback">#FFFFFFFF</color>
     <!-- MyUI volume panel style, light theme; values-night has the dark one. -->
     <color name="volume_panel_myui_background_blur">#B3F4F5F8</color>
     <color name="volume_panel_myui_background_fallback">#F2F4F5F8</color>

@@ -6,6 +6,25 @@
 <resources>
     <dimen name="volume_panel_cos_slider_width">46dp</dimen>
     <dimen name="volume_panel_cos_slider_frame_width">56dp</dimen>
-    <dimen name="volume_panel_cos_slider_height">224dp</dimen>
+    <dimen name="volume_panel_cos_slider_height">180dp</dimen>
+    <dimen name="volume_panel_cos_slider_edge">11dp</dimen>
+    <dimen name="volume_panel_cos_slider_edge_land">45dp</dimen>
+    <dimen name="volume_panel_cos_slider_icon_margin">12dp</dimen>
+    <dimen name="volume_panel_cos_slider_blur_radius">120dp</dimen>
     <dimen name="volume_panel_cos_more_height">34dp</dimen>
+    <dimen name="volume_panel_cos_more_margin">6dp</dimen>
+
+    <!-- The expanded panel, which fills the screen. -->
+    <dimen name="volume_panel_cos_backdrop_blur_radius">250px</dimen>
+    <!-- A slider with its name, and the distance from one slider to the next. -->
+    <dimen name="volume_panel_cos_column_height">220dp</dimen>
+    <dimen name="volume_panel_cos_column_width">76dp</dimen>
+    <dimen name="volume_panel_cos_column_edge">16dp</dimen>
+    <dimen name="volume_panel_cos_name_margin">8dp</dimen>
+    <dimen name="volume_panel_cos_name_height">32dp</dimen>
+    <dimen name="volume_panel_cos_name_size">12dp</dimen>
+    <dimen name="volume_panel_cos_title_icon_size">48dp</dimen>
+    <dimen name="volume_panel_cos_title_margin">8dp</dimen>
+    <dimen name="volume_panel_cos_button_size">52dp</dimen>
+    <dimen name="volume_panel_cos_button_gap">20dp</dimen>
 </resources>

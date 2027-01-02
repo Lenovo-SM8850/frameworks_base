@@ -22,25 +22,22 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.dp
-import com.android.systemui.shade.rememberShadeBlur
 
-private val CosSliderFill = Color(0xF7FFFFFF)
-private val CosGlassFill = Color(0x73202020)
 private val CosGlassEdge = Color(0x33FFFFFF)
 
-/** A translucent dark pane with a thin light edge, for the ColorOS controls. */
-fun Modifier.cosGlass(shape: Shape): Modifier =
-    clip(shape).background(CosGlassFill).border(1.dp, CosGlassEdge, shape)
+/** A pane of [color] with a thin light edge, for the ColorOS controls. */
+fun Modifier.cosGlass(shape: Shape, color: Color): Modifier =
+    clip(shape).background(color).border(1.dp, CosGlassEdge, shape)
 
+/**
+ * Clip a full capsule of [color] to the level so the curved ends stay put as the fill moves. As
+ * [glass] it catches the light along its rim.
+ */
 @Composable
-internal fun rememberCosSliderGlass(): Boolean = rememberShadeBlur()
-
-/** Clip a full capsule to the level so the curved ends stay put as the fill moves. */
-@Composable
-internal fun Modifier.cosSliderFill(fraction: Float, glass: Boolean): Modifier {
+internal fun Modifier.cosSliderFill(fraction: Float, color: Color, glass: Boolean): Modifier {
     val level = rememberUpdatedState(fraction.coerceIn(0f, 1f))
     val fill =
-        remember(glass) {
+        remember(color, glass) {
             Modifier.drawWithCache {
                 val rim = Stroke(2.dp.toPx())
                 val corners = CornerRadius(size.minDimension / 2f)
@@ -54,7 +51,7 @@ internal fun Modifier.cosSliderFill(fraction: Float, glass: Boolean): Modifier {
                     val top = size.height * (1f - level.value)
                     if (top >= size.height) return@onDrawBehind
                     clipRect(top = top) {
-                        drawRect(if (glass) Color(0xCEFFFFFF) else CosSliderFill)
+                        drawRect(color)
                         if (glass) {
                             drawRoundRect(reflection, cornerRadius = corners, style = rim)
                             drawRect(Color(0x99FFFFFF), Offset(0f, top), Size(size.width, edge))
