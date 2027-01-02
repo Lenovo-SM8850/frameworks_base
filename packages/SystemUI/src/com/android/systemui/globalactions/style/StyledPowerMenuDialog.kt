@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.Window
 import android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
 import android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
 import android.view.WindowManager
@@ -99,6 +100,8 @@ class StyledPowerMenuDialog(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The title bar would take the top of the screen, even without a title.
+        requestWindowFeature(Window.FEATURE_NO_TITLE)
         window?.apply {
             setType(WindowManager.LayoutParams.TYPE_VOLUME_OVERLAY)
             // The pages name themselves, with a title the first one would be read twice.
@@ -126,8 +129,6 @@ class StyledPowerMenuDialog(
         backdrop = PowerMenuBackdrop(context, blurUtils, look.blurredDim, look.plainDim)
         val composeView =
             ComposeView(context).apply {
-                setViewTreeLifecycleOwner(this@StyledPowerMenuDialog)
-                setViewTreeSavedStateRegistryOwner(this@StyledPowerMenuDialog)
                 setContent {
                     StyledPowerMenuScreen(
                         look = look,
@@ -149,6 +150,9 @@ class StyledPowerMenuDialog(
         savedStateRegistryController.performRestore(null)
         setContentView(
             FrameLayout(context).apply {
+                // Compose looks for them on the topmost view of the content.
+                setViewTreeLifecycleOwner(this@StyledPowerMenuDialog)
+                setViewTreeSavedStateRegistryOwner(this@StyledPowerMenuDialog)
                 addView(backdrop, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
                 addView(composeView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }

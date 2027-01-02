@@ -156,6 +156,9 @@ import com.android.systemui.feedback.FeedbackLauncher;
 import com.android.systemui.globalactions.domain.interactor.GlobalActionsInteractor;
 import com.android.systemui.globalactions.shared.model.GlobalActionType;
 import com.android.systemui.globalactions.shared.model.GlobalActionsEvent;
+import com.android.systemui.globalactions.style.PowerMenuContent;
+import com.android.systemui.globalactions.style.PowerMenuRole;
+import com.android.systemui.globalactions.style.StyledPowerMenuDialog;
 import com.android.systemui.plugins.ActivityStarter;
 import com.android.systemui.plugins.GlobalActions.GlobalActionsManager;
 import com.android.systemui.plugins.GlobalActionsPanelPlugin;
@@ -175,6 +178,7 @@ import com.android.systemui.statusbar.policy.ConfigurationController;
 import com.android.systemui.statusbar.policy.KeyguardStateController;
 import com.android.systemui.statusbar.window.StatusBarWindowController;
 import com.android.systemui.statusbar.window.StatusBarWindowControllerStore;
+import com.android.systemui.style.SystemStyle;
 import com.android.systemui.telephony.TelephonyListenerManager;
 import com.android.systemui.topui.TopUiController;
 import com.android.systemui.user.domain.interactor.SelectedUserInteractor;
@@ -364,6 +368,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             mActions = loadPowerMenuActions();
             if (mDelegate != null && mDelegate.isShowing()) {
                 mDelegate.refreshDialog();
+            } else if (isStyledDialogShowing()) {
+                onRefresh();
             }
         }
     };
@@ -387,6 +393,56 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     private boolean mUsingComposeDialog;
     @Nullable
     private GlobalActionsComposeDialog mComposeDialog;
+    /** The menu in the look of a {@link SystemStyle}, which replaces the two other dialogs. */
+    @Nullable
+    private StyledPowerMenuDialog mStyledDialog;
+    private final StyledPowerMenuDialog.Host mStyledDialogHost = new StyledPowerMenuDialog.Host() {
+        @Override
+        public PowerMenuRole roleOf(Action action) {
+            return getPowerMenuRole(action);
+        }
+
+        @Override
+        public boolean hasLongPress(Action action) {
+            return action instanceof LongPressAction;
+        }
+
+        @Override
+        public boolean asksHowToRestart() {
+            return shouldShowRestartSubmenu();
+        }
+
+        @Override
+        public void onAction(Action action) {
+            if (mStyledDialog != null) {
+                mStyledDialog.dismiss();
+            }
+            action.onPress();
+        }
+
+        @Override
+        public void onLongPress(Action action) {
+            if (mStyledDialog != null) {
+                mStyledDialog.dismiss();
+            }
+            ((LongPressAction) action).onLongPress();
+        }
+
+        @Override
+        public void onUserInteraction() {
+            rescheduleBurnInTimeout(mGlobalActionDialogTimeout);
+        }
+
+        @Override
+        public void onTapOutside() {
+            mUiEventLogger.log(GlobalActionsEvent.GA_CLOSE_TAP_OUTSIDE);
+        }
+
+        @Override
+        public void onBack() {
+            mUiEventLogger.log(GlobalActionsEvent.GA_CLOSE_BACK);
+        }
+    };
 
     private final UserTracker.Callback mOnUserSwitched = new UserTracker.Callback() {
         @Override
@@ -430,6 +486,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                             mFirstFeedbackReceiver = firstReceiver;
                             if (mDelegate != null && mDelegate.isShowing()) {
                                 mDelegate.refreshDialog();
+                            } else if (isStyledDialogShowing()) {
+                                onRefresh();
                             }
                         }
                     });
@@ -525,7 +583,13 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                         mUiEventLogger.log(GlobalActionsEvent.GA_CLOSE_TIMEOUT);
                         // fallthrough
                     case MESSAGE_DISMISS:
-                        if (mComposeDialog != null) {
+                        if (mStyledDialog != null) {
+                            if (msg.arg1 == 1) {
+                                mStyledDialog.dismiss();
+                            } else {
+                                mStyledDialog.close();
+                            }
+                        } else if (mComposeDialog != null) {
                             if (SYSTEM_DIALOG_REASON_DREAM.equals(msg.obj)) {
                                 // Hide instantly.
                                 mComposeDialog.hide();
@@ -654,7 +718,10 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             @Nullable Expandable expandable, int displayId) {
         mKeyguardShowing = keyguardShowing;
         mDeviceProvisioned = isDeviceProvisioned;
-        if (mComposeDialog != null && mComposeDialog.isShowing()) {
+        if (isStyledDialogShowing()) {
+            mWindowManagerFuncs.onGlobalActionsShown();
+            mStyledDialog.close();
+        } else if (mComposeDialog != null && mComposeDialog.isShowing()) {
             mWindowManagerFuncs.onGlobalActionsShown();
             mComposeDialog.dismiss();
         } else if (mDelegate != null && mDelegate.isShowing()) {
@@ -688,7 +755,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     ) {
         mKeyguardShowing = keyguardShowing;
         mDeviceProvisioned = isDeviceProvisioned;
-        boolean alreadyShowing = (mComposeDialog != null && mComposeDialog.isShowing())
+        boolean alreadyShowing = isStyledDialogShowing()
+                || (mComposeDialog != null && mComposeDialog.isShowing())
                 || (mDelegate != null && mDelegate.isShowing());
         if (!alreadyShowing) {
             handleShow(expandable, displayId);
@@ -704,8 +772,12 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     }
 
     private void handleShow(@Nullable Expandable expandable, int displayId) {
-        mUsingComposeDialog = shouldUseComposeDialog();
-        if (mUsingComposeDialog) {
+        final SystemStyle style = mIsTv ? SystemStyle.STOCK
+                : SystemStyle.of(mContext, SystemStyle.Part.POWER_MENU);
+        mUsingComposeDialog = style == SystemStyle.STOCK && shouldUseComposeDialog();
+        if (style != SystemStyle.STOCK) {
+            handleShowStyledDialog(style, displayId);
+        } else if (mUsingComposeDialog) {
             handleShowComposeDialog(displayId);
         } else {
             handleShowLegacyDialog(expandable, displayId);
@@ -761,6 +833,97 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         mLifecycle.setCurrentState(Lifecycle.State.CREATED);
         mInteractor.onDismissed();
         mUserTracker.removeCallback(mOnUserSwitched);
+    }
+
+    private void handleShowStyledDialog(SystemStyle style, int displayId) {
+        final Context context = getContextForDisplay(displayId);
+        initDialogItems();
+
+        final StyledPowerMenuDialog dialog = new StyledPowerMenuDialog(context, style,
+                createStyledContent(), mStyledDialogHost, mBlurUtils,
+                turnOffExtendUnlock()
+                        ? context.getText(com.android.systemui.res.R.string
+                                .global_action_smart_lock_disabled)
+                        : null);
+        mStyledDialog = dialog;
+        dialog.setOnShowListener(this);
+        dialog.setOnDismissListener(d -> onStyledDialogDismissed(dialog));
+        mUserTracker.addCallback(mOnUserSwitched, mBackgroundExecutor);
+        dialog.show();
+        mLifecycle.setCurrentState(Lifecycle.State.RESUMED);
+    }
+
+    private void onStyledDialogDismissed(StyledPowerMenuDialog dialog) {
+        if (mStyledDialog == dialog) {
+            mStyledDialog = null;
+        }
+        mHandler.removeMessages(MESSAGE_TIMEOUT_DISMISS);
+        // The rest is the same for both dialogs of Compose.
+        onComposeDialogDismissed();
+    }
+
+    private boolean isStyledDialogShowing() {
+        return mStyledDialog != null && mStyledDialog.isShowing();
+    }
+
+    /**
+     * Ends the trust of Extend Unlock if the menu is opened on the lock screen, as the delegate
+     * does for its dialog.
+     *
+     * @return whether there was any.
+     */
+    private boolean turnOffExtendUnlock() {
+        if (!mKeyguardShowing || !mKeyguardStateController.isTrusted()) {
+            return false;
+        }
+        mLockPatternUtils.requireCredentialEntry(mUserTracker.getUserId());
+        return true;
+    }
+
+    /** All actions that may be shown now, as there is no limit of places for the styles. */
+    private PowerMenuContent<Action> createStyledContent() {
+        final List<Action> actions = new ArrayList<>();
+        for (List<Action> items : List.of(mItems, mOverflowItems)) {
+            for (Action action : items) {
+                if (action instanceof PowerOptionsAction) {
+                    actions.addAll(mPowerItems);
+                } else if (action instanceof SilentModeTriStateAction) {
+                    actions.add(new SoundModesAction());
+                } else {
+                    actions.add(action);
+                }
+            }
+        }
+        return PowerMenuContent.of(actions, mRestartItems, mUsersItems, createSoundModeActions(),
+                this::getPowerMenuRole);
+    }
+
+    private PowerMenuRole getPowerMenuRole(Action action) {
+        if (action instanceof ShutDownAction) {
+            return PowerMenuRole.POWER_OFF;
+        } else if (action instanceof RestartAction) {
+            return PowerMenuRole.RESTART;
+        } else if (action instanceof EmergencyAction) {
+            return PowerMenuRole.EMERGENCY;
+        } else if (action instanceof UsersAction) {
+            return PowerMenuRole.USERS;
+        } else if (action instanceof SoundModesAction) {
+            return PowerMenuRole.SOUND_MODE;
+        }
+        return PowerMenuRole.OTHER;
+    }
+
+    private List<Action> createSoundModeActions() {
+        return List.of(
+                new SoundModeAction(com.android.systemui.res.R.drawable.ic_volume_ringer,
+                        com.android.systemui.res.R.string.qs_sound_tile_ring,
+                        AudioManager.RINGER_MODE_NORMAL),
+                new SoundModeAction(com.android.systemui.res.R.drawable.ic_volume_ringer_vibrate,
+                        com.android.systemui.res.R.string.qs_sound_tile_vibrate,
+                        AudioManager.RINGER_MODE_VIBRATE),
+                new SoundModeAction(com.android.systemui.res.R.drawable.ic_volume_ringer_mute,
+                        com.android.systemui.res.R.string.qs_sound_tile_silent,
+                        AudioManager.RINGER_MODE_SILENT));
     }
 
     private boolean shouldShowAction(Action action) {
@@ -1006,6 +1169,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     private void onRefresh() {
         // re-allocate actions between main and overflow lists
         this.createActionItems();
+        if (isStyledDialogShowing()) {
+            mStyledDialog.setActions(createStyledContent());
+        }
     }
 
     private void initDialogItems() {
@@ -2913,6 +3079,52 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         }
     }
 
+    /** {@link SilentModeTriStateAction} as one button, which opens the three modes. */
+    private final class SoundModesAction extends SinglePressAction {
+        private SoundModesAction() {
+            super(com.android.systemui.res.R.drawable.ic_volume_ringer,
+                    com.android.systemui.res.R.string.qs_sound_tile_label);
+        }
+
+        @Override
+        public boolean showDuringKeyguard() {
+            return true;
+        }
+
+        @Override
+        public boolean showBeforeProvisioning() {
+            return false;
+        }
+
+        @Override
+        public void onPress() {
+        }
+    }
+
+    private final class SoundModeAction extends SinglePressAction {
+        private final int mRingerMode;
+
+        private SoundModeAction(int iconResId, int messageResId, int ringerMode) {
+            super(iconResId, messageResId);
+            mRingerMode = ringerMode;
+        }
+
+        @Override
+        public boolean showDuringKeyguard() {
+            return true;
+        }
+
+        @Override
+        public boolean showBeforeProvisioning() {
+            return false;
+        }
+
+        @Override
+        public void onPress() {
+            mAudioManager.setRingerMode(mRingerMode);
+        }
+    }
+
     private final class DeviceControlsAction extends SinglePressAction {
         private DeviceControlsAction() {
             super(com.android.systemui.res.R.drawable.controls_icon,
@@ -2991,6 +3203,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                     if (mPowerAdapter != null) {
                         mPowerAdapter.notifyDataSetChanged();
                     }
+                    if (mStyledDialog != null) {
+                        mStyledDialog.updateActions();
+                    }
                 }
             };
 
@@ -3047,6 +3262,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         }
         if (mPowerAdapter != null) {
             mPowerAdapter.notifyDataSetChanged();
+        }
+        if (mStyledDialog != null) {
+            mStyledDialog.updateActions();
         }
     }
 
