@@ -198,14 +198,6 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
     }
 
     /**
-     * Whether this is a heads-up over an app, which has a style of its own. The constructor asks
-     * before the fields of a subclass are set.
-     */
-    protected boolean isHeadsUpCard() {
-        return false;
-    }
-
-    /**
      * The color for what lies in the place of the card background, such as the header of an open
      * group.
      */

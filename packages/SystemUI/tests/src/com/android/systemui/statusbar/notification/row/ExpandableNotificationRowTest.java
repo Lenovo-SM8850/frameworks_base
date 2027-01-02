@@ -94,6 +94,8 @@ import com.android.systemui.statusbar.notification.row.ExpandableView.OnHeightCh
 import com.android.systemui.statusbar.notification.row.wrapper.NotificationViewWrapper;
 import com.android.systemui.statusbar.notification.stack.NotificationChildrenContainer;
 import com.android.systemui.statusbar.phone.KeyguardBypassController;
+import com.android.systemui.style.NotificationCardStyle;
+import com.android.systemui.style.SystemStyle;
 import com.android.systemui.util.OverrideAnimationScaleRule;
 import com.android.systemui.util.animation.data.repository.FakeAnimationStatusRepository;
 
@@ -2002,6 +2004,29 @@ public class ExpandableNotificationRowTest extends SysuiTestCase {
             assertTrue(row.childNeedsClipping(row.getGuts()));
             assertNotNull(row.getCustomClipPath(row.getGuts()));
         });
+    }
+
+    @Test
+    public void headsUpCard_hasCornersOfItsOwnStyle() throws Exception {
+        final ExpandableNotificationRow row = mKosmos.createRow();
+        final float stock = mContext.getResources().getDimensionPixelSize(
+                com.android.systemui.res.R.dimen.notification_corner_radius);
+        try {
+            row.setPinnedStatus(PinnedStatus.PinnedBySystem);
+            assertEquals(stock, row.getMaxRadius(), 0f);
+
+            NotificationCardStyle.set(SystemStyle.STOCK, SystemStyle.ONE_UI);
+            row.updateIfNeeded();
+            final float own = NotificationCardStyle.cornerRadius(mContext.getResources(),
+                    /* isHeadsUp= */ true, /* default= */ 0);
+            assertNotEquals(stock, own, 0f);
+            assertEquals(own, row.getMaxRadius(), 0f);
+
+            row.setPinnedStatus(PinnedStatus.NotPinned);
+            assertEquals(stock, row.getMaxRadius(), 0f);
+        } finally {
+            NotificationCardStyle.set(SystemStyle.STOCK, SystemStyle.STOCK);
+        }
     }
 
     /** Runs {@code test} with Liquid Glass read as on or off, whatever is set. */

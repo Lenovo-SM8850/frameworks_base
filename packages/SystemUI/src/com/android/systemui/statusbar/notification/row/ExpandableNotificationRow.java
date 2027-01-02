@@ -339,6 +339,8 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     private boolean mShowNoBackground;
     /** Whether this is a heads-up on Liquid Glass, over the blurred app. */
     private boolean mHeadsUpGlass;
+    /** Whether the row has the style of a heads-up, kept only while one of the styles is set. */
+    private boolean mHeadsUpCard;
     /** Whether windows can blur now, which the glass of a heads-up is drawn with. */
     private boolean mIsWindowBlurSupported = true;
     private boolean mShadeExpanded;
@@ -5342,13 +5344,33 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     }
 
     /**
-     * Whether this is a heads-up that Liquid Glass draws as glass: it lies over an app, and has no
-     * color of its own. One that arrives in the open shade looks like the other notifications.
+     * Whether this is a heads-up over an app. One that arrives in the open shade looks like the
+     * other notifications.
+     */
+    private boolean isHeadsUpOverApp() {
+        return (isPinned() || mHeadsupDisappearRunning) && !mShadeExpanded && !mOnKeyguard
+                && !isDozing();
+    }
+
+    /**
+     * Whether this is a heads-up that blurs the app behind it, for Liquid Glass or for its own
+     * style. It has no color of its own.
      */
     private boolean isHeadsUpOnGlass() {
-        return (isPinned() || mHeadsupDisappearRunning) && !mShadeExpanded && mIsBlurSupported
-                && mIsWindowBlurSupported && !mOnKeyguard
-                && !isDozing() && mBgTint == NO_COLOR && LiquidGlass.isEnabled(mContext);
+        return isHeadsUpOverApp() && mIsBlurSupported && mIsWindowBlurSupported
+                && mBgTint == NO_COLOR
+                && (LiquidGlass.isEnabled(mContext) || NotificationCardStyle.hasHeadsUp());
+    }
+
+    /** Whether the row should have the style of a heads-up, which can differ from the cards. */
+    private boolean shouldBeHeadsUpCard() {
+        return (NotificationCardStyle.hasHeadsUp() || NotificationCardStyle.hasCards())
+                && isHeadsUpOverApp();
+    }
+
+    @Override
+    protected boolean isHeadsUpCard() {
+        return mHeadsUpCard;
     }
 
     /** Sets whether the shade is open, at least in part. */
@@ -5365,13 +5387,25 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     }
 
     private void updateHeadsUpGlass() {
-        if (mHeadsUpGlass != isHeadsUpOnGlass()) updateIfNeeded();
+        if (mHeadsUpGlass != isHeadsUpOnGlass() || mHeadsUpCard != shouldBeHeadsUpCard()) {
+            updateIfNeeded();
+        }
     }
 
     @Override
     public void updateIfNeeded() {
         final boolean changed = mHeadsUpGlass != isHeadsUpOnGlass();
         mHeadsUpGlass = isHeadsUpOnGlass();
+        final boolean headsUpCard = shouldBeHeadsUpCard();
+        if (mHeadsUpCard != headsUpCard) {
+            mHeadsUpCard = headsUpCard;
+            updateMaxRadius();
+            updateSmallRoundness();
+            if (mBackgroundNormal != null) {
+                mBackgroundNormal.setHeadsUpCard(headsUpCard);
+                updateBackgroundColors();
+            }
+        }
         super.updateIfNeeded();
         if (changed && mBackgroundNormal != null) {
             mBackgroundNormal.setHeadsUpGlass(mHeadsUpGlass);

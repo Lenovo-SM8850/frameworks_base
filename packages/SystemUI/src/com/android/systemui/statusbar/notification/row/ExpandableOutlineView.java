@@ -237,12 +237,20 @@ public abstract class ExpandableOutlineView extends ExpandableView {
         setClipToOutline(mAlwaysRoundBothCorners);
     }
 
+    /**
+     * Whether this is a heads-up over an app, which has a style of its own. The constructor asks
+     * before the fields of a subclass are set.
+     */
+    protected boolean isHeadsUpCard() {
+        return false;
+    }
+
     float calculateMaxRadius() {
         Resources res = getResources();
         if (mAlwaysRoundBothCorners) {
             return res.getDimension(R.dimen.notification_shadow_radius);
         } else {
-            return ColorOsPileStyle.cornerRadius(res);
+            return ColorOsPileStyle.cornerRadius(res, isHeadsUpCard());
         }
     }
 

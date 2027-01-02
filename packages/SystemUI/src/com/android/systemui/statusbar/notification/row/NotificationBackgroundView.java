@@ -64,6 +64,7 @@ import com.android.systemui.statusbar.notification.shared.AlphaPropagationHelper
 import com.android.systemui.statusbar.notification.shared.ParentAlphaListener;
 import com.android.systemui.statusbar.notification.shared.NotificationAddXOnHoverToDismiss;
 import com.android.systemui.style.NotificationCardStyle;
+import com.android.systemui.style.SystemStyle;
 import com.android.systemui.util.DrawableDumpKt;
 
 import com.google.android.material.focus.FocusRingDrawable;
@@ -322,7 +323,9 @@ public class NotificationBackgroundView extends View implements Dumpable,
         return mIsBlurSupported
                 && mGlassBlurAvailable
                 && mSeeThroughTint
-                && (mHeadsUpGlass
+                // Without Liquid Glass a heads-up has the blur of its style, and the fill on it.
+                && ((mHeadsUpGlass && (LiquidGlass.isEnabled(getContext())
+                                || mHeadsUpMaterial != BackgroundBlurDrawable.MATERIAL_NONE))
                         // The flat Nothing panel is opaque, so only the lock screen has glass then.
                         || (LiquidGlassShade.ownsShade(getContext())
                                 && (mShouldBlurBehind
@@ -385,7 +388,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 getResources().getDisplayMetrics().density, /* darkEdge= */ !mCosGlass);
     }
 
-    /** Sets whether the card is a heads-up on Liquid Glass, which blurs the app behind it. */
+    /** Sets whether the card is a heads-up that blurs the app behind it. */
     public void setHeadsUpGlass(boolean headsUpGlass) {
         if (mHeadsUpGlass == headsUpGlass) return;
         mHeadsUpGlass = headsUpGlass;
@@ -414,7 +417,10 @@ public class NotificationBackgroundView extends View implements Dumpable,
     }
 
     private void updateBlurDrawableLook() {
-        mHeadsUpMaterial = mHeadsUpGlass
+        // The ColorOS shade has a material without Liquid Glass. The other styles do not take it.
+        final boolean canHaveMaterial = mHeadsUpGlass && (LiquidGlass.isEnabled(getContext())
+                || NotificationCardStyle.getHeadsUp() == SystemStyle.COLOR_OS);
+        mHeadsUpMaterial = canHaveMaterial
                 ? NotificationGlass.headsUpMaterial(getContext(),
                         BackgroundBlurDrawable.MATERIAL_HEADS_UP_DARK,
                         BackgroundBlurDrawable.MATERIAL_HEADS_UP_LIGHT)
