@@ -167,7 +167,9 @@ public class TunerServiceImpl extends TunerService {
             setTunerEnabled(false);
         }
         // 3 Removed because of a revert.
-        if (oldVersion < 4) {
+        // Without a version the user is new and has nothing old to clear, but may have picked
+        // settings since the last start.
+        if (oldVersion > 0 && oldVersion < 4) {
             // Delay this so that we can wait for everything to be registered first.
             final int user = mCurrentUser;
             mainHandler.postDelayed(
