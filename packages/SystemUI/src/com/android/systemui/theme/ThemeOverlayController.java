@@ -797,51 +797,51 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
         final String overlayPackageJson = mSecureSettings.getStringForUser(
                 Settings.Secure.THEME_CUSTOMIZATION_OVERLAY_PACKAGES,
                 mUserTracker.getUserId());
-        if (!TextUtils.isEmpty(overlayPackageJson)) {
-            try {
-                JSONObject object = new JSONObject(overlayPackageJson);
-                mContrast = object.has("_contrast_level")
-                        ? object.optDouble("_contrast_level", 0.0) : mSystemContrast;
-                mChromaBoost = object.optDouble("_chroma_boost", 0.0);
-                mIsFidelityEnabled = object.optBoolean("_fidelity_enabled", false);
-                mChromaAccent1 = object.optDouble("_chroma_accent1", 0.0);
-                mChromaAccent2 = object.optDouble("_chroma_accent2", 0.0);
-                mChromaAccent3 = object.optDouble("_chroma_accent3", 0.0);
-                mChromaNeutral1 = object.optDouble("_chroma_neutral1", 0.0);
-                mChromaNeutral2 = object.optDouble("_chroma_neutral2", 0.0);
-                String secondarySeedHex = object.optString("_secondary_seed_color", "");
-                if (!secondarySeedHex.isEmpty()) {
-                    try {
-                        String colorStr = secondarySeedHex.startsWith("#")
-                                ? secondarySeedHex : "#" + secondarySeedHex;
-                        mSecondarySeedColor = Color.parseColor(colorStr);
-                    } catch (IllegalArgumentException e) {
-                        Log.w(TAG, "Invalid _secondary_seed_color: " + secondarySeedHex);
-                        mSecondarySeedColor = null;
-                    }
-                } else {
+        // Without a setting everything goes back to its default, not to that of the user before.
+        try {
+            JSONObject object = new JSONObject(
+                    TextUtils.isEmpty(overlayPackageJson) ? "{}" : overlayPackageJson);
+            mContrast = object.has("_contrast_level")
+                    ? object.optDouble("_contrast_level", 0.0) : mSystemContrast;
+            mChromaBoost = object.optDouble("_chroma_boost", 0.0);
+            mIsFidelityEnabled = object.optBoolean("_fidelity_enabled", false);
+            mChromaAccent1 = object.optDouble("_chroma_accent1", 0.0);
+            mChromaAccent2 = object.optDouble("_chroma_accent2", 0.0);
+            mChromaAccent3 = object.optDouble("_chroma_accent3", 0.0);
+            mChromaNeutral1 = object.optDouble("_chroma_neutral1", 0.0);
+            mChromaNeutral2 = object.optDouble("_chroma_neutral2", 0.0);
+            String secondarySeedHex = object.optString("_secondary_seed_color", "");
+            if (!secondarySeedHex.isEmpty()) {
+                try {
+                    String colorStr = secondarySeedHex.startsWith("#")
+                            ? secondarySeedHex : "#" + secondarySeedHex;
+                    mSecondarySeedColor = Color.parseColor(colorStr);
+                } catch (IllegalArgumentException e) {
+                    Log.w(TAG, "Invalid _secondary_seed_color: " + secondarySeedHex);
                     mSecondarySeedColor = null;
                 }
-                mHueShift = object.optDouble("_hue_shift", 0.0);
-                mToneShiftLight = object.optDouble("_tone_shift_light", 0.0);
-                mToneShiftDark = object.optDouble("_tone_shift_dark", 0.0);
-                if (DEBUG) {
-                    Log.d(TAG, "Custom theme settings: contrast=" + mContrast
-                            + " chromaBoost=" + mChromaBoost
-                            + " fidelity=" + mIsFidelityEnabled
-                            + " chromaAccent1=" + mChromaAccent1
-                            + " chromaAccent2=" + mChromaAccent2
-                            + " chromaAccent3=" + mChromaAccent3
-                            + " chromaNeutral1=" + mChromaNeutral1
-                            + " chromaNeutral2=" + mChromaNeutral2
-                            + " secondarySeed=" + mSecondarySeedColor
-                            + " hueShift=" + mHueShift
-                            + " toneShiftLight=" + mToneShiftLight
-                            + " toneShiftDark=" + mToneShiftDark);
-                }
-            } catch (JSONException e) {
-                Log.w(TAG, "Failed to parse custom theme settings.", e);
+            } else {
+                mSecondarySeedColor = null;
             }
+            mHueShift = object.optDouble("_hue_shift", 0.0);
+            mToneShiftLight = object.optDouble("_tone_shift_light", 0.0);
+            mToneShiftDark = object.optDouble("_tone_shift_dark", 0.0);
+            if (DEBUG) {
+                Log.d(TAG, "Custom theme settings: contrast=" + mContrast
+                        + " chromaBoost=" + mChromaBoost
+                        + " fidelity=" + mIsFidelityEnabled
+                        + " chromaAccent1=" + mChromaAccent1
+                        + " chromaAccent2=" + mChromaAccent2
+                        + " chromaAccent3=" + mChromaAccent3
+                        + " chromaNeutral1=" + mChromaNeutral1
+                        + " chromaNeutral2=" + mChromaNeutral2
+                        + " secondarySeed=" + mSecondarySeedColor
+                        + " hueShift=" + mHueShift
+                        + " toneShiftLight=" + mToneShiftLight
+                        + " toneShiftDark=" + mToneShiftDark);
+            }
+        } catch (JSONException e) {
+            Log.w(TAG, "Failed to parse custom theme settings.", e);
         }
     }
 
@@ -1221,12 +1221,12 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
     private int fetchThemeStyleFromSetting() {
         // Allow-list of Style objects that can be created from a setting string, i.e. can be
         // used as a system-wide theme.
-        // - Content intentionally excluded, intended for media player, not system-wide
+        // - Content is made for the media player, but AeonLab offers it as well
         @ThemeStyle.Type List<Integer> validStyles = new ArrayList<>(
                 Arrays.asList(ThemeStyle.EXPRESSIVE,
                         ThemeStyle.SPRITZ, ThemeStyle.TONAL_SPOT, ThemeStyle.FRUIT_SALAD,
                         ThemeStyle.RAINBOW, ThemeStyle.VIBRANT,
-                        ThemeStyle.MONOCHROMATIC));
+                        ThemeStyle.MONOCHROMATIC, ThemeStyle.CONTENT));
 
         @ThemeStyle.Type int style = mThemeStyle;
         final String overlayPackageJson = mSecureSettings.getStringForUser(
