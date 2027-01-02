@@ -46,6 +46,7 @@ import com.android.systemui.notifications.visualalerts.headsup.data.repository.H
 import com.android.systemui.notifications.visualalerts.headsup.data.repository.HeadsUpRowRepository;
 import com.android.systemui.notifications.visualalerts.shared.PinnedStatus;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
+import com.android.systemui.qs.shared.style.LiquidGlassUser;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.shade.ShadeDisplayAware;
@@ -66,6 +67,8 @@ import com.android.systemui.util.concurrency.DelayableExecutor;
 import com.android.systemui.util.kotlin.JavaAdapter;
 import com.android.systemui.util.settings.GlobalSettings;
 import com.android.systemui.util.time.SystemClock;
+
+import kotlin.Unit;
 
 import kotlinx.coroutines.flow.Flow;
 import kotlinx.coroutines.flow.MutableStateFlow;
@@ -252,7 +255,11 @@ public class HeadsUpManagerImpl
                 settingsObserver);
         context.getContentResolver().registerContentObserver(
                 Settings.System.getUriFor(Settings.System.HEADS_UP_TIMEOUT), false,
-                settingsObserver);
+                settingsObserver, UserHandle.USER_ALL);
+        LiquidGlassUser.INSTANCE.onSwitch(() -> {
+            settingsObserver.onChange(true);
+            return Unit.INSTANCE;
+        });
 
         statusBarStateController.addCallback(mStatusBarStateListener);
         updateResources();

@@ -3448,8 +3448,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             // The blur and the dim are behind the navigation bar as well
             window.setNavigationBarContrastEnforced(false);
             mBlurBehind = mBlurUtils.supportsBlursOnWindows()
-                    && Settings.System.getInt(mContext.getContentResolver(),
-                            Settings.System.DIALOG_BLUR_ENABLED, 1) != 0;
+                    && Settings.System.getIntForUser(mContext.getContentResolver(),
+                            Settings.System.DIALOG_BLUR_ENABLED, 1,
+                            UserHandle.USER_CURRENT) != 0;
             if (mBlurBehind && !mShowBlur) {
                 // With mShowBlur the blur is animated by setBlurAmount() instead
                 window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
