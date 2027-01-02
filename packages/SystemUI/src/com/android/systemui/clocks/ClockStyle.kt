@@ -442,17 +442,18 @@ class ClockStyle @JvmOverloads constructor(
         val view = currentClockView ?: return
         view.animate().cancel()
         if (!aodAnimEnabled) return
+        val targetScale = getScaleFactor()
+        val aodScale = targetScale * AOD_SCALE_DOWN
         if (toAod) {
             view.animate()
-                .scaleX(AOD_SCALE_DOWN)
-                .scaleY(AOD_SCALE_DOWN)
+                .scaleX(aodScale)
+                .scaleY(aodScale)
                 .setDuration(AOD_ANIM_OUT_MS)
                 .setInterpolator(AccelerateInterpolator(1.5f))
                 .start()
         } else {
-            view.scaleX = AOD_SCALE_DOWN
-            view.scaleY = AOD_SCALE_DOWN
-            val targetScale = getScaleFactor()
+            view.scaleX = aodScale
+            view.scaleY = aodScale
             view.animate()
                 .scaleX(targetScale)
                 .scaleY(targetScale)
@@ -1150,17 +1151,15 @@ class ClockStyle @JvmOverloads constructor(
                     Color.blue(shiftedBaseColor),
                 )
 
+                // The opacity of the clock is on its root, see applyClockAlpha()
+                if (!isDozing) view.alpha = flashAlpha
                 for (i in textClocks.indices) {
                     val tc = textClocks[i]
-                    val origAlpha = tc.getTag(R.id.original_alpha) as? Float ?: 1f
-                    tc.alpha = flashAlpha * origAlpha
                     tc.setShadowLayer(radius, 0f, dy, currentGlowColor)
                 }
                 for (i in styledTextViews.indices) {
                     val tv = styledTextViews[i]
                     if (tv !is android.widget.TextClock) {
-                        val origAlpha = tv.getTag(R.id.original_alpha) as? Float ?: 1f
-                        tv.alpha = flashAlpha * origAlpha
                         tv.setShadowLayer(radius, 0f, dy, currentGlowColor)
                     }
                 }
@@ -1178,17 +1177,14 @@ class ClockStyle @JvmOverloads constructor(
     }
 
     private fun clearWobbleGlow() {
+        applyClockAlpha()
         for (i in textClocks.indices) {
             val tc = textClocks[i]
-            val origAlpha = tc.getTag(R.id.original_alpha) as? Float ?: 1f
-            tc.alpha = (clockOpacity / 100f) * origAlpha
             tc.setShadowLayer(0f, 0f, 0f, 0)
         }
         for (i in styledTextViews.indices) {
             val tv = styledTextViews[i]
             if (tv !is android.widget.TextClock) {
-                val origAlpha = tv.getTag(R.id.original_alpha) as? Float ?: 1f
-                tv.alpha = (clockOpacity / 100f) * origAlpha
                 tv.setShadowLayer(0f, 0f, 0f, 0)
             }
         }

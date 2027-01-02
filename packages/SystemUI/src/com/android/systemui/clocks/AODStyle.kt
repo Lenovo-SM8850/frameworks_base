@@ -45,9 +45,11 @@ class AODStyle @JvmOverloads constructor(
     private val random = java.util.Random()
 
     private var aodImageView: ImageView? = null
-    private var imagePath: String? = null
     private var currImagePath: String? = null
-    private var aodImageEnabled = false
+    private var aodImageSwitch = false
+    // The image belongs to the custom clocks. Their settings can arrive in any order.
+    private val aodImageEnabled: Boolean
+        get() = aodImageSwitch && customClockEnabled
     private var imageLoaded = false
     private var customClockEnabled = false
     private var isDozing = false
@@ -123,17 +125,16 @@ class AODStyle @JvmOverloads constructor(
                 customClockEnabled = clockStyle != 0
             }
             CUSTOM_AOD_IMAGE_URI_KEY -> {
-                imagePath = newValue
-                val path = imagePath
-                if (!path.isNullOrEmpty() && path != currImagePath) {
-                    currImagePath = path
+                if (newValue != currImagePath) {
+                    // Another user may have no image, and must not see the one of the last user
+                    currImagePath = newValue
                     imageLoaded = false
+                    aodImageView?.setImageDrawable(null)
                     loadAodImage()
                 }
             }
             CUSTOM_AOD_IMAGE_ENABLED_KEY -> {
-                aodImageEnabled = TunerService.parseIntegerSwitch(newValue, false)
-                        && customClockEnabled
+                aodImageSwitch = TunerService.parseIntegerSwitch(newValue, false)
             }
         }
     }
