@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.Expandable as ExpandableContainer
 import com.android.compose.animation.rememberExpandableController
+import com.android.compose.modifiers.thenIf
 import com.android.settingslib.media.PhoneMediaDevice
 import com.android.systemui.common.shared.model.Icon as IconModel
 import com.android.systemui.common.ui.compose.PagerDots
@@ -702,10 +703,14 @@ private fun ExpandedMediaContent(
     val hasOutputButton = LocalModularQsLook.current.mediaOutputButton
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        // A card that is two low rows high has no room for a line with the times.
+        val isLow = hasOutputButton && maxHeight < LowMediaHeight
         val sizing =
-            remember(maxWidth, maxHeight, span) {
-                AxMediaSizing.from(maxWidth, maxHeight, span)
+            remember(maxWidth, maxHeight, span, isLow) {
+                if (isLow) AxMediaSizing.DefaultLow
+                else AxMediaSizing.from(maxWidth, maxHeight, span)
             }
+        val gap = if (isLow) LowMediaGap else 6.dp
         val bottomPadding = if (hasMultipleSessions) 16.dp else sizing.verticalPadding
         val horizontalPadding = if (hasOutputButton) OutputCardPadding else sizing.horizontalPadding
 
@@ -753,10 +758,12 @@ private fun ExpandedMediaContent(
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(gap))
 
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                // Large text is cut off there, and not the buttons below it.
+                modifier =
+                    Modifier.fillMaxWidth().thenIf(isLow) { Modifier.weight(1f, fill = false) },
                 horizontalAlignment = Alignment.Start,
             ) {
                 AnimatedMediaText(
@@ -776,7 +783,7 @@ private fun ExpandedMediaContent(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(if (isLow) gap else 8.dp))
 
             Column(modifier = Modifier.fillMaxWidth()) {
                 MediaSeekBar(
@@ -796,7 +803,7 @@ private fun ExpandedMediaContent(
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(gap))
 
             val maxActions = mediaActionLimit(span.columns)
             val additionalActions =
@@ -807,74 +814,92 @@ private fun ExpandedMediaContent(
                 if (showCoreActions) 3 + additionalActions.size else additionalActions.size
             val actionSpacing = if (totalActionCount > 3) 14.dp else sizing.actionSpacing
 
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                with(Icons.Filled) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (leftSecondary != null && showCoreActions) {
-                            MediaAction(
-                                action = leftSecondary,
-                                viewModel = viewModel,
-                                width = sizing.actionSize,
-                                iconSize = sizing.actionIconSize,
-                                tint = colors.foreground,
-                                interactive = interactive,
-                            )
-                            Spacer(Modifier.width(actionSpacing))
-                        }
-
-                        if (showCoreActions) {
-                            ExpandedNavigationAction(
-                                action = session?.leftAction,
-                                placeholderDescription = R.string.controls_media_button_prev,
-                                viewModel = viewModel,
-                                colors = colors,
-                                interactive = interactive,
-                                size = sizing.actionSize,
-                                iconSize = sizing.actionIconSize,
-                                imageVector = SkipPrevious,
-                            )
-
-                            Spacer(Modifier.width(actionSpacing))
-
-                            CoreMediaAction(
-                                action =
-                                    if (session != null) session.playPauseAction
-                                    else viewModel.resumeAction,
-                                imageVector = playPauseIcon(session),
-                                loading = session?.state == MediaSessionState.Buffering,
-                                descriptionRes = playPauseDescription(session),
-                                animatedIconRes = R.drawable.ic_media_play_button,
-                                animatedIconAtEnd = session?.state == MediaSessionState.Playing,
-                                viewModel = viewModel,
-                                width = sizing.heroActionSize,
-                                height = sizing.heroActionSize,
-                                iconSize = sizing.heroIconSize,
-                                tint = colors.foreground,
-                                background = Color.Transparent,
-                                interactive = interactive,
-                            )
-
-                            Spacer(Modifier.width(actionSpacing))
-
-                            ExpandedNavigationAction(
-                                action = session?.rightAction,
-                                placeholderDescription = R.string.controls_media_button_next,
-                                viewModel = viewModel,
-                                colors = colors,
-                                interactive = interactive,
-                                size = sizing.actionSize,
-                                iconSize = sizing.actionIconSize,
-                                imageVector = SkipNext,
-                            )
-                        } else if (additionalActions.isNotEmpty()) {
-                            additionalActions.forEachIndexed { index, action ->
-                                if (index > 0) Spacer(Modifier.width(actionSpacing))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                // Beside the buttons.
+                if (isLow) {
+                    MediaTimestamps(session = session, viewModel = viewModel, colors = colors)
+                }
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    with(Icons.Filled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (leftSecondary != null && showCoreActions) {
                                 MediaAction(
-                                    action = action,
+                                    action = leftSecondary,
+                                    viewModel = viewModel,
+                                    width = sizing.actionSize,
+                                    iconSize = sizing.actionIconSize,
+                                    tint = colors.foreground,
+                                    interactive = interactive,
+                                )
+                                Spacer(Modifier.width(actionSpacing))
+                            }
+
+                            if (showCoreActions) {
+                                ExpandedNavigationAction(
+                                    action = session?.leftAction,
+                                    placeholderDescription = R.string.controls_media_button_prev,
+                                    viewModel = viewModel,
+                                    colors = colors,
+                                    interactive = interactive,
+                                    size = sizing.actionSize,
+                                    iconSize = sizing.actionIconSize,
+                                    imageVector = SkipPrevious,
+                                )
+
+                                Spacer(Modifier.width(actionSpacing))
+
+                                CoreMediaAction(
+                                    action =
+                                        if (session != null) session.playPauseAction
+                                        else viewModel.resumeAction,
+                                    imageVector = playPauseIcon(session),
+                                    loading = session?.state == MediaSessionState.Buffering,
+                                    descriptionRes = playPauseDescription(session),
+                                    animatedIconRes = R.drawable.ic_media_play_button,
+                                    animatedIconAtEnd = session?.state == MediaSessionState.Playing,
+                                    viewModel = viewModel,
+                                    width = sizing.heroActionSize,
+                                    height = sizing.heroActionSize,
+                                    iconSize = sizing.heroIconSize,
+                                    tint = colors.foreground,
+                                    background = Color.Transparent,
+                                    interactive = interactive,
+                                )
+
+                                Spacer(Modifier.width(actionSpacing))
+
+                                ExpandedNavigationAction(
+                                    action = session?.rightAction,
+                                    placeholderDescription = R.string.controls_media_button_next,
+                                    viewModel = viewModel,
+                                    colors = colors,
+                                    interactive = interactive,
+                                    size = sizing.actionSize,
+                                    iconSize = sizing.actionIconSize,
+                                    imageVector = SkipNext,
+                                )
+                            } else if (additionalActions.isNotEmpty()) {
+                                additionalActions.forEachIndexed { index, action ->
+                                    if (index > 0) Spacer(Modifier.width(actionSpacing))
+                                    MediaAction(
+                                        action = action,
+                                        viewModel = viewModel,
+                                        width = sizing.actionSize,
+                                        iconSize = sizing.actionIconSize,
+                                        tint = colors.foreground,
+                                        interactive = interactive,
+                                    )
+                                }
+                            }
+
+                            if (rightSecondary != null && showCoreActions) {
+                                Spacer(Modifier.width(actionSpacing))
+                                MediaAction(
+                                    action = rightSecondary,
                                     viewModel = viewModel,
                                     width = sizing.actionSize,
                                     iconSize = sizing.actionIconSize,
@@ -882,18 +907,6 @@ private fun ExpandedMediaContent(
                                     interactive = interactive,
                                 )
                             }
-                        }
-
-                        if (rightSecondary != null && showCoreActions) {
-                            Spacer(Modifier.width(actionSpacing))
-                            MediaAction(
-                                action = rightSecondary,
-                                viewModel = viewModel,
-                                width = sizing.actionSize,
-                                iconSize = sizing.actionIconSize,
-                                tint = colors.foreground,
-                                interactive = interactive,
-                            )
                         }
                     }
                 }
@@ -938,5 +951,9 @@ private fun MediaOutputButton(
 
 /** The space at the sides of a card with an output button, clear of its large corners. */
 private val OutputCardPadding = 26.dp
+
+/** Below this height a card with an output button puts the times beside its buttons. */
+private val LowMediaHeight = 152.dp
+private val LowMediaGap = 4.dp
 
 private val CompactMediaMaxHeight = 220.dp

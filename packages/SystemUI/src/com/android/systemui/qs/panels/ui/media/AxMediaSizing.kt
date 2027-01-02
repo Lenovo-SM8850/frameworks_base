@@ -82,6 +82,15 @@ internal sealed interface AxMediaSizing {
         val DefaultMedium = Medium()
         val DefaultExpanded = Expanded()
 
+        /** For a card that is wide but low. */
+        val DefaultLow =
+            Expanded(
+                verticalPadding = LowVerticalPadding,
+                actionSize = LowActionSize,
+                heroActionSize = LowActionSize,
+                showTimestamps = false,
+            )
+
         fun from(width: Dp, height: Dp, span: AxQsSpan? = null): AxMediaSizing =
             when {
                 width < CompactWidthThreshold || height < CompactHeightThreshold -> DefaultCompact
@@ -121,6 +130,9 @@ private val MediumActionIconSize = 22.dp
 private val MediumHeroActionSize = 42.dp
 private val MediumHeroIconSize = 26.dp
 private val MediumActionSpacing = 20.dp
+
+private val LowVerticalPadding = 6.dp
+private val LowActionSize = 36.dp
 
 private val ExpandedHorizontalPadding = 16.dp
 private val ExpandedVerticalPadding = 8.dp
