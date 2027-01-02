@@ -25,7 +25,7 @@ public final class NetworkTrafficRenderer {
 
     /** The faster direction, with the unit below it and an arrow for each direction. */
     public static final int STYLE_DEFAULT = 0;
-    /** Both directions together, number and unit in nearly the same size, as in HyperOS 3. */
+    /** Both directions together, number and unit in nearly the same size, as in HyperOS 4. */
     public static final int STYLE_HYPEROS = 1;
     /** Both directions together, large bold figures close to a small "KB/S", as in ColorOS 15. */
     public static final int STYLE_COLOROS = 2;
@@ -49,6 +49,12 @@ public final class NetworkTrafficRenderer {
     private static final long KILO = 1000L;
     private static final long MEGA = KILO * KILO;
     private static final long GIGA = MEGA * KILO;
+
+    /** HyperOS counts a kilobyte as 1024 bytes and goes on to megabytes above 999 of them. */
+    private static final long HYPEROS_KILO = 1024L;
+    private static final long HYPEROS_LAST_KILO = 999L;
+    /** How far its two lines are above the middle of the status bar, in dp. */
+    private static final float HYPEROS_RISE = 0.4f;
 
     private static final int INACTIVE_ALPHA = 0x4D;
 
@@ -191,7 +197,12 @@ public final class NetworkTrafficRenderer {
         if (mBits) speed *= 8;
         final int prefix;
         final double value;
-        if (speed >= GIGA) {
+        if (mStyle == STYLE_HYPEROS && !mBits) {
+            // It has no gigabytes either
+            final boolean isMega = speed > HYPEROS_LAST_KILO * HYPEROS_KILO;
+            prefix = isMega ? 1 : 0;
+            value = speed / (double) (isMega ? HYPEROS_KILO * HYPEROS_KILO : HYPEROS_KILO);
+        } else if (speed >= GIGA) {
             prefix = 2;
             value = speed / (double) GIGA;
         } else if (speed >= MEGA) {
@@ -248,8 +259,8 @@ public final class NetworkTrafficRenderer {
     public float measureWidth() {
         switch (mStyle) {
             case STYLE_HYPEROS:
-                return Math.max(textWidth(mFirst.mNumber, 7.4f, mMedium),
-                        textWidth(mFirst.mUnit, 6.7f, mMedium));
+                return Math.max(textWidth(mFirst.mNumber, 7.3f, mBold),
+                        textWidth(mFirst.mUnit, 6.7f, mBold));
             case STYLE_COLOROS:
                 return Math.max(textWidth(mFirst.mNumber, 9.3f, mBold),
                         textWidth(mFirst.mUnit, 6.3f, mBold));
@@ -277,10 +288,12 @@ public final class NetworkTrafficRenderer {
         final float center = left + width / 2f;
         final float start = left + (width - measureWidth()) / 2f;
         switch (mStyle) {
-            // Sizes and gaps are measured from screenshots of these systems
+            // The sizes of HyperOS 4, for a font with lower figures than the one it has
             case STYLE_HYPEROS:
-                drawStack(canvas, mFirst.mUnit, center, middle, 7.4f, 6.7f, 2.4f, mMedium, color);
+                drawStack(canvas, mFirst.mUnit, center, middle - dp(HYPEROS_RISE), 7.3f, 6.7f,
+                        3.4f, mBold, color);
                 break;
+            // Sizes and gaps are measured from screenshots of these systems
             case STYLE_COLOROS:
                 drawStack(canvas, mFirst.mUnit, center, middle, 9.3f, 6.3f, 0.8f, mBold, color);
                 break;
