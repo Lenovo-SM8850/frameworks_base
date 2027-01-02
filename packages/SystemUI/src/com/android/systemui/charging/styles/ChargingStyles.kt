@@ -22,6 +22,7 @@ object ChargingStyles {
     const val HYPEROS = 2
     const val ORIGINOS = 3
     const val SUPERCHARGE = 4
+    const val HYPEROS_RINGS = 5
 
     // Below this the reading is a charger still settling, so it is left out of the label.
     private const val MIN_WATTS = 5
@@ -42,6 +43,7 @@ object ChargingStyles {
             HYPEROS -> HyperBubblesView(context)
             ORIGINOS -> OriginOrbView(context)
             SUPERCHARGE -> SuperChargeView(context)
+            HYPEROS_RINGS -> HyperRingsView(context)
             else -> null
         }
 

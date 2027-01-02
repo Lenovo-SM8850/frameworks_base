@@ -47,6 +47,8 @@ class HyperBubblesView(context: Context) : ChargingStyleView(context) {
     private var cy = 0f
     private var r = 0f
     private var zoomed = -1f
+    private var flow = 0f
+    private var last = 0f
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
@@ -65,11 +67,14 @@ class HyperBubblesView(context: Context) : ChargingStyleView(context) {
         val grow = spring(ramp(0f, 650f))
         val sp = tempo(1f, 1.35f, 1.8f)
         val rb = r * grow
+        // Added up, so that no bubble jumps when the speed of the charger is known.
+        flow += (t - last).coerceAtLeast(0f) * sp
+        last = t
         var swell = 0f
         for (i in 0 until BUBBLES) {
             br[i] = 0f
-            val pd = period[i] / sp
-            val run = t - delay[i]
+            val pd = period[i]
+            val run = flow - delay[i]
             if (run <= 0f) continue
             val p = run / pd - floor(run / pd)
             val e = p * (0.6f + 0.4f * p)

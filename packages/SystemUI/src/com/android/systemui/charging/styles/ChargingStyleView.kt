@@ -14,6 +14,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.view.View
 import android.view.animation.LinearInterpolator
+import com.android.settingslib.Utils
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -32,9 +33,16 @@ abstract class ChargingStyleView(context: Context) : View(context) {
     protected abstract val durationMs: Long
 
     protected open val scrimAlpha = 0.6f
+    protected open val scrimMs = 400f
+
+    /** Whether a touch ends it, as it covers what is touched. */
+    open val endsOnTouch = true
 
     private var animator: ValueAnimator? = null
     private var onEnd: Runnable? = null
+    private var dismissedAt = -1f
+    private var percentValue = -1
+    private var percent = ""
     private val scrimPaint = Paint()
 
     protected val density = resources.displayMetrics.density
@@ -75,6 +83,7 @@ abstract class ChargingStyleView(context: Context) : View(context) {
     fun play(end: Runnable) {
         onEnd = end
         alpha = 1f
+        dismissedAt = -1f
         animator?.removeAllListeners()
         animator?.cancel()
         val total = durationMs + FADE_MS
@@ -84,8 +93,11 @@ abstract class ChargingStyleView(context: Context) : View(context) {
                 interpolator = LinearInterpolator()
                 addUpdateListener {
                     t = it.animatedValue as Float
-                    alpha = 1f - ((t - durationMs) / FADE_MS).coerceIn(0f, 1f)
-                    invalidate()
+                    val dismissed =
+                        if (dismissedAt < 0f) 0f
+                        else ((t - dismissedAt) / DISMISS_MS).coerceIn(0f, 1f)
+                    alpha = 1f - maxOf(((t - durationMs) / FADE_MS).coerceIn(0f, 1f), dismissed)
+                    if (dismissed >= 1f) finish() else invalidate()
                 }
                 addListener(
                     object : AnimatorListenerAdapter() {
@@ -96,6 +108,11 @@ abstract class ChargingStyleView(context: Context) : View(context) {
                 )
                 start()
             }
+    }
+
+    /** Fades out now, as the screen is needed for something else. */
+    fun dismiss() {
+        if (animator != null && dismissedAt < 0f) dismissedAt = t
     }
 
     fun finish() {
@@ -113,7 +130,7 @@ abstract class ChargingStyleView(context: Context) : View(context) {
     }
 
     final override fun onDraw(canvas: Canvas) {
-        scrimPaint.color = Color.argb((scrimAlpha * 255 * ramp(0f, 400f)).roundToInt(), 0, 0, 0)
+        scrimPaint.color = Color.argb((scrimAlpha * 255 * ramp(0f, scrimMs)).roundToInt(), 0, 0, 0)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrimPaint)
         drawFrame(canvas)
     }
@@ -142,7 +159,16 @@ abstract class ChargingStyleView(context: Context) : View(context) {
         if (a <= 0f) return
         percentPaint.textSize = size
         percentPaint.alpha = (255 * a).roundToInt()
-        canvas.drawText("$value%", x, baseline, percentPaint)
+        canvas.drawText(percentText(value), x, baseline, percentPaint)
+    }
+
+    /** [value] as a percentage in the digits and order of the language. */
+    protected fun percentText(value: Int): String {
+        if (value != percentValue) {
+            percentValue = value
+            percent = Utils.formatPercentage(value)
+        }
+        return percent
     }
 
     protected fun drawLabel(canvas: Canvas, x: Float, baseline: Float, size: Float, a: Float = 1f) {
@@ -157,5 +183,6 @@ abstract class ChargingStyleView(context: Context) : View(context) {
         const val SPEED_FAST = 1
         const val SPEED_SUPER = 2
         private const val FADE_MS = 450L
+        private const val DISMISS_MS = 150f
     }
 }

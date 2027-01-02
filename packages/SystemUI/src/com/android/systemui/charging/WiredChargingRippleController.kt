@@ -27,6 +27,8 @@ import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemProperties
+import android.util.Log
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.View
 import android.view.WindowManager
@@ -51,6 +53,7 @@ import javax.inject.Inject
 import kotlin.math.min
 import kotlin.math.pow
 
+private const val TAG = "WiredChargingRipple"
 private const val MAX_DEBOUNCE_LEVEL = 3
 private const val BASE_DEBOUNCE_TIME = 2000
 
@@ -285,18 +288,27 @@ constructor(
     private fun startDrawn(view: ChargingStyleView) {
         if (drawnView != null) return
         val sticky = batteryIntent()
-        view.level = levelOf(sticky)
         describe(view, sticky)
-        // The charger often reads low at plug-in, so follow it while the animation plays.
+        // The charger often reads low at plug-in, so follow it while the animation plays. It ends
+        // early when there is no charger or nobody to see it, and when the phone is unlocked.
         val updates =
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
-                    if (drawnView === view) describe(view, intent)
+                    if (drawnView !== view) return
+                    when (intent.action) {
+                        Intent.ACTION_BATTERY_CHANGED -> describe(view, intent)
+                        Intent.ACTION_SCREEN_OFF -> view.finish()
+                        else -> view.dismiss()
+                    }
                 }
             }
         context.registerReceiver(
             updates,
-            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+            IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply {
+                addAction(Intent.ACTION_POWER_DISCONNECTED)
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_USER_PRESENT)
+            },
             /* broadcastPermission= */ null,
             if (ChargingRippleDedicatedWindowThread.isEnabled) uiHandler else null,
             Context.RECEIVER_NOT_EXPORTED,
@@ -305,7 +317,23 @@ constructor(
         view.portX = port.x
         view.portY = port.y
         drawnView = view
-        windowLayoutParams.packageName = context.opPackageName
+        val params =
+            WindowManager.LayoutParams().apply {
+                copyFrom(windowLayoutParams)
+                packageName = context.opPackageName
+                // Touches go to what is below, and are only reported here.
+                flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+            }
+        view.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE && view.endsOnTouch) view.dismiss()
+            false
+        }
+        fun stopUpdates() {
+            if (drawnView === view) drawnView = null
+            try {
+                context.unregisterReceiver(updates)
+            } catch (_: IllegalArgumentException) {}
+        }
         view.addOnAttachStateChangeListener(
             object : View.OnAttachStateChangeListener {
                 override fun onViewDetachedFromWindow(v: View) {}
@@ -313,20 +341,25 @@ constructor(
                 override fun onViewAttachedToWindow(v: View) {
                     view.removeOnAttachStateChangeListener(this)
                     view.play {
-                        if (drawnView === view) drawnView = null
-                        try {
-                            context.unregisterReceiver(updates)
-                        } catch (_: IllegalArgumentException) {}
+                        stopUpdates()
                         if (view.isAttachedToWindow) windowManager.removeView(view)
                     }
                 }
             }
         )
-        windowManager.addView(view, windowLayoutParams)
+        try {
+            windowManager.addView(view, params)
+        } catch (e: RuntimeException) {
+            // Without this, none would play until the next restart.
+            Log.w(TAG, "Could not show the charging animation", e)
+            stopUpdates()
+            return
+        }
         uiEventLogger.log(WiredChargingRippleEvent.CHARGING_RIPPLE_PLAYED)
     }
 
     private fun describe(view: ChargingStyleView, battery: Intent?) {
+        view.level = levelOf(battery)
         view.speed = ChargingStyles.speed(battery)
         view.label = ChargingStyles.label(context, view.speed, ChargingStyles.watts(battery))
     }

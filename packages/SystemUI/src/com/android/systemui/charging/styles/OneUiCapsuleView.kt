@@ -24,6 +24,9 @@ class OneUiCapsuleView(context: Context) : ChargingStyleView(context) {
 
     override val scrimAlpha = 0.15f
 
+    // Small and at the bottom, it is in the way of nothing.
+    override val endsOnTouch = false
+
     private val pill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PILL }
     private val fill =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
