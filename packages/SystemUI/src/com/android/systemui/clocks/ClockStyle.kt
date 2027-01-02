@@ -628,6 +628,11 @@ class ClockStyle @JvmOverloads constructor(
         }
     }
 
+    /** The always-on display is about to draw, each minute or when it comes on. */
+    fun onDozeTimeTick() {
+        if (isDozing) forceTimeUpdate()
+    }
+
     private fun forceTimeUpdate() {
         if (currentClockView == null) return
         updateTypefaces()

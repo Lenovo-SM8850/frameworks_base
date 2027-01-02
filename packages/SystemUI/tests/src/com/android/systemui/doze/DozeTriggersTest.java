@@ -31,6 +31,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -111,6 +112,8 @@ public class DozeTriggersTest extends SysuiTestCase {
     private SelectedUserInteractor mSelectedUserInteractor;
     @Mock
     private SessionTracker mSessionTracker;
+    @Mock
+    private DozeAodOnDemand mAodOnDemand;
     @Captor
     private ArgumentCaptor<DozeHost.Callback> mHostCallbackCaptor;
 
@@ -153,7 +156,8 @@ public class DozeTriggersTest extends SysuiTestCase {
                 asyncSensorManager, wakeLock, mDockManager, mProximitySensor,
                 mProximityCheck, mDozeLog, mBroadcastDispatcher, new FakeSettings(),
                 mAuthController, mUiEventLogger, mSessionTracker, mKeyguardStateController,
-                mDevicePostureController, mUserTracker, mSelectedUserInteractor);
+                mDevicePostureController, mUserTracker, mSelectedUserInteractor,
+                mAodOnDemand);
         mTriggers.setDozeMachine(mMachine);
         waitForSensorManager();
     }
@@ -563,6 +567,18 @@ public class DozeTriggersTest extends SysuiTestCase {
 
         verify(mHost).onSlpiTap(100, 200);
         verify(mMachine).wakeUp(DozeLog.REASON_SENSOR_TAP);
+    }
+
+    @Test
+    public void onSensor_aodOnDemand_doesNotWakeUp() {
+        mTriggers.transitionTo(UNINITIALIZED, DozeMachine.State.INITIALIZED);
+        when(mAodOnDemand.show()).thenReturn(true);
+
+        mTriggers.onSensor(DozeLog.REASON_SENSOR_TAP, true, 100, 200, null);
+        mTriggers.onSensor(DozeLog.REASON_SENSOR_PICKUP, true, 100, 200, null);
+
+        verify(mAodOnDemand, times(2)).show();
+        verify(mMachine, never()).wakeUp(anyInt());
     }
 
     @Test

@@ -32,6 +32,7 @@ import com.android.systemui.clocks.ClockStyle
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.synkaeon.scene.SynkaeonLockscreenKeys
 import com.android.systemui.keyguard.domain.interactor.KeyguardClockInteractor
+import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.keyguard.shared.model.ClockSize
 import com.android.systemui.plugins.keyguard.ui.composable.elements.BaseLockscreenElement.ElementSource
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementProvider
@@ -53,6 +54,7 @@ class ClockStyleElementProvider
 constructor(
     @param:ShadeDisplayAware private val context: Context,
     private val keyguardClockInteractor: KeyguardClockInteractor,
+    private val keyguardInteractor: KeyguardInteractor,
 ) : LockscreenElementProvider {
     override val elements: List<MovableLockscreenElement> by lazy { listOf(ClockStyleElement()) }
 
@@ -65,6 +67,10 @@ constructor(
         override fun LockscreenScope<MovableElementContentScope>.LockscreenElement() {
             var clock by remember { mutableStateOf<ClockStyle?>(null) }
             clock?.let { view ->
+                // The display can have been off for hours, and comes on with this time.
+                LaunchedEffect(view) {
+                    keyguardInteractor.dozeTimeTick.collect { view.onDozeTimeTick() }
+                }
                 LaunchedEffect(view) {
                     var firstUpdate = true
                     keyguardClockInteractor.clockSize.collect { size ->

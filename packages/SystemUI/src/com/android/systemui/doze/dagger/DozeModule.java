@@ -17,6 +17,7 @@
 package com.android.systemui.doze.dagger;
 
 import com.android.systemui.Flags;
+import com.android.systemui.doze.DozeAodOnDemand;
 import com.android.systemui.doze.DozeAuthRemover;
 import com.android.systemui.doze.DozeBrightnessHostForwarder;
 import com.android.systemui.doze.DozeDockHandler;
@@ -74,7 +75,7 @@ public abstract class DozeModule {
             DozeUi dozeUi, DozeScreenState dozeScreenState,
             DozeScreenBrightness dozeScreenBrightness, DozeWallpaperState dozeWallpaperState,
             DozeDockHandler dozeDockHandler, DozeMinMode dozeMinMode,
-            DozeAuthRemover dozeAuthRemover,
+            DozeAuthRemover dozeAuthRemover, DozeAodOnDemand dozeAodOnDemand,
             DozeSuppressor dozeSuppressor, DozeTransitionListener dozeTransitionListener) {
         List<DozeMachine.Part> parts = new ArrayList<>();
         parts.add(dozePauser);
@@ -87,6 +88,7 @@ public abstract class DozeModule {
         parts.add(dozeDockHandler);
         parts.add(dozeAuthRemover);
         parts.add(dozeSuppressor);
+        parts.add(dozeAodOnDemand);
         parts.add(dozeTransitionListener);
 
         if (Flags.enableMinmode()) {

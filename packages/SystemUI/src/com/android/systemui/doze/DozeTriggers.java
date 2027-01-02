@@ -112,6 +112,7 @@ public class DozeTriggers implements DozeMachine.Part {
     private final SelectedUserInteractor mSelectedUserInteractor;
     private final UiEventLogger mUiEventLogger;
     private final Vibrator mVibrator;
+    private final DozeAodOnDemand mAodOnDemand;
 
     private long mNotificationPulseTime;
     private Runnable mAodInterruptRunnable;
@@ -215,7 +216,8 @@ public class DozeTriggers implements DozeMachine.Part {
             KeyguardStateController keyguardStateController,
             DevicePostureController devicePostureController,
             UserTracker userTracker,
-            SelectedUserInteractor selectedUserInteractor) {
+            SelectedUserInteractor selectedUserInteractor,
+            DozeAodOnDemand aodOnDemand) {
         mContext = context;
         mDozeHost = dozeHost;
         mConfig = config;
@@ -237,6 +239,7 @@ public class DozeTriggers implements DozeMachine.Part {
         mKeyguardStateController = keyguardStateController;
         mUserTracker = userTracker;
         mSelectedUserInteractor = selectedUserInteractor;
+        mAodOnDemand = aodOnDemand;
         mVibrator = (Vibrator) mContext.getSystemService(Context.VIBRATOR_SERVICE);
     }
 
@@ -411,6 +414,7 @@ public class DozeTriggers implements DozeMachine.Part {
 
     private void gentleWakeUp(@DozeLog.Reason int reason) {
         if (shouldVibrate(reason)) wakeVibrate();
+        if (showAodOnDemand()) return;
         if (dozeInsteadOfWake(reason)) {
             requestPulse(reason, true, null);
             return;
@@ -425,6 +429,11 @@ public class DozeTriggers implements DozeMachine.Part {
             mDozeHost.setAodDimmingScrim(1f);
         }
         mMachine.wakeUp(reason);
+    }
+
+    /** While the presence sensor sees nobody, the always-on display would go off at once. */
+    private boolean showAodOnDemand() {
+        return sWakeDisplaySensorState && mAodOnDemand.show();
     }
 
     private void wakeVibrate() {
@@ -485,7 +494,7 @@ public class DozeTriggers implements DozeMachine.Part {
                     // In pocket, drop event.
                     return;
                 }
-                if (state == DozeMachine.State.DOZE) {
+                if (state == DozeMachine.State.DOZE && !mAodOnDemand.isEnabled()) {
                     mMachine.requestState(DozeMachine.State.DOZE_AOD);
                     // Log sensor triggered
                     Optional.ofNullable(DozingUpdateUiEvent.fromReason(reason))
@@ -753,6 +762,8 @@ public class DozeTriggers implements DozeMachine.Part {
         public void onReceive(Context context, Intent intent) {
             if (PULSE_ACTION.equals(intent.getAction())) {
                 if (DozeMachine.DEBUG) Log.d(TAG, "Received pulse intent");
+                // A double tap comes this way on devices without a sensor for it.
+                if (showAodOnDemand()) return;
                 requestPulse(DozeLog.PULSE_REASON_INTENT, false, /* performedProxCheck */
                         null /* onPulseSuppressedListener */);
             }
