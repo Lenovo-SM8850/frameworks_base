@@ -27,7 +27,7 @@ enum class ShortcutStyle(
 ) {
     DEFAULT(0),
     COLOROS(1, fill = 0x4D808080, blurDp = 15, hasOutline = true),
-    ONE_UI(2, sizeDp = 56, fill = 0x4D000000, blurDp = 15),
+    ONE_UI(2, sizeDp = 50, fill = 0x4D000000, blurDp = 15),
     ICON_ONLY(3);
 
     companion object {
