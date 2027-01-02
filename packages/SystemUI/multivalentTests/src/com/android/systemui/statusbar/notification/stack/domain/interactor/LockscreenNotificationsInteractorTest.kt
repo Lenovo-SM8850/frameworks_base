@@ -33,7 +33,9 @@ import com.android.systemui.kosmos.collectLastValue
 import com.android.systemui.kosmos.runCurrent
 import com.android.systemui.kosmos.runTest
 import com.android.systemui.kosmos.useUnconfinedTestDispatcher
+import com.android.systemui.plugins.activityStarter
 import com.android.systemui.scene.data.repository.sceneContainerRepository
+import com.android.systemui.scene.domain.interactor.sceneInteractor
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shade.domain.interactor.enableDualShade
@@ -48,6 +50,10 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
+import org.mockito.kotlin.any
+import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.verify
 
 @SmallTest
 @RunWith(AndroidJUnit4::class)
@@ -304,6 +310,48 @@ class LockscreenNotificationsInteractorTest : SysuiTestCase() {
 
             isConstrained(lockScreenConfig)
         }
+
+    @Test
+    @EnableFlags(FLAG_DUAL_SHADE)
+    fun requestAuthToShowShade_cancelledInSplitShade_goesHome() =
+        kosmos.runTest {
+            val scene by collectLastValue(sceneInteractor.currentScene)
+            enableSingleShade()
+            sceneInteractor.changeScene(Scenes.Shade, "test")
+            underTest.requestAuthToShowShade(onCancelScene = Scenes.QuickSettings)
+
+            enableSplitShade()
+            cancelAuth()
+
+            assertThat(scene).isEqualTo(Scenes.Lockscreen)
+        }
+
+    @Test
+    @EnableFlags(FLAG_DUAL_SHADE)
+    fun requestAuthToShowShade_cancelledInSingleShade_goesToQuickSettings() =
+        kosmos.runTest {
+            val scene by collectLastValue(sceneInteractor.currentScene)
+            enableSingleShade()
+            sceneInteractor.changeScene(Scenes.Shade, "test")
+            underTest.requestAuthToShowShade(onCancelScene = Scenes.QuickSettings)
+
+            cancelAuth()
+
+            assertThat(scene).isEqualTo(Scenes.QuickSettings)
+        }
+
+    private fun Kosmos.cancelAuth() {
+        val cancelAction = argumentCaptor<Runnable>()
+        verify(activityStarter)
+            .executeRunnableDismissingKeyguard(
+                any(),
+                cancelAction.capture(),
+                eq(false),
+                eq(true),
+                eq(true),
+            )
+        cancelAction.firstValue.run()
+    }
 
     private fun Kosmos.setTransitionState(transitionState: ObservableTransitionState) {
         sceneContainerRepository.setTransitionState(flowOf(transitionState))

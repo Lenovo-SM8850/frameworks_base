@@ -22,6 +22,7 @@ import com.android.systemui.kosmos.Kosmos.Fixture
 import com.android.systemui.plugins.activityStarter
 import com.android.systemui.plugins.statusbar.statusBarStateController
 import com.android.systemui.scene.domain.interactor.sceneInteractor
+import com.android.systemui.shade.domain.interactor.shadeModeInteractor
 import com.android.systemui.shared.notifications.domain.interactor.notificationSettingsInteractor
 
 val Kosmos.lockscreenNotificationsInteractor by Fixture {
@@ -34,5 +35,6 @@ val Kosmos.lockscreenNotificationsInteractor by Fixture {
         statusBarStateController = statusBarStateController,
         activityStarter = activityStarter,
         notificationLayoutInteractor = lockscreenNotificationLayoutInteractor,
+        shadeModeInteractor = shadeModeInteractor,
     )
 }

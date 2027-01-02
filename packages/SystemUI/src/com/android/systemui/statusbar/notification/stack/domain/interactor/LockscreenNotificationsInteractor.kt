@@ -24,7 +24,9 @@ import com.android.systemui.deviceentry.domain.interactor.DeviceUnlockedInteract
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.scene.domain.interactor.LegacySceneInteractor
 import com.android.systemui.scene.shared.model.Overlays
+import com.android.systemui.scene.shared.model.SceneFamilies
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.shared.notifications.domain.interactor.NotificationSettingsInteractor
 import com.android.systemui.statusbar.SysuiStatusBarStateController
 import javax.inject.Inject
@@ -64,6 +66,7 @@ constructor(
     private val statusBarStateController: SysuiStatusBarStateController,
     private val activityStarter: ActivityStarter,
     private val notificationLayoutInteractor: LockscreenNotificationLayoutInteractor,
+    private val shadeModeInteractor: ShadeModeInteractor,
 ) {
     @OptIn(ExperimentalCoroutinesApi::class)
     val isStackConstrained: Flow<Boolean> =
@@ -187,8 +190,16 @@ constructor(
             /* cancelAction */
             {
                 statusBarStateController.setLeaveOpenOnKeyguardHide(false)
+                // The device may have rotated since the request, and Split shade has no Quick
+                // Settings scene.
+                val toScene =
+                    if (onCancelScene == Scenes.QuickSettings && shadeModeInteractor.isSplitShade) {
+                        SceneFamilies.Home
+                    } else {
+                        onCancelScene
+                    }
                 sceneInteractor.changeScene(
-                    toScene = onCancelScene,
+                    toScene = toScene,
                     loggingReason = "Auth to show shade cancelled",
                 )
             },
