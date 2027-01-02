@@ -13,7 +13,6 @@ import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
-import android.graphics.Typeface
 import android.view.View
 import android.view.animation.PathInterpolator
 import java.util.Locale
@@ -49,7 +48,7 @@ class OneUiCapsuleView(context: Context) : ChargingStyleView(context) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = INK
             textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.SANS_SERIF, 600, false)
+            typeface = OneUiFont.typeface(context, 600)
             textSize = dp(30f)
             setShadowLayer(dp(2.3f), 0f, 0f, SHADOW)
         }

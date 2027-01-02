@@ -37,6 +37,7 @@ import com.android.app.animation.Interpolators
 import com.android.app.tracing.coroutines.launchInTraced
 import com.android.app.tracing.coroutines.launchTraced
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+import com.android.systemui.charging.styles.OneUiFont
 import com.android.systemui.cos.CosFont
 import com.android.systemui.cos.VolumePanelLook
 import com.android.systemui.cos.VolumePanelLooks
@@ -238,6 +239,9 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
             }
         } else {
             view.findViewById<TextView>(R.id.volume_dialog_oneui_title)?.let { title ->
+                if (OneUiFont.isUsed(view.context)) {
+                    title.typeface = OneUiFont.typeface(view.context, 600)
+                }
                 launchTraced("SVPL#title") { oneUiTitle.filterNotNull().collect { title.text = it } }
             }
             launchTraced("SVPL#cardVisibility") {

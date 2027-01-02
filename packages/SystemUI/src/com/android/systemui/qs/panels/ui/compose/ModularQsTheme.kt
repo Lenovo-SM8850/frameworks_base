@@ -10,6 +10,7 @@ import androidx.annotation.ColorRes
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -24,15 +25,22 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.DeviceFontFamilyName
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.compose.theme.LocalAndroidColorScheme
+import com.android.systemui.charging.styles.OneUiFont
 import com.android.systemui.cos.inFamily
 import com.android.systemui.cos.rememberCosFont
 import com.android.systemui.qs.panels.shared.model.AxQsControl
@@ -547,7 +555,12 @@ fun ModularQsTheme(
             cosFont?.let { systemTypography.inFamily(it) } ?: systemTypography
         }
     MaterialTheme(
-        typography = typography,
+        typography =
+            when (style) {
+                ModularQsStyle.HYPER_OS -> hyperOsTypography(systemTypography)
+                ModularQsStyle.ONE_UI -> oneUiTypography()
+                else -> typography
+            },
         colorScheme =
             MaterialTheme.colorScheme.copy(
                 primary = palette.active,
@@ -555,9 +568,6 @@ fun ModularQsTheme(
                 onSurface = palette.content,
                 onSurfaceVariant = palette.content.copy(alpha = .65f),
             ),
-        typography =
-            if (style == ModularQsStyle.HYPER_OS) hyperOsTypography(MaterialTheme.typography)
-            else MaterialTheme.typography,
     ) {
         CompositionLocalProvider(
             LocalModularQsPalette provides palette,
@@ -697,6 +707,50 @@ private fun oneUiPalette(): ModularQsPalette {
         glass = true,
     )
 }
+
+/** The text sizes of One UI, in its font where that is used. */
+@Composable
+private fun oneUiTypography(): Typography {
+    val base = MaterialTheme.typography
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    return remember(base, context, configuration) {
+        val sized =
+            base.copy(
+                headlineSmall = base.headlineSmall.copy(fontSize = 23.sp),
+                titleSmall = base.titleSmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                bodyMedium = base.bodyMedium.copy(fontSize = 15.sp),
+                bodySmall = base.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
+                labelSmall = base.labelSmall.copy(fontSize = 11.sp),
+            )
+        if (!OneUiFont.isUsed(context)) return@remember sized
+        fun TextStyle.oneUi(weight: FontWeight): TextStyle =
+            copy(fontFamily = OneUiFontFamily, fontWeight = weight)
+        sized.copy(
+            headlineSmall = sized.headlineSmall.oneUi(FontWeight.SemiBold),
+            titleLarge = sized.titleLarge.oneUi(FontWeight.SemiBold),
+            titleMedium = sized.titleMedium.oneUi(FontWeight.SemiBold),
+            titleSmall = sized.titleSmall.oneUi(FontWeight.SemiBold),
+            bodyLarge = sized.bodyLarge.oneUi(FontWeight.Normal),
+            bodyMedium = sized.bodyMedium.oneUi(FontWeight.Normal),
+            bodySmall = sized.bodySmall.oneUi(FontWeight.Normal),
+            labelLarge = sized.labelLarge.oneUi(FontWeight.Medium),
+            labelMedium = sized.labelMedium.oneUi(FontWeight.Medium),
+            labelSmall = sized.labelSmall.oneUi(FontWeight.Medium),
+        )
+    }
+}
+
+@OptIn(ExperimentalTextApi::class)
+private val OneUiFontFamily =
+    DeviceFontFamilyName(OneUiFont.FAMILY).let { name ->
+        FontFamily(
+            Font(name, FontWeight.Normal),
+            Font(name, FontWeight.Medium),
+            Font(name, FontWeight.SemiBold),
+            Font(name, FontWeight.Bold),
+        )
+    }
 
 /** Plain cards that turn to the opposite of the theme. */
 @Composable
