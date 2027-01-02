@@ -55,6 +55,8 @@ internal class PowerMenuLook(
         val nameSize: TextUnit,
         /** Whether it is up for power off and down for restart, or the other way around. */
         val isPowerOffFirst: Boolean,
+        /** Whether arrows run from the knob to both ends while nobody holds it. */
+        val hasTrail: Boolean = false,
     )
 
     companion object {
@@ -83,6 +85,7 @@ internal class PowerMenuLook(
                         nameGap = 10.dp,
                         nameSize = 13.sp,
                         isPowerOffFirst = false,
+                        hasTrail = true,
                     ),
                 buttonSize = 46.dp,
                 buttonIconSize = 20.dp,

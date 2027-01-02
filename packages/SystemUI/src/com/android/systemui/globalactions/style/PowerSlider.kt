@@ -158,6 +158,8 @@ internal fun PowerSlider(
     val direction =
         if (!isVertical && LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val knobScale = animateFloatAsState(if (state.isHeld) look.heldScale else 1f, label = "knob")
+    val trailTime = if (look.hasTrail) powerSliderTrailTime() else null
+    val trailAlpha = animateFloatAsState(if (state.isHeld) 0f else 1f, label = "trail")
 
     Spacer(
         modifier
@@ -214,6 +216,8 @@ internal fun PowerSlider(
                 val arrowStroke =
                     Stroke(ARROW_STROKE.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 val iconTint = ColorFilter.tint(Color.White)
+                val trail =
+                    trailTime?.let { PowerSliderTrail(this, isVertical, length / look.length) }
                 onDrawBehind {
                     val offset = state.offset
                     val progress = travel.progress(offset)
@@ -225,6 +229,14 @@ internal fun PowerSlider(
                             cornerRadius = corner,
                             alpha = progress * FILL_TINT,
                         )
+                    }
+                    if (trail != null && trailTime != null && trailAlpha.value > 0f) {
+                        val time = trailTime.value
+                        val isMirrored = direction < 0
+                        with(trail) {
+                            if (first != null) draw(time, isToStart = !isMirrored, trailAlpha.value)
+                            if (second != null) draw(time, isToStart = isMirrored, trailAlpha.value)
+                        }
                     }
                     val x = middle.x + if (isVertical) 0f else offset * direction
                     val y = middle.y + if (isVertical) offset else 0f
