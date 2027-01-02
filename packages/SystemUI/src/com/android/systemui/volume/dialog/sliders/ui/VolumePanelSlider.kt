@@ -27,8 +27,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,8 +61,10 @@ import com.android.systemui.volume.dialog.sliders.ui.viewmodel.VolumeDialogSlide
 import com.android.systemui.volume.haptics.ui.VolumeHapticsConfigsProvider
 import com.android.systemui.volume.ui.compose.slider.AccessibilityParams
 import com.android.systemui.volume.ui.compose.slider.Haptics
+import com.android.systemui.volume.ui.compose.slider.RelativeDrag
 import com.android.systemui.volume.ui.compose.slider.Slider
 import com.android.systemui.volume.ui.compose.slider.SliderIcon
+import kotlin.math.abs
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -74,6 +78,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import com.android.systemui.cos.rememberCosSliderLight
 import com.android.systemui.qs.composefragment.cosGlass
@@ -239,6 +244,11 @@ fun VolumePanelSlider(
         }
     }
 
+    // How far the finger is past the top of the bar of ColorOS, or below 0 past its bottom.
+    var pastEnd by remember { mutableFloatStateOf(0f) }
+    val cosDrag =
+        remember(isCos) { if (isCos) RelativeDrag(COS_VOLUME_DRAG_RATIO) { pastEnd = it } else null }
+
     val slider: @Composable (Modifier) -> Unit = { sliderModifier ->
         Slider(
             value = sliderStateModel.value,
@@ -255,6 +265,7 @@ fun VolumePanelSlider(
             isEnabled = !sliderStateModel.isDisabled,
             isReverseDirection = true,
             isVertical = isVolumeDialogVertical,
+            relativeDrag = cosDrag,
             colors = colors,
             interactionSource = interactionSource,
             haptics =
@@ -430,19 +441,36 @@ fun VolumePanelSlider(
                 spring(dampingRatio = 0.9f, stiffness = 320f),
                 label = "cosVolumeNudge",
             )
-        val widen by
+        // A bar on its own grows from its top and moves away from the edge while it is held.
+        val held = touching && !showLabel && !sliderStateModel.isDisabled
+        val grown by
             animateFloatAsState(
-                if (dragged) 1.16f else 1f,
-                spring(dampingRatio = 1f, stiffness = 987f),
-                label = "cosVolumeWiden",
+                if (held) 1f else 0f,
+                if (held) spring(dampingRatio = 0.8f, stiffness = 300f)
+                else spring(dampingRatio = 0.75f, stiffness = 220f),
+                label = "cosVolumeGrow",
             )
+        DisposableEffect(held) {
+            if (held) CosVolumeSlim.held.value = true
+            onDispose { if (held) CosVolumeSlim.held.value = false }
+        }
+        val stretch by
+            animateFloatAsState(
+                pastEndStretch(pastEnd / LocalDensity.current.density),
+                spring(dampingRatio = 0.65f, stiffness = 400f),
+                label = "cosVolumeStretch",
+            )
+        val inward = COS_VOLUME_HELD_SHIFT * if (onLeft) 1f else -1f
         val shape = RoundedCornerShape(50)
         val glass = rememberCosSliderGlass()
         val light =
             rememberCosSliderLight(glass && !sliderStateModel.isDisabled) { point ->
-                val center = width.roundToPx() / 2f + shift.roundToPx()
-                val x = (point.x - center) / widen + size.width / 2f
-                point.copy(x = x.coerceIn(0f, size.width), y = point.y.coerceIn(0f, size.height))
+                val scale = heldScale(grown)
+                val center =
+                    width.roundToPx() / 2f + shift.roundToPx() + inward.toPx() * grown
+                val x = (point.x - center) / scale + size.width / 2f
+                val y = point.y / scale
+                point.copy(x = x.coerceIn(0f, size.width), y = y.coerceIn(0f, size.height))
             }
         Box(
             modifier.width(width).then(light.input).pointerInput(Unit) {
@@ -465,7 +493,15 @@ fun VolumePanelSlider(
                     .absoluteOffset(x = shift)
                     .fillMaxHeight()
                     .width(width * barWidth)
-                    .graphicsLayer { scaleX = widen }
+                    .graphicsLayer {
+                        val scale = heldScale(grown)
+                        transformOrigin = TransformOrigin(0.5f, 0f)
+                        scaleX = scale
+                        scaleY = scale * (1f + abs(stretch).dp.toPx() / size.height)
+                        translationX = inward.toPx() * grown
+                        // Up past the top, where the bottom stays where it is.
+                        translationY = -stretch.coerceAtLeast(0f).dp.toPx() * scale
+                    }
                     .cosGlass(shape)
                     .then(light.overlay)
                     .cosSliderFill(fraction, glass),
@@ -521,7 +557,26 @@ private const val COS_VOLUME_SLIM_WIDTH = 0.16f
 private const val COS_VOLUME_NUDGE_MS = 300L
 private const val COS_VOLUME_SESSION_MS = 3000L
 private const val COS_VOLUME_TOUCH_GRACE_MS = 1000L
+private const val COS_VOLUME_DRAG_RATIO = 0.8f
 
+/** How much larger the bar is while it is held, and how far it is from its place then. */
+internal const val COS_VOLUME_HELD_SCALE = 1.1f
+internal val COS_VOLUME_HELD_SHIFT = 15.dp
+
+/** The most that the bar is longer while the finger is past its top or its bottom, in dp. */
+private const val COS_VOLUME_STRETCH_TOP = 6f
+private const val COS_VOLUME_STRETCH_BOTTOM = 3f
+
+private fun heldScale(grown: Float): Float = 1f + (COS_VOLUME_HELD_SCALE - 1f) * grown
+
+/** What a finger that is [past] an end adds to the bar, less and less the further it goes. */
+private fun pastEndStretch(past: Float): Float {
+    val most = if (past > 0f) COS_VOLUME_STRETCH_TOP else COS_VOLUME_STRETCH_BOTTOM
+    return most * past / (abs(past) + most * 6f)
+}
+
+/** What the bar of ColorOS does, for the button below it. */
 object CosVolumeSlim {
     val slim = MutableStateFlow(false)
+    val held = MutableStateFlow(false)
 }

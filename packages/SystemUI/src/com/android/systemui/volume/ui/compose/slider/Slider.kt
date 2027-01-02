@@ -26,6 +26,8 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.InteractionSource
@@ -45,8 +47,10 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.Modifier
@@ -56,6 +60,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -68,7 +75,9 @@ import com.android.app.tracing.coroutines.launchTraced
 import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.volume.haptics.ui.VolumeHapticsConfigs
+import kotlin.math.abs
 import kotlin.math.round
+import kotlin.math.sign
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
@@ -123,6 +132,16 @@ private fun debouncedValueState(
     return valueState
 }
 
+/**
+ * A drag that moves the value from where it is instead of to the finger, so that a tap does not
+ * change it.
+ *
+ * @param ratio how far the value goes for the way of the finger
+ * @param onPastEnd called with the pixels that the finger is past an end, below 0 for the start of
+ *   the range, and with 0 once it is not any more
+ */
+data class RelativeDrag(val ratio: Float, val onPastEnd: (Float) -> Unit = {})
+
 @Composable
 fun Slider(
     value: Float,
@@ -139,6 +158,8 @@ fun Slider(
     haptics: Haptics = Haptics.Disabled,
     isVertical: Boolean = false,
     isReverseDirection: Boolean = false,
+    /** Null for a slider that follows the finger. Only for vertical ones. */
+    relativeDrag: RelativeDrag? = null,
     track: (@Composable (SliderState) -> Unit) = { SliderDefaults.Track(it) },
     thumb: (@Composable (SliderState, MutableInteractionSource) -> Unit) = { _, _ ->
         SliderDefaults.Thumb(
@@ -150,12 +171,13 @@ fun Slider(
 ) {
     require(stepDistance >= 0f) { "stepDistance must not be negative" }
     val sliderState = rememberSliderState(value = value, valueRange = valueRange)
+    var isDraggingRelatively by remember { mutableStateOf(false) }
     val hapticsViewModel =
         haptics.rememberViewModel(
             sliderState.value,
             valueRange,
             interactionSource,
-            sliderState.isDragging,
+            sliderState.isDragging || isDraggingRelatively,
         )
     val debouncedValue by
         debouncedValueState(
@@ -171,7 +193,7 @@ fun Slider(
     val coroutineScope = rememberCoroutineScope()
 
     SideEffect {
-        if (sliderState.isDragging) return@SideEffect
+        if (sliderState.isDragging || isDraggingRelatively) return@SideEffect
         if (animatable.targetValue != debouncedValue && sliderState.value != debouncedValue) {
             coroutineScope.launchTraced("Slider#animateValue") {
                 if (!animatable.isRunning) {
@@ -194,7 +216,8 @@ fun Slider(
     }
 
     val valueChange: (Float) -> Unit = { newValue ->
-        if (sliderState.isDragging) {
+        val isDragging = sliderState.isDragging || isDraggingRelatively
+        if (isDragging) {
             sliderState.value = newValue
             coroutineScope.launch { animatable.snapTo(newValue) }
         }
@@ -202,7 +225,7 @@ fun Slider(
         if (
             haptics is Haptics.Enabled &&
                 !haptics.isDiscrete() &&
-                sliderState.isDragging
+                isDragging
         ) {
             hapticsViewModel?.onValueChange(newValue)
         }
@@ -259,7 +282,67 @@ fun Slider(
     }
     sliderState.onValueChange = valueChange
 
-    Box(modifier = modifier.then(keyboardModifier).clearAndSetSemantics(semantics)) {
+    val relativeDragModifier =
+        if (relativeDrag != null && isVertical && isEnabled) {
+            val currentDrag by rememberUpdatedState(relativeDrag)
+            val currentValueChange by rememberUpdatedState(valueChange)
+            Modifier.pointerInput(sliderState, interactionSource, isReverseDirection) {
+                awaitEachGesture {
+                    // Before the slider itself, which would jump to the finger.
+                    val down =
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    down.consume()
+                    val range = sliderState.valueRange
+                    val span = range.endInclusive - range.start
+                    val valuePerPixel = span * currentDrag.ratio / size.height.coerceAtLeast(1)
+                    val drag = DragInteraction.Start()
+                    var travelled = 0f
+                    var target = 0f
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            val moved = change.positionChange().y
+                            event.changes.forEach { it.consume() }
+                            if (!change.pressed) break
+                            var step = if (isReverseDirection) -moved else moved
+                            if (!isDraggingRelatively) {
+                                travelled += step
+                                val slop = viewConfiguration.touchSlop
+                                if (abs(travelled) <= slop) continue
+                                step = travelled - sign(travelled) * slop
+                                target = sliderState.value
+                                isDraggingRelatively = true
+                                interactionSource.tryEmit(drag)
+                            }
+                            target += step * valuePerPixel
+                            val reached = target.coerceIn(range.start, range.endInclusive)
+                            currentValueChange(reached)
+                            currentDrag.onPastEnd(
+                                if (valuePerPixel > 0f) (target - reached) / valuePerPixel else 0f
+                            )
+                        }
+                    } finally {
+                        if (isDraggingRelatively) {
+                            isDraggingRelatively = false
+                            interactionSource.tryEmit(DragInteraction.Stop(drag))
+                            sliderState.onValueChangeFinished?.invoke()
+                            currentDrag.onPastEnd(0f)
+                        }
+                    }
+                }
+            }
+        } else {
+            Modifier
+        }
+
+    Box(
+        modifier =
+            modifier
+                .then(keyboardModifier)
+                .then(relativeDragModifier)
+                .clearAndSetSemantics(semantics)
+    ) {
         val sliderModifier = Modifier.fillMaxSize().focusProperties { canFocus = false }
         if (isVertical) {
             VerticalSlider(

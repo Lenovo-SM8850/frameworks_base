@@ -11,18 +11,23 @@ import android.animation.PropertyValuesHolder
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.media.AudioManager
 import android.os.UserHandle
 import android.provider.Settings
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.constraintlayout.widget.ConstraintLayout
@@ -35,10 +40,14 @@ import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.cos.VolumePanelLook
 import com.android.systemui.cos.VolumePanelLooks
 import com.android.systemui.res.R
+import com.android.systemui.volume.dialog.sliders.ui.COS_VOLUME_HELD_SCALE
+import com.android.systemui.volume.dialog.sliders.ui.COS_VOLUME_HELD_SHIFT
 import com.android.systemui.volume.dialog.sliders.ui.CosVolumeSlim
 import com.android.systemui.volume.dialog.sliders.ui.VolumePanelSlider
 import javax.inject.Inject
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onEach
 import lineageos.providers.LineageSettings
 
@@ -75,6 +84,9 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
             VolumePanelStyle.MYUI -> R.layout.volume_dialog_myui
             else -> null
         }
+
+    override fun timeoutMillis(isExpanded: Boolean): Int? =
+        if (isCos && isExpanded) COS_EXPANDED_TIMEOUT_MS else null
 
     override val floatingSliderLayout: Int = R.layout.volume_dialog_slider
 
@@ -137,7 +149,7 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
     }
 
     override fun settingsIntent(): Intent? =
-        if (cardLayout != null) Intent(Settings.ACTION_SOUND_SETTINGS) else null
+        if (cardLayout != null || isCos) Intent(Settings.ACTION_SOUND_SETTINGS) else null
 
     override fun onFloatingSliderAdded(container: View) {
         if (isCos) {
@@ -269,19 +281,36 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
             val shift =
                 view.resources.getDimension(R.dimen.volume_panel_cos_slider_width) *
                     (1f - COS_SLIM_WIDTH) * 0.5f * (if (isPanelOnLeft(view)) -1f else 1f)
-            CosVolumeSlim.slim
-                .onEach { slim ->
+            // While the bar is held, the button below it goes along with it.
+            val heldShift =
+                view.resources.displayMetrics.density *
+                    COS_VOLUME_HELD_SHIFT.value *
+                    (if (isPanelOnLeft(view)) 1f else -1f)
+            val heldDrop =
+                view.resources.getDimension(R.dimen.volume_panel_cos_slider_height) *
+                    (COS_VOLUME_HELD_SCALE - 1f)
+            combine(CosVolumeSlim.slim, CosVolumeSlim.held) { slim, held -> slim to held }
+                .onEach { (slim, held) ->
+                    val scale = if (slim) 0f else if (held) COS_VOLUME_HELD_SCALE else 1f
                     button.animate()
-                        .scaleX(if (slim) 0f else 1f)
-                        .scaleY(if (slim) 0f else 1f)
-                        .translationX(if (slim) shift else 0f)
+                        .scaleX(scale)
+                        .scaleY(scale)
+                        .translationX(if (slim) shift else if (held) heldShift else 0f)
+                        .translationY(if (held && !slim) heldDrop else 0f)
                         .setDuration(if (slim) 450 else 600)
                         .setInterpolator(Interpolators.EMPHASIZED_DECELERATE)
                 }
                 .launchInTraced("SVPL#cosSlim", this)
         }
 
-        val toggle = View.OnClickListener { host.toggleExpanded() }
+        val title = if (isCos) addCosTitle(view) else null
+        val toggle = View.OnClickListener {
+            if (isCos && host.isExpanded.value) {
+                view.collapseCosPanel(host, title)
+            } else {
+                host.toggleExpanded()
+            }
+        }
         button.setOnClickListener(toggle)
 
         val collapsedButton: ImageButton? =
@@ -303,7 +332,7 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
                     return@onEach
                 }
                 if (isCos) {
-                    view.applyCosChrome(isExpanded)
+                    view.applyCosChrome(isExpanded, title)
                 }
                 if (style == VolumePanelStyle.ONE_UI) {
                     view.applyOneUiChrome(isExpanded)
@@ -340,16 +369,109 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
         return button
     }
 
-    private fun View.applyCosChrome(isExpanded: Boolean) {
-        findViewById<View>(R.id.volume_dialog_top_section_container)?.visibility =
-            if (isExpanded) View.VISIBLE else View.GONE
+    /** The name of the expanded panel, over the sliders beside the sound mode button. */
+    private fun addCosTitle(view: View): TextView? {
+        val root = view as? ConstraintLayout ?: return null
+        val title =
+            TextView(view.context).apply {
+                id = View.generateViewId()
+                setText(R.string.volume_panel_oneui_title)
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, COS_TITLE_SIZE_SP)
+                // There can be anything behind it.
+                setShadowLayer(resources.displayMetrics.density * 4f, 0f, 0f, 0x66000000)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER
+                visibility = View.GONE
+            }
+        val params =
+            ConstraintLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                startToStart = R.id.volume_dialog_floating_sliders_container
+                endToEnd = R.id.volume_dialog_floating_sliders_container
+                bottomToTop = R.id.volume_dialog_main_slider_container
+                bottomMargin = (view.resources.displayMetrics.density * 20f).roundToInt()
+            }
+        root.addView(title, params)
+        return title
+    }
+
+    /** The other sliders go back into the bar, and only then the panel has its small size. */
+    private fun View.collapseCosPanel(host: VolumePanelLook.PanelHost, title: View?) {
+        val floating = host.floatingSlidersContainer
+        // A second tap while it is on the way.
+        if (floating.getTag(R.id.volume_dialog_expand) == true) return
+        floating.setTag(R.id.volume_dialog_expand, true)
+        val isOnLeft = isPanelOnLeft(this)
+        for (index in 0 until floating.childCount) {
+            val slider = floating.getChildAt(index)
+            val way = if (isOnLeft) -slider.left else floating.width - slider.right
+            slider.animate()
+                .alpha(0f)
+                .translationX(way + slider.width * (if (isOnLeft) -1f else 1f))
+                .setDuration(COS_COLLAPSE_MS)
+                .setInterpolator(Interpolators.EMPHASIZED)
+        }
+        val chrome =
+            listOf<View?>(
+                title,
+                findViewById<View>(R.id.volume_dialog_top_section_container),
+                findViewById<View>(R.id.odi_captions_icon),
+                findViewById<View>(R.id.app_volume_icon),
+                findViewById<View>(R.id.volume_dialog_settings),
+            )
+        for (part in chrome) {
+            part?.animate()
+                ?.alpha(0f)
+                ?.scaleX(COS_HIDDEN_SCALE)
+                ?.scaleY(COS_HIDDEN_SCALE)
+                ?.setStartDelay(0)
+                ?.setDuration(COS_CHROME_HIDE_MS)
+                ?.setInterpolator(Interpolators.EMPHASIZED_ACCELERATE)
+        }
+        floating.postDelayed(
+            {
+                floating.setTag(R.id.volume_dialog_expand, null)
+                if (floating.isAttachedToWindow && host.isExpanded.value) host.toggleExpanded()
+            },
+            COS_COLLAPSE_MS,
+        )
+    }
+
+    /** Shows what only the expanded panel has, which a collapse has faded out. */
+    private fun View.appearCos() {
+        animate().cancel()
+        alpha = 0f
+        scaleX = COS_HIDDEN_SCALE
+        scaleY = COS_HIDDEN_SCALE
+        animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setStartDelay(150)
+            .setDuration(350)
+            .setInterpolator(Interpolators.EMPHASIZED_DECELERATE)
+    }
+
+    private fun View.applyCosChrome(isExpanded: Boolean, title: View?) {
+        val expandedOnly =
+            listOf<View?>(title, findViewById<View>(R.id.volume_dialog_top_section_container))
+        for (part in expandedOnly) {
+            part?.visibility = if (isExpanded) View.VISIBLE else View.GONE
+            if (isExpanded) part?.appearCos()
+        }
         // The buttons of the expanded panel, which the collapsed bar leaves out.
         val buttons =
             intArrayOf(R.id.odi_captions_icon, R.id.app_volume_icon, R.id.volume_dialog_settings)
         for (id in buttons) {
             findViewById<View>(id)?.apply {
-                alpha = if (isExpanded) 1f else 0f
                 isEnabled = isExpanded
+                if (isExpanded) {
+                    appearCos()
+                } else {
+                    animate().cancel()
+                    alpha = 0f
+                }
             }
         }
     }
@@ -483,3 +605,8 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
 
 private const val COS_SLIDER_VERTICAL_BIAS = 0.25f
 private const val COS_SLIM_WIDTH = 0.16f
+private const val COS_EXPANDED_TIMEOUT_MS = 5000
+private const val COS_COLLAPSE_MS = 600L
+private const val COS_CHROME_HIDE_MS = 200L
+private const val COS_HIDDEN_SCALE = 0.8f
+private const val COS_TITLE_SIZE_SP = 16f
