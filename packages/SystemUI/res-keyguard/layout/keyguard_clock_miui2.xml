@@ -20,13 +20,15 @@
         <TextClock
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFamily="@font/general_sans"
+            android:fontFamily="google-sans-flex"
+            android:fontVariationSettings="'wght' 500, 'wdth' 105"
+            android:textFontWeight="500"
             android:format12Hour="MMM dd, EEE"
             android:format24Hour="MMM dd, EEE"
             android:includeFontPadding="false"
             android:singleLine="true"
             android:textColor="#fefefe"
-            android:textSize="21dp" />
+            android:textSize="21.6dp" />
 
         <com.android.systemui.weather.WeatherImageView
             android:id="@+id/weather_image"
@@ -40,11 +42,13 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
-            android:fontFamily="@font/general_sans"
+            android:fontFamily="google-sans-flex"
+            android:fontVariationSettings="'wght' 500, 'wdth' 105"
+            android:textFontWeight="500"
             android:includeFontPadding="false"
             android:singleLine="true"
             android:textColor="#fefefe"
-            android:textSize="21dp"
+            android:textSize="21.6dp"
             android:visibility="gone" />
     </LinearLayout>
 

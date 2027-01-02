@@ -53,8 +53,13 @@ public final class NetworkTrafficRenderer {
     /** HyperOS counts a kilobyte as 1024 bytes and goes on to megabytes above 999 of them. */
     private static final long HYPEROS_KILO = 1024L;
     private static final long HYPEROS_LAST_KILO = 999L;
-    /** How far its two lines are above the middle of the status bar, in dp. */
-    private static final float HYPEROS_RISE = 0.4f;
+    private static final String HYPEROS_FONT = "google-sans-flex";
+    private static final String HYPEROS_FONT_AXES = "'wght' 900, 'wdth' 105";
+    private static final float HYPEROS_NUMBER_SIZE = 7.2f;
+    private static final float HYPEROS_UNIT_SIZE = 6.6f;
+    /** Where its two lines stand, from the middle of the status bar, in dp. */
+    private static final float HYPEROS_NUMBER_BASELINE = -1.93f;
+    private static final float HYPEROS_UNIT_BASELINE = 6.24f;
 
     private static final int INACTIVE_ALPHA = 0x4D;
 
@@ -89,6 +94,7 @@ public final class NetworkTrafficRenderer {
     private Typeface mRegular = Typeface.DEFAULT;
     private Typeface mMedium = Typeface.DEFAULT;
     private Typeface mBold = Typeface.DEFAULT_BOLD;
+    private Typeface mHyperOs = Typeface.DEFAULT_BOLD;
     private float mDensity;
     private int mStyle = STYLE_DEFAULT;
     private int mMode = MODE_BOTH;
@@ -120,6 +126,21 @@ public final class NetworkTrafficRenderer {
         mRegular = Typeface.create(base, 400, false);
         mMedium = Typeface.create(base, 600, false);
         mBold = Typeface.create(base, 700, false);
+        setHyperOsFont();
+    }
+
+    /**
+     * The font of HyperOS is not there, so Google Sans Flex is made as wide and heavy as it. It
+     * has lower figures, which the sizes make up for. A font that the user has picked comes first.
+     */
+    private void setHyperOsFont() {
+        mHyperOs = mBold;
+        final Typeface flex = Typeface.create(HYPEROS_FONT, Typeface.NORMAL);
+        if (flex != Typeface.getSystemTypeface(HYPEROS_FONT)) return;
+        final Paint paint = new Paint();
+        paint.setTypeface(Typeface.create(flex, 900, false));
+        paint.setFontVariationSettings(HYPEROS_FONT_AXES);
+        mHyperOs = paint.getTypeface();
     }
 
     public void setStyle(int style) {
@@ -259,8 +280,8 @@ public final class NetworkTrafficRenderer {
     public float measureWidth() {
         switch (mStyle) {
             case STYLE_HYPEROS:
-                return Math.max(textWidth(mFirst.mNumber, 7.3f, mBold),
-                        textWidth(mFirst.mUnit, 6.7f, mBold));
+                return Math.max(textWidth(mFirst.mNumber, HYPEROS_NUMBER_SIZE, mHyperOs),
+                        textWidth(mFirst.mUnit, HYPEROS_UNIT_SIZE, mHyperOs));
             case STYLE_COLOROS:
                 return Math.max(textWidth(mFirst.mNumber, 9.3f, mBold),
                         textWidth(mFirst.mUnit, 6.3f, mBold));
@@ -288,10 +309,12 @@ public final class NetworkTrafficRenderer {
         final float center = left + width / 2f;
         final float start = left + (width - measureWidth()) / 2f;
         switch (mStyle) {
-            // The sizes of HyperOS 4, for a font with lower figures than the one it has
             case STYLE_HYPEROS:
-                drawStack(canvas, mFirst.mUnit, center, middle - dp(HYPEROS_RISE), 7.3f, 6.7f,
-                        3.4f, mBold, color);
+                drawBaseline(canvas, mFirst.mNumber, center,
+                        middle + dp(HYPEROS_NUMBER_BASELINE), HYPEROS_NUMBER_SIZE, mHyperOs,
+                        Paint.Align.CENTER, color);
+                drawBaseline(canvas, mFirst.mUnit, center, middle + dp(HYPEROS_UNIT_BASELINE),
+                        HYPEROS_UNIT_SIZE, mHyperOs, Paint.Align.CENTER, color);
                 break;
             // Sizes and gaps are measured from screenshots of these systems
             case STYLE_COLOROS:
@@ -409,11 +432,16 @@ public final class NetworkTrafficRenderer {
 
     private void drawText(Canvas canvas, String text, float x, float middle, float size,
             Typeface face, Paint.Align align, int color) {
+        drawBaseline(canvas, text, x, middle + capHeight(size) / 2f, size, face, align, color);
+    }
+
+    private void drawBaseline(Canvas canvas, String text, float x, float baseline, float size,
+            Typeface face, Paint.Align align, int color) {
         mPaint.setTypeface(face);
         mPaint.setTextSize(dp(size));
         mPaint.setTextAlign(align);
         mPaint.setColor(color);
-        canvas.drawText(text, x, middle + capHeight(size) / 2f, mPaint);
+        canvas.drawText(text, x, baseline, mPaint);
         mPaint.setTextAlign(Paint.Align.LEFT);
     }
 
