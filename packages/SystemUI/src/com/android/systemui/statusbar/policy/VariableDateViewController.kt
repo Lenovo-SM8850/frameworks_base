@@ -168,6 +168,9 @@ class VariableDateViewController(
                         return
                     }
                     lastZeroWidthRetry = availableWidth
+                } else if (availableWidth > 0) {
+                    // The date has room again, so the next zero width may be recovered from too.
+                    lastZeroWidthRetry = -1
                 }
                 if (availableWidth != lastWidth) {
                     // maybeChangeFormat will post if the pattern needs to change.
