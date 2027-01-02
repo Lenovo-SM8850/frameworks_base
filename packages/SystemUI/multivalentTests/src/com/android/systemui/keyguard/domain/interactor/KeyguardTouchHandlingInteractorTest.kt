@@ -262,6 +262,37 @@ class KeyguardTouchHandlingInteractorTest : SysuiTestCase() {
     }
 
     @Test
+    fun editorEntry_isOffUntilTurnedOn() = testScope.runTest {
+        val isEnabled by collectLastValue(underTest.isEditorEntryEnabled)
+        runCurrent()
+        assertThat(isEnabled).isFalse()
+
+        secureSettingsRepository.setBoolean(KeyguardTouchHandlingInteractor.EDITOR_ENTRY, true)
+        runCurrent()
+
+        assertThat(isEnabled).isTrue()
+    }
+
+    @Test
+    fun longPressed_editorClicked_opensOnlyTheEditor() = testScope.runTest {
+        val isMenuVisible by collectLastValue(underTest.isMenuVisible)
+        val shouldOpenSettings by collectLastValue(underTest.shouldOpenSettings)
+        val shouldOpenEditor by collectLastValue(underTest.shouldOpenEditor)
+        runCurrent()
+
+        underTest.onLongPress()
+        underTest.onEditorClicked()
+
+        assertThat(isMenuVisible).isFalse()
+        assertThat(shouldOpenEditor).isTrue()
+        assertThat(shouldOpenSettings).isFalse()
+
+        underTest.onEditorShown()
+
+        assertThat(shouldOpenEditor).isFalse()
+    }
+
+    @Test
     fun logsWhenMenuIsShown() = testScope.runTest {
         collectLastValue(underTest.isMenuVisible)
         runCurrent()

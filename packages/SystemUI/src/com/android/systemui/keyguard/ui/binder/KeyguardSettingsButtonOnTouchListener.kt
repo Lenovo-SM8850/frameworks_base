@@ -25,9 +25,11 @@ import com.android.systemui.common.ui.view.rawDistanceFrom
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardSettingsMenuViewModel
 import com.android.systemui.plugins.FalsingManager
 
+/** Handles the touches of one line of the menu, where [onClick] is what the line does. */
 class KeyguardSettingsButtonOnTouchListener(
     private val viewModel: KeyguardSettingsMenuViewModel,
     private val falsingInteractor: FalsingInteractor,
+    private val onClick: () -> Unit = { viewModel.onTouchGestureEnded(isClick = true) },
 ) : View.OnTouchListener {
 
     private val downPositionDisplayCoords = PointF()
@@ -47,7 +49,7 @@ class KeyguardSettingsButtonOnTouchListener(
                         downPositionDisplayCoords.y
                     )
                 val isClick = distanceMoved < ViewConfiguration.getTouchSlop()
-                viewModel.onTouchGestureEnded(isClick)
+                if (isClick) onClick() else viewModel.onTouchGestureEnded(isClick = false)
                 if (isClick && !falsingInteractor.isFalseTap(FalsingManager.LOW_PENALTY)) {
                     view.performClick()
                 }

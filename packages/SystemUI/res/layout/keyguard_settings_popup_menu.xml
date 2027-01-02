@@ -22,27 +22,78 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:minHeight="@dimen/keyguard_affordance_fixed_height"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     android:gravity="center_vertical"
-    android:background="@drawable/keyguard_settings_popup_menu_background"
-    android:padding="@dimen/keyguard_settings_popup_menu_padding">
+    android:background="@drawable/keyguard_settings_popup_menu_background">
 
-    <ImageView
-        android:id="@+id/icon"
-        android:layout_width="@dimen/keyguard_settings_popup_menu_icon_height"
-        android:layout_height="@dimen/keyguard_settings_popup_menu_icon_width"
-        android:layout_marginEnd="@dimen/keyguard_settings_popup_menu_icon_end_margin"
-        android:tint="@color/materialColorOnSecondaryFixed"
-        android:importantForAccessibility="no"
-        tools:ignore="UseAppTint" />
-
-    <TextView
-        android:id="@+id/text"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textAppearance="?android:attr/textAppearanceMedium"
-        android:textColor="@color/materialColorOnSecondaryFixed"
-        android:maxLines="1"
-        android:ellipsize="end" />
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:padding="@dimen/keyguard_settings_popup_menu_padding">
+
+        <ImageView
+            android:id="@+id/icon"
+            android:layout_width="@dimen/keyguard_settings_popup_menu_icon_height"
+            android:layout_height="@dimen/keyguard_settings_popup_menu_icon_width"
+            android:layout_marginEnd="@dimen/keyguard_settings_popup_menu_icon_end_margin"
+            android:tint="@color/materialColorOnSecondaryFixed"
+            android:importantForAccessibility="no"
+            tools:ignore="UseAppTint" />
+
+        <TextView
+            android:id="@+id/text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textAppearance="?android:attr/textAppearanceMedium"
+            android:textColor="@color/materialColorOnSecondaryFixed"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+    </LinearLayout>
+
+    <!-- The lock screen editor of Aeon Lab, only if the user turned it on -->
+    <View
+        android:id="@+id/editor_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginHorizontal="@dimen/keyguard_settings_popup_menu_padding"
+        android:alpha="0.15"
+        android:background="@color/materialColorOnSecondaryFixed"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/editor_entry"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="@dimen/keyguard_affordance_fixed_height"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/keyguard_settings_popup_menu_editor_background"
+        android:padding="@dimen/keyguard_settings_popup_menu_padding"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/editor_icon"
+            android:layout_width="@dimen/keyguard_settings_popup_menu_icon_height"
+            android:layout_height="@dimen/keyguard_settings_popup_menu_icon_width"
+            android:layout_marginEnd="@dimen/keyguard_settings_popup_menu_icon_end_margin"
+            android:src="@drawable/ic_edit"
+            android:tint="@color/materialColorOnSecondaryFixed"
+            android:importantForAccessibility="no"
+            tools:ignore="UseAppTint" />
+
+        <TextView
+            android:id="@+id/editor_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/keyguard_menu_edit_lock_screen"
+            android:textAppearance="?android:attr/textAppearanceMedium"
+            android:textColor="@color/materialColorOnSecondaryFixed"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+    </LinearLayout>
 
 </com.android.systemui.animation.view.LaunchableLinearLayout>

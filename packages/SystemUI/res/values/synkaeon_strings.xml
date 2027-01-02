@@ -430,4 +430,7 @@
     <string name="power_menu_slide_down">Slide down: %s</string>
     <string name="power_menu_slide_left">Slide left: %s</string>
     <string name="power_menu_slide_right">Slide right: %s</string>
+
+    <!-- Second line of the menu that a long press on the lock screen shows. Opens the editor of Aeon Lab [CHAR LIMIT=32] -->
+    <string name="keyguard_menu_edit_lock_screen">Edit lock screen</string>
 </resources>

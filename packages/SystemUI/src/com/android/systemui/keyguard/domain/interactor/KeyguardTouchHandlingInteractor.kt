@@ -218,6 +218,13 @@ constructor(
      */
     val shouldOpenSettings = _shouldOpenSettings.asStateFlow()
 
+    /** Whether the menu has a second line, which opens the lock screen editor of Settings. */
+    val isEditorEntryEnabled: Flow<Boolean> = secureSettingsRepository.boolSetting(EDITOR_ENTRY)
+
+    private val _shouldOpenEditor = MutableStateFlow(false)
+    /** Like [shouldOpenSettings] for the lock screen editor. [onEditorShown] consumes it. */
+    val shouldOpenEditor = _shouldOpenEditor.asStateFlow()
+
     private val _lastSceneTapPosition = MutableStateFlow<Point?>(null)
     val lastSceneTapPosition: StateFlow<Point?> = _lastSceneTapPosition.asStateFlow()
 
@@ -260,6 +267,18 @@ constructor(
         } else {
             scheduleAutomaticMenuHiding()
         }
+    }
+
+    /** Notifies that the user has clicked the line of the lock screen editor in the menu. */
+    fun onEditorClicked() {
+        hideMenu()
+        logger.log(LogEvents.LOCK_SCREEN_LONG_PRESS_POPUP_CLICKED)
+        _shouldOpenEditor.value = true
+    }
+
+    /** Notifies that the lock screen editor has been shown, consuming the event to show it. */
+    fun onEditorShown() {
+        _shouldOpenEditor.value = false
     }
 
     /** Notifies that the settings UI has been shown, consuming the event to show it. */
@@ -400,6 +419,8 @@ constructor(
 
     companion object {
         private const val TAG = "KeyguardTouchHandlingInteractor"
+        /** Written by Aeon Lab. Off until the user turns it on. */
+        @VisibleForTesting const val EDITOR_ENTRY = "lockscreen_menu_editor"
         @VisibleForTesting const val DEFAULT_POPUP_AUTO_HIDE_TIMEOUT_MS = 5000L
     }
 }

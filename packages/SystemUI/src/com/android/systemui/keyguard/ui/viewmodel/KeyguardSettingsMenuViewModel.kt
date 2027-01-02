@@ -37,6 +37,9 @@ constructor(
     val isVisible: Flow<Boolean> = interactor.isMenuVisible
     val shouldOpenSettings: Flow<Boolean> = interactor.shouldOpenSettings
 
+    val isEditorEntryEnabled: Flow<Boolean> = interactor.isEditorEntryEnabled
+    val shouldOpenEditor: Flow<Boolean> = interactor.shouldOpenEditor
+
     val icon: Icon = Icon.Resource(resId = R.drawable.ic_palette, contentDescription = null)
 
     val text: Text = Text.Resource(res = R.string.lock_screen_settings)
@@ -66,5 +69,13 @@ constructor(
 
     fun onSettingsShown() {
         interactor.onSettingsShown()
+    }
+
+    fun onEditorClicked() {
+        interactor.onEditorClicked()
+    }
+
+    fun onEditorShown() {
+        interactor.onEditorShown()
     }
 }

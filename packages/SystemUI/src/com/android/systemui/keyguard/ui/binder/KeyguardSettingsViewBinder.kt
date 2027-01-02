@@ -17,6 +17,8 @@
 
 package com.android.systemui.keyguard.ui.binder
 
+import android.content.ComponentName
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
@@ -66,9 +68,41 @@ object KeyguardSettingsViewBinder {
                 (ripple.getDrawable(i) as? GradientDrawable)?.setColor(background)
             }
         }
-        view.requireViewById<ImageView>(R.id.icon).imageTintList =
-            ColorStateList.valueOf(foreground)
-        view.requireViewById<TextView>(R.id.text).setTextColor(foreground)
+        for (icon in listOf(R.id.icon, R.id.editor_icon)) {
+            view.requireViewById<ImageView>(icon).imageTintList = ColorStateList.valueOf(foreground)
+        }
+        for (text in listOf(R.id.text, R.id.editor_text)) {
+            view.requireViewById<TextView>(text).setTextColor(foreground)
+        }
+        view.requireViewById<View>(R.id.editor_divider).setBackgroundColor(foreground)
+    }
+
+    /** The second line of the menu. Without it the menu is the one of Android. */
+    private fun bindEditorEntry(
+        view: View,
+        isShown: Boolean,
+        addA11yClickListener: Boolean,
+        viewModel: KeyguardSettingsMenuViewModel,
+        falsingInteractor: FalsingInteractor,
+    ) {
+        val entry = view.requireViewById<View>(R.id.editor_entry)
+        entry.isVisible = isShown
+        view.requireViewById<View>(R.id.editor_divider).isVisible = isShown
+        if (!isShown) return
+        entry.setOnTouchListener(
+            KeyguardSettingsButtonOnTouchListener(
+                viewModel = viewModel,
+                falsingInteractor = falsingInteractor,
+                onClick = viewModel::onEditorClicked,
+            )
+        )
+        val text = entry.requireViewById<TextView>(R.id.editor_text)
+        if (addA11yClickListener) {
+            text.setOnClickListener { viewModel.onEditorClicked() }
+        } else {
+            text.setOnClickListener(null)
+            text.isClickable = false
+        }
     }
 
     fun bind(
@@ -91,9 +125,10 @@ object KeyguardSettingsViewBinder {
                         combine(
                                 viewModel.isVisible.distinctUntilChanged(),
                                 viewModel.shouldAddClickListenerForA11y,
-                                ::Pair,
+                                viewModel.isEditorEntryEnabled.distinctUntilChanged(),
+                                ::Triple,
                             )
-                            .collect { (isVisible, addA11yClickListener) ->
+                            .collect { (isVisible, addA11yClickListener, hasEditorEntry) ->
                                 view.animateVisibility(visible = isVisible)
                                 if (isVisible) {
                                     if (!Flags.msdlFeedback()) {
@@ -108,6 +143,13 @@ object KeyguardSettingsViewBinder {
                                         )
                                     }
                                     applyThemeColors(view)
+                                    bindEditorEntry(
+                                        view = view,
+                                        isShown = hasEditorEntry,
+                                        addA11yClickListener = addA11yClickListener,
+                                        viewModel = viewModel,
+                                        falsingInteractor = falsingInteractor,
+                                    )
                                     val textView = view.requireViewById(R.id.text) as TextView
                                     view.setOnTouchListener(
                                         KeyguardSettingsButtonOnTouchListener(
@@ -148,6 +190,18 @@ object KeyguardSettingsViewBinder {
                                     viewModel.onSettingsShown()
                                 }
                         }
+                        launch("$TAG#viewModel.shouldOpenEditor") {
+                            viewModel.shouldOpenEditor
+                                .filter { it }
+                                .collect {
+                                    startAfterUnlock(
+                                        activityStarter = activityStarter,
+                                        intent = editorIntent(),
+                                        view = view,
+                                    )
+                                    viewModel.onEditorShown()
+                                }
+                        }
                     }
 
                     launch("$TAG#rootViewModel?.lastRootViewTapPosition") {
@@ -164,8 +218,11 @@ object KeyguardSettingsViewBinder {
 
                     launch("$TAG#viewModel.textSize") {
                         viewModel.textSize.collect { textSize ->
-                            val textView: TextView = view.requireViewById(R.id.text)
-                            textView.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize.toFloat())
+                            for (text in listOf(R.id.text, R.id.editor_text)) {
+                                view
+                                    .requireViewById<TextView>(text)
+                                    .setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize.toFloat())
+                            }
                         }
                     }
                 }
@@ -175,8 +232,22 @@ object KeyguardSettingsViewBinder {
 
     /** Opens the wallpaper picker screen after the device is unlocked by the user. */
     private fun navigateToLockScreenSettings(activityStarter: ActivityStarter, view: View) {
-        activityStarter.postStartActivityDismissingKeyguard(
+        startAfterUnlock(
+            activityStarter,
             WallpaperPickerIntentUtils.getIntent(view.context, LAUNCH_SOURCE_KEYGUARD),
+            view,
+        )
+    }
+
+    /** The editor is not exported. SystemUI may start it, as it holds START_ANY_ACTIVITY. */
+    private fun editorIntent(): Intent =
+        Intent()
+            .setComponent(ComponentName("com.android.settings", EDITOR_ACTIVITY))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+    private fun startAfterUnlock(activityStarter: ActivityStarter, intent: Intent, view: View) {
+        activityStarter.postStartActivityDismissingKeyguard(
+            intent,
             /* delay= */ 0,
             /* animationController= */ ActivityTransitionAnimator.Controller.fromView(view),
             /* customMessage= */ view.context.getString(R.string.keyguard_unlock_to_customize_ls),
@@ -201,4 +272,6 @@ object KeyguardSettingsViewBinder {
     }
 
     private const val TAG = "KeyguardSettingsViewBinder"
+    private const val EDITOR_ACTIVITY =
+        "org.synkaeon.settings.fragments.lockscreen.editor.LockScreenEditorActivity"
 }
