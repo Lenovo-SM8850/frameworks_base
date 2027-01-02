@@ -187,6 +187,9 @@ constructor(
                     if (isCard) {
                         return@onApplyWindowInsets WindowInsets.CONSUMED
                     }
+                    if (expansionInteractor.look?.applyInsets(insetsValues) == true) {
+                        return@onApplyWindowInsets WindowInsets.CONSUMED
+                    }
                     view.updatePadding(
                         left = insetsValues.left,
                         top = insetsValues.top,
@@ -316,8 +319,8 @@ constructor(
      * @param isLeft whether the dialog is positioned on the left side of the screen.
      */
     private fun View.applyAnimationProgress(fraction: Float, isLeft: Boolean) {
+        if (expansionInteractor.look?.applyShown(this, fraction, isLeft) == true) return
         if (isCard) {
-            if (expansionInteractor.look?.applyShown(this, fraction, isLeft) == true) return
             alpha = fraction
             translationX = 0f
             return

@@ -27,6 +27,7 @@ import com.android.systemui.statusbar.policy.ConfigurationController
 import com.android.systemui.statusbar.policy.DevicePostureController
 import com.android.systemui.statusbar.policy.devicePosture
 import com.android.systemui.statusbar.policy.onConfigChanged
+import com.android.systemui.volume.Events
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialog
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
 import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogStateInteractor
@@ -115,6 +116,11 @@ constructor(
     /** See [VolumeDialogVisibilityInteractor.setLookTimeout]. */
     fun setLookTimeout(timeoutMillis: Int?) {
         dialogVisibilityInteractor.setLookTimeout(timeoutMillis)
+    }
+
+    /** Closes the dialog for a touch outside of its content but inside of its touchable region. */
+    fun dismissFromOutside() {
+        dialogVisibilityInteractor.dismissDialog(Events.DISMISS_REASON_TOUCH_OUTSIDE)
     }
 
     fun resetDialogTimeout() {

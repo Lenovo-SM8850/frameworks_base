@@ -84,6 +84,8 @@ constructor(
                         dialogViewModel.resetDialogTimeout()
                     }
 
+                    override fun dismiss() = dialogViewModel.dismissFromOutside()
+
                     override fun resetTimeout() = dialogViewModel.resetDialogTimeout()
 
                     override fun addTouchableBounds(vararg views: View) {

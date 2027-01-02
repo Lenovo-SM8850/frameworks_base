@@ -31,6 +31,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentDialog
 import androidx.annotation.StyleRes
 import com.android.app.tracing.coroutines.coroutineScopeTraced
+import com.android.systemui.cos.VolumePanelLook
 import com.android.systemui.cos.VolumePanelLooks
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.lifecycle.repeatWhenAttached
@@ -66,8 +67,12 @@ constructor(
     @Assisted private val animation: VolumeDialogAnimation,
 ) : ComponentDialog(context, R.style.Theme_SystemUI_Dialog_Volume) {
 
-    private val cardLayout: Int? =
-        looks.orElse(null)?.current(context)?.cardLayout?.takeIf { isVolumeDialogVertical }
+    private val look: VolumePanelLook? =
+        looks.orElse(null)?.current(context)?.takeIf { isVolumeDialogVertical }
+
+    private val cardLayout: Int? = look?.cardLayout
+
+    private val fillsScreen: Boolean = cardLayout == null && look?.fillsScreen == true
 
     private var volumePanelOnLeft: Boolean = false
 
@@ -108,7 +113,11 @@ constructor(
             win.setGravity(side or Gravity.CENTER_VERTICAL)
         } else if (isVolumeDialogVertical) {
             win.setLayout(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+                if (fillsScreen) {
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                } else {
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                },
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
             win.setGravity(side)
@@ -138,7 +147,14 @@ constructor(
             attributes =
                 attributes.apply {
                     title = "VolumeDialog" // Not the same as Window#setTitle
+                    if (fillsScreen) {
+                        layoutInDisplayCutoutMode =
+                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    }
                 }
+            if (fillsScreen) {
+                setDecorFitsSystemWindows(false)
+            }
         }
         setCancelable(false)
         setCanceledOnTouchOutside(false)

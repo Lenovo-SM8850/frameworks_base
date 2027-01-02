@@ -7,6 +7,7 @@ package com.android.systemui.cos
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Insets
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -29,6 +30,10 @@ interface VolumePanelLook {
     val streams: Set<Int>
 
     @get:LayoutRes val cardLayout: Int?
+
+    /** Whether the window of a look without a card is as large as the screen. */
+    val fillsScreen: Boolean
+        get() = false
 
     @get:LayoutRes val floatingSliderLayout: Int
 
@@ -71,8 +76,14 @@ interface VolumePanelLook {
     fun placeWindow(window: Window, isExpanded: Boolean, isLeft: Boolean): Boolean = false
 
     /**
-     * Draws a card that is [fraction] of the way in from the edge of the screen. Returns false to
-     * only fade it.
+     * Keeps the panel out of the bars and the cutout of the screen. Returns false for the padding
+     * and the margins of the stock panel.
+     */
+    fun applyInsets(insets: Insets): Boolean = false
+
+    /**
+     * Draws a panel that is [fraction] of the way in from the edge of the screen. Returns false to
+     * only fade a card, and to move any other panel in by its width.
      */
     fun applyShown(view: View, fraction: Float, isLeft: Boolean): Boolean = false
 
@@ -84,6 +95,9 @@ interface VolumePanelLook {
         val isExpanded: StateFlow<Boolean>
 
         fun toggleExpanded()
+
+        /** Closes the panel like a touch outside of it. */
+        fun dismiss()
 
         /** Lets the panel stay for its whole time again. */
         fun resetTimeout()
