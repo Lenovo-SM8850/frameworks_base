@@ -224,7 +224,7 @@ internal fun HyperOsVolumeSlider(
         }
         Icon(
             icon = state.icon,
-            tint = { if (isLit) accent else OffIcon },
+            tint = if (isLit) accent else OffIcon,
             modifier =
                 Modifier.align(Alignment.BottomCenter)
                     .padding(
