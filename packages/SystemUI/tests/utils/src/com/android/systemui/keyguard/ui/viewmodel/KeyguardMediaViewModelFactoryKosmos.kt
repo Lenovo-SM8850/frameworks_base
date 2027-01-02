@@ -16,6 +16,7 @@
 
 package com.android.systemui.keyguard.ui.viewmodel
 
+import com.android.systemui.axdynamicbar.domain.axDynamicBarSettings
 import com.android.systemui.deviceentry.domain.interactor.deviceEntryBypassInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardInteractor
 import com.android.systemui.kosmos.Kosmos
@@ -33,6 +34,7 @@ val Kosmos.keyguardMediaViewModelFactory by
                     keyguardInteractor = keyguardInteractor,
                     shadeModeInteractor = shadeModeInteractor,
                     deviceEntryBypassInteractor = deviceEntryBypassInteractor,
+                    dynamicBarSettings = axDynamicBarSettings,
                 )
             }
         }

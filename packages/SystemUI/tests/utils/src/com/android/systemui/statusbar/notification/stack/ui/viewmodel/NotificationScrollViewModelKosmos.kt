@@ -17,6 +17,7 @@
 package com.android.systemui.statusbar.notification.stack.ui.viewmodel
 
 import android.content.applicationContext
+import com.android.systemui.axdynamicbar.domain.axDynamicBarSettings
 import com.android.systemui.brightness.domain.interactor.brightnessMirrorShowingInteractor
 import com.android.systemui.common.ui.configurationState
 import com.android.systemui.common.ui.domain.interactor.configurationInteractor
@@ -60,5 +61,6 @@ val Kosmos.notificationScrollViewModel by Fixture {
         configurationInteractor = configurationInteractor,
         context = applicationContext,
         snapshotFlowBuilder = snapshotFlowBuilder,
+        dynamicBarSettings = axDynamicBarSettings,
     )
 }

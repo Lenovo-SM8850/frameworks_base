@@ -16,6 +16,7 @@
 
 package com.android.systemui.statusbar.notification.stack
 
+import com.android.systemui.axdynamicbar.domain.axDynamicBarSettings
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.media.controls.domain.pipeline.mediaDataManager
 import com.android.systemui.plugins.statusbar.statusBarStateController
@@ -31,6 +32,7 @@ val Kosmos.notificationStackSizeCalculator by
             statusBarStateController = statusBarStateController,
             lockscreenShadeTransitionController = lockscreenShadeTransitionController,
             mediaDataManager = mediaDataManager,
+            dynamicBarSettings = axDynamicBarSettings,
             resources = mock(),
             splitShadeStateController = splitShadeStateController,
             shadeModeInteractor = shadeModeInteractor,

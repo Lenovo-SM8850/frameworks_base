@@ -16,6 +16,7 @@
 
 package com.android.systemui.keyguard.domain.interactor
 
+import com.android.systemui.axdynamicbar.domain.axDynamicBarSettings
 import com.android.systemui.keyguard.data.repository.keyguardClockRepository
 import com.android.systemui.keyguard.data.repository.keyguardClockRepositoryImpl
 import com.android.systemui.kosmos.Kosmos
@@ -39,6 +40,7 @@ val Kosmos.keyguardClockInteractor by Kosmos.Fixture {
         applicationScope = applicationCoroutineScope,
         keyguardClockRepository = keyguardClockRepository,
         wallpaperFocalAreaInteractor = wallpaperFocalAreaInteractor,
+        dynamicBarSettings = axDynamicBarSettings,
     )
 }
 
@@ -54,5 +56,6 @@ val Kosmos.keyguardClockInteractorWithImpl by Kosmos.Fixture {
         applicationScope = applicationCoroutineScope,
         keyguardClockRepository = keyguardClockRepositoryImpl,
         wallpaperFocalAreaInteractor = wallpaperFocalAreaInteractor,
+        dynamicBarSettings = axDynamicBarSettings,
     )
 }
