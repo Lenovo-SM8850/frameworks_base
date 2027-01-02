@@ -50,7 +50,8 @@ object CosFeatures {
     @JvmStatic
     fun isOn(context: Context, feature: CosFeature): Boolean = state(context, feature).value
 
-    private fun read(context: Context, feature: CosFeature): Boolean {
+    /** Reads the settings again, for those that watch them on their own. */
+    internal fun read(context: Context, feature: CosFeature): Boolean {
         if (feature == CosFeature.Shade) migrateShadeDefault(context)
         val resolver = context.contentResolver
         if (

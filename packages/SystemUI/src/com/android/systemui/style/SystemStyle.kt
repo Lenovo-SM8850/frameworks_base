@@ -30,7 +30,11 @@ enum class SystemStyle(val value: Int) {
         NOTIFICATION_CARDS("notification_card_style"),
         HEADS_UP("heads_up_card_style"),
         TOAST("toast_style"),
-        POWER_MENU("power_menu_style");
+        POWER_MENU("power_menu_style"),
+        // status_bar_battery_style is the battery that the user picks for the stock look.
+        STATUS_BAR_BATTERY("status_bar_battery_look"),
+        STATUS_BAR_SIGNAL("status_bar_signal_look"),
+        STATUS_BAR_CLOCK("status_bar_clock_look");
 
         /** What to observe for a change of [of], for all users. */
         val uris: List<Uri>
@@ -44,20 +48,20 @@ enum class SystemStyle(val value: Int) {
         /** The value of a part that follows [SETTING]. */
         const val FOLLOW = -1
 
-        /** The style that [part] has now for the current user. An unknown value is [STOCK]. */
+        /** The style that [part] has now for [user]. An unknown value is [STOCK]. */
         @JvmStatic
-        fun of(context: Context, part: Part): SystemStyle {
-            val own = read(context, part.setting, FOLLOW)
-            val value = if (own == FOLLOW) read(context, SETTING, STOCK.value) else own
+        @JvmOverloads
+        fun of(context: Context, part: Part, user: Int = UserHandle.USER_CURRENT): SystemStyle {
+            val own = read(context, part.setting, FOLLOW, user)
+            val value = if (own == FOLLOW) read(context, SETTING, STOCK.value, user) else own
             return entries.firstOrNull { it.value == value } ?: STOCK
         }
 
-        private fun read(context: Context, key: String, default: Int): Int =
-            Settings.Secure.getIntForUser(
-                context.contentResolver,
-                key,
-                default,
-                UserHandle.USER_CURRENT,
-            )
+        /** Whether [part] has a value of its own for the current user. */
+        fun isOwn(context: Context, part: Part): Boolean =
+            read(context, part.setting, FOLLOW, UserHandle.USER_CURRENT) != FOLLOW
+
+        private fun read(context: Context, key: String, default: Int, user: Int): Int =
+            Settings.Secure.getIntForUser(context.contentResolver, key, default, user)
     }
 }
