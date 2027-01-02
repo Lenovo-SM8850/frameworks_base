@@ -52,8 +52,9 @@ import com.android.systemui.common.ui.composable.motionDriverOnCoordinates
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.headline.shared.StatusBarHeadline
 import com.android.systemui.lifecycle.rememberViewModel
+import com.android.systemui.media.controls.ui.compose.rememberCompactMediaPlayer
+import com.android.systemui.media.controls.ui.compose.shadeMediaStyle
 import com.android.systemui.media.remedia.ui.compose.Media
-import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.panels.shared.flags.QsLayoutMode
 import com.android.systemui.qs.panels.shared.model.QsMediaPlace
@@ -106,12 +107,13 @@ fun ContentScope.QuickSettingsContent(
 
     val mediaCard: @Composable () -> Unit = {
         if (isAlwaysComposedContentVisible()) {
+            val isCompact by rememberCompactMediaPlayer()
             val currentIsTransitioningFromQuickSettingsToShade by
                 rememberUpdatedState(isTransitioningFromQuickSettingsToShade)
             if (StatusBarHeadline.isEnabled) {
                 contentScope.Media(
                     viewModelFactory = viewModel.mediaViewModelFactory,
-                    presentationStyle = MediaPresentationStyle.Default,
+                    presentationStyle = shadeMediaStyle(isCompact),
                     behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
                     onDismissed = viewModel::onMediaSwipeToDismiss,
                     mediaSquishiness = mediaSquishiness,
@@ -126,7 +128,7 @@ fun ContentScope.QuickSettingsContent(
                 Element(key = Media.Elements.MediaCarousel, modifier = Modifier) {
                     contentScope.Media(
                         viewModelFactory = viewModel.mediaViewModelFactory,
-                        presentationStyle = MediaPresentationStyle.Default,
+                        presentationStyle = shadeMediaStyle(isCompact),
                         behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
                         onDismissed = viewModel::onMediaSwipeToDismiss,
                         mediaSquishiness = mediaSquishiness,

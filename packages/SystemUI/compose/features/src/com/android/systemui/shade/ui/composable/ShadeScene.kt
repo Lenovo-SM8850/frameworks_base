@@ -115,8 +115,9 @@ import com.android.systemui.synkaeon.scene.shade.QsHeaderImageLayer
 import com.android.systemui.headline.shared.StatusBarHeadline
 import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.lifecycle.rememberViewModel
+import com.android.systemui.media.controls.ui.compose.rememberCompactMediaPlayer
+import com.android.systemui.media.controls.ui.compose.shadeMediaStyle
 import com.android.systemui.media.remedia.ui.compose.Media
-import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
 import com.android.systemui.notifications.intelligence.rules.shared.NotificationRulesUi
 import com.android.systemui.notifications.intelligence.rules.ui.viewmodel.NotificationRulesParentViewModel
 import com.android.systemui.notifications.ui.composable.AnimatedEmptyNotificationShade
@@ -628,8 +629,12 @@ private fun ContentScope.SingleShade(
                         media = {
                             if (isAlwaysComposedContentVisible()) {
                                 if (viewModel.isQsEnabled && viewModel.showMedia && !playerInGrid) {
+                                    val isCompact by rememberCompactMediaPlayer()
                                     val expansion = {
-                                        if (Flags.mediaComposeCompressedDefaultTransition()) {
+                                        if (
+                                            !isCompact &&
+                                                Flags.mediaComposeCompressedDefaultTransition()
+                                        ) {
                                             val state = layoutState.transitionState
                                             if (state !is TransitionState.Transition.ChangeScene) {
                                                 0f
@@ -726,11 +731,7 @@ private fun ContentScope.SingleShade(
                                         Media(
                                             viewModelFactory = viewModel.mediaViewModelFactory,
                                             presentationStyle =
-                                                if (mediaInRow) {
-                                                    MediaPresentationStyle.Compressed
-                                                } else {
-                                                    MediaPresentationStyle.Default
-                                                },
+                                                shadeMediaStyle(mediaInRow || isCompact),
                                             behavior = ShadeSceneContentViewModel.qqsMediaUiBehavior,
                                             onDismissed = viewModel::onMediaSwipeToDismiss,
                                             modifier = mediaModifier,
@@ -749,11 +750,7 @@ private fun ContentScope.SingleShade(
                                             Media(
                                                 viewModelFactory = viewModel.mediaViewModelFactory,
                                                 presentationStyle =
-                                                    if (mediaInRow) {
-                                                        MediaPresentationStyle.Compressed
-                                                    } else {
-                                                        MediaPresentationStyle.Default
-                                                    },
+                                                    shadeMediaStyle(mediaInRow || isCompact),
                                                 behavior =
                                                     ShadeSceneContentViewModel.qqsMediaUiBehavior,
                                                 onDismissed = viewModel::onMediaSwipeToDismiss,
