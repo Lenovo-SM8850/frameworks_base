@@ -44,6 +44,8 @@ object NotificationCardStyle {
         /** The space between the notifications of an open group, 0 for one that stays as it is. */
         val groupGap: Int = 0,
         val groupCorner: Int = 0,
+        /** The app icon, or the small icon with its circle. */
+        val iconSize: Int,
         /** The fills in the light and in the dark theme, in the order of [Place]. */
         val light: LongArray,
         val dark: LongArray,
@@ -54,6 +56,7 @@ object NotificationCardStyle {
             corner = 16,
             headsUpCorner = 16,
             gap = 8,
+            iconSize = 32,
             light = longArrayOf(0xCCFFFFFF, 0xCCFFFFFF, 0xCCFFFFFF, 0xFFFFFFFF),
             dark = longArrayOf(0xCC333333, 0xCC333333, 0xCC333333, 0xFF333333),
         )
@@ -65,6 +68,7 @@ object NotificationCardStyle {
             gap = 8,
             groupGap = 6,
             groupCorner = 12,
+            iconSize = 44,
             light = longArrayOf(0x8CFFFFFF, 0xEBFAFAFF, 0xD9FCFCFF, 0xFFFCFCFF),
             dark = longArrayOf(0x24FFFFFF, 0xCC010102, 0xD92C2D31, 0xFF2C2D31),
         )
@@ -74,6 +78,7 @@ object NotificationCardStyle {
             corner = 28,
             headsUpCorner = 22,
             gap = 8,
+            iconSize = 38,
             light = longArrayOf(0xF3FAFAFA, 0xF3FAFAFA, 0xD9FAFAFA, 0xFFFAFAFA),
             dark = longArrayOf(0xF7242528, 0xF7242528, 0xD9242528, 0xFF242528),
         )
@@ -157,6 +162,11 @@ object NotificationCardStyle {
     @JvmStatic
     fun groupRoundness(): Float =
         look(cards)?.let { it.groupCorner.toFloat() / it.corner } ?: 0f
+
+    /** The size of the icon at the start of a card in pixels, or [default] for the stock look. */
+    @JvmStatic
+    fun iconSize(resources: Resources, default: Int): Int =
+        look(cards)?.let { resources.px(it.iconSize) } ?: default
 
     /** The fill of a card, or [default] for the stock look. */
     @JvmStatic

@@ -59,6 +59,7 @@ class NotificationCardStyleTest : SysuiTestCase() {
         assertThat(NotificationCardStyle.gap(resources, 4)).isEqualTo(4)
         assertThat(NotificationCardStyle.groupGap(resources, 1)).isEqualTo(1)
         assertThat(NotificationCardStyle.groupRoundness()).isEqualTo(0f)
+        assertThat(NotificationCardStyle.iconSize(resources, 80)).isEqualTo(80)
         assertThat(NotificationCardStyle.headsUpEdge(true)).isEqualTo(Color.TRANSPARENT)
     }
 
@@ -84,6 +85,7 @@ class NotificationCardStyleTest : SysuiTestCase() {
         assertThat(NotificationCardStyle.cornerRadius(resources, false, 1)).isEqualTo(32)
         assertThat(NotificationCardStyle.cornerRadius(resources, true, 1)).isEqualTo(44)
         assertThat(NotificationCardStyle.gap(resources, 1)).isEqualTo(16)
+        assertThat(NotificationCardStyle.iconSize(resources, 80)).isEqualTo(64)
         assertThat(NotificationCardStyle.groupGap(resources, 1)).isEqualTo(1)
         NotificationCardStyle.set(SystemStyle.ONE_UI, SystemStyle.STOCK)
         assertThat(NotificationCardStyle.cornerRadius(resources, false, 1)).isEqualTo(72)

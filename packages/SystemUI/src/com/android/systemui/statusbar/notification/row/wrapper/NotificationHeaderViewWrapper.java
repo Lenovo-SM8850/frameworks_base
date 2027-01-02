@@ -25,6 +25,7 @@ import static com.android.systemui.statusbar.notification.TransformState.TRANSFO
 
 import android.app.Notification;
 import android.content.Context;
+import android.content.res.Resources;
 import android.util.ArraySet;
 import android.view.NotificationHeaderView;
 import android.view.NotificationTopLineView;
@@ -169,6 +170,34 @@ public class NotificationHeaderViewWrapper extends NotificationViewWrapper imple
             mCloseButton = mView.findViewById(com.android.internal.R.id.close_button);
         }
         applyFocusRing();
+        applyCardIconSize();
+    }
+
+    /**
+     * Gives the icon the size that it has in the card style. Its middle and the texts stay where
+     * they are, as the margins take the difference. Smaller icons, such as the badge of a
+     * conversation, are left alone.
+     */
+    private void applyCardIconSize() {
+        if (mIcon == null || !NotificationCardStyle.hasCards()
+                || !(mIcon.getLayoutParams() instanceof ViewGroup.MarginLayoutParams params)) {
+            return;
+        }
+        final Resources res = mIcon.getResources();
+        final int stockSize = res.getDimensionPixelSize(
+                com.android.internal.R.dimen.notification_icon_circle_size);
+        // A view that is used again has its new size already.
+        if (params.width != stockSize || params.height != stockSize) return;
+        final int size = NotificationCardStyle.iconSize(res, stockSize);
+        final int before = (stockSize - size) / 2;
+        final int after = stockSize - size - before;
+        params.width = size;
+        params.height = size;
+        params.setMarginStart(params.getMarginStart() + before);
+        params.setMarginEnd(params.getMarginEnd() + after);
+        params.topMargin += before;
+        params.bottomMargin += after;
+        mIcon.setLayoutParams(params);
     }
 
     private ExpandableNotificationRow.DismissButtonTargetVisibilityListener mHoverListener = new
