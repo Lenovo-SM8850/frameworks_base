@@ -33,6 +33,8 @@ import kotlin.math.roundToInt
  */
 enum class ToastLook(
     private val corner: Int,
+    /** The corner while the text has two lines, which is the most it has. */
+    private val twoLineCorner: Int = corner,
     private val minHeight: Int,
     private val minWidth: Int = 0,
     private val padding: Int,
@@ -52,6 +54,7 @@ enum class ToastLook(
 ) {
     COLOR_OS(
         corner = 24,
+        twoLineCorner = 32,
         minHeight = 48,
         padding = 24,
         paddingStartWithIcon = 16,
@@ -117,11 +120,19 @@ enum class ToastLook(
         val isNight =
             toast.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
                 Configuration.UI_MODE_NIGHT_YES
-        toast.background =
+        val background =
             GradientDrawable().apply {
                 setColor((if (isNight) darkFill else lightFill).toInt())
                 cornerRadius = corner * density
             }
+        toast.background = background
+        if (twoLineCorner != corner) {
+            // The number of lines is only known once the text has its width.
+            text.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                background.cornerRadius =
+                    (if (text.lineCount > 1) twoLineCorner else corner) * density
+            }
+        }
         toast.elevation = elevation * density
         toast.minimumHeight = px(minHeight)
         toast.minimumWidth = px(minWidth)

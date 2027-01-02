@@ -70,6 +70,24 @@ class ToastLookTest : SysuiTestCase() {
         assertThat(toast.paddingLeft).isEqualTo(toast.paddingRight)
     }
 
+    @Test
+    fun colorOs_hasLargerCornersForTwoLines() {
+        val toast = LayoutInflater.from(mContext).inflate(R.layout.text_toast, null)
+        val text = toast.requireViewById<TextView>(R.id.text)
+        ToastLook.COLOR_OS.apply(toast, text, toast.requireViewById<ImageView>(R.id.icon))
+        val density = mContext.resources.displayMetrics.density
+
+        fun cornerFor(lines: String): Float {
+            text.text = lines
+            toast.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            toast.layout(0, 0, toast.measuredWidth, toast.measuredHeight)
+            return (toast.background as GradientDrawable).cornerRadius
+        }
+
+        assertThat(cornerFor("one")).isEqualTo(24 * density)
+        assertThat(cornerFor("one\ntwo")).isEqualTo(32 * density)
+    }
+
     private companion object {
         const val TOAST = "toast_style"
         const val SYSTEM = "system_style"
