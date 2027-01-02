@@ -30,6 +30,9 @@ import com.android.systemui.res.R
 import com.android.systemui.statusbar.connectivity.WifiIcons
 import com.android.systemui.statusbar.pipeline.wifi.shared.model.WifiNetworkModel
 
+/** What an icon for the signal of a wifi network shows, with a [level] from 0 to 4. */
+data class WifiSignal(val level: Int, val hasInternet: Boolean)
+
 /** Represents the various states of the wifi icon. */
 sealed interface WifiIcon : Diffable<WifiIcon> {
     /** Represents a wifi icon that should be hidden (not visible). */
@@ -39,10 +42,13 @@ sealed interface WifiIcon : Diffable<WifiIcon> {
 
     /**
      * Represents a visible wifi icon that uses [res] as its image and [contentDescription] as its
-     * description.
+     * description. [signal] is what it shows, null if it is not the signal of a wifi network.
      */
-    class Visible(@DrawableRes val res: Int, val contentDescription: ContentDescription.Loaded) :
-        WifiIcon {
+    class Visible(
+        @DrawableRes val res: Int,
+        val contentDescription: ContentDescription.Loaded,
+        val signal: WifiSignal? = null,
+    ) : WifiIcon {
         val icon = Icon.Resource(res, contentDescription)
 
         override fun toString() = contentDescription.description.toString()
@@ -87,6 +93,7 @@ sealed interface WifiIcon : Diffable<WifiIcon> {
                                 NO_INTERNET
                             )}"
                         ),
+                        signal = WifiSignal(level = 0, hasInternet = true),
                     )
                 is WifiNetworkModel.Active -> model.toIcon(showHotspotInfo, context)
             }
@@ -133,9 +140,14 @@ sealed interface WifiIcon : Diffable<WifiIcon> {
                 Visible(
                     WifiIcons.WIFI_NO_INTERNET_ICONS[this.level],
                     ContentDescription.Loaded("$levelDesc,${context.getString(NO_INTERNET)}"),
+                    WifiSignal(this.level, hasInternet = false),
                 )
             } else {
-                Visible(WifiIcons.WIFI_FULL_ICONS[this.level], ContentDescription.Loaded(levelDesc))
+                Visible(
+                    WifiIcons.WIFI_FULL_ICONS[this.level],
+                    ContentDescription.Loaded(levelDesc),
+                    WifiSignal(this.level, hasInternet = true),
+                )
             }
         }
     }

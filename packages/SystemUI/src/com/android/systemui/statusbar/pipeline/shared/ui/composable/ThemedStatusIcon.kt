@@ -57,12 +57,22 @@ fun themedWifiIcon(resId: Int?): ImageBitmap? {
     return rememberThemedIcons(WIFI, 5) { "ic_wifi_signal_$it" }?.getOrNull(level)
 }
 
+/** Whether the user picked a Wi-Fi icon in the theme store, also for what it has no icon for. */
+@Composable fun hasWifiIconPack(): Boolean = rememberOverlay(WIFI) != null
+
 @Composable
 private fun rememberThemedIcons(
     category: String,
     count: Int,
     name: (Int) -> String,
 ): List<ImageBitmap>? {
+    val context = LocalContext.current
+    val overlay = rememberOverlay(category)
+    return remember(overlay, count) { overlay?.let { load(context, it, List(count, name)) } }
+}
+
+@Composable
+private fun rememberOverlay(category: String): String? {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     var overlay by
@@ -83,7 +93,7 @@ private fun rememberThemedIcons(
         )
         onDispose { resolver.unregisterContentObserver(observer) }
     }
-    return remember(overlay, count) { overlay?.let { load(context, it, List(count, name)) } }
+    return overlay
 }
 
 private fun overlayOf(context: Context, category: String): String? =

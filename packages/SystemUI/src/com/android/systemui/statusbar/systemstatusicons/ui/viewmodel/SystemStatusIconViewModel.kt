@@ -23,6 +23,7 @@ import com.android.systemui.lifecycle.Activatable
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.MobileIconsState
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.StackedMobileIconViewModel
+import com.android.systemui.statusbar.pipeline.wifi.ui.model.WifiSignal
 
 data class IconSpecs(@DimenRes val heightRes: Int = R.dimen.status_bar_composable_icon_height)
 
@@ -53,6 +54,8 @@ sealed interface SystemStatusIconViewModel {
          * a hydrated value.
          */
         val icon: Icon?
+        /** What [icon] shows, to draw it in the look of another system. */
+        val signal: WifiSignal?
         /** VoWiFi [Icon] to display alongside the wifi icon when VoWiFi is active. */
         val voWifiIcon: Icon?
         /** True if we should always reserve space for the activity in/out indicators. */

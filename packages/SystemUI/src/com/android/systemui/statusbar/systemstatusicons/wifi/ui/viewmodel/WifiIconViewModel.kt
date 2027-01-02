@@ -25,6 +25,7 @@ import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.pipeline.wifi.ui.model.VoWifiIcon
 import com.android.systemui.statusbar.pipeline.wifi.ui.model.WifiIcon
+import com.android.systemui.statusbar.pipeline.wifi.ui.model.WifiSignal
 import com.android.systemui.statusbar.pipeline.wifi.ui.viewmodel.WifiViewModel
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
 import com.android.systemui.statusbar.systemstatusicons.ui.viewmodel.IconSpecs
@@ -89,4 +90,7 @@ constructor(@Application private val context: Context, wifiViewModel: WifiViewMo
 
     override val icon: Icon?
         get() = (wifiIcon as? WifiIcon.Visible)?.icon
+
+    override val signal: WifiSignal?
+        get() = (wifiIcon as? WifiIcon.Visible)?.signal
 }
