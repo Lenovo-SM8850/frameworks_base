@@ -410,7 +410,12 @@ constructor(
                         executor.execute {
                             // WM can unlock without invoking ExitTransition after a concurrent
                             // setLockScreenShown(true) clears mKeyguardGoingAway.
-                            if (goingAwayRemoteAnimationParams == null) {
+                            // The lockscreen may be showing again by now, then there is nothing to
+                            // finish.
+                            if (
+                                isLockscreenShowing == false &&
+                                    goingAwayRemoteAnimationParams == null
+                            ) {
                                 keyguardViewMediator
                                     .get()
                                     .finishKeyguardExitIfStillHiding(
