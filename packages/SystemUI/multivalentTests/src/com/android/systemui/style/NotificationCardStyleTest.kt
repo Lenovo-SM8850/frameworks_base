@@ -83,7 +83,7 @@ class NotificationCardStyleTest : SysuiTestCase() {
     fun sizes() {
         NotificationCardStyle.set(SystemStyle.COLOR_OS, SystemStyle.HYPER_OS)
         assertThat(NotificationCardStyle.cornerRadius(resources, false, 1)).isEqualTo(32)
-        assertThat(NotificationCardStyle.cornerRadius(resources, true, 1)).isEqualTo(44)
+        assertThat(NotificationCardStyle.cornerRadius(resources, true, 1)).isEqualTo(48)
         assertThat(NotificationCardStyle.gap(resources, 1)).isEqualTo(16)
         assertThat(NotificationCardStyle.iconSize(resources, 80)).isEqualTo(64)
         assertThat(NotificationCardStyle.groupGap(resources, 1)).isEqualTo(1)

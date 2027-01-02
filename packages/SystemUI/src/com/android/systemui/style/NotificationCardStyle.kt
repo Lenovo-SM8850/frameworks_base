@@ -77,12 +77,12 @@ object NotificationCardStyle {
 
     private val hyperOs =
         Look(
-            corner = 28,
-            headsUpCorner = 22,
+            corner = 24,
+            headsUpCorner = 24,
             gap = 8,
             iconSize = 38,
-            light = longArrayOf(0xF3FAFAFA, 0xF3FAFAFA, 0xD9FAFAFA, 0xFFFAFAFA),
-            dark = longArrayOf(0xF7242528, 0xF7242528, 0xD9242528, 0xFF242528),
+            light = longArrayOf(0xF3FAFAFA, 0xF3FAFAFA, 0xF3FAFAFA, 0xFFFAFAFA),
+            dark = longArrayOf(0xF7171717, 0xF7171717, 0xF7171717, 0xFF171717),
         )
 
     private const val LIGHT_HEADS_UP_EDGE = 0x14000000
