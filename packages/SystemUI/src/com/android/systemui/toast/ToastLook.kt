@@ -19,6 +19,7 @@ import android.view.animation.Interpolator
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import com.android.systemui.style.SystemStyle
 import kotlin.math.roundToInt
@@ -33,6 +34,7 @@ import kotlin.math.roundToInt
 enum class ToastLook(
     private val corner: Int,
     private val minHeight: Int,
+    private val minWidth: Int = 0,
     private val padding: Int,
     private val paddingStartWithIcon: Int,
     private val textPadding: Int,
@@ -85,6 +87,7 @@ enum class ToastLook(
     HYPER_OS(
         corner = 16,
         minHeight = 50,
+        minWidth = 101,
         padding = 20,
         paddingStartWithIcon = 20,
         textPadding = 15,
@@ -93,7 +96,7 @@ enum class ToastLook(
         offset = 92,
         landscapeOffset = null,
         lightFill = 0xFFFAFAFA,
-        darkFill = 0xFF2C2E32,
+        darkFill = 0xFF1C1C1F,
         lightText = 0xCC000000,
         darkText = 0xCCFFFFFF,
         motion = Motion(scale = 0.75f, scaleIn = 200, scaleOut = 150, fadeIn = 200, fadeOut = 150),
@@ -121,6 +124,8 @@ enum class ToastLook(
             }
         toast.elevation = elevation * density
         toast.minimumHeight = px(minHeight)
+        toast.minimumWidth = px(minWidth)
+        (toast as? LinearLayout)?.let { it.gravity = Gravity.CENTER }
         val hasIcon = icon.visibility != View.GONE
         val start = if (hasIcon) paddingStartWithIcon else padding
         toast.setPaddingRelative(px(start), 0, px(padding), 0)
