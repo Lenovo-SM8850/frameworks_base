@@ -410,4 +410,10 @@
     <string name="qs_custom_volume_ring">Ring</string>
     <string name="qs_custom_volume_alarm">Alarm</string>
     <string name="qs_custom_volume_call">Call</string>
+
+    <!-- How many notifications are in the pile under the last one [CHAR LIMIT=40] -->
+    <plurals name="notification_pile_more">
+        <item quantity="one">%d more notification</item>
+        <item quantity="other">%d more notifications</item>
+    </plurals>
 </resources>

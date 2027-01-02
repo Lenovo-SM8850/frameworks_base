@@ -1150,6 +1150,12 @@ public class NotificationStackScrollLayout
         }
     }
 
+    /** The shelf has another height, which changes how much room there is above it. */
+    public void onShelfHeightChanged() {
+        notifyHeightChangeListener(mShelf);
+        requestChildrenUpdate();
+    }
+
     private void notifyHeightChangeListener(ExpandableView view) {
         notifyHeightChangeListener(view, false /* needsAnimation */);
     }

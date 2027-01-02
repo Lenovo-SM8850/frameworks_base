@@ -18,6 +18,8 @@ package com.android.systemui.statusbar.notification.shelf.ui.viewbinder
 
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.app.tracing.traceSection
+import com.android.systemui.cos.CosFeature
+import com.android.systemui.cos.CosFeatures
 import com.android.systemui.plugins.FalsingManager
 import com.android.systemui.qs.shared.style.NotificationGlass
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
@@ -43,6 +45,9 @@ object NotificationShelfViewBinder {
                 viewModel.canModifyColorOfNotifications.collect(::setCanModifyColorOfNotifications)
             }
             launch { viewModel.isClickable.collect(::setCanInteract) }
+            launch {
+                CosFeatures.state(context, CosFeature.NotificationPile).collect(::setPileEnabled)
+            }
 
             if (SceneContainerFlag.isEnabled) {
                 launch { viewModel.isAlignedToEnd.collect(::setAlignedToEnd) }

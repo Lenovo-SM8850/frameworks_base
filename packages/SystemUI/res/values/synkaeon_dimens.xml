@@ -65,4 +65,9 @@
     <dimen name="dynamic_bar_keyguard_chip_clearance">52dp</dimen>
     <!-- Furthest the chip may drop below the shortcut row before it goes above the icon -->
     <dimen name="dynamic_bar_keyguard_chip_max_drop">12dp</dimen>
+
+    <!-- What shows of the two cards under the last notification in the pile of ColorOS -->
+    <dimen name="notification_pile_first_edge">33dp</dimen>
+    <dimen name="notification_pile_second_edge">30dp</dimen>
+    <dimen name="notification_pile_text_size">14sp</dimen>
 </resources>

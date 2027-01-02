@@ -20,7 +20,12 @@ import com.android.systemui.qs.shared.style.LiquidGlassUser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-enum class CosFeature(val key: String, val defaultOn: Boolean = false) {
+enum class CosFeature(
+    val key: String,
+    val defaultOn: Boolean = false,
+    /** Whether the switch for all parts sets this one while it has no value of its own. */
+    val followsAll: Boolean = true,
+) {
     AppMotion("cos_app_motion", defaultOn = true),
     Recents("cos_recents"),
     Shade("cos_shade"),
@@ -30,7 +35,8 @@ enum class CosFeature(val key: String, val defaultOn: Boolean = false) {
     LockscreenGlass("cos_lockscreen_glass"),
     Clock("cos_clock"),
     Volume("cos_volume"),
-    MobileIcons("cos_mobile_icons");
+    MobileIcons("cos_mobile_icons"),
+    NotificationPile("cos_notification_pile", followsAll = false);
 
     companion object {
         const val ALL = "cos_experience"
@@ -49,7 +55,12 @@ object CosFeatures {
         val resolver = context.contentResolver
         val user = UserHandle.USER_CURRENT
         val default = if (feature.defaultOn) 1 else 0
-        val all = Settings.Secure.getIntForUser(resolver, CosFeature.ALL, default, user)
+        val all =
+            if (feature.followsAll) {
+                Settings.Secure.getIntForUser(resolver, CosFeature.ALL, default, user)
+            } else {
+                default
+            }
         return Settings.Secure.getIntForUser(resolver, feature.key, all, user) == 1
     }
 
