@@ -12,6 +12,8 @@
 */
 package com.android.systemui.lockscreen;
 
+import com.android.systemui.settings.UserTracker;
+import com.android.internal.os.BackgroundThread;
 import android.annotation.NonNull;
 import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
@@ -200,6 +202,7 @@ public class LockScreenWidgetsController implements OmniJawsClient.OmniJawsObser
     private String mLastTrackTitle = null;
 
     private boolean mDozing;
+    private boolean mWeatherObserved;
 
     private boolean mIsInflated = false;
     private GestureDetector mGestureDetector;
@@ -261,9 +264,6 @@ public class LockScreenWidgetsController implements OmniJawsClient.OmniJawsObser
                 mCameraId = cameraIds[0];
             }
         } catch (Exception e) {}
-
-        IntentFilter ringerFilter = new IntentFilter(AudioManager.INTERNAL_RINGER_MODE_CHANGED_ACTION);
-        mContext.registerReceiver(mRingerModeReceiver, ringerFilter);
     }
 
     private final StatusBarStateController.StateListener mStatusBarStateListener =
@@ -280,6 +280,8 @@ public class LockScreenWidgetsController implements OmniJawsClient.OmniJawsObser
             mDozing = dozing;
             updateWidgetViews();
             updateContainerVisibility();
+            // Setting the views up shows every widget as switched off
+            syncAllTileStatesOnKeyguard();
         }
     };
 
@@ -338,7 +340,18 @@ public class LockScreenWidgetsController implements OmniJawsClient.OmniJawsObser
         mLightColorActive = mContext.getResources().getColor(R.color.lockscreen_widget_active_color_light);
     }
 
-    public void registerCallbacks() {
+    private final UserTracker.Callback mUserCallback = new UserTracker.Callback() {
+        @Override
+        public void onUserChanged(int newUser, Context userContext) {
+            mLockscreenWidgetsObserver.updateSettings();
+            updateContainerVisibility();
+        }
+    };
+
+    /** Follows only what the chosen widgets show. */
+    private void addTileCallbacks() {
+        removeTileCallbacks();
+        if (!mLockscreenWidgetsEnabled) return;
         if (isWidgetEnabled("hotspot")) {
             mHotspotController.addCallback(mHotspotCallback);
         }
@@ -356,35 +369,34 @@ public class LockScreenWidgetsController implements OmniJawsClient.OmniJawsObser
             isFlashOn = mFlashlightController.isEnabled();
             updateTorchButtonState();
         }
+    }
+
+    private void removeTileCallbacks() {
+        mNetworkController.removeCallback(mWifiSignalCallback);
+        mNetworkController.removeCallback(mCellSignalCallback);
+        mBluetoothController.removeCallback(mBtCallback);
+        mFlashlightController.removeCallback(mFlashlightCallback);
+        mHotspotController.removeCallback(mHotspotCallback);
+    }
+
+    public void registerCallbacks() {
+        mContext.registerReceiver(mRingerModeReceiver,
+                new IntentFilter(AudioManager.INTERNAL_RINGER_MODE_CHANGED_ACTION));
         mConfigurationController.addCallback(mConfigurationListener);
         mStatusBarStateController.addCallback(mStatusBarStateListener);
         mStatusBarStateListener.onDozingChanged(mStatusBarStateController.isDozing());
         mMediaSessionManagerHelper.addMediaMetadataListener(this);
         mLockscreenWidgetsObserver.observe();
+        Dependency.get(UserTracker.class).addCallback(mUserCallback, mContext.getMainExecutor());
         updateWidgetViews();
         updateMediaPlaybackState();
     }
 
     public void unregisterCallbacks() {
-        if (isWidgetEnabled("weather")) {
-            disableWeatherUpdates();
-        }
-        if (isWidgetEnabled("wifi")) {
-            mNetworkController.removeCallback(mWifiSignalCallback);
-        }
-        if (isWidgetEnabled("data")) {
-            mNetworkController.removeCallback(mCellSignalCallback);
-        }
-        if (isWidgetEnabled("bt")) {
-            mBluetoothController.removeCallback(mBtCallback);
-        }
-        if (isWidgetEnabled("torch")) {
-            mFlashlightController.removeCallback(mFlashlightCallback);
-        }
-        if (isWidgetEnabled("hotspot")) {
-            mHotspotController.removeCallback(mHotspotCallback);
-        }
+        disableWeatherUpdates();
         stopBlurSyncs();
+        removeTileCallbacks();
+        Dependency.get(UserTracker.class).removeCallback(mUserCallback);
         mConfigurationController.removeCallback(mConfigurationListener);
         mStatusBarStateController.removeCallback(mStatusBarStateListener);
         try {
@@ -1037,15 +1049,21 @@ public class LockScreenWidgetsController implements OmniJawsClient.OmniJawsObser
 
     // FIX 2: addObserver now requires Context as first argument
     public void enableWeatherUpdates() {
-        if (mWeatherClient != null) {
-            mWeatherClient.addObserver(mContext, this);
-            queryAndUpdateWeather();
+        if (mWeatherClient == null) return;
+        if (mWeatherObserved) {
+            // The view was only set up again
+            showWeather();
+            return;
         }
+        mWeatherObserved = true;
+        mWeatherClient.addObserver(mContext, this);
+        queryAndUpdateWeather();
     }
 
     // FIX 3: removeObserver now requires Context as first argument
     public void disableWeatherUpdates() {
-        if (mWeatherClient != null) {
+        if (mWeatherClient != null && mWeatherObserved) {
+            mWeatherObserved = false;
             mWeatherClient.removeObserver(mContext, this);
         }
     }
@@ -1068,12 +1086,23 @@ public class LockScreenWidgetsController implements OmniJawsClient.OmniJawsObser
     }
 
     private void queryAndUpdateWeather() {
+        if (mWeatherClient == null) return;
+        // Asks the weather provider several times and may have to start it
+        BackgroundThread.getHandler().post(() -> {
+            try {
+                if (!mWeatherClient.isOmniJawsEnabled(mContext)) return;
+                mWeatherClient.queryWeather(mContext);
+                final OmniJawsClient.WeatherInfo info = mWeatherClient.getWeatherInfo();
+                mHandler.post(() -> {
+                    mWeatherInfo = info;
+                    showWeather();
+                });
+            } catch (Exception e) {}
+        });
+    }
+
+    private void showWeather() {
         try {
-            // FIX 4: isOmniJawsEnabled and queryWeather now require Context argument
-            // FIX 5: getWeatherConditionImage now requires Context as first argument
-            if (mWeatherClient == null || !mWeatherClient.isOmniJawsEnabled(mContext)) return;
-            mWeatherClient.queryWeather(mContext);
-            mWeatherInfo = mWeatherClient.getWeatherInfo();
             if (mWeatherInfo != null) {
                 String formattedCondition = mWeatherInfo.condition != null
                         ? mWeatherInfo.condition : "";
@@ -1136,11 +1165,16 @@ public class LockScreenWidgetsController implements OmniJawsClient.OmniJawsObser
         }
         void observe() {
             ContentResolver cr = mContext.getContentResolver();
-            cr.registerContentObserver(Settings.System.getUriFor(LOCKSCREEN_WIDGETS_ENABLED), false, this);
-            cr.registerContentObserver(Settings.System.getUriFor(LOCKSCREEN_WIDGETS), false, this);
-            cr.registerContentObserver(Settings.System.getUriFor(LOCKSCREEN_WIDGETS_EXTRAS), false, this);
-            cr.registerContentObserver(Settings.System.getUriFor(LOCKSCREEN_WIDGETS_STYLE), false, this);
-            cr.registerContentObserver(Settings.System.getUriFor(LOCKSCREEN_WIDGETS_TRANSPARENCY), false, this);
+            cr.registerContentObserver(Settings.System.getUriFor(LOCKSCREEN_WIDGETS_ENABLED), false, this,
+                    UserHandle.USER_ALL);
+            cr.registerContentObserver(Settings.System.getUriFor(LOCKSCREEN_WIDGETS), false, this,
+                    UserHandle.USER_ALL);
+            cr.registerContentObserver(Settings.System.getUriFor(LOCKSCREEN_WIDGETS_EXTRAS), false, this,
+                    UserHandle.USER_ALL);
+            cr.registerContentObserver(Settings.System.getUriFor(LOCKSCREEN_WIDGETS_STYLE), false, this,
+                    UserHandle.USER_ALL);
+            cr.registerContentObserver(Settings.System.getUriFor(LOCKSCREEN_WIDGETS_TRANSPARENCY), false, this,
+                    UserHandle.USER_ALL);
             updateSettings();
         }
         void unobserve() {
@@ -1158,6 +1192,7 @@ public class LockScreenWidgetsController implements OmniJawsClient.OmniJawsObser
             mSecondaryWidgetsList = mSecondaryLockscreenWidgetsList != null
                     ? Arrays.asList(mSecondaryLockscreenWidgetsList.split(",")) : new ArrayList<>();
             updateWidgetViews();
+            addTileCallbacks();
         }
     }
 
