@@ -23,11 +23,10 @@ import kotlinx.coroutines.flow.StateFlow
 
 enum class CosFeature(
     val key: String,
-    val defaultOn: Boolean = false,
     /** Whether the switch for all parts sets this one while it has no value of its own. */
     val followsAll: Boolean = true,
 ) {
-    AppMotion("cos_app_motion", defaultOn = true),
+    AppMotion("cos_app_motion"),
     Recents("cos_recents"),
     Shade("cos_shade"),
     QuickSettings("cos_qs"),
@@ -60,12 +59,11 @@ object CosFeatures {
             return true
         }
         val user = UserHandle.USER_CURRENT
-        val default = if (feature.defaultOn) 1 else 0
         val all =
             if (feature.followsAll) {
-                Settings.Secure.getIntForUser(resolver, CosFeature.ALL, default, user)
+                Settings.Secure.getIntForUser(resolver, CosFeature.ALL, 0, user)
             } else {
-                default
+                0
             }
         return Settings.Secure.getIntForUser(resolver, feature.key, all, user) == 1
     }
