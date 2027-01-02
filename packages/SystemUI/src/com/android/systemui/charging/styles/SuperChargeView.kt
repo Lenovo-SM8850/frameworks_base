@@ -90,8 +90,8 @@ class SuperChargeView(context: Context) : ChargingStyleView(context) {
                 Shader.TileMode.CLAMP,
             )
         inner.shader = RadialGradient(cx, cy, rr, INNER, INNER_AT, Shader.TileMode.CLAMP)
-        number.textSize = 15f * k
-        sign.textSize = 9f * k
+        number.textSize = min(dp(DIGITS_DP), rr * DIGITS_IN_RING)
+        sign.textSize = number.textSize * SIGN_DP / DIGITS_DP
     }
 
     override fun drawFrame(canvas: Canvas) {
@@ -200,6 +200,10 @@ class SuperChargeView(context: Context) : ChargingStyleView(context) {
 
     private companion object {
         const val STREAKS = 14
+        // The sizes of ColorOS 17, and the most that 100% takes of the radius on a small screen.
+        const val DIGITS_DP = 64f
+        const val SIGN_DP = 22f
+        const val DIGITS_IN_RING = 0.72f
         const val TAU = 6.2831855f
         const val DEG = 0.017453292f
         const val GREEN = 0xFF36E0A0.toInt()
