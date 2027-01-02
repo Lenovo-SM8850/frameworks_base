@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: Synkaeon
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- What the looks of SettingsLook have in common. The sizes come with the overlay of the look,
+         which is applied after this one. -->
+    <style name="ThemeOverlay.SettingsLook.Widgets" parent="">
+        <item name="settingsLookCardColor">@color/settingslib_materialColorSurfaceBright</item>
+        <item name="settingsLookPageColor">@color/settingslib_materialColorSurfaceContainer</item>
+        <item name="settingsLookDividerColor">@color/settingslib_materialColorOutlineVariant</item>
+
+        <item name="android:listPreferredItemPaddingStart">?attr/settingsLookSideMargin</item>
+        <item name="android:listPreferredItemPaddingLeft">?attr/settingsLookSideMargin</item>
+        <item name="android:listPreferredItemPaddingEnd">?attr/settingsLookSideMargin</item>
+        <item name="android:listPreferredItemPaddingRight">?attr/settingsLookSideMargin</item>
+        <item name="android:listPreferredItemHeightSmall">?attr/settingsLookRowMinHeight</item>
+
+        <item name="expressiveSwitchStyle">@style/SettingslibSwitchStyle.Expressive.Look</item>
+    </style>
+
+    <style name="SettingslibSwitchStyle.Expressive.Look">
+        <item name="android:thumb">@drawable/settingslib_look_switch_thumb</item>
+        <item name="thumbIcon">@null</item>
+        <item name="thumbTint">@color/settingslib_look_switch_thumb</item>
+        <item name="track">@drawable/settingslib_look_switch_track</item>
+        <item name="trackDecoration">@null</item>
+        <item name="trackTint">@color/settingslib_look_switch_track</item>
+        <item name="switchMinWidth">?attr/settingsLookSwitchWidth</item>
+    </style>
+</resources>

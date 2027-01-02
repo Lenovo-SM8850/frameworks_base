@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: Synkaeon
+     SPDX-License-Identifier: Apache-2.0
+-->
+<!-- As high as the track, which the switch stretches it to -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:bottom="?attr/settingsLookSwitchInset"
+        android:left="?attr/settingsLookSwitchInset"
+        android:right="?attr/settingsLookSwitchInset"
+        android:top="?attr/settingsLookSwitchInset">
+        <shape android:shape="oval">
+            <solid android:color="@android:color/white" />
+            <size
+                android:width="?attr/settingsLookSwitchThumb"
+                android:height="?attr/settingsLookSwitchThumb" />
+        </shape>
+    </item>
+</layer-list>

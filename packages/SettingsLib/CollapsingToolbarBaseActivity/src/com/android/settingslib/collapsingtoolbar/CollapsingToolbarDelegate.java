@@ -47,11 +47,13 @@ import androidx.fragment.app.FragmentActivity;
 import androidx.fragment.app.FragmentManager;
 
 import com.android.settingslib.collapsingtoolbar.widget.ScrollableToolbarItemLayout;
+import com.android.settingslib.look.SettingsLook;
 import com.android.settingslib.widget.SettingsThemeHelper;
 
 import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.appbar.CollapsingToolbarLayout;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.color.MaterialColors;
 import com.google.android.material.floatingtoolbar.FloatingToolbarLayout;
 
 import java.util.List;
@@ -208,6 +210,12 @@ public class CollapsingToolbarDelegate {
             CollapsingToolbarLayout collapsingToolbarLayout, AppBarLayout appBarLayout) {
         if (collapsingToolbarLayout != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             collapsingToolbarLayout.setLineSpacingMultiplier(TOOLBAR_LINE_SPACING_MULTIPLIER);
+            if (SettingsLook.of(collapsingToolbarLayout.getContext()) != SettingsLook.STOCK) {
+                // A look can have a page color of its own.
+                collapsingToolbarLayout.setContentScrimColor(MaterialColors.getColor(
+                        collapsingToolbarLayout,
+                        com.android.settingslib.look.R.attr.settingsLookPageColor));
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 collapsingToolbarLayout.setHyphenationFrequency(HYPHENATION_FREQUENCY_NORMAL_FAST);
                 collapsingToolbarLayout.setStaticLayoutBuilderConfigurer(

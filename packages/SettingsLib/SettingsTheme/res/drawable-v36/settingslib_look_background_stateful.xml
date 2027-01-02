@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: Synkaeon
+     SPDX-License-Identifier: Apache-2.0
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item android:state_single="true" android:drawable="@drawable/settingslib_look_background" />
+    <item android:state_first="true" app:state_has_icon_space="true"
+        android:drawable="@drawable/settingslib_look_background_top_icon" />
+    <item android:state_first="true" android:drawable="@drawable/settingslib_look_background_top" />
+    <item android:state_middle="true" app:state_has_icon_space="true"
+        android:drawable="@drawable/settingslib_look_background_center_icon" />
+    <item android:state_middle="true"
+        android:drawable="@drawable/settingslib_look_background_center" />
+    <item android:state_last="true" android:drawable="@drawable/settingslib_look_background_bottom" />
+    <!-- No state outside of a list, see settingslib_round_background_stateful -->
+    <item>
+        <ripple android:color="@color/settingslib_preference_ripple_color">
+            <item android:id="@android:id/mask">
+                <color android:color="@android:color/white" />
+            </item>
+        </ripple>
+    </item>
+</selector>

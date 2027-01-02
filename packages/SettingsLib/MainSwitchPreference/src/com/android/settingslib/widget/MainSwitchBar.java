@@ -38,6 +38,8 @@ import androidx.core.view.ViewCompat;
 
 import com.android.settingslib.widget.mainswitch.R;
 
+import com.google.android.material.materialswitch.MaterialSwitch;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -110,6 +112,9 @@ public class MainSwitchBar extends LinearLayout implements OnCheckedChangeListen
             mSummaryView = findViewById(R.id.switch_summary);
         }
         mSwitch = findViewById(android.R.id.switch_widget);
+        if (mSwitch instanceof MaterialSwitch) {
+            SettingsLookSwitch.applyTo((MaterialSwitch) mSwitch);
+        }
         addOnSwitchChangeListener((switchView, isChecked) -> setChecked(isChecked));
 
         if (mSwitch.getVisibility() == VISIBLE) {

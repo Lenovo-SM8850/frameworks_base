@@ -23,6 +23,7 @@ import android.os.Looper
 import android.util.Log
 import android.util.TypedValue
 import android.view.View
+import android.view.ViewGroup
 import androidx.annotation.DrawableRes
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
@@ -30,6 +31,8 @@ import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceGroupAdapter
 import androidx.preference.PreferenceViewHolder
 import androidx.recyclerview.widget.RecyclerView
+import com.android.settingslib.look.R as LookR
+import com.android.settingslib.look.SettingsLook
 import com.android.settingslib.widget.theme.R
 
 /**
@@ -71,6 +74,14 @@ open class SettingsPreferenceGroupAdapter @JvmOverloads constructor(
         mNormalPaddingEnd =
             context.resources.getDimensionPixelSize(R.dimen.settingslib_expressive_space_small1)
         mGroupPaddingEnd = mNormalPaddingEnd * 2
+        if (SettingsLook.of(context) != SettingsLook.STOCK) {
+            mNormalPaddingStart = SettingsLook.sizeOf(
+                context, LookR.attr.settingsLookSideMargin, mNormalPaddingStart)
+            mNormalPaddingEnd = mNormalPaddingStart
+            mGroupPaddingStart = SettingsLook.sizeOf(
+                context, LookR.attr.settingsLookRowPadding, mGroupPaddingStart)
+            mGroupPaddingEnd = mGroupPaddingStart
+        }
         val outValue = TypedValue()
         context.theme.resolveAttribute(
             android.R.attr.selectableItemBackground,
@@ -102,6 +113,9 @@ open class SettingsPreferenceGroupAdapter @JvmOverloads constructor(
             notifyItemChanged(index)
         }
     }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PreferenceViewHolder =
+        super.onCreateViewHolder(parent, viewType).also { SettingsLookRows.adapt(it.itemView) }
 
     @SuppressLint("RestrictedApi")
     override fun onBindViewHolder(holder: PreferenceViewHolder, position: Int) {
@@ -213,7 +227,13 @@ open class SettingsPreferenceGroupAdapter @JvmOverloads constructor(
                 drawableStateLayout != null && mItemPositionStates[position] != 0) {
             if (v.background == null) {
                 // Make sure the stateful drawable is set for expressive UI
-                v.setBackgroundResource(R.drawable.settingslib_round_background_stateful)
+                v.setBackgroundResource(
+                    if (SettingsLook.of(v.context) == SettingsLook.STOCK) {
+                        R.drawable.settingslib_round_background_stateful
+                    } else {
+                        R.drawable.settingslib_look_background_stateful
+                    }
+                )
             }
 
             val background = v.background
@@ -292,7 +312,7 @@ open class SettingsPreferenceGroupAdapter @JvmOverloads constructor(
             return 0
         }
         val positionState = mItemPositionStates[position]
-        return when (positionState) {
+        val stock = when (positionState) {
             // preference is the first of the section
             android.R.attr.state_first -> {
                 if (isSelected) R.drawable.settingslib_round_background_top_selected
@@ -320,6 +340,18 @@ open class SettingsPreferenceGroupAdapter @JvmOverloads constructor(
             // preference is not part of a section
             else -> 0
         }
+        return SettingsLookRows.backgroundFor(mPreferenceGroup.context, stock, getItem(position))
+    }
+
+    /** Whether the item at [position] is a row of a card. */
+    internal fun isInCard(position: Int): Boolean =
+        (mItemPositionStates.getOrNull(position) ?: 0) != 0
+
+    /** Whether the item at [position] is the last one of a card that has another card below it. */
+    internal fun isFollowedByCard(position: Int): Boolean {
+        val state = mItemPositionStates.getOrNull(position)
+        val isLast = state == android.R.attr.state_last || state == android.R.attr.state_single
+        return isLast && isInCard(position + 1)
     }
 
     protected fun isGroupDivider(preference: Preference) =

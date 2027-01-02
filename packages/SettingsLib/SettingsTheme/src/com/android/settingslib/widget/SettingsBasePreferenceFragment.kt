@@ -25,10 +25,14 @@ import android.view.ViewGroup
 import androidx.annotation.CallSuper
 import androidx.annotation.DrawableRes
 import androidx.preference.Preference
+import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroup
+import androidx.preference.PreferenceGroupAdapter
 import androidx.preference.PreferenceScreen
 import androidx.recyclerview.widget.RecyclerView
+import com.android.settingslib.look.R as LookR
+import com.android.settingslib.look.SettingsLook
 import com.android.settingslib.widget.theme.R
 
 /** Base class for Settings to use PreferenceFragmentCompat */
@@ -275,6 +279,11 @@ abstract class SettingsBasePreferenceFragment : PreferenceFragmentCompat() {
             val viewHolder = parent.getChildViewHolder(view)
             val position = viewHolder.bindingAdapterPosition
 
+            getLookSpacing(view, parent.adapter, position)?.let {
+                outRect.bottom = it
+                return
+            }
+
             val dimensionResId =
                 (parent.adapter as? SettingsPreferenceGroupAdapter)?.let { adapter ->
                     if (adapter.getItem(position) is ChainedMixin) {
@@ -287,6 +296,30 @@ abstract class SettingsBasePreferenceFragment : PreferenceFragmentCompat() {
 
             with(outRect) {
                 bottom = view.resources.getDimensionPixelSize(dimensionResId)
+            }
+        }
+
+        /**
+         * The space below a row in a look, or null where it is the stock one. The rows of a card
+         * touch each other. A category without a title is as high as the gap between two cards of
+         * the stock look, so only the rest is missing there.
+         */
+        private fun getLookSpacing(
+            view: View,
+            adapter: RecyclerView.Adapter<*>?,
+            position: Int,
+        ): Int? {
+            if (SettingsLook.of(view.context) == SettingsLook.STOCK) return null
+            val stockGap =
+                view.resources.getDimensionPixelSize(R.dimen.settingslib_expressive_space_extrasmall6)
+            val gap = SettingsLook.sizeOf(view.context, LookR.attr.settingsLookGroupGap, stockGap)
+            return when {
+                (adapter as? PreferenceGroupAdapter)?.getItem(position) is PreferenceCategory ->
+                    (gap - stockGap).coerceAtLeast(0)
+                adapter !is SettingsPreferenceGroupAdapter -> 0
+                adapter.isFollowedByCard(position) -> gap
+                adapter.isInCard(position) -> 0
+                else -> null
             }
         }
     }

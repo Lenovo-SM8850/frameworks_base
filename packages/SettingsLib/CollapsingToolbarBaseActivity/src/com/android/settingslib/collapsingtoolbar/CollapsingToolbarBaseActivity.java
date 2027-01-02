@@ -34,6 +34,7 @@ import androidx.annotation.Nullable;
 import androidx.fragment.app.FragmentActivity;
 
 import com.android.settingslib.collapsingtoolbar.widget.ScrollableToolbarItemLayout;
+import com.android.settingslib.widget.SettingsLookActivityController;
 import com.android.settingslib.widget.SettingsThemeHelper;
 import com.android.settingslib.widget.SetupWizardHelper;
 
@@ -62,6 +63,9 @@ public class CollapsingToolbarBaseActivity extends FragmentActivity implements
             CollapsingToolbarBaseActivity.super.setTitle(title);
         }
     }
+
+    private final SettingsLookActivityController mLookController =
+            new SettingsLookActivityController(this);
 
     private CollapsingToolbarDelegate mToolbardelegate;
 
@@ -315,5 +319,6 @@ public class CollapsingToolbarBaseActivity extends FragmentActivity implements
                     com.android.settingslib.widget.theme.R.style.Theme_SubSettingsBase_Expressive,
                     true);
         }
+        mLookController.applyTo(theme);
     }
 }

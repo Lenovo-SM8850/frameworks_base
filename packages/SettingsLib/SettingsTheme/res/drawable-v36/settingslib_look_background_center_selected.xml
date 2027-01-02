@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: Synkaeon
+     SPDX-License-Identifier: Apache-2.0
+-->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/settingslib_preference_ripple_color"
+    android:paddingStart="?attr/settingsLookRowPadding"
+    android:paddingEnd="?attr/settingsLookRowPadding">
+    <item
+        android:start="?attr/settingsLookSideMargin"
+        android:end="?attr/settingsLookSideMargin"
+        android:featureFlag="com.android.settingslib.flags.enable_focus_rings_read_only">
+        <com.google.android.material.focus.FocusRingDrawable>
+            <shape android:shape="rectangle">
+                <solid android:color="?attr/settingsLookPageColor" />
+            </shape>
+        </com.google.android.material.focus.FocusRingDrawable>
+    </item>
+    <item
+        android:start="?attr/settingsLookSideMargin"
+        android:end="?attr/settingsLookSideMargin"
+        android:featureFlag="!com.android.settingslib.flags.enable_focus_rings_read_only">
+        <shape android:shape="rectangle">
+            <solid android:color="?attr/settingsLookPageColor" />
+        </shape>
+    </item>
+</ripple>
