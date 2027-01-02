@@ -90,7 +90,7 @@ class NotificationCardStyleTest : SysuiTestCase() {
         NotificationCardStyle.set(SystemStyle.ONE_UI, SystemStyle.STOCK)
         assertThat(NotificationCardStyle.cornerRadius(resources, false, 1)).isEqualTo(72)
         assertThat(NotificationCardStyle.groupGap(resources, 1)).isEqualTo(12)
-        assertThat(NotificationCardStyle.groupRoundness()).isGreaterThan(0f)
+        assertThat(NotificationCardStyle.groupRoundness()).isEqualTo(1f)
         assertThat(NotificationCardStyle.headsUpEdge(false)).isEqualTo(Color.TRANSPARENT)
     }
 

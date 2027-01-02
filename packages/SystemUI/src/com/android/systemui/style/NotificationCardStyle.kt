@@ -67,10 +67,12 @@ object NotificationCardStyle {
             headsUpCorner = 36,
             gap = 8,
             groupGap = 6,
-            groupCorner = 12,
+            groupCorner = 36,
             iconSize = 44,
-            light = longArrayOf(0x8CFFFFFF, 0xEBFAFAFF, 0xD9FCFCFF, 0xFFFCFCFF),
-            dark = longArrayOf(0x24FFFFFF, 0xCC010102, 0xD92C2D31, 0xFF2C2D31),
+            // One UI has no fill for a heads-up, but brings the colors of its blur into a narrow
+            // range. Over our blur these fills come close to that.
+            light = longArrayOf(0x8CFFFFFF, 0xEBFAFAFF, 0xA6FCFCFF, 0xFFFCFCFF),
+            dark = longArrayOf(0x4D000000, 0xCC010102, 0xA6262628, 0xFF2C2D31),
         )
 
     private val hyperOs =
