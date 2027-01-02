@@ -14,10 +14,12 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.core.view.children
 import androidx.lifecycle.Lifecycle
 import com.android.internal.policy.SystemBarUtils
 import com.android.systemui.clocks.ClockContrast
@@ -29,6 +31,7 @@ import com.android.systemui.keyguard.ui.viewmodel.KeyguardPreviewClockViewModel
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.lockscreen.LockScreenWidgets
 import com.android.systemui.res.R
+import com.android.systemui.util.ProgressImageView
 import com.android.systemui.utils.lifecycle.repeatOnLifecycle
 import kotlin.math.max
 import kotlinx.coroutines.DisposableHandle
@@ -49,6 +52,7 @@ internal class PreviewCustomClock(
 ) : FrameLayout(context) {
     private var clock: ClockStyle? = null
     private var widgets: LockScreenWidgets? = null
+    private var infoWidgets: List<ProgressImageView> = emptyList()
     private var isLargeClock = false
 
     val isShowing: Boolean
@@ -77,6 +81,7 @@ internal class PreviewCustomClock(
                 viewModel.requestedStyle.collect { style ->
                     clock?.setPreview(style ?: LockscreenPreviewStyle.STORED, tone())
                     widgets?.setPreview(style ?: LockscreenPreviewStyle.STORED)
+                    infoWidgets.forEach { it.setPreview(style ?: LockscreenPreviewStyle.STORED) }
                 }
             }
             launch { viewModel.showCustomClock.collect { if (it) addViews() else clear() } }
@@ -87,6 +92,7 @@ internal class PreviewCustomClock(
         removeAllViews()
         clock = null
         widgets = null
+        infoWidgets = emptyList()
     }
 
     private fun addViews() {
@@ -108,9 +114,13 @@ internal class PreviewCustomClock(
         val newWidgets =
             inflater.inflate(R.layout.keyguard_clock_widgets, column, false) as LockScreenWidgets
         newWidgets.setPreview(style)
+        val newInfo = inflater.inflate(R.layout.keyguard_info_widgets, column, false)
+        infoWidgets =
+            (newInfo as ViewGroup).children.filterIsInstance<ProgressImageView>().toList()
+        infoWidgets.forEach { it.setPreview(style) }
 
         column.addView(newClock, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        column.addView(inflater.inflate(R.layout.keyguard_info_widgets, column, false))
+        column.addView(newInfo)
         column.addView(newWidgets, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         clock = newClock
         widgets = newWidgets

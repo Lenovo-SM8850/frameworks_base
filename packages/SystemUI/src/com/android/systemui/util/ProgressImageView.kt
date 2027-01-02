@@ -37,6 +37,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.systemui.Dependency
+import com.android.systemui.keyguard.ui.preview.LockscreenPreviewStyle
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.settings.UserTracker
@@ -67,6 +68,8 @@ class ProgressImageView @JvmOverloads constructor(
     private var customColor = Color.WHITE
     private var receiverRegistered = false
     private var typeface: String? = null
+    /** Null on the real lock screen. */
+    private var previewStyle: LockscreenPreviewStyle? = null
 
     private val statusBarStateListener = object : StatusBarStateController.StateListener {
         override fun onStateChanged(newState: Int) {}
@@ -219,18 +222,29 @@ class ProgressImageView @JvmOverloads constructor(
         }
     }
 
+    /** Shows [style] over what is stored, for a preview of the lock screen. */
+    fun setPreview(style: LockscreenPreviewStyle) {
+        previewStyle = style
+        if (!isAttachedToWindow) return
+        readColors()
+        updateVisibility()
+        updateProgress()
+    }
+
+    private fun readInt(key: String, default: Int): Int =
+        previewStyle?.intValue(key)
+            ?: Settings.System.getIntForUser(
+                context.contentResolver, key, default, UserHandle.USER_CURRENT)
+
     private fun readColors() {
-        colorMode = Settings.System.getStringForUser(
+        val storedMode = Settings.System.getStringForUser(
             context.contentResolver,
             "lockscreen_widgets_color_mode",
             UserHandle.USER_CURRENT
-        ) ?: COLOR_MODE_DEFAULT
-        customColor = Settings.System.getIntForUser(
-            context.contentResolver,
-            "lockscreen_widgets_custom_color",
-            Color.WHITE,
-            UserHandle.USER_CURRENT
         )
+        colorMode = (previewStyle?.valueOr("lockscreen_widgets_color_mode", storedMode)
+            ?: storedMode) ?: COLOR_MODE_DEFAULT
+        customColor = readInt("lockscreen_widgets_custom_color", Color.WHITE)
     }
 
     private fun updateProgress() {
@@ -306,14 +320,8 @@ class ProgressImageView @JvmOverloads constructor(
     }
     
     private fun updateVisibility() {
-        val masterEnabled = Settings.System.getIntForUser(
-            context.contentResolver,
-            "lockscreen_widgets_enabled", 0, UserHandle.USER_CURRENT
-        ) == 1
-        val infoEnabled = Settings.System.getIntForUser(
-            context.contentResolver,
-            "lockscreen_info_widgets_enabled", 0, UserHandle.USER_CURRENT
-        ) == 1
+        val masterEnabled = readInt("lockscreen_widgets_enabled", 0) == 1
+        val infoEnabled = readInt("lockscreen_info_widgets_enabled", 0) == 1
         visibility = if (masterEnabled && infoEnabled) VISIBLE else GONE
         updateMemoryPolling()
     }

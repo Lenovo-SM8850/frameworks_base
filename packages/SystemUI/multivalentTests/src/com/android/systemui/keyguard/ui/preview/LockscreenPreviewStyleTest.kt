@@ -9,6 +9,7 @@ import android.os.Bundle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.systemui.SysuiTestCase
+import com.android.systemui.keyguard.shared.model.ClockSizeSetting
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +33,21 @@ class LockscreenPreviewStyleTest : SysuiTestCase() {
     }
 
     @Test
+    fun clockSize_isOnlyThereWithAValue() {
+        assertThat(LockscreenPreviewStyle.STORED.clockSize).isNull()
+        assertThat(LockscreenPreviewStyle(mapOf(CLOCK_SIZE to "0")).clockSize)
+            .isEqualTo(ClockSizeSetting.SMALL)
+        assertThat(LockscreenPreviewStyle(mapOf(CLOCK_SIZE to "1")).clockSize)
+            .isEqualTo(ClockSizeSetting.DYNAMIC)
+    }
+
+    @Test
+    fun clockSize_isSmallAboveWidgets() {
+        val values = mapOf(CLOCK_SIZE to "1", "lockscreen_widgets_enabled" to "1")
+        assertThat(LockscreenPreviewStyle(values).clockSize).isEqualTo(ClockSizeSetting.SMALL)
+    }
+
+    @Test
     fun valuesOfAnotherKind_areLeftOut() {
         val values =
             Bundle().apply {
@@ -44,5 +60,9 @@ class LockscreenPreviewStyleTest : SysuiTestCase() {
             )!!
         assertThat(style.clockStyle).isNull()
         assertThat("lockscreen_shortcut_style" in style).isFalse()
+    }
+
+    private companion object {
+        const val CLOCK_SIZE = "lockscreen_use_double_line_clock"
     }
 }

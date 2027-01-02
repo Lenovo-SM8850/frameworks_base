@@ -53,10 +53,12 @@ constructor(
     val previewClock: Flow<ClockController> = repository.previewClock
 
     val previewClockSize: Flow<ClockSizeSetting> =
-        combine(repository.requestedClockSize, clockInteractor.selectedClockSize) {
-            requestedClockSize,
-            selectedClockSize ->
-            requestedClockSize ?: selectedClockSize
+        combine(
+            repository.requestedClockSize,
+            repository.requestedStyle,
+            clockInteractor.selectedClockSize,
+        ) { requestedClockSize, requestedStyle, selectedClockSize ->
+            requestedClockSize ?: requestedStyle?.clockSize ?: selectedClockSize
         }
 
     val requestedStyle: StateFlow<LockscreenPreviewStyle?> = repository.requestedStyle
