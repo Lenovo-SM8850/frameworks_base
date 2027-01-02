@@ -196,13 +196,21 @@ fun VolumePanelSlider(
             if (isOneUi) R.color.volume_panel_oneui_track_outline
             else R.color.volume_panel_expandable_track_outline
         )
-    // The pill is on the card with the others, or alone on what is behind the panel.
+    // The pill is on the card with the others, or alone, where it blurs what is behind the panel.
+    val hasOneUiBlur = isOneUi && isBlurred && !showLabel
     val oneUiTrack =
         colorResource(
-            if (showLabel) R.color.volume_panel_oneui_track_inactive
-            else R.color.volume_panel_oneui_track_collapsed
+            when {
+                showLabel -> R.color.volume_panel_oneui_track_inactive
+                hasOneUiBlur -> R.color.volume_panel_oneui_track_collapsed_blur
+                else -> R.color.volume_panel_oneui_track_collapsed
+            }
         )
-    val oneUiFill = colorResource(R.color.volume_panel_oneui_track_active)
+    val oneUiFill =
+        colorResource(
+            if (hasOneUiBlur) R.color.volume_panel_oneui_track_active_blur
+            else R.color.volume_panel_oneui_track_active
+        )
     val iconSize =
         if (isOneUi) dimensionResource(R.dimen.volume_panel_oneui_icon_size)
         else dimensions.iconSize
@@ -605,12 +613,19 @@ fun VolumePanelSlider(
                     }
                 },
         ) {
+            val blurRadius =
+                dimensionResource(R.dimen.volume_dialog_background_surface_blur_radius)
             slider(
                 Modifier.width(trackSize)
                     .height(dimensionResource(R.dimen.volume_panel_oneui_slider_height))
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
+                    }
+                    .thenIf(hasOneUiBlur) {
+                        Modifier.nativeBackgroundBlur(cornerRadius = trackCornerSize) {
+                            blurRadius.roundToPx()
+                        }
                     }
             )
         }

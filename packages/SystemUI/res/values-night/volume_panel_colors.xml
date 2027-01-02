@@ -5,7 +5,7 @@
 -->
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <!-- One UI volume panel style, dark theme. -->
-    <color name="volume_panel_oneui_background_blur">#999A9A9A</color>
+    <color name="volume_panel_oneui_background_blur">#57FFFFFF</color>
     <color name="volume_panel_oneui_background_fallback">#E69A9A9A</color>
     <color name="volume_panel_oneui_track_active">#FFE5E5E5</color>
     <color name="volume_panel_oneui_track_collapsed">#D9A6A6A9</color>

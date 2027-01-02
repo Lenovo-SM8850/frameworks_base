@@ -20,8 +20,9 @@
     <color name="volume_panel_expandable_button_background">#59000000</color>
     <!-- Colors for the One UI volume panel style, light theme; values-night has the dark one. The
          icons and the title are dark in both. -->
-    <!-- Tint over the blurred wallpaper. -->
-    <color name="volume_panel_oneui_background_blur">#80EDEDEF</color>
+    <!-- Tint over the blurred wallpaper. One UI has nearly none, but makes what is dark in its blur
+         lighter. This does the same, and the dark title can still be read over a dark app. -->
+    <color name="volume_panel_oneui_background_blur">#61EDEDEF</color>
     <!-- Card drawn when blur is unavailable: opaque, or the pills would sit on the wallpaper. -->
     <color name="volume_panel_oneui_background_fallback">#F2EDEDEF</color>
     <color name="volume_panel_oneui_track_active">#FFFFFFFF</color>
@@ -29,6 +30,9 @@
     <color name="volume_panel_oneui_track_inactive">#1F000000</color>
     <!-- The only pill of the collapsed panel, which has no card behind it. -->
     <color name="volume_panel_oneui_track_collapsed">#D9C9C9CC</color>
+    <!-- The same and its level over a blur, for both themes. -->
+    <color name="volume_panel_oneui_track_collapsed_blur">#80C9C9CC</color>
+    <color name="volume_panel_oneui_track_active_blur">#E6FFFFFF</color>
     <color name="volume_panel_oneui_track_outline">#1A000000</color>
     <color name="volume_panel_oneui_icon">#FF252525</color>
     <color name="volume_panel_oneui_title">#FF010102</color>

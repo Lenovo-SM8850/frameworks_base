@@ -42,6 +42,8 @@ import com.android.systemui.volume.dialog.sliders.ui.VolumePanelSlider
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.onEach
 import lineageos.providers.LineageSettings
@@ -68,6 +70,9 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
     private var cosPanel: CosVolumePanel? = null
 
     override val fillsScreen: Boolean = isCos
+
+    /** Whether what is behind the panel can be blurred now. */
+    private var blurSupport: StateFlow<Boolean> = MutableStateFlow(false)
 
     override val overscrollEnabled: Boolean = !style.isCard && !isCos
 
@@ -199,6 +204,7 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
             return
         }
         val isExpanded by slider.isExpanded.collectAsStateWithLifecycle()
+        val isBlurred by blurSupport.collectAsStateWithLifecycle()
         VolumePanelSlider(
             viewModel = slider.viewModel,
             overscrollViewModel = slider.overscrollViewModel,
@@ -206,11 +212,13 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
             isVolumeDialogVertical = true,
             panelStyle = style,
             showLabel = isExpanded,
+            isBlurred = isBlurred,
             onLabel = { oneUiTitle.value = it },
         )
     }
 
     override fun CoroutineScope.bindPanel(view: View, host: VolumePanelLook.PanelHost) {
+        if (host.showBlur) blurSupport = host.isBlurSupported
         if (cardLayout != null) {
             bindCard(view, host)
         } else {
