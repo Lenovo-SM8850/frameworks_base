@@ -23,13 +23,17 @@ import android.os.IBinder
 import android.view.Display
 import com.android.systemui.keyguard.data.repository.KeyguardPreviewRepository
 import com.android.systemui.keyguard.shared.model.ClockSizeSetting
+import com.android.systemui.keyguard.ui.preview.LockscreenPreviewStyle
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockController
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 
 @AssistedFactory
 interface KeyguardPreviewInteractorFactory {
@@ -53,6 +57,24 @@ constructor(
             requestedClockSize,
             selectedClockSize ->
             requestedClockSize ?: selectedClockSize
+        }
+
+    val requestedStyle: StateFlow<LockscreenPreviewStyle?> = repository.requestedStyle
+
+    /**
+     * Whether one of our clock styles takes the place of the plugin clock, as on the lock screen. A
+     * request for a certain plugin clock shows that one.
+     */
+    val isCustomClock: Flow<Boolean> =
+        if (repository.overrideClockSettings != null) {
+            flowOf(false)
+        } else {
+            combine(repository.requestedStyle, clockInteractor.isCustomClockEnabled) {
+                    style,
+                    isEnabled ->
+                    style?.clockStyle?.let { it != 0 } ?: isEnabled
+                }
+                .distinctUntilChanged()
         }
 
     val shouldHideClock: Boolean

@@ -49,6 +49,7 @@ import com.android.systemui.Dependency
 import com.android.systemui.media.MediaSessionManager
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.res.R
+import com.android.systemui.keyguard.ui.preview.LockscreenPreviewStyle
 import com.android.systemui.tuner.TunerService
 import kotlin.math.abs
 import kotlin.math.cos
@@ -104,6 +105,11 @@ class ClockStyle @JvmOverloads constructor(
     private var tone: ClockTone? = null
     private var toneColor = Color.WHITE
     private var toneAnimator: ValueAnimator? = null
+
+    /** Not null in a preview, which never writes a setting and never dozes. */
+    private var previewStyle: LockscreenPreviewStyle? = null
+    private var previewTone: ClockTone? = null
+    private val storedValues = HashMap<String, String?>()
 
     private var lastUpdateTimeMillis = 0L
     private var isDozing = false
@@ -166,7 +172,7 @@ class ClockStyle @JvmOverloads constructor(
                 Intent.ACTION_TIME_CHANGED,
                 DOZE_PULSE_ACTION -> onTimeChanged()
                 Intent.ACTION_POWER_CONNECTED -> {
-                    if (clockWobbleOnChargeEnabled && !isDozing) {
+                    if (previewStyle == null && clockWobbleOnChargeEnabled && !isDozing) {
                         startWobbleAnimation()
                     }
                 }
@@ -257,12 +263,12 @@ class ClockStyle @JvmOverloads constructor(
             CLOCK_GRADIENT_ANCHOR_Y_KEY,
             CLOCK_GRADIENT_RADIUS_KEY,
         )
-        statusBarStateController.addCallback(statusBarStateListener)
+        if (previewStyle == null) statusBarStateController.addCallback(statusBarStateListener)
         if (albumArtColorEnabled) {
             MediaSessionManager.get().addListener(mediaDataListener)
         }
 
-        isDozing = statusBarStateController.isDozing
+        isDozing = previewStyle == null && statusBarStateController.isDozing
         if (isDozing) {
             applyClockAlpha()
             applyClockColors()
@@ -307,7 +313,23 @@ class ClockStyle @JvmOverloads constructor(
         updateClockView()
     }
 
-    override fun onTuningChanged(key: String?, newValue: String?) {
+    /**
+     * Makes this the clock of a preview, with [style] over what is stored. Has to come before the
+     * view is attached for the first time. With a [tone] it does not look at the wallpaper.
+     */
+    fun setPreview(style: LockscreenPreviewStyle, tone: ClockTone?) {
+        previewStyle = style
+        previewTone = tone
+        for ((key, stored) in HashMap(storedValues)) onTuningChanged(key, stored)
+    }
+
+    override fun onTuningChanged(key: String?, storedValue: String?) {
+        if (key == null) return
+        val newValue =
+            previewStyle?.let {
+                storedValues[key] = storedValue
+                it.valueOr(key, storedValue)
+            } ?: storedValue
         when (key) {
             CLOCK_STYLE_KEY -> {
                 val oldStyle = clockStyle
@@ -323,14 +345,16 @@ class ClockStyle @JvmOverloads constructor(
                     // A retired or unknown style: go back to the default clock, for every reader
                     // of the setting, instead of leaving the lockscreen without a clock
                     clockStyle = 0
-                    Settings.Secure.putIntForUser(
-                        context.contentResolver,
-                        CLOCK_STYLE_KEY,
-                        0,
-                        UserHandle.USER_CURRENT,
-                    )
+                    if (previewStyle == null) {
+                        Settings.Secure.putIntForUser(
+                            context.contentResolver,
+                            CLOCK_STYLE_KEY,
+                            0,
+                            UserHandle.USER_CURRENT,
+                        )
+                    }
                 }
-                if (clockStyle != 0 && oldStyle != clockStyle) {
+                if (previewStyle == null && clockStyle != 0 && oldStyle != clockStyle) {
                     Settings.Secure.putIntForUser(
                         context.contentResolver,
                         Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE,
@@ -422,6 +446,10 @@ class ClockStyle @JvmOverloads constructor(
     /** Follows the wallpaper only while there is a clock in its color. */
     private fun updateBackdrop() {
         if (callbacksRegistered && clockStyle != 0 && colorMode == COLOR_MODE_AUTO) {
+            previewTone?.let {
+                showTone(it, animate = false)
+                return
+            }
             if (tone == null) backdrop.lastTone?.let { showTone(it, animate = false) }
             backdrop.start()
             post { updateBackdropRegion() }

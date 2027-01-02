@@ -21,6 +21,7 @@ import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.Animatable2
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.util.Size
 import android.view.View
@@ -45,6 +46,7 @@ import com.android.systemui.common.ui.view.updateLongClickListener
 import com.android.systemui.cos.CosFeature
 import com.android.systemui.cos.CosFeatures
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.keyguard.ui.ShortcutStyle
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardQuickAffordanceHapticViewModel
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardQuickAffordanceViewModel
 import com.android.systemui.lifecycle.repeatWhenAttached
@@ -80,6 +82,8 @@ constructor(
     private val DIM_ALPHA = 0.3f
     private val DIM_ALPHA_FOR_BLUR = 0.8f
     private val COS_ACTIVE_FILL = Color.argb(230, 255, 255, 255)
+    private val OUTLINE_DP = .42f
+    private val OUTLINE_COLOR = Color.argb(26, 255, 255, 255)
     private val TAG = "KeyguardQuickAffordanceViewBinder"
 
     private val isLockscreenBlurEnabled = isLockscreenBlurEnabled()
@@ -99,9 +103,11 @@ constructor(
         view: LaunchableImageView,
         viewModel: Flow<KeyguardQuickAffordanceViewModel>,
         alpha: Flow<Float>,
+        style: Flow<ShortcutStyle>? = null,
         messageDisplayer: (Int) -> Unit,
     ): Binding {
         val button = view as ImageView
+        var currentStyle = ShortcutStyle.DEFAULT
         val configurationBasedDimensions = MutableStateFlow(loadFromResources(view))
         val hapticsViewModel = hapticsViewModelFactory.create()
         val cornerRadius = view.resources.getDimension(R.dimen.keyguard_affordance_fixed_radius)
@@ -142,6 +148,7 @@ constructor(
                                 view = button,
                                 viewModel = buttonModel,
                                 hapticsViewModel,
+                                currentStyle,
                                 messageDisplayer = messageDisplayer,
                             )
                         }
@@ -160,6 +167,35 @@ constructor(
                         }
                     }
 
+                    if (style != null) {
+                        launch {
+                            combine(
+                                    style,
+                                    viewModel,
+                                    windowRootViewBlurInteractor.isBlurCurrentlySupported,
+                                    ::Triple,
+                                )
+                                .collect { (newStyle, model, isBlurSupported) ->
+                                    if (newStyle != currentStyle) {
+                                        currentStyle = newStyle
+                                        applyShape(
+                                            view,
+                                            newStyle,
+                                            configurationBasedDimensions.value.buttonSizePx,
+                                            blurRadius,
+                                        )
+                                    }
+                                    updateBackground(
+                                        model,
+                                        view,
+                                        isBlurSupported,
+                                        CosFeatures.isOn(view.context, CosFeature.LockscreenGlass),
+                                        newStyle,
+                                    )
+                                }
+                        }
+                    }
+
                     if (isLockscreenBlurEnabled) {
                         launch {
                             combine(
@@ -167,7 +203,13 @@ constructor(
                                     viewModel,
                                     CosFeatures.state(view.context, CosFeature.LockscreenGlass),
                                     { isSupported, viewModel, cosGlass ->
-                                        updateBackground(viewModel, view, isSupported, cosGlass)
+                                        updateBackground(
+                                            viewModel,
+                                            view,
+                                            isSupported,
+                                            cosGlass,
+                                            currentStyle,
+                                        )
                                     },
                                 )
                                 .collect {}
@@ -193,7 +235,12 @@ constructor(
         view: ImageView,
         isBlurSupported: Boolean,
         cosGlass: Boolean,
+        style: ShortcutStyle,
     ) {
+        if (style != ShortcutStyle.DEFAULT) {
+            updateStyledBackground(viewModel, view, isBlurSupported, style)
+            return
+        }
         val blurred = isLockscreenBlurEnabled && view.background is LayerDrawable
         val glass = cosGlass && isBlurSupported && !viewModel.isSelected
         // The glass has no fill of its own, so an inactive icon needs a light foreground.
@@ -234,11 +281,80 @@ constructor(
         }
     }
 
+    private fun blurOf(view: ImageView): BackgroundBlurDrawable? =
+        (view.background as? LayerDrawable)?.getDrawable(0) as? BackgroundBlurDrawable
+
+    private fun surfaceOf(view: ImageView): GradientDrawable? =
+        view.background.let { if (it is LayerDrawable) it.getDrawable(1) else it }
+            as? GradientDrawable
+
+    /** The size, the blur and the outline of [style], as the shortcuts of the lock screen have. */
+    private fun applyShape(
+        view: ImageView,
+        style: ShortcutStyle,
+        defaultSize: Size,
+        defaultBlurRadius: Int,
+    ) {
+        val density = view.resources.displayMetrics.density
+        val size = style.sizeDp?.let { (it * density).toInt() }
+        view.updateLayoutParams<ViewGroup.LayoutParams> {
+            width = size ?: defaultSize.width
+            height = size ?: defaultSize.height
+        }
+        val radius = (size ?: defaultSize.height) / 2f
+        blurOf(view)?.apply {
+            setCornerRadius(radius)
+            setBlurRadius(
+                if (style == ShortcutStyle.DEFAULT) defaultBlurRadius
+                else (style.blurDp * density).toInt()
+            )
+        }
+        surfaceOf(view)?.apply {
+            mutate()
+            cornerRadius = radius
+            val outline = if (style.hasOutline) (OUTLINE_DP * density).toInt().coerceAtLeast(1) else 0
+            setStroke(outline, OUTLINE_COLOR)
+            if (style == ShortcutStyle.DEFAULT) {
+                // What keyguard_bottom_affordance_bg has, as the color of a style is see-through
+                setColor(
+                    view.context.getColor(
+                        com.android.internal.R.color.materialColorSurfaceContainerHigh
+                    )
+                )
+            }
+        }
+    }
+
+    private fun updateStyledBackground(
+        viewModel: KeyguardQuickAffordanceViewModel,
+        view: ImageView,
+        isBlurSupported: Boolean,
+        style: ShortcutStyle,
+    ) {
+        view.drawable?.setTint(if (viewModel.isActivated) Color.BLACK else Color.WHITE)
+        blurOf(view)?.setVisible(
+            isBlurSupported && style.blurDp > 0 && !viewModel.isSelected && !viewModel.isActivated,
+            false,
+        )
+        view.backgroundTintList = null
+        surfaceOf(view)?.apply {
+            setTintList(null)
+            setColor(
+                when {
+                    viewModel.isSelected -> Color.TRANSPARENT
+                    viewModel.isActivated -> COS_ACTIVE_FILL
+                    else -> style.fill
+                }
+            )
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun updateButton(
         view: ImageView,
         viewModel: KeyguardQuickAffordanceViewModel,
         hapticsViewModel: KeyguardQuickAffordanceHapticViewModel,
+        style: ShortcutStyle,
         messageDisplayer: (Int) -> Unit,
     ) {
         hapticsViewModel.updateActivatedHistory(viewModel.isActivated)
@@ -281,6 +397,7 @@ constructor(
             view,
             windowRootViewBlurInteractor.isBlurCurrentlySupported.value,
             CosFeatures.isOn(view.context, CosFeature.LockscreenGlass),
+            style,
         )
 
         view

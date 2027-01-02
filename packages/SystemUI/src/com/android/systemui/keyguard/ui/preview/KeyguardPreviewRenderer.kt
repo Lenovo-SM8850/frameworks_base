@@ -24,6 +24,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Resources
 import android.content.theming.ThemeStyle
+import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -43,6 +44,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.window.InputTransferToken
+import androidx.compose.runtime.snapshotFlow
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.constraintlayout.widget.ConstraintSet
 import androidx.constraintlayout.widget.ConstraintSet.PARENT_ID
@@ -62,6 +64,7 @@ import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.dagger.qualifiers.MainImmediate
 import com.android.systemui.keyguard.shared.model.ClockSizeSetting
+import com.android.systemui.keyguard.ui.ShortcutStyle
 import com.android.systemui.keyguard.ui.binder.KeyguardPreviewClockViewBinder
 import com.android.systemui.keyguard.ui.binder.KeyguardPreviewSmartspaceViewBinder
 import com.android.systemui.keyguard.ui.binder.KeyguardQuickAffordanceViewBinder
@@ -79,6 +82,7 @@ import com.android.systemui.plugins.keyguard.ui.clocks.ThemeConfig
 import com.android.systemui.res.R
 import com.android.systemui.shared.clocks.ClockRegistry
 import com.android.systemui.shared.keyguard.shared.model.KeyguardQuickAffordanceSlots
+import com.android.systemui.shared.quickaffordance.shared.model.KeyguardPreviewConstants.DIM_ALPHA
 import com.android.systemui.shared.quickaffordance.shared.model.KeyguardPreviewConstants.KEY_CLOCK_ID
 import com.android.systemui.shared.quickaffordance.shared.model.KeyguardPreviewConstants.KEY_INITIALLY_SELECTED_SLOT_ID
 import com.android.systemui.shared.system.BlurUtils.isLockscreenBlurEnabled
@@ -95,6 +99,8 @@ import dagger.assisted.AssistedInject
 import kotlin.math.min
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.DisposableHandle
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -143,6 +149,7 @@ constructor(
     val surfacePackage: SurfaceControlViewHost.SurfacePackage
         get() = _surfacePackage ?: checkNotNull(host.surfacePackage).also { _surfacePackage = it }
 
+    private var customClock: PreviewCustomClock? = null
     private var smartSpaceView: View? = null
     private var largeDateView: View? = null
     private var smallDateView: View? = null
@@ -277,7 +284,22 @@ constructor(
                 return@post
             }
 
-            host.setView(rootView, rootView.measuredWidth, rootView.measuredHeight)
+            if (clockViewModel.requestedStyle.value == null) {
+                host.setView(rootView, rootView.measuredWidth, rootView.measuredHeight)
+            } else {
+                // For a picture within a settings page, which scrolls and swipes below it
+                host.setView(
+                    rootView,
+                    WindowManager.LayoutParams(
+                        rootView.measuredWidth,
+                        rootView.measuredHeight,
+                        WindowManager.LayoutParams.TYPE_APPLICATION,
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                        PixelFormat.TRANSPARENT,
+                    ),
+                )
+            }
         }
     }
 
@@ -308,6 +330,8 @@ constructor(
     }
 
     fun onClockSizeSelected(clockSize: ClockSizeSetting) {
+        // It has its own date
+        if (customClock?.isShowing == true) return
         when (clockSize) {
             ClockSizeSetting.DYNAMIC -> {
                 if (clockViewModel.shouldSmallDateWeatherBeBelowLargeClock()) {
@@ -414,8 +438,34 @@ constructor(
                 ::updateClockAppearance,
                 previewViewModel.buildPreviewConfig(),
             )
+            val customClock =
+                PreviewCustomClock(
+                    previewContext,
+                    clockViewModel,
+                    previewViewModel.wallpaperColors,
+                    previewViewModel.buildPreviewConfig().isFullWidthShade,
+                    if (clockViewModel.shouldHighlightSelectedAffordance) DIM_ALPHA else 1f,
+                )
+            rootView.addView(
+                customClock,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            disposables += customClock.bind()
+            this.customClock = customClock
         }
     }
+
+    /** The style of the shortcuts in the request, or else the stored one. */
+    private fun shortcutStyle(): Flow<ShortcutStyle> =
+        combine(
+            clockViewModel.requestedStyle,
+            snapshotFlow { ShortcutStyle.state(context).value },
+        ) { requested, stored ->
+            requested?.intValue(ShortcutStyle.SETTING)?.let { ShortcutStyle.of(it) } ?: stored
+        }
 
     private fun setupShortcuts(keyguardRootView: ConstraintLayout) {
         // Add shortcuts
@@ -431,6 +481,7 @@ constructor(
                     view = imageView,
                     viewModel = quickAffordancesCombinedViewModel.startButton,
                     alpha = flowOf(1f),
+                    style = shortcutStyle(),
                 ) { message ->
                     indicationController.showTransientIndication(message)
                 }
@@ -443,6 +494,7 @@ constructor(
                     view = imageView,
                     viewModel = quickAffordancesCombinedViewModel.endButton,
                     alpha = flowOf(1f),
+                    style = shortcutStyle(),
                 ) { message ->
                     indicationController.showTransientIndication(message)
                 }

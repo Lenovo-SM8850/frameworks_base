@@ -18,13 +18,16 @@ package com.android.systemui.keyguard.ui.viewmodel
 
 import com.android.systemui.keyguard.domain.interactor.KeyguardPreviewInteractor
 import com.android.systemui.keyguard.shared.model.ClockSizeSetting
+import com.android.systemui.keyguard.ui.preview.LockscreenPreviewStyle
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockController
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 @AssistedFactory
@@ -45,7 +48,18 @@ constructor(
         get() = interactor.shouldHideClock
 
     private val _showClock: MutableStateFlow<Boolean> = MutableStateFlow(!shouldHideClock)
-    val showClock: Flow<Boolean> = _showClock.asStateFlow()
+
+    /** Shows the plugin clock and the smartspace, which our clock styles replace. */
+    val showClock: Flow<Boolean> =
+        combine(_showClock, interactor.isCustomClock) { show, isCustom -> show && !isCustom }
+            .distinctUntilChanged()
+
+    val showCustomClock: Flow<Boolean> =
+        combine(_showClock, interactor.isCustomClock) { show, isCustom -> show && isCustom }
+            .distinctUntilChanged()
+
+    val requestedStyle: StateFlow<LockscreenPreviewStyle?>
+        get() = interactor.requestedStyle
 
     fun setShowClock(show: Boolean) {
         _showClock.value = show

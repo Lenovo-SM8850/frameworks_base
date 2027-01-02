@@ -43,7 +43,9 @@ enum class ShortcutStyle(
                         DEFAULT.value,
                         UserHandle.USER_CURRENT,
                     )
-                entries.firstOrNull { style -> style.value == value } ?: DEFAULT
+                of(value)
             }
+
+        fun of(value: Int): ShortcutStyle = entries.firstOrNull { it.value == value } ?: DEFAULT
     }
 }

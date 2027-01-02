@@ -70,6 +70,7 @@ import com.android.systemui.plugins.ActivityStarter;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.statusbar.StatusBarState;
 import com.android.systemui.bluetooth.ui.viewModel.BluetoothDetailsContentViewModel;
+import com.android.systemui.keyguard.ui.preview.LockscreenPreviewStyle;
 import com.android.systemui.qs.tiles.dialog.InternetDialogManager;
 import com.android.systemui.statusbar.policy.BluetoothController;
 import com.android.systemui.statusbar.policy.BluetoothController.Callback;
@@ -221,6 +222,8 @@ public class LockScreenWidgetsController implements OmniJawsClient.OmniJawsObser
     };
 
     private final View mView;
+    /** Null on the real lock screen. */
+    private LockscreenPreviewStyle mPreviewStyle;
     private final Handler mHandler = new Handler(Looper.getMainLooper());
 
     public LockScreenWidgetsController(View view) {
@@ -391,6 +394,24 @@ public class LockScreenWidgetsController implements OmniJawsClient.OmniJawsObser
         mLockscreenWidgetsObserver.unobserve();
         mHandler.removeCallbacksAndMessages(null);
         mMediaSessionManagerHelper.removeMediaMetadataListener(this);
+    }
+
+    /** Shows {@code style} over what is stored, for a preview of the lock screen. */
+    public void setPreview(LockscreenPreviewStyle style) {
+        mPreviewStyle = style;
+        if (mView.isAttachedToWindow()) mLockscreenWidgetsObserver.updateSettings();
+    }
+
+    private int readInt(String key, int defaultValue) {
+        final Integer shown = mPreviewStyle != null ? mPreviewStyle.intValue(key) : null;
+        return shown != null ? shown : Settings.System.getIntForUser(
+                mContext.getContentResolver(), key, defaultValue, UserHandle.USER_CURRENT);
+    }
+
+    private String readString(String key) {
+        final String stored = Settings.System.getStringForUser(
+                mContext.getContentResolver(), key, UserHandle.USER_CURRENT);
+        return mPreviewStyle != null ? mPreviewStyle.valueOr(key, stored) : stored;
     }
 
     public void initViews() {
@@ -1126,18 +1147,16 @@ public class LockScreenWidgetsController implements OmniJawsClient.OmniJawsObser
             mContext.getContentResolver().unregisterContentObserver(this);
         }
         void updateSettings() {
-            ContentResolver cr = mContext.getContentResolver();
-            mLockscreenWidgetsEnabled = Settings.System.getInt(cr, LOCKSCREEN_WIDGETS_ENABLED, 0) == 1;
-            mMainLockscreenWidgetsList = Settings.System.getString(cr, LOCKSCREEN_WIDGETS);
-            mSecondaryLockscreenWidgetsList = Settings.System.getString(cr, LOCKSCREEN_WIDGETS_EXTRAS);
-            mThemeStyle = Settings.System.getInt(cr, LOCKSCREEN_WIDGETS_STYLE, 0);
-            mTransparency = Settings.System.getInt(cr, LOCKSCREEN_WIDGETS_TRANSPARENCY, 30) / 100f;
-            if (mMainLockscreenWidgetsList != null) {
-                mMainWidgetsList = Arrays.asList(mMainLockscreenWidgetsList.split(","));
-            }
-            if (mSecondaryLockscreenWidgetsList != null) {
-                mSecondaryWidgetsList = Arrays.asList(mSecondaryLockscreenWidgetsList.split(","));
-            }
+            mLockscreenWidgetsEnabled = readInt(LOCKSCREEN_WIDGETS_ENABLED, 0) == 1;
+            mMainLockscreenWidgetsList = readString(LOCKSCREEN_WIDGETS);
+            mSecondaryLockscreenWidgetsList = readString(LOCKSCREEN_WIDGETS_EXTRAS);
+            mThemeStyle = readInt(LOCKSCREEN_WIDGETS_STYLE, 0);
+            mTransparency = MathUtils.constrain(
+                    readInt(LOCKSCREEN_WIDGETS_TRANSPARENCY, 30), 0, 100) / 100f;
+            mMainWidgetsList = mMainLockscreenWidgetsList != null
+                    ? Arrays.asList(mMainLockscreenWidgetsList.split(",")) : new ArrayList<>();
+            mSecondaryWidgetsList = mSecondaryLockscreenWidgetsList != null
+                    ? Arrays.asList(mSecondaryLockscreenWidgetsList.split(",")) : new ArrayList<>();
             updateWidgetViews();
         }
     }

@@ -202,6 +202,11 @@ class PreviewLifecycleObserver(
                         renderer?.onClockSizeSelected(it)
                     }
             }
+            LockscreenPreviewStyle.MESSAGE_ID_STYLE -> {
+                LockscreenPreviewStyle.from(message.data)?.let {
+                    repository.requestedStyle.value = it
+                }
+            }
             else -> onDestroy?.invoke(this)
         }
 

@@ -26,6 +26,7 @@ import android.view.Display
 import android.view.Display.DEFAULT_DISPLAY
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.keyguard.shared.model.ClockSizeSetting
+import com.android.systemui.keyguard.ui.preview.LockscreenPreviewStyle
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockAxisStyle
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockController
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockSettings
@@ -83,6 +84,10 @@ constructor(
     val seedColor: Int? =
         if (request.containsKey(KEY_SEED_COLOR)) request.getInt(KEY_SEED_COLOR) else null
     val requestedClockSize: MutableStateFlow<ClockSizeSetting?> = MutableStateFlow(null)
+
+    /** Settings that only count for this preview. Null if the request has none. */
+    val requestedStyle: MutableStateFlow<LockscreenPreviewStyle?> =
+        MutableStateFlow(LockscreenPreviewStyle.from(request))
 
     val overrideClockSettings: ClockSettings? = run {
         val clockId = request.getString(KEY_CLOCK_ID)

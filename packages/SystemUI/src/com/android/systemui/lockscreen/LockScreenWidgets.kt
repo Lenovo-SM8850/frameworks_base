@@ -23,11 +23,17 @@ import com.android.systemui.Dependency
 import com.android.systemui.animation.Expandable
 import com.android.systemui.animation.DialogCuj
 import com.android.systemui.animation.DialogTransitionAnimator
+import com.android.systemui.keyguard.ui.preview.LockscreenPreviewStyle
 import com.android.systemui.media.dialog.MediaOutputDialogManager
 
 class LockScreenWidgets(context: Context, attrs: AttributeSet) : LinearLayout(context, attrs) {
 
     private val mViewController: LockScreenWidgetsController? = LockScreenWidgetsController(this)
+
+    /** Shows [style] over what is stored, for a preview of the lock screen. */
+    fun setPreview(style: LockscreenPreviewStyle) {
+        mViewController?.setPreview(style)
+    }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
