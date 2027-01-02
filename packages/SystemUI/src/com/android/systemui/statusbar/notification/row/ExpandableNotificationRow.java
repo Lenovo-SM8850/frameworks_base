@@ -4098,7 +4098,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
             showView.setAlpha(0f);
             showView.animate().cancel();
             showView.animate()
-                    .alpha(1f)
+                    .alpha(mPileContentAlpha)
                     .setStartDelay(delay + duration - appearDuration)
                     .setDuration(appearDuration);
         }
@@ -4561,6 +4561,8 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         }
         resetGlassSwipeState();
         updateIfNeeded();
+        // The card still lies in the pile of ColorOS, which hides what is on it.
+        if (mPileContentAlpha != 1f) setContentAlpha(mPileContentAlpha * mSwipeGlassAlpha);
     }
 
     /**
