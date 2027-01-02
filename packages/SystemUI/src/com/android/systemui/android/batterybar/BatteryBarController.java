@@ -27,6 +27,7 @@ import android.provider.Settings;
 import android.util.AttributeSet;
 import android.util.DisplayMetrics;
 import android.util.Log;
+import android.util.MathUtils;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
@@ -191,17 +192,17 @@ public class BatteryBarController extends LinearLayout implements TunerService.T
         switch (key) {
             case STATUSBAR_BATTERY_BAR:
                 mLocation =
-                        newValue == null ? 0 : Integer.parseInt(newValue);
+                        TunerService.parseInteger(newValue, 0);
                 addBars();
                 break;
             case STATUSBAR_BATTERY_BAR_STYLE:
                 mStyle =
-                        newValue == null ? STYLE_REGULAR : Integer.parseInt(newValue);
+                        TunerService.parseInteger(newValue, STYLE_REGULAR);
                 addBars();
                 break;
             case STATUSBAR_BATTERY_BAR_THICKNESS:
                 mThickness =
-                        newValue == null ? 2 : Integer.parseInt(newValue);
+                        MathUtils.constrain(TunerService.parseInteger(newValue, 2), 1, 4);
                 configThickness();
                 break;
             default:
