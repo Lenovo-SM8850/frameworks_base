@@ -5,12 +5,9 @@
 package com.android.systemui.charging.styles
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -22,6 +19,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** A ring with the level in it, which the light of the charger flows into. */
 class SuperChargeView(context: Context) : ChargingStyleView(context) {
 
     override val durationMs = 5200L
@@ -41,19 +39,22 @@ class SuperChargeView(context: Context) : ChargingStyleView(context) {
         }
     private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val inner = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val bolt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GREEN }
-    private val aura = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { color = GREEN }
     private val tip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = HOT }
     private val streak =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(-1f, 0f, 0f, 0f, STREAK, STREAK_AT, Shader.TileMode.CLAMP)
         }
-    private val glyph = Path()
+    private val number = Paint(percentPaint).apply { textAlign = Paint.Align.LEFT }
+    private val sign = Paint(number)
     private val ring = RectF()
     private val period = FloatArray(STREAKS) { 1500f + 900f * hash(it, 1) }
     private val flight = FloatArray(STREAKS) { 700f + 350f * hash(it, 2) }
     private val delay = FloatArray(STREAKS) { 250f + it * 115f + 60f * hash(it, 3) }
-    private var blurred: Bitmap? = null
+    // The level as it is shown: what is before its digits, the digits and what is after them.
+    private var shown = ""
+    private var before = ""
+    private var digits = ""
+    private var after = ""
     private var cx = 0f
     private var cy = 0f
     private var rr = 0f
@@ -62,7 +63,7 @@ class SuperChargeView(context: Context) : ChargingStyleView(context) {
         super.onSizeChanged(w, h, oldw, oldh)
         val k = k
         cx = w / 2f
-        cy = h / 2f - 30f * k
+        cy = h / 2f
         rr = 34f * k
         if (rr <= 0f) return
         ring.set(cx - rr, cy - rr, cx + rr, cy + rr)
@@ -80,26 +81,8 @@ class SuperChargeView(context: Context) : ChargingStyleView(context) {
                 Shader.TileMode.CLAMP,
             )
         inner.shader = RadialGradient(cx, cy, rr, INNER, INNER_AT, Shader.TileMode.CLAMP)
-        glyph.rewind()
-        glyph.moveTo(4.5f * k, -18f * k)
-        glyph.lineTo(-11.5f * k, 2f * k)
-        glyph.lineTo(-0.5f * k, 2f * k)
-        glyph.lineTo(-3.5f * k, 18f * k)
-        glyph.lineTo(11.5f * k, -2f * k)
-        glyph.lineTo(0.5f * k, -2f * k)
-        glyph.close()
-        val blur = 6f * k
-        val bw = (23f * k + 6f * blur).roundToInt()
-        val bh = (36f * k + 6f * blur).roundToInt()
-        blurred =
-            Bitmap.createBitmap(bw, bh, Bitmap.Config.ALPHA_8).also {
-                val c = Canvas(it)
-                c.translate(bw / 2f, bh / 2f)
-                c.drawPath(
-                    glyph,
-                    Paint(Paint.ANTI_ALIAS_FLAG).apply { maskFilter = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL) },
-                )
-            }
+        number.textSize = 15f * k
+        sign.textSize = 9f * k
     }
 
     override fun drawFrame(canvas: Canvas) {
@@ -161,16 +144,33 @@ class SuperChargeView(context: Context) : ChargingStyleView(context) {
             canvas.save()
             canvas.translate(cx, cy)
             canvas.scale(pop, pop)
-            blurred?.let {
-                aura.alpha = (255 * min(1f, pop) * (0.7f + 0.3f * sin(TAU * sp * t / 1100f))).roundToInt()
-                canvas.drawBitmap(it, -it.width / 2f, -it.height / 2f, aura)
-            }
-            canvas.drawPath(glyph, bolt)
+            drawLevel(canvas, percentText(counted(720f, 2400f)), min(1f, pop))
             canvas.restore()
         }
-        val base = height / 2f + 41f * k
-        drawPercent(canvas, cx, base, 22f * k, counted(720f, 2400f), ramp(600f, 950f))
-        drawLabel(canvas, cx, base + dp(30f), dp(15f), ramp(840f, 1320f))
+        drawLabel(canvas, cx, cy + rr + 7f * k + dp(28f), dp(16f), ramp(840f, 1320f))
+    }
+
+    /** The digits in the middle, with a smaller sign on the side where the language has it. */
+    private fun drawLevel(canvas: Canvas, text: String, a: Float) {
+        if (text != shown) {
+            shown = text
+            val first = text.indexOfFirst { it.isDigit() }.coerceAtLeast(0)
+            val end = text.indexOfLast { it.isDigit() } + 1
+            before = text.substring(0, first)
+            digits = text.substring(first, max(first, end))
+            after = text.substring(max(first, end))
+        }
+        val beforeWidth = sign.measureText(before)
+        val digitsWidth = number.measureText(digits)
+        var x = -(beforeWidth + digitsWidth + sign.measureText(after)) / 2f
+        val baseline = -(number.ascent() + number.descent()) / 2f
+        number.alpha = (255 * a).roundToInt()
+        sign.alpha = number.alpha
+        canvas.drawText(before, x, baseline, sign)
+        x += beforeWidth
+        canvas.drawText(digits, x, baseline, number)
+        x += digitsWidth
+        canvas.drawText(after, x, baseline, sign)
     }
 
     private fun spring(x: Float): Float {
