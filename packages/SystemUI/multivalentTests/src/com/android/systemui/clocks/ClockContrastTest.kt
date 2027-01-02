@@ -46,6 +46,17 @@ class ClockContrastTest : SysuiTestCase() {
     }
 
     @Test
+    fun anyColor_isReadableOnTheAlwaysOnDisplay_andDarkerThanWhite() {
+        val colors = listOf(Color.BLACK, Color.WHITE, Color.BLUE, Color.YELLOW, SKY, NIGHT)
+        for (color in colors) {
+            val shown = ClockContrast.onAlwaysOnDisplay(color)
+            assertThat(ColorUtils.calculateContrast(shown, Color.BLACK))
+                .isAtLeast(ClockContrast.MIN_CONTRAST)
+            assertThat(ColorUtils.calculateLuminance(shown)).isLessThan(.7)
+        }
+    }
+
+    @Test
     fun mixedPicture_takesTheLargerPartAndAShadow() {
         val mostlyBright =
             ClockContrast.choose(mapOf(Color.WHITE to 60, Color.BLACK to 40), seed = SKY)

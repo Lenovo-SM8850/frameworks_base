@@ -79,7 +79,11 @@ class ClockStyle @JvmOverloads constructor(
     /** Texts whose layout has a shadow, which stays as it is. */
     private val ownShadows = HashSet<TextView>()
 
+    /** The style that is there now, the one of the lock screen or of the always-on display. */
     private var clockStyle = DEFAULT_STYLE
+    private var lockStyle = DEFAULT_STYLE
+    private var aodStyle = AOD_STYLE_SAME
+    private var aodHasColor = false
     private var colorMode = COLOR_MODE_DEFAULT
     private var storedColorMode: String? = null
     private var customColor = DEFAULT_CUSTOM_COLOR
@@ -262,6 +266,8 @@ class ClockStyle @JvmOverloads constructor(
             CLOCK_GRADIENT_COLOR_END_KEY,
             CLOCK_GRADIENT_ANCHOR_Y_KEY,
             CLOCK_GRADIENT_RADIUS_KEY,
+            CLOCK_AOD_STYLE_KEY,
+            CLOCK_AOD_COLOR_KEY,
         )
         if (previewStyle == null) statusBarStateController.addCallback(statusBarStateListener)
         if (albumArtColorEnabled) {
@@ -270,6 +276,7 @@ class ClockStyle @JvmOverloads constructor(
 
         isDozing = previewStyle == null && statusBarStateController.isDozing
         if (isDozing) {
+            showCurrentStyle(animate = false)
             applyClockAlpha()
             applyClockColors()
             startBurnInProtection()
@@ -332,19 +339,19 @@ class ClockStyle @JvmOverloads constructor(
             } ?: storedValue
         when (key) {
             CLOCK_STYLE_KEY -> {
-                val oldStyle = clockStyle
-                clockStyle = TunerService.parseInteger(newValue, DEFAULT_STYLE)
-                updateColorMode()
+                val oldStyle = lockStyle
+                lockStyle = TunerService.parseInteger(newValue, DEFAULT_STYLE)
                 // Every attach reports the value again
                 val current = currentClockView
-                if (clockStyle == oldStyle && current != null) {
+                if (lockStyle == oldStyle && current != null) {
+                    updateColorMode()
                     updateUserInfo(current)
                     return
                 }
-                if (clockStyle != 0 && !CLOCKS.containsKey(clockStyle)) {
+                if (lockStyle != 0 && !CLOCKS.containsKey(lockStyle)) {
                     // A retired or unknown style: go back to the default clock, for every reader
                     // of the setting, instead of leaving the lockscreen without a clock
-                    clockStyle = 0
+                    lockStyle = 0
                     if (previewStyle == null) {
                         Settings.Secure.putIntForUser(
                             context.contentResolver,
@@ -354,7 +361,7 @@ class ClockStyle @JvmOverloads constructor(
                         )
                     }
                 }
-                if (previewStyle == null && clockStyle != 0 && oldStyle != clockStyle) {
+                if (previewStyle == null && lockStyle != 0 && oldStyle != lockStyle) {
                     Settings.Secure.putIntForUser(
                         context.contentResolver,
                         Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE,
@@ -362,7 +369,17 @@ class ClockStyle @JvmOverloads constructor(
                         UserHandle.USER_CURRENT,
                     )
                 }
+                clockStyle = styleToShow()
+                updateColorMode()
                 updateClockView()
+            }
+            CLOCK_AOD_STYLE_KEY -> {
+                aodStyle = TunerService.parseInteger(newValue, AOD_STYLE_SAME)
+                showCurrentStyle(animate = false)
+            }
+            CLOCK_AOD_COLOR_KEY -> {
+                aodHasColor = TunerService.parseInteger(newValue, 0) != 0
+                if (isDozing) applyClockColors()
             }
             CLOCK_COLOR_MODE_KEY -> {
                 storedColorMode = newValue
@@ -435,6 +452,22 @@ class ClockStyle @JvmOverloads constructor(
                     .coerceIn(MIN_GRADIENT_RADIUS, MAX_GRADIENT_RADIUS)
                 if (gradientEnabled) applyClockColors()
             }
+        }
+    }
+
+    /** A style that is gone keeps the one of the lock screen. Google's clock has no second one. */
+    private fun styleToShow(): Int =
+        if (isDozing && lockStyle != 0 && CLOCKS.containsKey(aodStyle)) aodStyle else lockStyle
+
+    /** Puts the other clock there when the always-on display has one of its own. */
+    private fun showCurrentStyle(animate: Boolean) {
+        val style = styleToShow()
+        if (style == clockStyle) return
+        clockStyle = style
+        updateClockView()
+        if (animate && isShown) {
+            variantAnimator.cancel()
+            variantAnimator.start()
         }
     }
 
@@ -554,6 +587,7 @@ class ClockStyle @JvmOverloads constructor(
 
     private fun applyDozing(dozing: Boolean) {
         isDozing = dozing
+        showCurrentStyle(animate = true)
         animateAodTransition(dozing)
         applyClockAlpha()
         applyClockColors()
@@ -1036,7 +1070,7 @@ class ClockStyle @JvmOverloads constructor(
         val y1 = cy + dy * len - offsetY
         return LinearGradient(
             x0, y0, x1, y1,
-            gradientColorStart, gradientColorEnd,
+            shownColor(gradientColorStart), shownColor(gradientColorEnd),
             Shader.TileMode.CLAMP,
         )
     }
@@ -1071,11 +1105,12 @@ class ClockStyle @JvmOverloads constructor(
     private fun applyClockColors() {
         if (isNoColorClock(clockStyle) || textClocks.isEmpty()) return
         val whiteColor = context.getColor(android.R.color.white)
-        val useGradient = gradientEnabled && !isDozing
+        val isWhite = isDozing && !aodHasColor
+        val useGradient = gradientEnabled && !isWhite
         updateTypefaces()
         for ((view, tag) in viewTags) {
             if (!tag.isTinted) continue
-            val color = if (isDozing || useGradient) whiteColor else resolveClockColor()
+            val color = if (isWhite || useGradient) whiteColor else shownColor(resolveClockColor())
             view.backgroundTintList = ColorStateList.valueOf(color)
         }
         for (i in textClocks.indices) {
@@ -1083,13 +1118,13 @@ class ClockStyle @JvmOverloads constructor(
             val originalColor = tc.getTag(R.id.original_text_color) as? Int ?: tc.currentTextColor
             val isWhiteOriginal = (originalColor and 0x00FFFFFF) == (whiteColor and 0x00FFFFFF)
             when {
-                isDozing -> {
+                isWhite -> {
                     clearGradientFromView(tc)
                     tc.setTextColor(whiteColor)
                 }
                 !isWhiteOriginal -> {
                     clearGradientFromView(tc)
-                    tc.setTextColor(originalColor)
+                    tc.setTextColor(shownColor(originalColor))
                 }
                 useGradient -> {
                     tc.setTextColor(Color.WHITE)
@@ -1097,7 +1132,7 @@ class ClockStyle @JvmOverloads constructor(
                 }
                 else -> {
                     clearGradientFromView(tc)
-                    tc.setTextColor(resolveClockColor())
+                    tc.setTextColor(shownColor(resolveClockColor()))
                 }
             }
         }
@@ -1108,13 +1143,13 @@ class ClockStyle @JvmOverloads constructor(
             val originalColor = tv.getTag(R.id.original_text_color) as? Int ?: tv.currentTextColor
             val isWhiteOriginal = (originalColor and 0x00FFFFFF) == (whiteColor and 0x00FFFFFF)
             when {
-                isDozing -> {
+                isWhite -> {
                     clearGradientFromView(tv)
                     tv.setTextColor(whiteColor)
                 }
                 !isWhiteOriginal -> {
                     clearGradientFromView(tv)
-                    tv.setTextColor(originalColor)
+                    tv.setTextColor(shownColor(originalColor))
                 }
                 useGradient -> {
                     tv.setTextColor(Color.WHITE)
@@ -1122,12 +1157,15 @@ class ClockStyle @JvmOverloads constructor(
                 }
                 else -> {
                     clearGradientFromView(tv)
-                    tv.setTextColor(resolveClockColor())
+                    tv.setTextColor(shownColor(resolveClockColor()))
                 }
             }
         }
         applyRestShadow()
     }
+
+    private fun shownColor(color: Int): Int =
+        if (isDozing) ClockContrast.onAlwaysOnDisplay(color) else color
 
     private fun getScaleFactor(): Float =
         clockSizeScale.coerceIn(MIN_CLOCK_SIZE, MAX_CLOCK_SIZE) / 100f
@@ -1501,6 +1539,12 @@ class ClockStyle @JvmOverloads constructor(
         @JvmField val CLOCK_GRADIENT_COLOR_END_KEY: String = Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_GRADIENT_COLOR_END
         @JvmField val CLOCK_GRADIENT_ANCHOR_Y_KEY: String = Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_GRADIENT_ANCHOR_Y
         @JvmField val CLOCK_GRADIENT_RADIUS_KEY: String = Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_GRADIENT_RADIUS
+
+        /** The style of the always-on display, or [AOD_STYLE_SAME]. */
+        const val CLOCK_AOD_STYLE_KEY = "aod_clock_style"
+        /** Whether the clock keeps its color on the always-on display. */
+        const val CLOCK_AOD_COLOR_KEY = "aod_clock_color"
+        const val AOD_STYLE_SAME = -1
 
         const val COLOR_MODE_DEFAULT = "default"
         const val COLOR_MODE_ACCENT = "accent"

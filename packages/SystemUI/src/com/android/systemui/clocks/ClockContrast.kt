@@ -8,6 +8,7 @@ package com.android.systemui.clocks
 import android.graphics.Color
 import com.android.internal.graphics.ColorUtils
 import com.android.internal.graphics.cam.Cam
+import com.android.internal.graphics.cam.CamUtils
 
 /**
  * The color of a clock on a wallpaper.
@@ -38,6 +39,9 @@ object ClockContrast {
     private const val LIGHT_CHROMA = 12f
     private const val DARK_TONE = 15f
     private const val DARK_CHROMA = 24f
+    /** On black these are readable, and light up less than white. */
+    private const val MIN_AOD_TONE = 55f
+    private const val MAX_AOD_TONE = 80f
     /** Below this the picture is gray, and its hue only noise. */
     private const val GRAY_CHROMA = 6f
 
@@ -70,6 +74,13 @@ object ClockContrast {
                 else -> LIGHT_SHADOW
             }
         return ClockTone(if (isLight) light else dark, shadow)
+    }
+
+    /** The [color] of the lock screen for the black always-on display, where it can be dark. */
+    fun onAlwaysOnDisplay(color: Int): Int {
+        val opaque = color or Color.BLACK
+        val tone = CamUtils.lstarFromInt(opaque).coerceIn(MIN_AOD_TONE, MAX_AOD_TONE)
+        return tone(opaque, tone, Float.MAX_VALUE)
     }
 
     private fun tone(seed: Int, tone: Float, maxChroma: Float): Int {
