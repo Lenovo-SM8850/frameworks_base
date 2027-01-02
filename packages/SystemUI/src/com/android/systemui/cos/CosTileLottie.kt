@@ -19,9 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.util.lerp
 import com.airbnb.lottie.LottieComposition
 import com.airbnb.lottie.LottieCompositionFactory
 import com.airbnb.lottie.LottieProperty
@@ -150,8 +152,10 @@ internal fun cosTileLottie(
 
     val composition = shown ?: return false
     val turningOff = playing && !active
-    val start = (if (turningOff) on else off).toArgb()
-    val end = (if (turningOff) off else on).toArgb()
+    val startColor = if (turningOff) on else off
+    val endColor = if (turningOff) off else on
+    val start = startColor.toArgb()
+    val end = endColor.toArgb()
     val properties =
         rememberLottieDynamicProperties(
             rememberLottieDynamicProperty(LottieProperty.COLOR, start, "**", "startFill", "**"),
@@ -175,7 +179,11 @@ internal fun cosTileLottie(
         composition = composition,
         progress = { progress.value },
         dynamicProperties = properties,
-        modifier = modifier.size(size),
+        // Lottie leaves out the alpha of a color, which is what makes an unavailable tile faint.
+        modifier =
+            modifier.size(size).graphicsLayer {
+                alpha = lerp(startColor.alpha, endColor.alpha, progress.value)
+            },
     )
     return true
 }

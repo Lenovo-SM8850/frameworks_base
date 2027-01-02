@@ -282,11 +282,11 @@ private fun CosCardVoicePrint(playing: Boolean) {
         } else {
             // Paused: the six dots the voiceprint rests on.
             Canvas(Modifier.size(24.dp)) {
-                val unit = this.size.width / 26f
+                val unit = this.size.width / 30f
                 for (i in 0 until 6) {
                     drawRoundRect(
                         Color.White.copy(alpha = 0.8f),
-                        topLeft = Offset((0.5f + 4.5f * i) * unit, 11.75f * unit),
+                        topLeft = Offset((2.5f + 4.5f * i) * unit, 13.75f * unit),
                         size = Size(2.5f * unit, 2.5f * unit),
                         cornerRadius = CornerRadius(1.25f * unit),
                     )
