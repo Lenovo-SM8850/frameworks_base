@@ -139,6 +139,11 @@ public class StackScrollAlgorithm {
         mHeadsUpAnimator.updateResources(context);
     }
 
+    /** How a pull past an end of the list moves the cards in the pile of ColorOS. */
+    public ColorOsPull getPull() {
+        return mPile.getPull();
+    }
+
     /**
      * Updates the state of all children in the hostview based on this algorithm.
      */

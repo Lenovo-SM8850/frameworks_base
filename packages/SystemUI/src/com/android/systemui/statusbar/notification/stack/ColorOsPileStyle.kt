@@ -7,6 +7,10 @@ package com.android.systemui.statusbar.notification.stack
 
 import android.content.Context
 import android.content.res.Resources
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
+import com.android.systemui.cos.CosFeature
+import com.android.systemui.cos.rememberCosFeature
 import com.android.systemui.qs.shared.style.LiquidGlass
 import com.android.systemui.res.R
 
@@ -22,7 +26,7 @@ object ColorOsPileStyle {
     /** The lock screen: the edges of two cards under the last one, and their number. */
     const val MODE_LOCK_SCREEN = 2
 
-    private const val MIN_WINDOW_HEIGHT_DP = 480
+    internal const val MIN_WINDOW_HEIGHT_DP = 480
 
     @JvmStatic
     var isOn = false
@@ -48,4 +52,12 @@ object ColorOsPileStyle {
             if (isOn) R.dimen.notification_pile_corner_radius
             else R.dimen.notification_corner_radius
         )
+}
+
+/** Whether the notifications of the shade lie in a pile, for what Compose draws around them. */
+@Composable
+fun rememberColorOsPile(): Boolean {
+    val isEnabled = rememberCosFeature(CosFeature.NotificationPile)
+    val height = LocalConfiguration.current.screenHeightDp
+    return isEnabled && height >= ColorOsPileStyle.MIN_WINDOW_HEIGHT_DP
 }

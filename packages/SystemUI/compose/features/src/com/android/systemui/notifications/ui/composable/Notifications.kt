@@ -40,6 +40,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.withoutVisualEffect
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -111,6 +112,7 @@ import com.android.systemui.shade.rememberShadeBlur
 import com.android.systemui.shade.ui.ShadeColors
 import com.android.systemui.statusbar.notification.shared.NsslTouchDispatchFix
 import com.android.systemui.statusbar.notification.shared.ScrollShadeOnBottomNotifExpand
+import com.android.systemui.statusbar.notification.stack.rememberColorOsPile
 import com.android.systemui.statusbar.notification.stack.shared.model.AccessibilityScrollEvent
 import com.android.systemui.statusbar.notification.stack.shared.model.ShadeScrimRounding
 import com.android.systemui.statusbar.notification.stack.shared.model.ShadeScrollState
@@ -413,6 +415,23 @@ fun ContentScope.NestedScrollingNotificationPanel(
         }
     }
 
+    // The cards of the pile spread on their own, so the panel must not move with them.
+    val isPile = rememberColorOsPile()
+    if (isPile && isActivated && isAlwaysComposedContentVisible()) {
+        ObserveReads {
+            val scrolling = scrollingContentOverscrollEffect
+            val distance =
+                shortContentOverscrollEffect.rawDistance.value +
+                    (scrolling?.rawDistance?.value ?: 0f)
+            val isAnimating =
+                shortContentOverscrollEffect.isAnimating || scrolling?.isAnimating == true
+            stackScrollView.setPull(distance, isHeld = !isAnimating)
+        }
+        DisposableEffect(stackScrollView) {
+            onDispose { stackScrollView.setPull(0f, isHeld = true) }
+        }
+    }
+
     val density = LocalDensity.current
     val expansionFraction by viewModel.expandFraction.collectAsStateWithLifecycle(0f)
     val windowHeight = LocalWindowInfo.current.containerSize.height.toFloat()
@@ -506,12 +525,15 @@ fun ContentScope.NestedScrollingNotificationPanel(
                             // SceneContainer transitions
                             Modifier.overscroll(verticalOverscrollEffect)
                         }
-                        .thenIf(scrollingContentOverscrollEffect != null) {
+                        .thenIf(scrollingContentOverscrollEffect != null && !isPile) {
                             // Content scrolling, obsolete once
                             // `com.android.systemui.short_content_overscroll` is enabled
                             Modifier.overscroll(scrollingContentOverscrollEffect)
                         }
-                        .overscroll(shortContentOverscrollEffect) // Short/Empty content swipes
+                        .thenIf(!isPile) {
+                            // Short/Empty content swipes
+                            Modifier.overscroll(shortContentOverscrollEffect)
+                        }
                         .overscroll(expansionOverscrollEffect) // Child swipe-to-expand gesture
                 },
         shouldBackgroundFillMaxHeight = shouldScrimBackgroundFillMaxHeight,

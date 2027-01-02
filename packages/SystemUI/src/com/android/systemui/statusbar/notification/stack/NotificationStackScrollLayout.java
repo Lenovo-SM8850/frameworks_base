@@ -89,6 +89,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsAnimation;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.animation.AnimationUtils;
 import android.view.animation.Interpolator;
 import android.widget.OverScroller;
 import android.widget.ScrollView;
@@ -522,6 +523,8 @@ public class NotificationStackScrollLayout
     private boolean mBackwardScrollable;
     private NotificationShelf mShelf;
     private boolean mHasPileCover;
+    private long mPullTime;
+    private final Runnable mPullStep = this::stepPull;
     /**
      * Limits the number of visible notifications. The remaining are collapsed in the notification
      * shelf. -1 when there is no limit.
@@ -1186,6 +1189,29 @@ public class NotificationStackScrollLayout
         if (drawingPosition == childCount - 1) return shelf;
         final int child = childCount - 1 - drawingPosition;
         return child > shelf ? child : child - 1;
+    }
+
+    @Override
+    public void setPull(float distance, boolean isHeld) {
+        final ColorOsPull pull = mStackScrollAlgorithm.getPull();
+        if (!pull.set(distance, isHeld)) return;
+        requestChildrenUpdate();
+        if (pull.isSpringing()) {
+            mPullTime = AnimationUtils.currentAnimationTimeMillis();
+            removeCallbacks(mPullStep);
+            postOnAnimation(mPullStep);
+        }
+    }
+
+    /** Brings the cards back after a pull. It ends with the springs. */
+    private void stepPull() {
+        final ColorOsPull pull = mStackScrollAlgorithm.getPull();
+        if (!pull.isSpringing()) return;
+        final long now = AnimationUtils.currentAnimationTimeMillis();
+        pull.step((now - mPullTime) / 1000f, getResources().getDisplayMetrics().density);
+        mPullTime = now;
+        requestChildrenUpdate();
+        if (pull.isSpringing()) postOnAnimation(mPullStep);
     }
 
     /** The size of a card in the pile, or of the group that it is in. */
@@ -7566,6 +7592,8 @@ public class NotificationStackScrollLayout
     protected void onDetachedFromWindow() {
         getViewTreeObserver().removeOnPreDrawListener(mPanelGlassUpdater);
         NotificationGlass.removeListener(mGlassLookListener);
+        removeCallbacks(mPullStep);
+        mStackScrollAlgorithm.getPull().clear();
         resetGlassPress();
         super.onDetachedFromWindow();
         if (mSectionOverlay != null) {

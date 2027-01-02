@@ -174,6 +174,7 @@ import com.android.systemui.shade.ui.viewmodel.ShadeHeaderViewModel
 import com.android.systemui.shade.ui.viewmodel.ShadeSceneContentViewModel
 import com.android.systemui.shade.ui.viewmodel.ShadeUserActionsViewModel
 import com.android.systemui.statusbar.notification.shared.EmptyShadeInCompose
+import com.android.systemui.statusbar.notification.stack.rememberColorOsPile
 import com.android.systemui.statusbar.notification.stack.ui.view.NotificationScrollView
 import com.android.systemui.statusbar.notification.stack.ui.viewmodel.NotificationsPlaceholderViewModel
 import dagger.Lazy
@@ -444,14 +445,19 @@ private fun ContentScope.SingleShade(
         val shortContentOverscrollEffect =
             rememberOffsetOverscrollEffect(options = shortContentOverscrollEffectOptions)
 
+        // The cards of the pile spread instead, and nothing else moves with them.
+        val isPile = rememberColorOsPile()
+
         // This lambda is automatically remembered by the compiler, staying stable and preventing
         // unnecessary recompositions while still reacting to overscroll changes.
         val visualOffsetProvider: Density.() -> Int =
             if (DynamicFlingSpringFlag.isEnabled) {
                 {
                     val scrollEffectValue =
-                        scrollingContentOverscrollEffect?.visualDistance?.value ?: 0f
-                    val shortEffectValue = shortContentOverscrollEffect.visualDistance.value
+                        if (isPile) 0f
+                        else scrollingContentOverscrollEffect?.visualDistance?.value ?: 0f
+                    val shortEffectValue =
+                        if (isPile) 0f else shortContentOverscrollEffect.visualDistance.value
                     val sceneOffsetValue =
                         (((verticalOverscrollEffect as? OffsetOverscrollEffect)
                             ?.visualDistance
@@ -462,8 +468,10 @@ private fun ContentScope.SingleShade(
             } else {
                 {
                     val totalOverscroll =
-                        (scrollingContentOverscrollEffect?.rawDistance?.value ?: 0f) +
-                            shortContentOverscrollEffect.rawDistance.value +
+                        (if (isPile) 0f
+                        else
+                            (scrollingContentOverscrollEffect?.rawDistance?.value ?: 0f) +
+                                shortContentOverscrollEffect.rawDistance.value) +
                             (((verticalOverscrollEffect as? OffsetOverscrollEffect)
                                 ?.rawDistance
                                 ?.value) ?: 0f)

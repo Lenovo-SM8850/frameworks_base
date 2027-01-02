@@ -79,6 +79,10 @@ open class BaseContentOverscrollEffect(
         rawDistance.isNonZero || overscrollAnimation.isRunning
     }
 
+    /** Whether the distance comes from a fling or the way back, and not from a finger. */
+    val isAnimating: Boolean
+        get() = overscrollAnimation.isRunning
+
     /**
      * The users intended directional sign of the overscroll.
      *

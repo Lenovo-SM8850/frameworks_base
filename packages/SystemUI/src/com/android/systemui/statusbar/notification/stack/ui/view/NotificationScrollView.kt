@@ -120,6 +120,14 @@ interface NotificationScrollView {
     /** Set a consumer for current remote input notification row bottom bound events */
     fun setRemoteInputRowBottomBoundConsumer(consumer: Consumer<Float?>?)
 
+    /**
+     * Sets how far the list is pulled past its end, in pixels: above 0 past the top, below 0 past the
+     * bottom. Only used while the cards spread for that, instead of the whole panel moving.
+     *
+     * @param isHeld whether a finger pulls, and not a fling or the way back
+     */
+    fun setPull(distance: Float, isHeld: Boolean)
+
     /** sets that scrolling is allowed */
     fun setScrollingEnabled(enabled: Boolean)
 

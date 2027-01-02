@@ -181,6 +181,9 @@ class ColorOsPile {
     private var gap = 0f
     private var radius = 0f
 
+    /** The way that a pull past an end moves the cards of the shade. */
+    val pull = ColorOsPull()
+
     private val cards = ArrayList<ExpandableView>()
     private var hasScaled = false
 
@@ -219,6 +222,7 @@ class ColorOsPile {
     /** Changes the states of the [children] for the [AmbientState.getPileMode] of this pass. */
     fun apply(children: List<ExpandableView>, ambientState: AmbientState, stackTop: Float) {
         val mode = ambientState.pileMode
+        if (mode != ColorOsPileStyle.MODE_SHADE) pull.clear()
         if (mode == ColorOsPileStyle.MODE_OFF) {
             if (hasScaled) release(children)
             return
@@ -237,7 +241,11 @@ class ColorOsPile {
                 continue
             }
             cards.add(child)
-            math.add(child.viewState.yTranslation, child.viewState.height.toFloat())
+        }
+        pull.setCount(cards.size)
+        for (i in cards.indices) {
+            val state = cards[i].viewState
+            math.add(state.yTranslation + pull.offset(i), state.height.toFloat())
         }
         val bottom = stackTop + ambientState.interpolatedStackHeight
         if (mode == ColorOsPileStyle.MODE_SHADE) {
@@ -306,8 +314,12 @@ class ColorOsPile {
                 card++
                 continue
             }
-            if (child !is SectionHeaderView || card >= cards.size) continue
             val state = child.viewState
+            val pulled = pull.offset(minOf(card, cards.size - 1))
+            if (pulled != 0f && child is StackScrollerDecorView) {
+                state.setYTranslation(state.yTranslation + pulled, "ColorOsPile.pull")
+            }
+            if (child !is SectionHeaderView || card >= cards.size) continue
             val headerHeight = state.height.toFloat()
             val up = math.y[card] - (headerHeight + gap) * HEADER_REACH
             if (up < state.yTranslation) state.setYTranslation(up, "ColorOsPile.header")
