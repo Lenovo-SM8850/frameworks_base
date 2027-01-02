@@ -148,6 +148,10 @@ data class ModularQsLook(
     /** The icon of a button such as the sound mode, and the one of dark mode, a smaller drawing. */
     val buttonIcon: Dp = 24.dp,
     val darkModeIcon: Dp = buttonIcon,
+    /** The part of the width of its bar that the icon of a slider takes, null for a set size. */
+    val sliderIconFraction: Float? = null,
+    /** How far the middle of that icon is from the start of the bar, as a part of its width. */
+    val sliderIconCenter: Float = 0.5f,
     /** The part of its height that the icon of the volume slider takes, null for a set size. */
     val volumeIconFraction: Float? = null,
     /** Whether a small tile has its label under the icon, inside the tile. */
@@ -243,6 +247,8 @@ private val ColorOsLook =
         ringerIcons = true,
         toolbar = ModularQsToolbarLook.ROUND,
         sliderIcons = ModularSliderIcons.COLOROS,
+        sliderIconFraction = 0.39f,
+        sliderIconCenter = 0.45f,
         cosTouch = true,
         tileClips = true,
         tileIcons = ModularTileIcons.COLOROS,
