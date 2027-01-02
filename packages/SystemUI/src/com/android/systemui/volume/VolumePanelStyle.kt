@@ -68,8 +68,10 @@ enum class VolumePanelStyle(val value: Int) {
         /** The volume part of the ColorOS experience, which follows the whole when unset. */
         private fun isCosVolumeOn(context: Context): Boolean {
             val resolver = context.contentResolver
-            val all = Settings.Secure.getInt(resolver, "cos_experience", 0)
-            return Settings.Secure.getInt(resolver, "cos_volume", all) == 1
+            val all = Settings.Secure.getIntForUser(
+                resolver, "cos_experience", 0, UserHandle.USER_CURRENT)
+            return Settings.Secure.getIntForUser(
+                resolver, "cos_volume", all, UserHandle.USER_CURRENT) == 1
         }
     }
 }
