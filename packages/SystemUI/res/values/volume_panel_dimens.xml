@@ -10,17 +10,24 @@
     <!-- Half of the track, so every pill is fully rounded. -->
     <dimen name="volume_panel_expandable_track_corner_radius">22dp</dimen>
     <!-- One UI volume panel style -->
-    <dimen name="volume_panel_oneui_background_corner_radius">28dp</dimen>
-    <dimen name="volume_panel_oneui_padding">20dp</dimen>
+    <dimen name="volume_panel_oneui_background_corner_radius">32dp</dimen>
+    <dimen name="volume_panel_oneui_padding">13dp</dimen>
+    <dimen name="volume_panel_oneui_padding_bottom">14dp</dimen>
+    <dimen name="volume_panel_oneui_track_size">42dp</dimen>
+    <dimen name="volume_panel_oneui_track_corner_radius">21dp</dimen>
+    <dimen name="volume_panel_oneui_slider_height">210dp</dimen>
+    <!-- The pill with room around it, as it grows under the finger. -->
     <dimen name="volume_panel_oneui_slider_width">52dp</dimen>
-    <dimen name="volume_panel_oneui_track_size">52dp</dimen>
-    <dimen name="volume_panel_oneui_track_corner_radius">26dp</dimen>
-    <!-- Pill plus the label underneath it. -->
-    <dimen name="volume_panel_oneui_slider_container_height">248dp</dimen>
-    <dimen name="volume_panel_oneui_slider_spacing">10dp</dimen>
-    <dimen name="volume_panel_oneui_header_height">40dp</dimen>
-    <!-- Keeps the header readable when the panel is collapsed down to a single pill. -->
-    <dimen name="volume_panel_oneui_min_width">260dp</dimen>
+    <dimen name="volume_panel_oneui_slider_container_height">226dp</dimen>
+    <dimen name="volume_panel_oneui_slider_spacing">18dp</dimen>
+    <dimen name="volume_panel_oneui_icon_size">24dp</dimen>
+    <dimen name="volume_panel_oneui_header_height">46dp</dimen>
+    <dimen name="volume_panel_oneui_header_margin">10dp</dimen>
+    <dimen name="volume_panel_oneui_header_padding_top">8dp</dimen>
+    <dimen name="volume_panel_oneui_button_size">38dp</dimen>
+    <dimen name="volume_panel_oneui_more_height">38dp</dimen>
+    <!-- The width of the card with up to four pills in it. -->
+    <dimen name="volume_panel_oneui_min_width">324dp</dimen>
     <!-- MyUI volume panel style -->
     <dimen name="volume_panel_myui_background_corner_radius">30dp</dimen>
     <!-- Half the collapsed column, 14dp + 34dp + 14dp wide. -->

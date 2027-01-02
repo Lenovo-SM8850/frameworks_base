@@ -18,17 +18,20 @@
     <color name="volume_panel_expandable_icon_on_inactive">#FFFFFFFF</color>
     <!-- Buttons are darker than the pills so they read as controls, not as sliders. -->
     <color name="volume_panel_expandable_button_background">#59000000</color>
-    <!-- Colors for the One UI volume panel style: white pills with dark icons on a frosted card.
-         Fixed rather than themed, because the card is translucent over the wallpaper and these are
-         the colors the design uses whichever theme is in use. -->
+    <!-- Colors for the One UI volume panel style, light theme; values-night has the dark one. The
+         icons and the title are dark in both. -->
     <!-- Tint over the blurred wallpaper. -->
-    <color name="volume_panel_oneui_background_blur">#4DFFFFFF</color>
+    <color name="volume_panel_oneui_background_blur">#80EDEDEF</color>
     <!-- Card drawn when blur is unavailable: opaque, or the pills would sit on the wallpaper. -->
-    <color name="volume_panel_oneui_background_fallback">#E6C7C7C9</color>
-    <color name="volume_panel_oneui_track_active">#FFF7F7F7</color>
-    <color name="volume_panel_oneui_track_inactive">#59FFFFFF</color>
-    <color name="volume_panel_oneui_icon">#FF1B1B1B</color>
-    <color name="volume_panel_oneui_label">#FF3C3C3C</color>
+    <color name="volume_panel_oneui_background_fallback">#F2EDEDEF</color>
+    <color name="volume_panel_oneui_track_active">#FFFFFFFF</color>
+    <!-- The pills on the card. -->
+    <color name="volume_panel_oneui_track_inactive">#1F000000</color>
+    <!-- The only pill of the collapsed panel, which has no card behind it. -->
+    <color name="volume_panel_oneui_track_collapsed">#D9C9C9CC</color>
+    <color name="volume_panel_oneui_track_outline">#1A000000</color>
+    <color name="volume_panel_oneui_icon">#FF252525</color>
+    <color name="volume_panel_oneui_title">#FF010102</color>
     <color name="volume_panel_oneui_button_selected">#33000000</color>
     <!-- MyUI volume panel style, light theme; values-night has the dark one. -->
     <color name="volume_panel_myui_background_blur">#B3F4F5F8</color>

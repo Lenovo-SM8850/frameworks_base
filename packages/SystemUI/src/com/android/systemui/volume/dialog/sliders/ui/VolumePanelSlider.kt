@@ -20,12 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -37,16 +35,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.modifiers.thenIf
 import com.android.systemui.common.ui.compose.Icon
@@ -95,6 +97,7 @@ fun VolumePanelSlider(
     isVolumeDialogVertical: Boolean,
     panelStyle: VolumePanelStyle = VolumePanelStyle.DEFAULT,
     showLabel: Boolean = false,
+    onLabel: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     dimensions: VolumeSliderDimensions =
         if (isVolumeDialogVertical) {
@@ -109,7 +112,8 @@ fun VolumePanelSlider(
     val isCos = panelStyle == VolumePanelStyle.COLOR_OS
     val colors =
         when {
-            isCos ->
+            // Their tracks are drawn here, not by the slider.
+            isCos || isOneUi ->
                 SliderDefaults.colors(
                     activeTrackColor = Color.Transparent,
                     inactiveTrackColor = Color.Transparent,
@@ -123,20 +127,6 @@ fun VolumePanelSlider(
             isMyUi -> {
                 val active = colorResource(R.color.volume_panel_myui_track_active)
                 val inactive = colorResource(R.color.volume_panel_myui_track_inactive)
-                SliderDefaults.colors(
-                    activeTrackColor = active,
-                    inactiveTrackColor = inactive,
-                    activeTickColor = active,
-                    inactiveTickColor = inactive,
-                    disabledActiveTrackColor = active,
-                    disabledInactiveTrackColor = inactive,
-                    disabledActiveTickColor = active,
-                    disabledInactiveTickColor = inactive,
-                )
-            }
-            isOneUi -> {
-                val active = colorResource(R.color.volume_panel_oneui_track_active)
-                val inactive = colorResource(R.color.volume_panel_oneui_track_inactive)
                 SliderDefaults.colors(
                     activeTrackColor = active,
                     inactiveTrackColor = inactive,
@@ -197,7 +187,21 @@ fun VolumePanelSlider(
             isPillStyle -> dimensionResource(R.dimen.volume_panel_expandable_track_corner_radius)
             else -> 12.dp
         }
-    val trackOutline = colorResource(R.color.volume_panel_expandable_track_outline)
+    val trackOutline =
+        colorResource(
+            if (isOneUi) R.color.volume_panel_oneui_track_outline
+            else R.color.volume_panel_expandable_track_outline
+        )
+    // The pill is on the card with the others, or alone on what is behind the panel.
+    val oneUiTrack =
+        colorResource(
+            if (showLabel) R.color.volume_panel_oneui_track_inactive
+            else R.color.volume_panel_oneui_track_collapsed
+        )
+    val oneUiFill = colorResource(R.color.volume_panel_oneui_track_active)
+    val iconSize =
+        if (isOneUi) dimensionResource(R.dimen.volume_panel_oneui_icon_size)
+        else dimensions.iconSize
 
     val bottomIcon: (@Composable BoxScope.(iconsState: SliderIconsState) -> Unit)? =
         if (isPillStyle && !isMyUi && !isCos) {
@@ -224,7 +228,7 @@ fun VolumePanelSlider(
                         Icon(
                             icon = sliderStateModel.icon,
                             tint = { iconTint },
-                            modifier = Modifier.size(dimensions.iconSize),
+                            modifier = Modifier.size(iconSize),
                         )
                     },
                     isVisible = true,
@@ -293,9 +297,16 @@ fun VolumePanelSlider(
                     modifier =
                         if (isPillStyle) {
                             Modifier.clip(RoundedCornerShape(trackCornerSize))
-                                .thenIf(!isOneUi && !isMyUi && !isCos) {
+                                .thenIf(isOneUi) {
+                                    Modifier.oneUiTrack(
+                                        level = { sliderState.coercedValueAsFraction },
+                                        track = oneUiTrack,
+                                        fill = oneUiFill,
+                                    )
+                                }
+                                .thenIf(!isMyUi && !isCos) {
                                     Modifier.border(
-                                        1.dp,
+                                        if (isOneUi && showLabel) 0.5.dp else 1.dp,
                                         trackOutline,
                                         RoundedCornerShape(trackCornerSize),
                                     )
@@ -534,18 +545,43 @@ fun VolumePanelSlider(
                 modifier = Modifier.padding(top = 12.dp).size(dimensions.iconSize + 4.dp),
             )
         }
-    } else if (isOneUi && showLabel) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier) {
-            slider(Modifier.weight(1f))
-            Text(
-                text = sliderStateModel.label,
-                color = colorResource(R.color.volume_panel_oneui_label),
-                // Shrinks to fit the pill, at a fixed height so the pills stay in line.
-                autoSize = TextAutoSize.StepBased(8.sp, 12.sp, 0.5.sp),
-                maxLines = 1,
-                modifier =
-                    Modifier.padding(top = 10.dp)
-                        .height(with(LocalDensity.current) { 16.sp.toDp() }),
+    } else if (isOneUi) {
+        var touching by remember { mutableStateOf(false) }
+        // The title of the card has the name of the stream that was touched last, at first the one
+        // that the panel had before it was expanded.
+        LaunchedEffect(touching, showLabel, sliderStateModel.label) {
+            if (touching || !showLabel) onLabel(sliderStateModel.label)
+        }
+        // The pill grows under the finger.
+        val scale by
+            animateFloatAsState(
+                when {
+                    !touching -> 1f
+                    showLabel -> ONE_UI_TOUCH_SCALE
+                    else -> ONE_UI_TOUCH_SCALE_COLLAPSED
+                },
+                spring(dampingRatio = 1f, stiffness = 371f),
+                label = "oneUiVolumeTouch",
+            )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+                modifier.fillMaxSize().pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            touching = event.changes.any { it.pressed }
+                        }
+                    }
+                },
+        ) {
+            slider(
+                Modifier.width(trackSize)
+                    .height(dimensionResource(R.dimen.volume_panel_oneui_slider_height))
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }
             )
         }
     } else {
@@ -553,6 +589,38 @@ fun VolumePanelSlider(
     }
 }
 
+/**
+ * The pill of One UI. Its fill has a round end, and is faint at the bottom until the volume is at
+ * its maximum.
+ */
+private fun Modifier.oneUiTrack(level: () -> Float, track: Color, fill: Color): Modifier =
+    drawBehind {
+        drawRect(track)
+        val fraction = level()
+        if (fraction <= 0f) return@drawBehind
+        val top = size.height * (1f - fraction)
+        // Not lower than it is wide, so that a low level is a circle that goes out of the pill.
+        val height = maxOf(size.height - top, size.width)
+        val brush =
+            if (fraction >= 1f) {
+                SolidColor(fill)
+            } else {
+                Brush.verticalGradient(
+                    listOf(fill, fill.copy(alpha = fill.alpha * .5f)),
+                    startY = top,
+                    endY = top + height,
+                )
+            }
+        drawRoundRect(
+            brush,
+            Offset(0f, top),
+            Size(size.width, height),
+            CornerRadius(size.width / 2),
+        )
+    }
+
+private const val ONE_UI_TOUCH_SCALE = 1.04f
+private const val ONE_UI_TOUCH_SCALE_COLLAPSED = 1.07f
 private const val COS_VOLUME_SLIM_WIDTH = 0.16f
 private const val COS_VOLUME_NUDGE_MS = 300L
 private const val COS_VOLUME_SESSION_MS = 3000L
