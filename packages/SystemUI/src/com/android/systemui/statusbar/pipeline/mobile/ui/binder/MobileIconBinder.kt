@@ -31,8 +31,6 @@ import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.settingslib.graph.SignalDrawable
 import com.android.systemui.common.ui.binder.ContentDescriptionViewBinder
 import com.android.systemui.common.ui.binder.IconViewBinder
-import com.android.systemui.cos.CosFeature
-import com.android.systemui.cos.CosFeatures
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.plugins.DarkIconDispatcher
 import com.android.systemui.res.R
@@ -48,6 +46,8 @@ import com.android.systemui.statusbar.pipeline.shared.ui.CosSignalDrawable
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewBinding
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewVisibilityHelper
 import com.android.systemui.statusbar.pipeline.shared.ui.cosNetworkTypeParts
+import com.android.systemui.style.SystemStyle
+import com.android.systemui.style.SystemStyles
 import com.android.systemui.util.kotlin.pairwiseBy
 import com.android.systemui.utils.lifecycle.repeatOnLifecycle
 import com.android.systemui.utils.lifecycle.sysuiLifecycleScope
@@ -75,8 +75,9 @@ object MobileIconBinder {
         val networkTypeView = view.requireViewById<ImageView>(R.id.mobile_type)
         val networkTypeContainer = view.requireViewById<FrameLayout>(R.id.mobile_type_container)
         val iconView = view.requireViewById<ImageView>(R.id.mobile_signal)
-        // The bars and the network type label of ColorOS are a part of its experience.
-        val cosIcons = CosFeatures.state(view.context, CosFeature.MobileIcons)
+        // The bars and the network type label of ColorOS. The other systems are only in Compose.
+        val cosIcons =
+            SystemStyles.mobileSignal(view.context).map { it == SystemStyle.COLOR_OS }
         val stockDrawable = SignalDrawable(view.context)
         val cosDrawable = CosSignalDrawable(view.context, mobileSignalHeightSp)
         val mobileHdView = view.requireViewById<ImageView>(R.id.mobile_hd)

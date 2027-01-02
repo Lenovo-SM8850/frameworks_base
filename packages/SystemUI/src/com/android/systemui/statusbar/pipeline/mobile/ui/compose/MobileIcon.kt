@@ -56,15 +56,18 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.common.ui.compose.load
-import com.android.systemui.cos.CosFeature
-import com.android.systemui.cos.rememberCosFeature
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.pipeline.mobile.domain.model.SignalIconModel
 import com.android.systemui.statusbar.pipeline.mobile.ui.model.NetworkType
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.MobileIconState
+import com.android.systemui.statusbar.pipeline.shared.ui.SignalBars
+import com.android.systemui.statusbar.pipeline.shared.ui.SignalMark
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.ActivityIndicators
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.CosNetworkTypeLabel
+import com.android.systemui.statusbar.pipeline.shared.ui.composable.drawSignalBars
+import com.android.systemui.statusbar.pipeline.shared.ui.composable.hasSmallNetworkType
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.themedSignalIcon
+import com.android.systemui.style.rememberMobileSignalStyle
 
 /** Composable for displaying a single mobile icon. */
 @Composable
@@ -120,10 +123,12 @@ private fun MobileIcon(state: MobileIconState, iconModel: SignalIconModel.Cellul
         )
     }
 
-    // ColorOS has a small label with the activity chevrons under it. It has no label for a type that
-    // is a text of the carrier, which stays as it is.
-    if (rememberCosFeature(CosFeature.MobileIcons) && networkTypeIcon !is NetworkType.Text) {
+    // ColorOS and One UI have a small label with the activity arrows under it. They have no label for
+    // a type that is a text of the carrier, which stays as it is.
+    val style = rememberMobileSignalStyle()
+    if (hasSmallNetworkType(style) && networkTypeIcon !is NetworkType.Text) {
         CosNetworkTypeLabel(
+            style = style,
             networkTypeIcon = (networkTypeIcon as? NetworkType.Drawable)?.wrapped,
             ratContext = state.mobileContext,
             activityVisible = activityContainerVisible,
@@ -200,13 +205,13 @@ private fun MobileIcon(state: MobileIconState, iconModel: SignalIconModel.Cellul
 /** The signal strength with a small HD over its shortest bar. */
 @Composable
 private fun HdSignalIcon(viewModel: SignalIconModel.CellularTypeIconModel, color: Color) {
-    // The icon of a style can fill its top corner, so it only goes over the stock and ColorOS bars.
+    // The icon of a pack can fill its top corner, so it only goes over the bars that are drawn here.
     val themed = themedSignalIcon(viewModel.level, viewModel.numberOfLevels) != null
-    val cos = rememberCosFeature(CosFeature.MobileIcons)
+    val bars = SignalBars.of(rememberMobileSignalStyle(), viewModel.numberOfLevels - 1)
     val overlap =
         when {
             themed -> 0.sp
-            cos -> MobileIconDimensions.CosHdOverlapSp
+            bars != null -> bars.barWidth.sp
             else -> MobileIconDimensions.HdOverlapSp
         }
     val density = LocalDensity.current
@@ -240,16 +245,12 @@ fun MobileSignalIcon(
 
     val numberOfBars = viewModel.numberOfLevels - 1
     val themed = themedSignalIcon(viewModel.level, viewModel.numberOfLevels)
-    val cos = rememberCosFeature(CosFeature.MobileIcons)
+    val bars = SignalBars.of(rememberMobileSignalStyle(), numberOfBars)
     val dimensions =
-        when {
-            cos -> if (numberOfBars == 5) cosSignalFiveBarsDimensions else cosSignalFourBarsDimensions
-            numberOfBars == 5 -> mobileSignalFiveBarsDimensions
-            else -> mobileSignalFourBarsDimensions
-        }
+        if (numberOfBars == 5) mobileSignalFiveBarsDimensions else mobileSignalFourBarsDimensions
     val width =
         themed?.let { height * it.width / it.height }
-            ?: with(LocalDensity.current) { dimensions.totalWidth.toDp() }
+            ?: with(LocalDensity.current) { (bars?.width?.sp ?: dimensions.totalWidth).toDp() }
 
     Canvas(
         modifier.width(width).height(height).graphicsLayer {
@@ -267,25 +268,22 @@ fun MobileSignalIcon(
         }
         val rtl = layoutDirection == LayoutDirection.Rtl
         scale(if (rtl) -1f else 1f, 1f) {
-            val horizontalPaddingPx =
-                if (cos) dimensions.barsHorizontalPadding.toPx()
-                else dimensions.barsHorizontalPadding.roundToPx().toFloat()
+            if (bars != null) {
+                val mark = SignalMark.of(viewModel.level, viewModel.showExclamationMark)
+                drawSignalBars(bars, viewModel.level, mark, color)
+                if (mark == SignalMark.NO_INTERNET) drawSignalExclamationCutout(color)
+                return@scale
+            }
+            val horizontalPaddingPx = dimensions.barsHorizontalPadding.roundToPx().toFloat()
             val totalPaddingWidthPx = horizontalPaddingPx * (numberOfBars - 1)
             val barWidthPx = (size.width - totalPaddingWidthPx) / numberOfBars
             val barHeightsByIndex = dimensions.barHeightsByIndex
-            // The first bar of ColorOS is a dot and the last one fills the height of the icon. They
-            // are rounded squares and not full pills.
-            val cosStepPx =
-                if (numberOfBars > 1) (size.height - barWidthPx) / (numberOfBars - 1) else 0f
-            val cornerRadius = CornerRadius(barWidthPx * if (cos) 0.42f else 0.5f)
 
             var xOffsetPx = 0f
             // Iterate specifically over the `numberOfBars` defined in the dimension here so it's
             // safer to use the `!!` operator when iterating the map of per-bar heights
             for (bar in 1..dimensions.numberOfBars) {
-                val barHeightPx =
-                    if (cos) barWidthPx + cosStepPx * (bar - 1)
-                    else barHeightsByIndex[bar]!!.toPx()
+                val barHeightPx = barHeightsByIndex[bar]!!.toPx()
                 val barYOffsetPx = size.height - barHeightPx
 
                 drawMobileSignalBar(
@@ -294,7 +292,6 @@ fun MobileSignalIcon(
                     topLeft = Offset(xOffsetPx, barYOffsetPx),
                     size = Size(barWidthPx, barHeightPx),
                     activeColor = color,
-                    cornerRadius = cornerRadius,
                 )
 
                 xOffsetPx += barWidthPx + horizontalPaddingPx
@@ -388,13 +385,6 @@ private val mobileSignalFiveBarsDimensions =
         barHeightsByIndex = mapOf(1 to 5.sp, 2 to 7.sp, 3 to 9.sp, 4 to 10.5.sp, 5 to 12.sp),
     )
 
-// The ColorOS bars take their heights from their width, see MobileSignalIcon.
-private val cosSignalFourBarsDimensions =
-    mobileSignalFourBarsDimensions.copy(totalWidth = 13.8.sp, barsHorizontalPadding = 1.5.sp)
-
-private val cosSignalFiveBarsDimensions =
-    mobileSignalFiveBarsDimensions.copy(totalWidth = 15.5.sp, barsHorizontalPadding = 1.25.sp)
-
 private object MobileSignalDimensions {
     val ExclamationCutoutRadiusSp = 5.sp
     val ExclamationDiameterSp = 1.5.sp
@@ -414,5 +404,4 @@ private object MobileIconDimensions {
     val HdHeightSp = 6.sp
     val HdWidthSp = 9.sp
     val HdOverlapSp = 3.sp
-    val CosHdOverlapSp = 2.5.sp
 }

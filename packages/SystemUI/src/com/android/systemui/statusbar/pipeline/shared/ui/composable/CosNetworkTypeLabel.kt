@@ -44,15 +44,21 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.common.ui.compose.load
-import com.android.systemui.cos.rememberCosFont
 import com.android.systemui.statusbar.pipeline.shared.ui.cosNetworkTypeParts
+import com.android.systemui.style.SystemStyle
+import com.android.systemui.style.rememberSystemStyleFont
+
+/** Whether [style] has the network type as a small label over the activity arrows. */
+internal fun hasSmallNetworkType(style: SystemStyle): Boolean =
+    style == SystemStyle.COLOR_OS || style == SystemStyle.ONE_UI
 
 /**
- * ColorOS 17 network type: a small bold label ("4G", "5G++") at the top with the up and down
- * activity chevrons under it, together as tall as the bars.
+ * The network type of ColorOS 17 and One UI 9: a small bold label ("4G", "5G++") at the top with the
+ * up and down activity chevrons under it, together as tall as the bars. It has the font of [style].
  */
 @Composable
 internal fun CosNetworkTypeLabel(
+    style: SystemStyle,
     networkTypeIcon: Icon.Resource?,
     ratContext: Context,
     activityVisible: Boolean,
@@ -62,7 +68,7 @@ internal fun CosNetworkTypeLabel(
 ) {
     if (networkTypeIcon == null && !activityVisible) return
     val density = LocalDensity.current
-    val font = rememberCosFont()
+    val font = rememberSystemStyleFont(style, FontWeight.Bold.weight)
     val label =
         remember(networkTypeIcon?.resId, ratContext) {
             networkTypeIcon?.let { cosNetworkTypeText(ratContext, it.resId) }

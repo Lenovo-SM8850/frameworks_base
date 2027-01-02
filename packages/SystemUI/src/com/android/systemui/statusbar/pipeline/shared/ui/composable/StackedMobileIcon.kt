@@ -50,23 +50,18 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.android.systemui.common.ui.compose.load
-import com.android.systemui.cos.CosFeature
-import com.android.systemui.cos.rememberCosFeature
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.pipeline.mobile.ui.compose.MobileSignalIcon
 import com.android.systemui.statusbar.pipeline.mobile.ui.compose.TextIcon
 import com.android.systemui.statusbar.pipeline.mobile.ui.model.DualSim
 import com.android.systemui.statusbar.pipeline.mobile.ui.model.NetworkType
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.StackedMobileIconViewModel
+import com.android.systemui.statusbar.pipeline.shared.ui.SignalBars
+import com.android.systemui.statusbar.pipeline.shared.ui.SignalMark
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.BarBaseHeightFiveBarsSp
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.BarBaseHeightFourBarsSp
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.BarsLevelIncrementSp
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.BarsVerticalPaddingSp
-import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.CosBarsVerticalPaddingSp
-import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.CosHorizontalPaddingFiveBarsSp
-import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.CosHorizontalPaddingFourBarsSp
-import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.CosIconWidthFiveBarsSp
-import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.CosIconWidthFourBarsSp
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.ExclamationCutoutRadiusSp
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.ExclamationDiameterSp
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.ExclamationHeightSp
@@ -83,6 +78,7 @@ import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobil
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.RoamingIconHeightSp
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.RoamingIconPaddingTopSp
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.SecondaryBarHeightSp
+import com.android.systemui.style.rememberMobileSignalStyle
 import kotlin.math.max
 
 /**
@@ -117,9 +113,11 @@ fun StackedMobileIcon(viewModel: StackedMobileIconViewModel, modifier: Modifier 
         }
 
         val networkTypeIcon = viewModel.networkTypeIcon
-        // A type that is a text of the carrier has no ColorOS label
-        if (rememberCosFeature(CosFeature.MobileIcons) && networkTypeIcon !is NetworkType.Text) {
+        // A type that is a text of the carrier has no small label
+        val style = rememberMobileSignalStyle()
+        if (hasSmallNetworkType(style) && networkTypeIcon !is NetworkType.Text) {
             CosNetworkTypeLabel(
+                style = style,
                 networkTypeIcon = (networkTypeIcon as? NetworkType.Drawable)?.wrapped,
                 ratContext = viewModel.mobileContext ?: LocalContext.current,
                 activityVisible = viewModel.activityContainerVisible,
@@ -168,7 +166,7 @@ fun StackedMobileIcon(viewModel: StackedMobileIconViewModel, modifier: Modifier 
             }
         }
 
-        // A style has no stacked icon, show one icon for each SIM
+        // An icon pack has no stacked icon, show one icon for each SIM
         if (themedSignalIcon(dualSim.primary.level, dualSim.primary.numberOfLevels) != null) {
             MobileSignalIcon(viewModel = dualSim.primary, color = contentColor)
             MobileSignalIcon(viewModel = dualSim.secondary, color = contentColor)
@@ -194,15 +192,12 @@ fun StackedMobileIcon(viewModel: StackedMobileIconViewModel, modifier: Modifier 
 private fun StackedMobileIcon(viewModel: DualSim, color: Color, modifier: Modifier = Modifier) {
     // Removing 1 to get the real number of bars
     val numberOfBars = max(viewModel.primary.numberOfLevels, viewModel.secondary.numberOfLevels) - 1
-    val cos = rememberCosFeature(CosFeature.MobileIcons)
-    val dimensions =
-        when {
-            cos -> if (numberOfBars == 5) CosFiveBarsDimensions else CosFourBarsDimensions
-            numberOfBars == 5 -> FiveBarsDimensions
-            else -> FourBarsDimensions
-        }
+    val bars = SignalBars.of(rememberMobileSignalStyle(), numberOfBars)
+    val dimensions = if (numberOfBars == 5) FiveBarsDimensions else FourBarsDimensions
     val iconSize =
-        with(LocalDensity.current) { dimensions.totalWidth.toDp() to IconHeightSp.toDp() }
+        with(LocalDensity.current) {
+            (bars?.width?.sp ?: dimensions.totalWidth).toDp() to IconHeightSp.toDp()
+        }
 
     Canvas(
         modifier.width(iconSize.first).height(iconSize.second).graphicsLayer {
@@ -211,39 +206,27 @@ private fun StackedMobileIcon(viewModel: DualSim, color: Color, modifier: Modifi
     ) {
         val rtl = layoutDirection == LayoutDirection.Rtl
         scale(if (rtl) -1f else 1f, 1f) {
-            val verticalPaddingPx: Float
-            val horizontalPaddingPx: Float
-            if (cos) {
-                verticalPaddingPx = CosBarsVerticalPaddingSp.toPx()
-                horizontalPaddingPx = dimensions.barsHorizontalPadding.toPx()
-            } else {
-                verticalPaddingPx = BarsVerticalPaddingSp.roundToPx().toFloat()
-                horizontalPaddingPx = dimensions.barsHorizontalPadding.roundToPx().toFloat()
+            if (bars != null) {
+                val primary = viewModel.primary
+                val mark = SignalMark.of(primary.level, primary.showExclamationMark)
+                drawStackedSignalBars(
+                    bars,
+                    primary.level,
+                    viewModel.secondary.level,
+                    mark,
+                    color,
+                )
+                if (mark == SignalMark.NO_INTERNET) drawExclamationCutout(color)
+                return@scale
             }
+            val verticalPaddingPx = BarsVerticalPaddingSp.roundToPx().toFloat()
+            val horizontalPaddingPx = dimensions.barsHorizontalPadding.roundToPx().toFloat()
             val totalPaddingWidthPx = horizontalPaddingPx * (numberOfBars - 1)
 
             val barWidthPx = (size.width - totalPaddingWidthPx) / numberOfBars
-            val dotHeightPx: Float
-            val baseBarHeightPx: Float
-            val barStepPx: Float
-            if (cos) {
-                // ColorOS: square dots, and bars that step up from a square to the full height.
-                dotHeightPx = barWidthPx
-                baseBarHeightPx = barWidthPx
-                val tallestBarHeightPx = size.height - dotHeightPx - verticalPaddingPx
-                barStepPx =
-                    if (numberOfBars > 1) {
-                        (tallestBarHeightPx - baseBarHeightPx) / (numberOfBars - 1)
-                    } else {
-                        0f
-                    }
-            } else {
-                dotHeightPx = SecondaryBarHeightSp.toPx()
-                baseBarHeightPx = dimensions.barBaseHeight.toPx()
-                barStepPx = BarsLevelIncrementSp.toPx()
-            }
-            // Rounded squares on ColorOS rather than full pills, so the dots read as dots.
-            val cornerRadius = CornerRadius(barWidthPx * if (cos) 0.42f else 0.5f)
+            val dotHeightPx = SecondaryBarHeightSp.toPx()
+            val baseBarHeightPx = dimensions.barBaseHeight.toPx()
+            val barStepPx = BarsLevelIncrementSp.toPx()
 
             var xOffsetPx = 0f
             for (bar in 1..numberOfBars) {
@@ -256,7 +239,6 @@ private fun StackedMobileIcon(viewModel: DualSim, color: Color, modifier: Modifi
                         topLeft = Offset(xOffsetPx, dotYOffsetPx),
                         size = Size(barWidthPx, dotHeightPx),
                         activeColor = color,
-                        cornerRadius = cornerRadius,
                     )
                 }
 
@@ -270,7 +252,6 @@ private fun StackedMobileIcon(viewModel: DualSim, color: Color, modifier: Modifi
                         topLeft = Offset(xOffsetPx, barYOffsetPx),
                         size = Size(barWidthPx, barHeightPx),
                         activeColor = color,
-                        cornerRadius = cornerRadius,
                     )
                 }
 
@@ -354,26 +335,11 @@ private object FiveBarsDimensions :
         BarBaseHeightFiveBarsSp,
     )
 
-private object CosFourBarsDimensions :
-    BarsDependentDimensions(
-        CosIconWidthFourBarsSp,
-        CosHorizontalPaddingFourBarsSp,
-        BarBaseHeightFourBarsSp,
-    )
-
-private object CosFiveBarsDimensions :
-    BarsDependentDimensions(
-        CosIconWidthFiveBarsSp,
-        CosHorizontalPaddingFiveBarsSp,
-        BarBaseHeightFiveBarsSp,
-    )
-
 private object StackedMobileIconDimensions {
     // Common dimensions
     val IconHeightSp = 12.sp
     val IconSpacingSp = 2.sp
     val BarsVerticalPaddingSp = 1.5.sp
-    val CosBarsVerticalPaddingSp = 1.2.sp
     val BarsLevelIncrementSp = 1.sp
     val SecondaryBarHeightSp = 3.sp
     val RatIndicatorPaddingSp = 4.sp // 6.sp total between RAT and bars
@@ -393,10 +359,6 @@ private object StackedMobileIconDimensions {
     val IconWidthFourBarsSp = 16.sp
     val HorizontalPaddingFiveBarsSp = 1.5.sp
     val HorizontalPaddingFourBarsSp = 2.sp
-    val CosIconWidthFiveBarsSp = 15.5.sp
-    val CosIconWidthFourBarsSp = 13.8.sp
-    val CosHorizontalPaddingFiveBarsSp = 1.25.sp
-    val CosHorizontalPaddingFourBarsSp = 1.5.sp
     val BarBaseHeightFiveBarsSp = 3.5.sp
     val BarBaseHeightFourBarsSp = 4.5.sp
 }
