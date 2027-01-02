@@ -1352,7 +1352,7 @@ class ClockStyle @JvmOverloads constructor(
         private const val AOD_UPDATE_INTERVAL_MILLIS = 60_000L
         private const val UPDATE_INTERVAL_MILLIS = 15_000L
 
-        private const val BURN_IN_PROTECTION_INTERVAL = 10_000L
+        private const val BURN_IN_PROTECTION_INTERVAL = 60_000L
         private const val BURN_IN_PROTECTION_MAX_SHIFT = 4
 
         private const val AOD_SCALE_DOWN = 0.85f

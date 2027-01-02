@@ -214,7 +214,7 @@ class AODStyle @JvmOverloads constructor(
         private const val CUSTOM_AOD_IMAGE_URI_KEY = "system:custom_aod_image_uri"
         private const val CUSTOM_AOD_IMAGE_ENABLED_KEY = "system:custom_aod_image_enabled"
 
-        private const val BURN_IN_PROTECTION_INTERVAL = 10_000L
+        private const val BURN_IN_PROTECTION_INTERVAL = 60_000L
         private const val BURN_IN_PROTECTION_MAX_SHIFT = 4
     }
 }
