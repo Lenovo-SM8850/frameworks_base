@@ -13,6 +13,7 @@ import com.android.systemui.cos.CosFeature
 import com.android.systemui.cos.rememberCosFeature
 import com.android.systemui.qs.shared.style.LiquidGlass
 import com.android.systemui.res.R
+import com.android.systemui.style.NotificationCardStyle
 
 /**
  * Whether the notifications lie in a pile as in ColorOS, and the sizes that go with it. The shelf
@@ -39,19 +40,33 @@ object ColorOsPileStyle {
                 context.resources.configuration.screenHeightDp >= MIN_WINDOW_HEIGHT_DP
     }
 
-    /** The space between two notifications, [default] without a pile or glass. */
+    /** Whether every notification is a card with four round corners, in a pile or not. */
+    @JvmStatic
+    val isSeparate: Boolean
+        get() = isOn || NotificationCardStyle.hasCards()
+
+    /** The space between two notifications, [default] without a pile, a card style or glass. */
     @JvmStatic
     fun gap(resources: Resources, default: Int): Int =
-        if (isOn) resources.getDimensionPixelSize(R.dimen.notification_pile_gap)
-        else LiquidGlass.notificationGap(resources, default)
+        when {
+            isOn -> resources.getDimensionPixelSize(R.dimen.notification_pile_gap)
+            NotificationCardStyle.hasCards() -> NotificationCardStyle.gap(resources, default)
+            else -> LiquidGlass.notificationGap(resources, default)
+        }
 
-    /** The radius of the corners of a notification. */
+    /** The radius of the corners of a notification, which can be a heads-up over an app. */
     @JvmStatic
-    fun cornerRadius(resources: Resources): Int =
-        resources.getDimensionPixelSize(
-            if (isOn) R.dimen.notification_pile_corner_radius
-            else R.dimen.notification_corner_radius
-        )
+    @JvmOverloads
+    fun cornerRadius(resources: Resources, isHeadsUp: Boolean = false): Int =
+        if (isOn) {
+            resources.getDimensionPixelSize(R.dimen.notification_pile_corner_radius)
+        } else {
+            NotificationCardStyle.cornerRadius(
+                resources,
+                isHeadsUp,
+                resources.getDimensionPixelSize(R.dimen.notification_corner_radius),
+            )
+        }
 }
 
 /** Whether the notifications of the shade lie in a pile, for what Compose draws around them. */

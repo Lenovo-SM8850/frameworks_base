@@ -67,6 +67,7 @@ import com.android.systemui.statusbar.notification.stack.NotificationStackScroll
 import com.android.systemui.statusbar.notification.stack.StackScrollAlgorithm;
 import com.android.systemui.statusbar.notification.stack.ViewState;
 import com.android.systemui.statusbar.phone.NotificationIconContainer;
+import com.android.systemui.style.NotificationCardStyle;
 
 import java.io.PrintWriter;
 
@@ -174,6 +175,7 @@ public class NotificationShelf extends ActivatableNotificationView {
         Resources res = getResources();
         mStatusBarHeight = SystemBarUtils.getStatusBarHeight(mContext);
         LiquidGlass.isEnabled(mContext);
+        NotificationCardStyle.start(mContext);
         mMaxIconsOnLockscreen = res.getInteger(R.integer.max_notif_icons_on_lockscreen);
 
         ViewGroup.LayoutParams layoutParams = getLayoutParams();

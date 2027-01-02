@@ -53,6 +53,7 @@ import com.android.systemui.statusbar.notification.row.ExpandableNotificationRow
 import com.android.systemui.statusbar.notification.shared.NotificationAddXOnHoverToDismiss;
 import com.android.systemui.statusbar.notification.shared.NotificationXButtonClipFix;
 import com.android.systemui.statusbar.notification.stack.ColorOsPileStyle;
+import com.android.systemui.style.NotificationCardStyle;
 
 import java.util.Stack;
 
@@ -245,13 +246,15 @@ public class NotificationHeaderViewWrapper extends NotificationViewWrapper imple
     }
 
     /**
-     * The ColorOS shade's cards are neutral glass, so their expand pills stay neutral too rather
-     * than taking each app's accent, which reads as a tinted button on the frost.
+     * The ColorOS shade's cards are neutral glass and the card styles have a neutral fill, so their
+     * expand pills stay neutral too rather than taking each app's accent, which reads as a tinted
+     * button on them.
      */
     private void applyCosExpandButtonColors() {
         // The shade's context, not the notification's, which is inflated with the app's theme.
         final Context context = NotificationGlass.cardContext(mRow.getContext());
-        if (mExpandButton == null || !LiquidGlassShade.isCosStyle(context)) {
+        if (mExpandButton == null || (!LiquidGlassShade.isCosStyle(context)
+                && !NotificationCardStyle.hasCards())) {
             return;
         }
         final boolean dark = (context.getResources().getConfiguration().uiMode

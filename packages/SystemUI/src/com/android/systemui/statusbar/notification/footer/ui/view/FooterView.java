@@ -60,6 +60,7 @@ import com.android.systemui.statusbar.notification.row.StackScrollerDecorView;
 import com.android.systemui.statusbar.notification.stack.AnimationProperties;
 import com.android.systemui.statusbar.notification.stack.ExpandableViewState;
 import com.android.systemui.statusbar.notification.stack.ViewState;
+import com.android.systemui.style.NotificationCardStyle;
 import com.android.systemui.util.DrawableDumpKt;
 
 import java.io.PrintWriter;
@@ -412,7 +413,10 @@ public class FooterView extends StackScrollerDecorView {
                 if (mIsBlurSupported) {
                     Color backgroundColor = Color.valueOf(onGlass
                             ? NotificationGlass.surface(mContext, /* ownBlur= */ false)
-                            : SurfaceEffectColors.surfaceEffect1(colors));
+                            : NotificationCardStyle.fill(/* isHeadsUp= */ false,
+                                    NotificationCardStyle.Place.SHADE,
+                                    colors.getResources().getConfiguration().isNightModeActive(),
+                                    SurfaceEffectColors.surfaceEffect1(colors)));
                     scHigh = ColorUtils.setAlphaComponent(backgroundColor.toArgb(), 0xFF);
                     // Apply alpha on background drawables.
                     int backgroundAlpha = (int) (backgroundColor.alpha() * 0xFF);

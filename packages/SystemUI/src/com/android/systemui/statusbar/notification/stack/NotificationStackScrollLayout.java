@@ -162,6 +162,8 @@ import com.android.systemui.util.state.DownstreamObservableState;
 import com.android.systemui.util.state.ObservableState;
 
 import com.android.systemui.applocker.AppLockerHelper;
+import com.android.systemui.style.NotificationCardStyle;
+import com.android.systemui.style.SystemStyle;
 import android.service.notification.StatusBarNotification;
 
 import com.google.errorprone.annotations.CompileTimeConstant;
@@ -304,6 +306,9 @@ public class NotificationStackScrollLayout
     @Nullable private NotificationGlassPress mGlassPress;
     private final NotificationGlass.Listener mGlassLookListener =
             textChanged -> onGlassLookChanged();
+    // The styles that the rows were last laid out with, null before the first time.
+    @Nullable private SystemStyle mCardStyle;
+    @Nullable private SystemStyle mHeadsUpStyle;
     private final StackStateAnimator mStateAnimator;
     private boolean mAnimationsEnabled;
     private boolean mChangePositionInProgress;
@@ -1041,6 +1046,11 @@ public class NotificationStackScrollLayout
         mStateAnimator.initView(context);
         mAmbientState.reload(context);
         LiquidGlass.isEnabled(context);
+        NotificationCardStyle.start(context);
+        if (mCardStyle == null) {
+            mCardStyle = NotificationCardStyle.getCards();
+            mHeadsUpStyle = NotificationCardStyle.getHeadsUp();
+        }
         mPaddingBetweenElements = Math.max(1, ColorOsPileStyle.gap(res,
                 res.getDimensionPixelSize(R.dimen.notification_divider_height)));
         mNotificationStackSizeCalculator.updateResources();
@@ -1160,7 +1170,7 @@ public class NotificationStackScrollLayout
         requestChildrenUpdate();
     }
 
-    /** Takes over the sizes and the order of the cards with or without the pile of ColorOS. */
+    /** Takes over the sizes and the order of the cards, in a pile or in the style of the user. */
     public void onPileStyleChanged() {
         setChildrenDrawingOrderEnabled(ColorOsPileStyle.isOn());
         reinitView();
@@ -3722,7 +3732,7 @@ public class NotificationStackScrollLayout
         if (child instanceof ExpandableNotificationRow row) {
             row.getEntryAdapter().addOnSensitivityChangedListener(
                     mOnChildSensitivityChangedListener);
-            if (ColorOsPileStyle.isOn()) row.updatePileStyle();
+            if (ColorOsPileStyle.isSeparate()) row.updatePileStyle();
             if (SceneContainerFlag.isEnabled()) {
                 row.setOnKeyguard(mIsOnLockscreen);
             }
@@ -7578,8 +7588,16 @@ public class NotificationStackScrollLayout
 
     private void onGlassLookChanged() {
         updateHeaderBlurEnabled();
-        // Liquid Glass sets the cards further apart.
-        reinitView();
+        final SystemStyle cards = NotificationCardStyle.getCards();
+        final SystemStyle headsUp = NotificationCardStyle.getHeadsUp();
+        if (mCardStyle != cards || mHeadsUpStyle != headsUp) {
+            mCardStyle = cards;
+            mHeadsUpStyle = headsUp;
+            onPileStyleChanged();
+        } else {
+            // Liquid Glass sets the cards further apart.
+            reinitView();
+        }
         for (int i = 0; i < getChildCount(); i++) {
             if (getChildAt(i) instanceof ActivatableNotificationView row) row.updateGlass();
         }

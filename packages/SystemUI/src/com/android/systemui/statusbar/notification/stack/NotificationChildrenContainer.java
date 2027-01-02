@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.ComposeView;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.widget.NotificationExpandButton;
 import com.android.systemui.Flags;
+import com.android.systemui.qs.shared.style.LiquidGlass;
 import com.android.systemui.qs.shared.style.NotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
@@ -65,6 +66,7 @@ import com.android.systemui.statusbar.notification.row.wrapper.NotificationHeade
 import com.android.systemui.statusbar.notification.row.wrapper.NotificationViewWrapper;
 import com.android.systemui.statusbar.notification.shared.AlphaPropagationHelper;
 import com.android.systemui.statusbar.notification.shared.ParentAlphaListener;
+import com.android.systemui.style.NotificationCardStyle;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -105,6 +107,8 @@ public class NotificationChildrenContainer extends ViewGroup
     private final HybridGroupManager mHybridGroupManager;
     private int mChildPadding;
     private int mDividerHeight;
+    /** Whether the header has round corners at its bottom, as the notifications under it have. */
+    private boolean mHasSplitHeader;
     private float mDividerAlpha;
 
     private int mHeaderHeight;
@@ -196,11 +200,30 @@ public class NotificationChildrenContainer extends ViewGroup
         setClipChildren(false);
     }
 
+    /** Whether the notifications of an open group are cards of their own, with spaces between. */
+    private boolean hasSplitGroup() {
+        // On glass, as in the pile, a group stays one card. A bundle has spaces of its own.
+        return NotificationCardStyle.groupRoundness() > 0f && !ColorOsPileStyle.isOn()
+                && !LiquidGlass.isEnabled(getContext()) && !isBundle();
+    }
+
+    /** Takes over how the card style shows an open group. */
+    public void updateCardStyle() {
+        if (isBundle()) return;
+        final int dividerHeight = mDividerHeight;
+        initDimens();
+        if (mDividerHeight != dividerHeight) requestLayout();
+        applyRoundnessAndInvalidate();
+    }
+
     private void initDimens() {
         Resources res = getResources();
         mChildPadding = res.getDimensionPixelOffset(R.dimen.notification_children_padding);
         mDividerHeight = res.getDimensionPixelOffset(
                 R.dimen.notification_children_container_divider_height);
+        if (hasSplitGroup()) {
+            mDividerHeight = NotificationCardStyle.groupGap(res, mDividerHeight);
+        }
         mDividerAlpha = res.getFloat(R.dimen.notification_divider_alpha);
         mHeaderHeight = res.getDimensionPixelSize(R.dimen.notification_header_height);
         mCollapsedHeaderMargin = Notification.Builder.getContentMarginTop(getContext(),
@@ -1469,7 +1492,7 @@ public class NotificationChildrenContainer extends ViewGroup
         if (mGroupHeader != null) {
             if (expanded) {
                 ColorDrawable cd = new ColorDrawable();
-                cd.setColor(mContainingNotification.calculateBgColor());
+                cd.setColor(mContainingNotification.calculateFill());
                 mGroupHeader.setHeaderBackgroundDrawable(cd);
             } else {
                 mGroupHeader.setHeaderBackgroundDrawable(null);
@@ -1478,7 +1501,7 @@ public class NotificationChildrenContainer extends ViewGroup
         if (mBundleHeaderViewModel != null) {
             if (expanded) {
                 ColorDrawable cd = new ColorDrawable();
-                cd.setColor(mContainingNotification.calculateBgColor());
+                cd.setColor(mContainingNotification.calculateFill());
                 mBundleHeaderViewModel.setBackgroundDrawable(cd);
             } else {
                 mBundleHeaderViewModel.setBackgroundDrawable(null);
@@ -1767,7 +1790,13 @@ public class NotificationChildrenContainer extends ViewGroup
     @Override
     public void applyRoundnessAndInvalidate() {
         boolean last = true;
+        final float inner = hasSplitGroup() ? NotificationCardStyle.groupRoundness() : 0f;
         if (getRoundableHeaderWrapper() != null) {
+            if (inner > 0f || mHasSplitHeader) {
+                mHasSplitHeader = inner > 0f;
+                getRoundableHeaderWrapper().requestBottomRoundness(inner, FROM_PARENT,
+                        /* animate = */ false);
+            }
             getRoundableHeaderWrapper().requestTopRoundness(
                     /* value = */ getTopRoundness(),
                     /* sourceType = */ FROM_PARENT,
@@ -1795,8 +1824,8 @@ public class NotificationChildrenContainer extends ViewGroup
                 child.requestRoundnessReset(NotificationSectionsManager.getFOLLOWING());
             }
             child.requestRoundness(
-                    /* top = */ 0f,
-                    /* bottom = */ last ? getBottomRoundness() : 0f,
+                    /* top = */ inner,
+                    /* bottom = */ last ? getBottomRoundness() : inner,
                     /* sourceType = */ FROM_PARENT,
                     /* animate = */ false);
             last = false;

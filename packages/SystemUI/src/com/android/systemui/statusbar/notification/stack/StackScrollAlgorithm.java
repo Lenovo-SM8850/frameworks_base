@@ -44,6 +44,7 @@ import com.android.systemui.statusbar.notification.row.ActivatableNotificationVi
 import com.android.systemui.statusbar.notification.row.ExpandableNotificationRow;
 import com.android.systemui.statusbar.notification.row.ExpandableView;
 import com.android.systemui.statusbar.notification.row.StackScrollerDecorView;
+import com.android.systemui.style.NotificationCardStyle;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -105,6 +106,7 @@ public class StackScrollAlgorithm {
     private void updateResources(Context context) {
         Resources res = context.getResources();
         LiquidGlass.isEnabled(context);
+        NotificationCardStyle.start(context);
         mPaddingBetweenElements = ColorOsPileStyle.gap(res,
                 res.getDimensionPixelSize(R.dimen.notification_divider_height));
         mPile.updateResources(res, mPaddingBetweenElements);

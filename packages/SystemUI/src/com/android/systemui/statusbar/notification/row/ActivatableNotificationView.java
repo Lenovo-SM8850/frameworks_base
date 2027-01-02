@@ -54,6 +54,7 @@ import com.android.systemui.statusbar.notification.SourceType;
 import com.android.systemui.statusbar.notification.stack.ColorOsPileMath;
 import com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout;
 import com.android.systemui.statusbar.notification.stack.StackStateAnimator;
+import com.android.systemui.style.NotificationCardStyle;
 
 import java.io.PrintWriter;
 import java.util.HashSet;
@@ -181,11 +182,36 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
                     com.android.internal.R.color.materialColorSurfaceContainerHigh);
             mOpaqueColor = mCardContext.getColor(
                     com.android.internal.R.color.materialColorSurfaceContainer);
+            mNormalColor = ownSolidFill(mNormalColor);
         }
+        mOpaqueColor = ownSolidFill(mOpaqueColor);
         mTintedRippleColor = mCardContext.getColor(
                 R.color.notification_ripple_tinted_color);
         mNormalRippleColor = mCardContext.getColor(
                 R.color.notification_ripple_untinted_color);
+    }
+
+    /** The fill that the card style has without a blur behind it, or the stock one. */
+    private int ownSolidFill(int color) {
+        return NotificationCardStyle.fill(isHeadsUpCard(), NotificationCardStyle.Place.SOLID,
+                mCardContext.getResources().getConfiguration().isNightModeActive(), color);
+    }
+
+    /**
+     * Whether this is a heads-up over an app, which has a style of its own. The constructor asks
+     * before the fields of a subclass are set.
+     */
+    protected boolean isHeadsUpCard() {
+        return false;
+    }
+
+    /**
+     * The color for what lies in the place of the card background, such as the header of an open
+     * group.
+     */
+    public int calculateFill() {
+        final int color = calculateBgColor();
+        return mBackgroundNormal == null ? color : mBackgroundNormal.toFill(color);
     }
 
     /**

@@ -51,6 +51,8 @@ import com.android.internal.util.ArrayUtils;
 import com.android.internal.util.ContrastColorUtil;
 import com.android.systemui.Dumpable;
 import com.android.systemui.common.shared.colors.SurfaceEffectColors;
+import com.android.systemui.cos.CosFeature;
+import com.android.systemui.cos.CosFeatures;
 import com.android.systemui.qs.shared.style.ColorOsPanelGlass;
 import com.android.systemui.qs.shared.style.LiquidGlass;
 import com.android.systemui.qs.shared.style.LiquidGlassShade;
@@ -61,6 +63,7 @@ import com.android.systemui.shade.ui.ShadeColors;
 import com.android.systemui.statusbar.notification.shared.AlphaPropagationHelper;
 import com.android.systemui.statusbar.notification.shared.ParentAlphaListener;
 import com.android.systemui.statusbar.notification.shared.NotificationAddXOnHoverToDismiss;
+import com.android.systemui.style.NotificationCardStyle;
 import com.android.systemui.util.DrawableDumpKt;
 
 import com.google.android.material.focus.FocusRingDrawable;
@@ -153,6 +156,10 @@ public class NotificationBackgroundView extends View implements Dumpable,
     @Nullable private Path mMaskPath;
     /** The fill of the card where there is no glass behind it. */
     private int mFill;
+    /** Whether the card has the style of a heads-up over an app. */
+    private boolean mHeadsUpCard;
+    /** The line around the card, clear for none. */
+    private int mEdgeColor = Color.TRANSPARENT;
 
     // Glass on the panel of the ColorOS shade
     private boolean mPanelGlass;
@@ -875,6 +882,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
         }
         mBackground = background;
         mRippleColor = null;
+        mEdgeColor = Color.TRANSPARENT;
         mBackground.mutate();
         if (mBackground != null) {
             mBackground.setCallback(this);
@@ -921,7 +929,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
         if (mIsBlurSupported) {
             final int color;
             if (!mGlassCard) {
-                color = tintColor;
+                color = toFill(tintColor);
             } else if (mHeadsUpMaterial != BackgroundBlurDrawable.MATERIAL_NONE) {
                 color = NotificationGlass.headsUpFill(getContext());
             } else {
@@ -936,8 +944,54 @@ public class NotificationBackgroundView extends View implements Dumpable,
             baseLayer.mutate().setTintMode(PorterDuff.Mode.SRC_ATOP);
             baseLayer.setTint(tintColor);
         }
+        updateEdge();
         setStatefulColors();
         invalidate();
+    }
+
+    /**
+     * The fill of the card style in place of the plain see-through color. Any other color is the
+     * one of the notification, or covers what is behind the card.
+     */
+    int toFill(int color) {
+        if (!mIsBlurSupported || mGlassCard
+                || (mHeadsUpCard ? !NotificationCardStyle.hasHeadsUp()
+                        : !NotificationCardStyle.hasCards())) {
+            return color;
+        }
+        if (mCardContext == null) mCardContext = NotificationGlass.cardContext(getContext());
+        if (color != SurfaceEffectColors.surfaceEffect1(mCardContext)) return color;
+        final NotificationCardStyle.Place place = mHeadsUpGlass
+                ? NotificationCardStyle.Place.HEADS_UP
+                : mShouldBlurBehind ? NotificationCardStyle.Place.LOCK_SCREEN
+                : NotificationCardStyle.Place.SHADE;
+        // The clear shortcuts and the clear cards of the lock screen belong together.
+        if (place == NotificationCardStyle.Place.LOCK_SCREEN
+                && CosFeatures.isOn(getContext(), CosFeature.LockscreenGlass)) {
+            return color;
+        }
+        return NotificationCardStyle.fill(mHeadsUpCard, place, isCardNight(), color);
+    }
+
+    private boolean isCardNight() {
+        return mCardContext.getResources().getConfiguration().isNightModeActive();
+    }
+
+    /** Sets whether the card has the style of a heads-up over an app. */
+    void setHeadsUpCard(boolean headsUpCard) {
+        if (mHeadsUpCard == headsUpCard) return;
+        mHeadsUpCard = headsUpCard;
+        if (mBackground != null) setTint(mTintColor);
+    }
+
+    /** Draws the line around a heads-up, which a light one needs on a light app. */
+    private void updateEdge() {
+        final int color = mHeadsUpCard && !mGlassCard
+                ? NotificationCardStyle.headsUpEdge(isCardNight()) : Color.TRANSPARENT;
+        if (mEdgeColor == color) return;
+        mEdgeColor = color;
+        ((GradientDrawable) getBaseBackgroundLayer().mutate())
+                .setStroke(color == Color.TRANSPARENT ? 0 : 1, color);
     }
 
     /** The glass takes the place of the fill as the panel comes in, but for the tint set. */

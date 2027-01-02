@@ -161,6 +161,7 @@ import com.android.systemui.util.animation.data.repository.AnimationStatusReposi
 import com.android.wm.shell.shared.animation.PhysicsAnimator;
 
 import com.android.systemui.applocker.AppLockerHelper;
+import com.android.systemui.style.NotificationCardStyle;
 
 import java.io.PrintWriter;
 import java.util.ArrayList;
@@ -1481,6 +1482,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         }
         updateBackgroundClipping();
         updateBaseRoundness();
+        if (ColorOsPileStyle.isSeparate()) updatePileStyle();
     }
 
     @Override
@@ -2538,17 +2540,19 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         mSmallRoundness = radius / getMaxRadius();
     }
 
-    /** Takes over the corners that the cards have with or without the pile of ColorOS. */
+    /** Takes over the corners that the cards have in the pile of ColorOS or in a card style. */
     public void updatePileStyle() {
         updateMaxRadius();
         updateSmallRoundness();
+        if (isAttachedToWindow()) updateBaseRoundness();
         // The cards in a group are one surface.
-        final float roundness = ColorOsPileStyle.isOn() && !isChildInGroup() ? 1f : 0f;
+        final float roundness = ColorOsPileStyle.isSeparate() && !isChildInGroup() ? 1f : 0f;
         requestRoundness(roundness, roundness, PILE, /* animate = */ false);
         List<ExpandableNotificationRow> children = getAttachedChildren();
         if (children != null) {
             for (ExpandableNotificationRow child : children) child.updatePileStyle();
         }
+        if (mChildrenContainer != null) mChildrenContainer.updateCardStyle();
         invalidateOutline();
     }
 

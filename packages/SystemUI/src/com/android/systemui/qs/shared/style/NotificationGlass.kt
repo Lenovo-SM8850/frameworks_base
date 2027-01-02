@@ -26,6 +26,8 @@ import com.android.systemui.cos.CosFeature
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeBlur
 import com.android.systemui.shade.ui.ShadeColors
+import com.android.systemui.style.NotificationCardStyle
+import com.android.systemui.style.SystemStyle
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -62,6 +64,7 @@ object NotificationGlass {
     private var wasDarkGlass = false
     private val notify = Runnable {
         val context = appContext ?: return@Runnable
+        NotificationCardStyle.update(context)
         val isDarkGlass = hasDarkGlass(context)
         // The content keeps the colors it was inflated with. In the dark theme they are the same.
         val text = textChanged || (isDarkGlass != wasDarkGlass && !isNight(context))
@@ -97,7 +100,9 @@ object NotificationGlass {
                 axTint +
                 // The ColorOS shade and the flat Nothing panel come and go with these.
                 listOf(Settings.System.QS_PANEL_STYLE, Settings.System.QS_NOTHING_COLOR_STYLE)
-                    .map { Settings.System.getUriFor(it) }
+                    .map { Settings.System.getUriFor(it) } +
+                // On the lock screen the cards have no fill of their own with it.
+                Settings.Secure.getUriFor(CosFeature.LockscreenGlass.key)
         val text =
             listOf(
                     "liquid_glass",
@@ -107,7 +112,10 @@ object NotificationGlass {
                     HEADER_WEIGHT,
                     TITLE_WEIGHT,
                 )
-                .map { Settings.Secure.getUriFor(it) }
+                .map { Settings.Secure.getUriFor(it) } +
+                // The header and the spaces in a group are read with the views.
+                (SystemStyle.Part.NOTIFICATION_CARDS.uris + SystemStyle.Part.HEADS_UP.uris)
+                    .distinct()
         val observer =
             object : ContentObserver(handler) {
                 override fun onChange(selfChange: Boolean, uri: Uri?) {
@@ -125,6 +133,8 @@ object NotificationGlass {
                 UserHandle.USER_ALL,
             )
         }
+        // They may have changed before the observer was there.
+        if (NotificationCardStyle.update(context)) changed(text = true, delay = 0L)
     }
 
     @JvmStatic
