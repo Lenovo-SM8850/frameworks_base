@@ -68,6 +68,8 @@ public class SystemUIToast implements ToastPlugin.Toast {
     @NonNull private final View mToastView;
     @Nullable private final Animator mInAnimator;
     @Nullable private final Animator mOutAnimator;
+    /** The look of the system style, null for the stock one. A plugin has its own. */
+    @Nullable private final ToastLook mLook;
 
     SystemUIToast(LayoutInflater layoutInflater, Context applicationContext, Context displayContext,
             CharSequence text, String packageName, int userId, int orientation) {
@@ -85,6 +87,7 @@ public class SystemUIToast implements ToastPlugin.Toast {
         mPluginToast = pluginToast;
         mPackageName = packageName;
         mUserId = userId;
+        mLook = isPluginToast() ? null : ToastLook.of(mContext);
         mToastView = inflateToastView();
         mInAnimator = createInAnimator();
         mOutAnimator = createOutAnimator();
@@ -212,6 +215,7 @@ public class SystemUIToast implements ToastPlugin.Toast {
                 }
             }
         }
+        if (mLook != null) mLook.apply(toastView, textView, iconView);
         return toastView;
     }
 
@@ -226,6 +230,10 @@ public class SystemUIToast implements ToastPlugin.Toast {
         mDefaultY = mDisplayContext.getResources().getDimensionPixelSize(R.dimen.toast_y_offset);
         mDefaultGravity =
                 mDisplayContext.getResources().getInteger(R.integer.config_toastDefaultGravity);
+        if (mLook != null) {
+            mDefaultY = mLook.yOffset(mDisplayContext,
+                    orientation == Configuration.ORIENTATION_LANDSCAPE, mDefaultGravity, mDefaultY);
+        }
     }
 
     private Animator createInAnimator() {
@@ -233,14 +241,16 @@ public class SystemUIToast implements ToastPlugin.Toast {
             return mPluginToast.getInAnimation();
         }
 
-        return ToastDefaultAnimation.Companion.toastIn(getView());
+        final Animator own = mLook == null ? null : mLook.animateIn(getView());
+        return own != null ? own : ToastDefaultAnimation.Companion.toastIn(getView());
     }
 
     private Animator createOutAnimator() {
         if (isPluginToast() && mPluginToast.getOutAnimation() != null) {
             return mPluginToast.getOutAnimation();
         }
-        return ToastDefaultAnimation.Companion.toastOut(getView());
+        final Animator own = mLook == null ? null : mLook.animateOut(getView());
+        return own != null ? own : ToastDefaultAnimation.Companion.toastOut(getView());
     }
 
     /**
