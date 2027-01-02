@@ -669,7 +669,9 @@ object AxTileColorsDefaults {
             STATE_INACTIVE -> inactiveCompactTileColors()
             else ->
                 unavailableTileColors().let {
-                    it.copy(background = ModularQsColors.palette.unavailableChip ?: it.background)
+                    val palette = ModularQsColors.palette
+                    val chip = palette.unavailableChip.takeIf { palette.smallSurface != null }
+                    it.copy(background = chip ?: it.background)
                 }
         }
 

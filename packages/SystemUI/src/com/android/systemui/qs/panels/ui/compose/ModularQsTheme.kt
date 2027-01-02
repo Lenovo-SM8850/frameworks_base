@@ -67,7 +67,10 @@ data class ModularQsPalette(
     val contentOnActive: Color,
     /** The icon of a tile that is off. */
     val offIcon: Color = content,
-    /** The circle behind the icon of a tile that can't be used, null for [unavailableSurface]. */
+    /**
+     * The circle behind the icon of a tile that can't be used, null for [unavailableSurface]. With
+     * a [smallSurface] it is that of such a tile of one cell as well.
+     */
     val unavailableChip: Color? = null,
     /** The icon of a tile that can't be used, null for a faint [content]. */
     val unavailableIcon: Color? = null,
@@ -562,13 +565,19 @@ private fun isDarkPanel(): Boolean = MaterialTheme.colorScheme.surface.luminance
 
 /**
  * Glass tiles. What is on has a blue circle with a white icon, and in Dual Shade the tiles have a
- * color each: of the icon on a white circle, or of the circle in the light theme.
+ * color each: of the icon on a white circle, or of the circle on a light panel.
+ *
+ * The panel is only light without the ColorOS shade, whose glass is dark and has white content in
+ * both themes. That comes from [com.android.systemui.qs.shared.style.GlassTheme].
  */
 @Composable
 private fun colorOsPalette(isDualShade: Boolean): ModularQsPalette {
     val dark = isDarkPanel()
     val whiteCircles = dark && isDualShade
-    val content = MaterialTheme.colorScheme.onSurface
+    // White, as the platform has a color of the wallpaper in it.
+    val content =
+        if (dark) Color.White.copy(alpha = .9f) else MaterialTheme.colorScheme.onSurface
+    val chip = if (dark) Color.White.copy(alpha = .2f) else Color.Black.copy(alpha = .075f)
     val surface = Color.White.copy(alpha = if (dark) .14f else .55f)
     fun accent(color: Color) =
         if (whiteCircles) ModularQsAccent(ColorOsActive, color)
@@ -579,10 +588,12 @@ private fun colorOsPalette(isDualShade: Boolean): ModularQsPalette {
     return ModularQsPalette(
         surface = surface,
         unavailableSurface = surface.copy(alpha = surface.alpha * .6f),
-        chip = if (dark) Color.White.copy(alpha = .28f) else Color.Black.copy(alpha = .06f),
+        chip = chip,
         active = default.active,
         content = content,
         contentOnActive = default.content,
+        unavailableChip = chip,
+        unavailableIcon = content.copy(alpha = .3f),
         sliderTrack = surface,
         sliderFill = Color.White.copy(alpha = .97f),
         sliderIconOnFill = Color.Black.copy(alpha = .7f),
@@ -708,7 +719,7 @@ private val ColorOsYellow = Color(0xFFEBAB22)
 /** The ring mode has a blue circle on the light panel. */
 private val ColorOsRingBlue = Color(0xFF1A7CFF)
 private val ColorOsInk = Color(0xFF333333)
-private val ColorOsActive = Color(0xF2FFFFFF)
+private val ColorOsActive = Color(0xCCFFFFFF)
 
 // Lit from the top left and the bottom right, with the sides fading out in between.
 private val ColorOsRimDark = colorOsRim(.3f, .04f)
