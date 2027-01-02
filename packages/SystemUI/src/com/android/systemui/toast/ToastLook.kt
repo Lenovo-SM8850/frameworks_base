@@ -75,10 +75,11 @@ enum class ToastLook(
         elevation = 4,
         offset = null,
         landscapeOffset = null,
-        lightFill = 0xFFFCFCFF,
-        darkFill = 0xFF34353A,
-        lightText = 0xFF252528,
-        darkText = 0xFFFAFAFA,
+        // Dark in both themes.
+        lightFill = 0xE647474A,
+        darkFill = 0xE647474A,
+        lightText = 0xFFFCFCFF,
+        darkText = 0xFFFCFCFF,
         motion = Motion(scale = 0.85f, scaleIn = 300, scaleOut = 150, fadeIn = 150, fadeOut = 150),
     ),
     HYPER_OS(
