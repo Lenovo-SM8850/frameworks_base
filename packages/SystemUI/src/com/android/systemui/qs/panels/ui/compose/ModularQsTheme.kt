@@ -639,7 +639,7 @@ private fun colorOsPalette(isDualShade: Boolean): ModularQsPalette {
         unavailableChip = chip,
         unavailableIcon = content.copy(alpha = .3f),
         sliderTrack = surface,
-        sliderFill = Color.White.copy(alpha = .97f),
+        sliderFill = Color.White.copy(alpha = .8f),
         sliderIconOnFill = Color.Black.copy(alpha = .7f),
         volumeIconOnFill = ColorOsBlue,
         sliderIconOnTrack =
