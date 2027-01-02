@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.android.settingslib.net.DataUsageController
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import com.android.systemui.res.R
 import com.android.systemui.util.settings.SharedSetting
 import java.util.concurrent.atomic.AtomicBoolean
@@ -148,6 +149,18 @@ internal fun DataUsage(
     }
 
     LaunchedEffect(Unit) {
+        launch {
+            LiquidGlassUser.switches.collect {
+                usageWindow =
+                    Settings.System.getIntForUser(
+                        cr,
+                        Settings.System.QS_SHOW_DATA_USAGE_WINDOW,
+                        WINDOW_DAILY,
+                        UserHandle.USER_CURRENT,
+                    )
+            }
+        }
+
         launch {
             snapshotFlow { usageWindow }.collect { usageQuery.request(immediate = true) }
         }

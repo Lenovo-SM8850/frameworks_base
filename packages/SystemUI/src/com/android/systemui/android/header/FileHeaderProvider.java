@@ -20,6 +20,7 @@
 package com.android.systemui.android.header;
 
 import android.app.ActivityManager;
+import android.content.ContentProvider;
 import android.content.Context;
 import android.graphics.ImageDecoder;
 import android.graphics.drawable.Drawable;
@@ -126,7 +127,8 @@ public class FileHeaderProvider implements
 
         // Copy to a temp file first so a failed copy never clobbers the current image.
         final File tmp = new File(file.getPath() + ".tmp");
-        try (InputStream imageStream = mContext.getContentResolver().openInputStream(imageUri)) {
+        try (InputStream imageStream = mContext.getContentResolver().openInputStream(
+                ContentProvider.maybeAddUserId(imageUri, ActivityManager.getCurrentUser()))) {
             if (imageStream == null) {
                 Log.e(TAG, "Unable to open input stream for URI: " + imageUri);
                 return;

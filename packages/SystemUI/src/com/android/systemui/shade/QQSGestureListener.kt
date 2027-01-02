@@ -21,6 +21,7 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.PowerManager
 import android.os.SystemClock
+import android.os.UserHandle
 import android.provider.Settings
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -29,6 +30,7 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.plugins.FalsingManager
 import com.android.systemui.plugins.statusbar.StatusBarStateController
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.statusbar.StatusBarState
 import com.android.systemui.statusbar.phone.CentralSurfaces
@@ -70,27 +72,33 @@ class QQSGestureListener @Inject constructor(
     init {
         val contentObserver = object : ContentObserver(null) {
             override fun onChange(selfChange: Boolean) {
-                doubleTapToSleepEnabled = LineageSettings.System.getInt(
+                doubleTapToSleepEnabled = LineageSettings.System.getIntForUser(
                         context.contentResolver, LineageSettings.System.DOUBLE_TAP_SLEEP_GESTURE,
                         if (context.resources.getBoolean(org.lineageos.platform.internal.
-                                R.bool.config_dt2sGestureEnabledByDefault)) 1 else 0) != 0
+                                R.bool.config_dt2sGestureEnabledByDefault)) 1 else 0,
+                        UserHandle.USER_CURRENT) != 0
             }
         }
         context.contentResolver.registerContentObserver(
                 LineageSettings.System.getUriFor(LineageSettings.System.DOUBLE_TAP_SLEEP_GESTURE),
-                false, contentObserver)
+                false, contentObserver, UserHandle.USER_ALL)
         contentObserver.onChange(true)
 
         val freeformObserver = object : ContentObserver(null) {
             override fun onChange(selfChange: Boolean) {
-                tripleTapToFreeformEnabled = Settings.System.getInt(context.contentResolver,
-                        Settings.System.STATUS_BAR_TRIPLE_TAP_FREEFORM, 0) != 0
+                tripleTapToFreeformEnabled = Settings.System.getIntForUser(
+                        context.contentResolver, Settings.System.STATUS_BAR_TRIPLE_TAP_FREEFORM, 0,
+                        UserHandle.USER_CURRENT) != 0
             }
         }
         context.contentResolver.registerContentObserver(
                 Settings.System.getUriFor(Settings.System.STATUS_BAR_TRIPLE_TAP_FREEFORM),
-                false, freeformObserver)
+                false, freeformObserver, UserHandle.USER_ALL)
         freeformObserver.onChange(true)
+        LiquidGlassUser.onSwitch {
+            contentObserver.onChange(true)
+            freeformObserver.onChange(true)
+        }
 
         quickQsOffsetHeight = context.resources.getDimensionPixelSize(
                 com.android.internal.R.dimen.quick_qs_offset_height)
