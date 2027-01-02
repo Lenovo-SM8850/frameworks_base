@@ -112,6 +112,11 @@ constructor(
         resetDialogTimeout()
     }
 
+    /** See [VolumeDialogVisibilityInteractor.setLookTimeout]. */
+    fun setLookTimeout(timeoutMillis: Int?) {
+        dialogVisibilityInteractor.setLookTimeout(timeoutMillis)
+    }
+
     fun resetDialogTimeout() {
         dialogVisibilityInteractor.resetDismissTimeout()
     }

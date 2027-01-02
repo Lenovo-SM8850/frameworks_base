@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.widget.ImageButton
 import android.widget.ImageView
 import androidx.annotation.ColorRes
@@ -60,6 +61,21 @@ interface VolumePanelLook {
     val overscrollEnabled: Boolean
         get() = true
 
+    /**
+     * How long the panel stays without a touch, in milliseconds, unless the user has set a time.
+     * Null for the usual time.
+     */
+    fun timeoutMillis(isExpanded: Boolean): Int? = null
+
+    /** Places the window of a card. Returns false for the middle of the edge or of the screen. */
+    fun placeWindow(window: Window, isExpanded: Boolean, isLeft: Boolean): Boolean = false
+
+    /**
+     * Draws a card that is [fraction] of the way in from the edge of the screen. Returns false to
+     * only fade it.
+     */
+    fun applyShown(view: View, fraction: Float, isLeft: Boolean): Boolean = false
+
     interface PanelHost {
         val mainSliderContainer: View
         val floatingSlidersContainer: ViewGroup
@@ -68,6 +84,9 @@ interface VolumePanelLook {
         val isExpanded: StateFlow<Boolean>
 
         fun toggleExpanded()
+
+        /** Lets the panel stay for its whole time again. */
+        fun resetTimeout()
 
         fun addTouchableBounds(vararg views: View)
     }

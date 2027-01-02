@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: Synkaeon
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- HyperOS volume panel style -->
+    <dimen name="volume_panel_hyperos_column_width">58dp</dimen>
+    <dimen name="volume_panel_hyperos_column_width_expanded">64dp</dimen>
+    <dimen name="volume_panel_hyperos_column_height">172dp</dimen>
+    <dimen name="volume_panel_hyperos_column_gap">14dp</dimen>
+    <dimen name="volume_panel_hyperos_column_radius">20dp</dimen>
+    <dimen name="volume_panel_hyperos_icon_size">28dp</dimen>
+    <dimen name="volume_panel_hyperos_icon_margin">12dp</dimen>
+    <dimen name="volume_panel_hyperos_icon_margin_expanded">14dp</dimen>
+    <dimen name="volume_panel_hyperos_more_height">41dp</dimen>
+    <dimen name="volume_panel_hyperos_button_height">40dp</dimen>
+    <dimen name="volume_panel_hyperos_button_height_expanded">56dp</dimen>
+    <dimen name="volume_panel_hyperos_button_gap">10dp</dimen>
+    <dimen name="volume_panel_hyperos_card_padding">16dp</dimen>
+    <dimen name="volume_panel_hyperos_card_radius">36dp</dimen>
+    <dimen name="volume_panel_hyperos_edge">18dp</dimen>
+    <dimen name="volume_panel_hyperos_edge_expanded">20dp</dimen>
+    <!-- Room for a column that is pulled past its end. -->
+    <dimen name="volume_panel_hyperos_pull_room">20dp</dimen>
+    <dimen name="volume_panel_hyperos_shift">36dp</dimen>
+
+    <color name="volume_panel_hyperos_background">#FF6C7074</color>
+    <color name="volume_panel_hyperos_background_blur">#996C7074</color>
+    <color name="volume_panel_hyperos_track">#40E3E3E3</color>
+    <color name="volume_panel_hyperos_icon">#FFFFFFFF</color>
+    <color name="volume_panel_hyperos_accent">#FF3482FF</color>
+    <color name="volume_panel_hyperos_silent">#FFFF4F3F</color>
+    <color name="volume_panel_hyperos_dnd">#FF7767F9</color>
+</resources>

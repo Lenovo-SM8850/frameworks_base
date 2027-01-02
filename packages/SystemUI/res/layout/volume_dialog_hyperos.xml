@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: Synkaeon
+     SPDX-License-Identifier: Apache-2.0
+-->
+<!-- The HyperOS volume panel. Collapsed it is one column over two buttons, without a card around
+     them. HyperOsVolumePanelLook moves it between that and the expanded card. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/volume_dialog"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:alpha="0"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:paddingStart="@dimen/volume_panel_hyperos_edge"
+    android:paddingTop="@dimen/volume_panel_hyperos_pull_room"
+    android:paddingEnd="@dimen/volume_panel_hyperos_edge"
+    android:paddingBottom="@dimen/volume_panel_hyperos_pull_room">
+
+    <!-- Only here because the volume dialog binders look them up. -->
+    <View
+        android:id="@+id/volume_dialog_background"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/volume_dialog_top_section_container"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/volume_dialog_bottom_section_container"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/volume_dialog_hyperos_card"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/volume_dialog_floating_sliders_container"
+                android:layout_width="wrap_content"
+                android:layout_height="@dimen/volume_panel_hyperos_column_height"
+                android:clipChildren="false"
+                android:orientation="horizontal" />
+
+            <FrameLayout
+                android:id="@+id/volume_dialog_hyperos_main"
+                android:layout_width="@dimen/volume_panel_hyperos_column_width"
+                android:layout_height="@dimen/volume_panel_hyperos_column_height"
+                android:clipChildren="false">
+
+                <include
+                    android:id="@+id/volume_dialog_main_slider_container"
+                    layout="@layout/volume_dialog_slider"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <!-- The slider draws the dots, in the color that suits the level under them. -->
+                <ImageButton
+                    android:id="@+id/volume_dialog_expand"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/volume_panel_hyperos_more_height"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/volume_panel_expand"
+                    android:soundEffectsEnabled="false" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/volume_dialog_hyperos_modes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/volume_panel_hyperos_button_gap"
+            android:orientation="vertical">
+
+            <ImageButton
+                android:id="@+id/volume_dialog_hyperos_silent"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/volume_panel_hyperos_button_height"
+                android:background="@null"
+                android:contentDescription="@string/volume_ringer_status_silent"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:soundEffectsEnabled="false"
+                android:src="@drawable/ic_volume_ringer_mute" />
+
+            <ImageButton
+                android:id="@+id/volume_dialog_hyperos_dnd"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/volume_panel_hyperos_button_height"
+                android:background="@null"
+                android:contentDescription="@string/quick_settings_dnd_label"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:soundEffectsEnabled="false"
+                android:src="@drawable/ic_qs_dnd_on" />
+        </LinearLayout>
+
+        <!-- What the other panels have at their end, for the expanded card. -->
+        <LinearLayout
+            android:id="@+id/volume_dialog_hyperos_footer"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/volume_panel_hyperos_button_height_expanded"
+            android:layout_marginTop="@dimen/volume_panel_hyperos_column_gap"
+            android:divider="@drawable/volume_panel_hyperos_spacer"
+            android:orientation="horizontal"
+            android:showDividers="middle"
+            android:visibility="gone">
+
+            <com.android.systemui.volume.CaptionsToggleImageButton
+                android:id="@+id/odi_captions_icon"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/volume_panel_hyperos_button"
+                android:contentDescription="@string/volume_odi_captions_tip"
+                android:padding="14dp"
+                android:scaleType="centerInside"
+                android:soundEffectsEnabled="false"
+                android:src="@drawable/ic_volume_odi_captions_disabled"
+                android:tint="@color/volume_panel_hyperos_icon"
+                android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/app_volume_icon"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/volume_panel_hyperos_button"
+                android:contentDescription="@string/app_volume_panel_title"
+                android:padding="14dp"
+                android:scaleType="centerInside"
+                android:soundEffectsEnabled="false"
+                android:src="@drawable/ic_app_volume"
+                android:tint="@color/volume_panel_hyperos_icon"
+                android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/volume_dialog_settings"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/volume_panel_hyperos_button"
+                android:contentDescription="@string/accessibility_volume_settings"
+                android:padding="14dp"
+                android:scaleType="centerInside"
+                android:soundEffectsEnabled="false"
+                android:src="@drawable/ic_settings_24dp"
+                android:tint="@color/volume_panel_hyperos_icon"
+                android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

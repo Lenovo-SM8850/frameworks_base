@@ -46,7 +46,10 @@ class StyledVolumePanelLooks @Inject constructor() : VolumePanelLooks {
     override fun current(context: Context): VolumePanelLook? =
         VolumePanelStyle.current(context)
             .takeIf { it != VolumePanelStyle.DEFAULT && !it.isCompose && !it.isPlasma }
-            ?.let { StyledVolumePanelLook(it) }
+            ?.let {
+                if (it == VolumePanelStyle.HYPER_OS) HyperOsVolumePanelLook()
+                else StyledVolumePanelLook(it)
+            }
 }
 
 class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLook {

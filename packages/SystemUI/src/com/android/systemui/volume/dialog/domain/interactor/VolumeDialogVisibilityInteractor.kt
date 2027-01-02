@@ -78,6 +78,9 @@ constructor(
     /** @see computeTimeout */
     private val defaultTimeout = 3.seconds
 
+    /** The timeout of the panel style that is shown, null for [defaultTimeout]. */
+    @Volatile private var lookTimeoutMillis: Int? = null
+
     private val showVolumeSliderInQsShade = expandedAudioTileDetailsFeatureInteractor.isEnabled()
 
     @SuppressLint("SharedFlowCreation")
@@ -147,6 +150,16 @@ constructor(
         updateVisibility { Dismissed(reason) }
     }
 
+    /**
+     * Sets the timeout of the panel style that is shown, which the one that the user has set goes
+     * before. Null for the default one.
+     */
+    fun setLookTimeout(timeoutMillis: Int?) {
+        if (lookTimeoutMillis == timeoutMillis) return
+        lookTimeoutMillis = timeoutMillis
+        if (timeoutMillis != null) resetDismissTimeout()
+    }
+
     /** Resets current dialog timeout. */
     fun resetDismissTimeout() {
         controller.userActivity()
@@ -173,7 +186,7 @@ constructor(
             secureSettingsRepository
                 .getInt(
                     Settings.Secure.VOLUME_DIALOG_DISMISS_TIMEOUT,
-                    defaultTimeout.toInt(DurationUnit.MILLISECONDS),
+                    lookTimeoutMillis ?: defaultTimeout.toInt(DurationUnit.MILLISECONDS),
                 )
                 .milliseconds
         val currentDialogState = stateInteractor.volumeDialogState.first()

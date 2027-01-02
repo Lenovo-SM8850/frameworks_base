@@ -228,7 +228,11 @@ constructor(
                 ) != 0
             launchTraced("VDVB#cardGravity") {
                 expansionInteractor.isExpanded.collect { isExpanded ->
-                    dialog.window?.setGravity(
+                    val window = dialog.window ?: return@collect
+                    if (expansionInteractor.look?.placeWindow(window, isExpanded, isLeft) == true) {
+                        return@collect
+                    }
+                    window.setGravity(
                         if (isExpanded) {
                             Gravity.CENTER
                         } else {
@@ -313,6 +317,7 @@ constructor(
      */
     private fun View.applyAnimationProgress(fraction: Float, isLeft: Boolean) {
         if (isCard) {
+            if (expansionInteractor.look?.applyShown(this, fraction, isLeft) == true) return
             alpha = fraction
             translationX = 0f
             return

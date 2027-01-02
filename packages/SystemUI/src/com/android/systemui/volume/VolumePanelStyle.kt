@@ -35,10 +35,12 @@ enum class VolumePanelStyle(val value: Int) {
 
     MOTOROLA(6),
 
-    PLASMA(7);
+    PLASMA(7),
+
+    HYPER_OS(8);
 
     val isCard: Boolean
-        get() = this == ONE_UI || this == MYUI
+        get() = this == ONE_UI || this == MYUI || this == HYPER_OS
 
     /** Whether the style is a panel of its own made in Compose, not a look of the stock one. */
     val isCompose: Boolean

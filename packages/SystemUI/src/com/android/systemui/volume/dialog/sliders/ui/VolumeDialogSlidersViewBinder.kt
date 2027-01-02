@@ -84,6 +84,8 @@ constructor(
                         dialogViewModel.resetDialogTimeout()
                     }
 
+                    override fun resetTimeout() = dialogViewModel.resetDialogTimeout()
+
                     override fun addTouchableBounds(vararg views: View) {
                         launchTraced("VDSVB#lookTouchableBounds") {
                             dialogViewModel.addTouchableBounds(*views)
@@ -91,6 +93,15 @@ constructor(
                     }
                 }
             with(look) { bindPanel(view, host) }
+            launchTraced("VDSVB#lookTimeout") {
+                try {
+                    expansionInteractor.isExpanded.collect { isExpanded ->
+                        dialogViewModel.setLookTimeout(look.timeoutMillis(isExpanded))
+                    }
+                } finally {
+                    dialogViewModel.setLookTimeout(null)
+                }
+            }
         }
 
         val overscrollEnabled = look?.overscrollEnabled ?: true
