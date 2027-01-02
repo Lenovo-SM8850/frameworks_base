@@ -72,6 +72,7 @@ class ClockStyle @JvmOverloads constructor(
     private var clockViewParams: RelativeLayout.LayoutParams? = null
 
     private val textClocks = ArrayList<TextClock>()
+    private val analogClocks = ArrayList<AnalogClockView>()
     private val styledTextViews = ArrayList<TextView>()
     private val viewTags = LinkedHashMap<View, ClockTag>()
 
@@ -281,7 +282,6 @@ class ClockStyle @JvmOverloads constructor(
         clockFrame?.animate()?.cancel()
         variantAnimator.cancel()
         cancelWobbleAnimation()
-        removeClockLayoutListener()
         runCatching { context.unregisterReceiver(screenReceiver) }
         callbacksRegistered = false
     }
@@ -294,7 +294,14 @@ class ClockStyle @JvmOverloads constructor(
     override fun onTuningChanged(key: String?, newValue: String?) {
         when (key) {
             CLOCK_STYLE_KEY -> {
+                val oldStyle = clockStyle
                 clockStyle = TunerService.parseInteger(newValue, DEFAULT_STYLE)
+                // Every attach reports the value again
+                val current = currentClockView
+                if (clockStyle == oldStyle && current != null) {
+                    updateUserInfo(current)
+                    return
+                }
                 if (clockStyle != 0 && !CLOCKS.containsKey(clockStyle)) {
                     // A retired or unknown style: go back to the default clock, for every reader
                     // of the setting, instead of leaving the lockscreen without a clock
@@ -306,7 +313,7 @@ class ClockStyle @JvmOverloads constructor(
                         UserHandle.USER_CURRENT,
                     )
                 }
-                if (clockStyle != 0) {
+                if (clockStyle != 0 && oldStyle != clockStyle) {
                     Settings.Secure.putIntForUser(
                         context.contentResolver,
                         Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE,
@@ -468,6 +475,8 @@ class ClockStyle @JvmOverloads constructor(
         for (i in textClocks.indices) {
             textClocks[i].refreshTime()
         }
+        // Their own timer does not run while the device sleeps
+        analogClocks.forEach { it.invalidate() }
         lastUpdateTimeMillis = System.currentTimeMillis()
     }
 
@@ -512,6 +521,7 @@ class ClockStyle @JvmOverloads constructor(
         currentClockView?.let { (it.parent as? ViewGroup)?.removeView(it) }
         currentClockView = null
         textClocks.clear()
+        analogClocks.clear()
         styledTextViews.clear()
         viewTags.clear()
         naturalClockHeight = 0
@@ -551,13 +561,7 @@ class ClockStyle @JvmOverloads constructor(
                 updateSizeVariant(animate = false)
                 disableClippingOnParents(view)
 
-                view.findViewById<ImageView?>(R.id.user_profile_icon)?.setImageDrawable(
-                    UserProfileUtils.getUserProfileIcon(context)
-                )
-                view.findViewById<TextView?>(R.id.user_name)?.text =
-                    UserProfileUtils.getUsername(context)
-                view.findViewById<TextView?>(R.id.device_name)?.text =
-                    UserProfileUtils.getDeviceName()
+                updateUserInfo(view)
 
                 updateClockAppearance()
                 updateClockFrameMargin()
@@ -747,6 +751,14 @@ class ClockStyle @JvmOverloads constructor(
         return if (alignRight) area - textWidth else 0f
     }
 
+    private fun updateUserInfo(view: View) {
+        view.findViewById<ImageView?>(R.id.user_profile_icon)?.setImageDrawable(
+            UserProfileUtils.getUserProfileIcon(context)
+        )
+        view.findViewById<TextView?>(R.id.user_name)?.text = UserProfileUtils.getUsername(context)
+        view.findViewById<TextView?>(R.id.device_name)?.text = UserProfileUtils.getDeviceName()
+    }
+
     private fun cacheClockViews(root: View) {
         ClockTag.of(root)?.let { tag ->
             viewTags[root] = tag
@@ -760,6 +772,7 @@ class ClockStyle @JvmOverloads constructor(
                 textClocks.add(root)
                 styledTextViews.add(root)
             }
+            is AnalogClockView -> analogClocks.add(root)
             is TextView -> {
                 root.setTag(R.id.original_typeface, root.typeface)
                 root.setTag(R.id.original_text_color, root.currentTextColor)

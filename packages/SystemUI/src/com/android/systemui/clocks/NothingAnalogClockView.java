@@ -32,9 +32,6 @@ public class NothingAnalogClockView extends View {
         mPaint = new Paint();
         mPaint.setAntiAlias(true); // Smooth edges for drawing
         mPaint.setStrokeCap(Paint.Cap.ROUND); // Rounded ends for clock hands
-
-        // Refresh the clock every second
-        postInvalidateOnAnimation();
     }
 
     @Override
@@ -70,8 +67,8 @@ public class NothingAnalogClockView extends View {
         // Draw second hand
         drawSecondHand(canvas, second);
 
-        // Trigger continuous updates
-        postInvalidateDelayed(16); // Smooth 60 FPS animation
+        // The second hand moves once per second
+        postInvalidateDelayed(1000 - System.currentTimeMillis() % 1000);
     }
 
     private void drawRectangularTicks(Canvas canvas) {

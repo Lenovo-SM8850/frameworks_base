@@ -33,13 +33,23 @@ public class AnalogClockView extends View {
     private void init() {
         mPaint = new Paint();
         mPaint.setAntiAlias(true);  // Smooth edges
-        handler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                invalidate(); // Redraw the view
-                handler.postDelayed(this, 1000); // Update every second
-            }
-        }, 1000);
+    }
+
+    // The hands only move once a minute. Runs while the view can be seen, so it also starts
+    // again after the lock screen moved the view to another parent.
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            invalidate();
+            handler.postDelayed(this, 60_000 - System.currentTimeMillis() % 60_000);
+        }
+    };
+
+    @Override
+    public void onVisibilityAggregated(boolean isVisible) {
+        super.onVisibilityAggregated(isVisible);
+        handler.removeCallbacks(tick);
+        if (isVisible) tick.run();
     }
 
     @Override
@@ -95,6 +105,6 @@ public class AnalogClockView extends View {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        handler.removeCallbacksAndMessages(null); // Stop updates when detached
+        handler.removeCallbacks(tick);
     }
 }

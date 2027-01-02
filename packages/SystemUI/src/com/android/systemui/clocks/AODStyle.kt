@@ -17,21 +17,21 @@
 package com.android.systemui.clocks
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Drawable
+import android.media.ThumbnailUtils
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
 import android.view.View
 import android.widget.ImageView
 import android.widget.RelativeLayout
+import com.android.internal.os.BackgroundThread
 import com.android.settingslib.drawable.CircleFramedDrawable
 import com.android.systemui.Dependency
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.res.R
 import com.android.systemui.tuner.TunerService
-import java.io.ByteArrayOutputStream
 
 class AODStyle @JvmOverloads constructor(
     context: Context,
@@ -84,7 +84,8 @@ class AODStyle @JvmOverloads constructor(
         }
     }
 
-    init {
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
         tunerService.addTunable(
             this,
             ClockStyle.CLOCK_STYLE_KEY,
@@ -92,6 +93,7 @@ class AODStyle @JvmOverloads constructor(
             CUSTOM_AOD_IMAGE_ENABLED_KEY,
         )
         statusBarStateController.addCallback(statusBarStateListener)
+        loadAodImage()
         statusBarStateListener.onDozingChanged(statusBarStateController.isDozing)
     }
 
@@ -110,6 +112,8 @@ class AODStyle @JvmOverloads constructor(
             animate().cancel()
             setImageDrawable(null)
         }
+        imageLoaded = false
+        isDozing = false
     }
 
     override fun onTuningChanged(key: String?, newValue: String?) {
@@ -181,34 +185,35 @@ class AODStyle @JvmOverloads constructor(
         val imageView = aodImageView ?: return
         val path = currImagePath
         if (path.isNullOrEmpty() || imageLoaded) return
+        imageLoaded = true
 
-        var bitmap: Bitmap? = null
-        try {
-            bitmap = BitmapFactory.decodeFile(path)
-            if (bitmap != null) {
-                val targetSize = context.resources.getDimension(R.dimen.custom_aod_image_size).toInt()
-                val scaledBitmap = Bitmap.createScaledBitmap(bitmap, targetSize, targetSize, true)
-                ByteArrayOutputStream().use { stream ->
-                    scaledBitmap.compress(Bitmap.CompressFormat.WEBP_LOSSLESS, 90, stream)
-                    val byteArray = stream.toByteArray()
-                    val compressedBitmap = BitmapFactory.decodeByteArray(byteArray, 0, byteArray.size)
-                    val roundedImg: Drawable = CircleFramedDrawable(compressedBitmap, targetSize)
-                    imageView.setImageDrawable(roundedImg)
-                    scaledBitmap.recycle()
-                    compressedBitmap.recycle()
-                    imageLoaded = true
-                }
-            } else {
-                imageLoaded = false
-                imageView.visibility = View.GONE
+        val size = context.resources.getDimension(R.dimen.custom_aod_image_size).toInt()
+        BackgroundThread.getExecutor().execute {
+            val image = decodeAodImage(path, size)
+            handler.post {
+                // Another image was chosen, or the view is gone
+                if (path != currImagePath || !isAttachedToWindow) return@post
+                imageLoaded = image != null
+                if (image != null) imageView.setImageDrawable(image)
+                else imageView.visibility = View.GONE
             }
-        } catch (e: Exception) {
-            imageLoaded = false
-            imageView.visibility = View.GONE
-        } finally {
-            bitmap?.recycle()
         }
     }
+
+    private fun decodeAodImage(path: String, size: Int): Drawable? =
+        try {
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, options)
+            var sample = 1
+            while (minOf(options.outWidth, options.outHeight) / (sample * 2) >= size) sample *= 2
+            options.inJustDecodeBounds = false
+            options.inSampleSize = sample
+            BitmapFactory.decodeFile(path, options)?.let { bitmap ->
+                CircleFramedDrawable(ThumbnailUtils.extractThumbnail(bitmap, size, size), size)
+            }
+        } catch (e: Exception) {
+            null
+        }
 
     companion object {
         private const val CUSTOM_AOD_IMAGE_URI_KEY = "system:custom_aod_image_uri"
