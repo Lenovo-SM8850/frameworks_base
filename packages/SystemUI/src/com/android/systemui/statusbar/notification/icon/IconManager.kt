@@ -39,6 +39,7 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.dagger.qualifiers.Main
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.statusbar.StatusBarIconView
@@ -122,6 +123,7 @@ constructor(
             Settings.System.getUriFor(Settings.System.STATUSBAR_NOTIF_COUNT),
             false, settingsObserver, UserHandle.USER_ALL
         )
+        LiquidGlassUser.onSwitch { settingsObserver.onChange(false) }
     }
 
     private val settingsObserver = object : ContentObserver(handler) {

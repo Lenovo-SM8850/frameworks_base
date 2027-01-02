@@ -47,6 +47,7 @@ import com.android.systemui.media.remedia.data.model.MediaDataUtils.isPlayingSta
 import com.android.systemui.media.remedia.data.repository.MediaRepositoryImpl
 import com.android.systemui.media.remedia.shared.model.MediaSessionState
 import com.android.systemui.plugins.ActivityStarter
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.NotificationLockscreenUserManager
 import com.android.systemui.statusbar.policy.KeyguardStateController
@@ -183,6 +184,7 @@ constructor(
             dynamicIslandObserver,
             UserHandle.USER_ALL,
         )
+        LiquidGlassUser.onSwitch { updateDynamicIslandState() }
         updateDynamicIslandState()
         isEnabled.value = true
         setupLyricsWorker()

@@ -33,6 +33,7 @@ import com.android.systemui.android.logo.LogoImage
 import com.android.systemui.clock.ClockModernization
 import com.android.systemui.display.dagger.PerDisplaySingleton
 import com.android.systemui.lifecycle.repeatWhenAttached
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.chips.mediaprojection.domain.model.MediaProjectionStopDialogModel
 import com.android.systemui.statusbar.events.shared.model.SystemEventAnimationState
@@ -309,6 +310,11 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                         lyricContentObserver,
                         UserHandle.USER_ALL,
                     )
+                    launch {
+                        LiquidGlassUser.switches.collect {
+                            lyricContentObserver.onChange(false, lyricEnabledUri)
+                        }
+                    }
                     lyricContentObserver.onChange(false, lyricEnabledUri)
                     try {
                         awaitCancellation()
