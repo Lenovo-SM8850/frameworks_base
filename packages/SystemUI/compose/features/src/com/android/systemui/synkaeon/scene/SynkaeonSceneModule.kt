@@ -17,6 +17,7 @@
 package com.android.systemui.synkaeon.scene
 
 import com.android.systemui.CoreStartable
+import com.android.systemui.clocks.CustomClockStartable
 import com.android.systemui.synkaeon.scene.lockscreen.DepthWallpaperSceneStartable
 import dagger.Binds
 import dagger.Module
@@ -38,4 +39,10 @@ interface SynkaeonSceneModule {
     @IntoMap
     @ClassKey(DepthWallpaperSceneStartable::class)
     fun depthWallpaperSceneStartable(impl: DepthWallpaperSceneStartable): CoreStartable
+
+    /** The color and the choice of the lock screen clock: see [CustomClockStartable]. */
+    @Binds
+    @IntoMap
+    @ClassKey(CustomClockStartable::class)
+    fun customClockStartable(impl: CustomClockStartable): CoreStartable
 }

@@ -75,9 +75,12 @@ class ClockStyle @JvmOverloads constructor(
     private val analogClocks = ArrayList<AnalogClockView>()
     private val styledTextViews = ArrayList<TextView>()
     private val viewTags = LinkedHashMap<View, ClockTag>()
+    /** Texts whose layout has a shadow, which stays as it is. */
+    private val ownShadows = HashSet<TextView>()
 
     private var clockStyle = DEFAULT_STYLE
     private var colorMode = COLOR_MODE_DEFAULT
+    private var storedColorMode: String? = null
     private var customColor = DEFAULT_CUSTOM_COLOR
     private var clockOpacity = DEFAULT_OPACITY
     private var clockFrameMarginTop = DEFAULT_MARGIN_TOP
@@ -96,10 +99,17 @@ class ClockStyle @JvmOverloads constructor(
     private var albumArtColorEnabled = false
     private var currentAlbumColor: Int? = null
 
+    // COLOR_MODE_AUTO
+    private val backdrop = ClockBackdrop(context) { showTone(it, animate = true) }
+    private var tone: ClockTone? = null
+    private var toneColor = Color.WHITE
+    private var toneAnimator: ValueAnimator? = null
+
     private var lastUpdateTimeMillis = 0L
     private var isDozing = false
     private var callbacksRegistered = false
 
+    private val location = IntArray(2)
     private var currentShiftX = 0
     private var currentShiftY = 0
 
@@ -137,7 +147,10 @@ class ClockStyle @JvmOverloads constructor(
         View.OnLayoutChangeListener { v, l, t, r, b, ol, ot, oR, ob ->
             if (r - l != oR - ol || b - t != ob - ot) {
                 // Size changed (style inflated, config change...): re-evaluate the large scale
-                post { applySizeScale(animate = false) }
+                post {
+                    applySizeScale(animate = false)
+                    updateBackdropRegion()
+                }
             }
         }
 
@@ -267,6 +280,7 @@ class ClockStyle @JvmOverloads constructor(
         }
         context.registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         callbacksRegistered = true
+        updateBackdrop()
     }
 
     override fun onDetachedFromWindow() {
@@ -282,8 +296,10 @@ class ClockStyle @JvmOverloads constructor(
         clockFrame?.animate()?.cancel()
         variantAnimator.cancel()
         cancelWobbleAnimation()
+        toneAnimator?.cancel()
         runCatching { context.unregisterReceiver(screenReceiver) }
         callbacksRegistered = false
+        updateBackdrop()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -296,6 +312,7 @@ class ClockStyle @JvmOverloads constructor(
             CLOCK_STYLE_KEY -> {
                 val oldStyle = clockStyle
                 clockStyle = TunerService.parseInteger(newValue, DEFAULT_STYLE)
+                updateColorMode()
                 // Every attach reports the value again
                 val current = currentClockView
                 if (clockStyle == oldStyle && current != null) {
@@ -324,7 +341,8 @@ class ClockStyle @JvmOverloads constructor(
                 updateClockView()
             }
             CLOCK_COLOR_MODE_KEY -> {
-                colorMode = newValue ?: COLOR_MODE_DEFAULT
+                storedColorMode = newValue
+                updateColorMode()
                 applyClockColors()
             }
             CLOCK_CUSTOM_COLOR_KEY -> {
@@ -396,6 +414,116 @@ class ClockStyle @JvmOverloads constructor(
         }
     }
 
+    private fun updateColorMode() {
+        colorMode = CustomClockSettings.colorMode(context, storedColorMode)
+        updateBackdrop()
+    }
+
+    /** Follows the wallpaper only while there is a clock in its color. */
+    private fun updateBackdrop() {
+        if (callbacksRegistered && clockStyle != 0 && colorMode == COLOR_MODE_AUTO) {
+            if (tone == null) backdrop.lastTone?.let { showTone(it, animate = false) }
+            backdrop.start()
+            post { updateBackdropRegion() }
+        } else {
+            backdrop.stop()
+        }
+    }
+
+    /** Tells where the clock is, as a part of the screen. */
+    private fun updateBackdropRegion() {
+        if (colorMode != COLOR_MODE_AUTO || isDozing || !isAttachedToWindow) return
+        val root = rootView
+        if (width == 0 || height == 0 || root.width == 0 || root.height == 0) return
+        val content = clockFrame?.let { computeContentBounds(it) } ?: return
+        // A preview of the lock screen is a whole one that is drawn smaller
+        root.getLocationInWindow(location)
+        val rootX = location[0]
+        val rootY = location[1]
+        getLocationInWindow(location)
+        val x = (location[0] - rootX) / root.scaleX
+        val y = (location[1] - rootY) / root.scaleY
+        backdrop.setRegion(
+            (x + content.left) / root.width,
+            (y + content.top) / root.height,
+            (x + content.right) / root.width,
+            (y + content.bottom) / root.height,
+        )
+    }
+
+    private fun showTone(newTone: ClockTone, animate: Boolean) {
+        val oldColor = toneColor
+        if (newTone == tone && toneAnimator == null) return
+        tone = newTone
+        toneAnimator?.cancel()
+        // The always-on display has its own color, and wakes up with the new one
+        if (!animate || isDozing || !isShown || oldColor == newTone.color) {
+            toneColor = newTone.color
+            applyClockColors()
+            return
+        }
+        toneAnimator =
+            ValueAnimator.ofArgb(oldColor, newTone.color).apply {
+                duration = TONE_ANIM_MS
+                addUpdateListener {
+                    toneColor = it.animatedValue as Int
+                    applyToneColor()
+                }
+                addListener(
+                    object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) {
+                            toneAnimator = null
+                            toneColor = newTone.color
+                            applyClockColors()
+                        }
+                    }
+                )
+                start()
+            }
+    }
+
+    /** One step of the fade. The views with a color of their own keep it. */
+    private fun applyToneColor() {
+        if (isDozing || gradientEnabled || colorMode != COLOR_MODE_AUTO) return
+        if (isNoColorClock(clockStyle) || textClocks.isEmpty()) return
+        val color = resolveClockColor()
+        for ((view, tag) in viewTags) {
+            if (tag.isTinted) view.backgroundTintList = ColorStateList.valueOf(color)
+        }
+        for (i in styledTextViews.indices) {
+            val view = styledTextViews[i]
+            val original = view.getTag(R.id.original_text_color) as? Int ?: continue
+            if (original or Color.BLACK == Color.WHITE) view.setTextColor(color)
+        }
+    }
+
+    /** Behind light digits it is dark and the other way round, see [ClockContrast]. */
+    private fun restShadow(): Int =
+        if (
+            isDozing || gradientEnabled || colorMode != COLOR_MODE_AUTO ||
+                (albumArtColorEnabled && currentAlbumColor != null)
+        ) {
+            Color.TRANSPARENT
+        } else {
+            tone?.shadow ?: Color.TRANSPARENT
+        }
+
+    private fun applyRestShadow() {
+        // The charging animation draws its own, and puts this one back at its end
+        if (wobbleGlowAnimator != null) return
+        val color = restShadow()
+        val radius =
+            if (color == Color.TRANSPARENT) 0f
+            else TONE_SHADOW_DP * resources.displayMetrics.density
+        for (i in styledTextViews.indices) {
+            val view = styledTextViews[i]
+            if (view in ownShadows) continue
+            if (view.shadowRadius != radius || view.shadowColor != color) {
+                view.setShadowLayer(radius, 0f, 0f, color)
+            }
+        }
+    }
+
     private fun applyDozing(dozing: Boolean) {
         isDozing = dozing
         animateAodTransition(dozing)
@@ -408,6 +536,8 @@ class ClockStyle @JvmOverloads constructor(
             stopBurnInProtection()
             stopAodTick()
             forceTimeUpdate()
+            // It may have moved on the always-on display
+            updateBackdropRegion()
         }
     }
 
@@ -525,6 +655,7 @@ class ClockStyle @JvmOverloads constructor(
         analogClocks.clear()
         styledTextViews.clear()
         viewTags.clear()
+        ownShadows.clear()
         naturalClockHeight = 0
         clockContainer?.minimumHeight = 0
 
@@ -781,6 +912,7 @@ class ClockStyle @JvmOverloads constructor(
                 styledTextViews.add(root)
             }
         }
+        if (root is TextView && root.shadowRadius > 0f) ownShadows.add(root)
         if (root is ViewGroup) {
             for (i in 0 until root.childCount) {
                 cacheClockViews(root.getChildAt(i))
@@ -825,6 +957,7 @@ class ClockStyle @JvmOverloads constructor(
                 resources.getIdentifier("system_accent1_100", "color", "android")
             )
             COLOR_MODE_CUSTOM -> customColor
+            COLOR_MODE_AUTO -> toneColor
             else -> context.getColor(android.R.color.white)
         }
     }
@@ -960,6 +1093,7 @@ class ClockStyle @JvmOverloads constructor(
                 }
             }
         }
+        applyRestShadow()
     }
 
     private fun getScaleFactor(): Float =
@@ -1098,6 +1232,8 @@ class ClockStyle @JvmOverloads constructor(
                     view.scaleX = getScaleFactor()
                     view.scaleY = getScaleFactor()
                     view.setLayerType(View.LAYER_TYPE_NONE, null)
+                    wobbleGlowAnimator?.cancel()
+                    wobbleGlowAnimator = null
                     clearWobbleGlow()
                     wobbleAnimator = null
                 }
@@ -1106,6 +1242,8 @@ class ClockStyle @JvmOverloads constructor(
                     view.scaleX = getScaleFactor()
                     view.scaleY = getScaleFactor()
                     view.setLayerType(View.LAYER_TYPE_NONE, null)
+                    wobbleGlowAnimator?.cancel()
+                    wobbleGlowAnimator = null
                     clearWobbleGlow()
                     wobbleAnimator = null
                 }
@@ -1188,6 +1326,7 @@ class ClockStyle @JvmOverloads constructor(
                 tv.setShadowLayer(0f, 0f, 0f, 0)
             }
         }
+        applyRestShadow()
     }
 
     companion object {
@@ -1333,6 +1472,8 @@ class ClockStyle @JvmOverloads constructor(
         const val COLOR_MODE_DEFAULT = "default"
         const val COLOR_MODE_ACCENT = "accent"
         const val COLOR_MODE_CUSTOM = "custom"
+        /** Light or dark, with a touch of the color of the wallpaper, see [ClockBackdrop]. */
+        const val COLOR_MODE_AUTO = "auto"
 
         private const val DOZE_PULSE_ACTION = "com.android.systemui.doze.pulse"
 
@@ -1371,6 +1512,9 @@ class ClockStyle @JvmOverloads constructor(
         private const val CENTER_TOLERANCE_DP = 24
         private const val SIZE_ANIM_MS = 500L
         private const val VARIANT_ANIM_MS = 250L
+
+        private const val TONE_ANIM_MS = 400L
+        private const val TONE_SHADOW_DP = 6f
 
         private const val AOD_OUTLINE_DP = 1f
 

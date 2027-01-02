@@ -109,6 +109,31 @@ class MediaViewController @Inject constructor(
 
     private var mediaArtJob: Job? = null
     private var isAlbumArtVisible = false
+
+    /** Hears which cover art covers the lock screen wallpaper, on the main thread. */
+    fun interface LockscreenArtListener {
+        /** [art] is null while the wallpaper is to be seen. */
+        fun onLockscreenArtChanged(art: LockscreenArt?)
+    }
+
+    private val artListeners = ArrayList<LockscreenArtListener>()
+    private var lockscreenArt: LockscreenArt? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            ArrayList(artListeners).forEach { it.onLockscreenArtChanged(value) }
+        }
+
+    /** Main thread only. Tells [listener] about the present art too, if there is some. */
+    fun addLockscreenArtListener(listener: LockscreenArtListener) {
+        artListeners.add(listener)
+        lockscreenArt?.let { listener.onLockscreenArtChanged(it) }
+    }
+
+    fun removeLockscreenArtListener(listener: LockscreenArtListener) {
+        artListeners.remove(listener)
+    }
+
     private var dismissingKeyguard = false
     private var retryRunnable: Runnable? = null
     private var coalesceJob: Job? = null
@@ -433,9 +458,16 @@ class MediaViewController @Inject constructor(
                 withContext(Dispatchers.Main) {
                     mediaScrim.setImageDrawable(null)
                     mediaScrim.setImageDrawable(drawable)
+                    lockscreenArt = artOf(drawable)
                 }
             }
         }
+    }
+
+    private fun artOf(layers: LayerDrawable): LockscreenArt? {
+        if (layers.numberOfLayers < 2) return null
+        val bitmap = (layers.getDrawable(0) as? BitmapDrawable)?.bitmap ?: return null
+        return LockscreenArt(bitmap, dim = layers.getDrawable(1).alpha / 255f)
     }
 
     private suspend fun processArtwork(): LayerDrawable = withContext(Dispatchers.Default) {
@@ -597,6 +629,7 @@ class MediaViewController @Inject constructor(
         mediaScrim.visibility = View.GONE
         scrimState = STATE_SCRIM_HIDDEN
         isAlbumArtVisible = false
+        lockscreenArt = null
         dismissingKeyguard = false
     }
 
@@ -831,6 +864,7 @@ class MediaViewController @Inject constructor(
         mediaScrim.colorFilter = null
         artworkDrawable = null
         isAlbumArtVisible = false
+        lockscreenArt = null
         expandedMusicOpen = false
         retryRunnable?.let { mediaScrim.removeCallbacks(it) }
         retryRunnable = null
