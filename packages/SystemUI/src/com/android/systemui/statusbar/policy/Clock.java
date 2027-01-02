@@ -376,6 +376,7 @@ public class Clock extends TextView implements
                 break;
         }
         // Force refresh of dependent variables.
+        mClockFormatString = "";
         mDateTimePatternGenerator = null;
         updateClock(true);
     }
