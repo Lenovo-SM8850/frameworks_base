@@ -16,9 +16,9 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.util.TypedValue
+import com.android.systemui.cos.CosFont
 
 /**
  * ColorOS 17 style mobile icons: a small bold network type label ("4G", "5G++") and stepped
@@ -85,7 +85,7 @@ class CosNetworkTypeDrawable(
     private var tint: ColorStateList? = null
     private val paint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            typeface = CosFont.typeface(context, 700)
             textSize = context.sp(COS_LABEL_FONT_SP)
             letterSpacing = -0.02f
         }

@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Typeface
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
@@ -44,7 +45,11 @@ class SuperChargeView(context: Context) : ChargingStyleView(context) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(-1f, 0f, 0f, 0f, STREAK, STREAK_AT, Shader.TileMode.CLAMP)
         }
-    private val number = Paint(percentPaint).apply { textAlign = Paint.Align.LEFT }
+    private val number =
+        Paint(percentPaint).apply {
+            textAlign = Paint.Align.LEFT
+            setCosFont(400)
+        }
     private val sign = Paint(number)
     private val ring = RectF()
     private val period = FloatArray(STREAKS) { 1500f + 900f * hash(it, 1) }
@@ -58,6 +63,10 @@ class SuperChargeView(context: Context) : ChargingStyleView(context) {
     private var cx = 0f
     private var cy = 0f
     private var rr = 0f
+
+    init {
+        labelPaint.setCosFont(500)
+    }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
@@ -171,6 +180,17 @@ class SuperChargeView(context: Context) : ChargingStyleView(context) {
         canvas.drawText(digits, x, baseline, number)
         x += digitsWidth
         canvas.drawText(after, x, baseline, sign)
+    }
+
+    /** OPPO Sans where it is installed, or the closest font there is, as CosFont of SystemUI. */
+    private fun Paint.setCosFont(weight: Int) {
+        val own = Typeface.create("opposans", Typeface.NORMAL)
+        if (own != Typeface.DEFAULT) {
+            typeface = Typeface.create(own, weight, false)
+        } else {
+            typeface = Typeface.create("google-sans-flex", Typeface.NORMAL)
+            setFontVariationSettings("'wght' ${weight - 18}, 'wdth' 96")
+        }
     }
 
     private fun spring(x: Float): Float {

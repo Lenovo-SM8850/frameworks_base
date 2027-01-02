@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -33,6 +34,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -63,11 +65,15 @@ internal fun ThumbnailMediaContent(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val cardHeight = maxHeight
         val fullScale = thumbnailScale()
+        // The card of other styles keeps the font of the system.
+        val family =
+            if (LocalModularQsLook.current.mediaThumbnailScale == null) null
+            else MaterialTheme.typography.titleSmall.fontFamily
         val sizes =
-            remember(fullScale, wide, cardHeight) {
+            remember(fullScale, wide, cardHeight, family) {
                 // Everything is larger only as far as it fits in the height.
                 val fitting = cardHeight / if (wide) WideContentHeight else ContentHeight
-                ThumbnailSizes(minOf(fullScale, maxOf(fitting, 1f)))
+                ThumbnailSizes(minOf(fullScale, maxOf(fitting, 1f)), family)
             }
         // The seek bar needs its height more than the art does in a low card.
         val artSize =
@@ -263,7 +269,7 @@ private fun MediaThumbnail(
 
 /** The sizes of what is in the card, [scale] times as large as it is made. */
 @Immutable
-private class ThumbnailSizes(scale: Float) {
+private class ThumbnailSizes(scale: Float, family: FontFamily?) {
     val edge = 14.dp * scale
     val art = 42.dp * scale
     val artShape = RoundedCornerShape(13.dp * scale)
@@ -275,9 +281,16 @@ private class ThumbnailSizes(scale: Float) {
     /** The icons are as far from the edges as the art, in the middle of touch targets of 48dp. */
     val touchInset = (edge - (TouchTarget - icon) / 2).coerceAtLeast(0.dp)
     val actionsInset = (actionsHeight - icon - (TouchTarget - icon) / 2).coerceAtLeast(0.dp)
-    val titleStyle = TextStyle(fontSize = 14.sp * scale, lineHeight = 19.sp * scale)
-    val subtitleStyle = TextStyle(fontSize = 12.sp * scale, lineHeight = 16.sp * scale)
-    val timeStyle = TextStyle(fontSize = 12.sp * scale, fontFeatureSettings = "tnum")
+    val titleStyle =
+        TextStyle(fontSize = 14.sp * scale, lineHeight = 19.sp * scale, fontFamily = family)
+    val subtitleStyle =
+        TextStyle(fontSize = 12.sp * scale, lineHeight = 16.sp * scale, fontFamily = family)
+    val timeStyle =
+        TextStyle(
+            fontSize = 12.sp * scale,
+            fontFeatureSettings = "tnum",
+            fontFamily = family,
+        )
 }
 
 /** How much larger the content of the card is than it is made, where there is room for it. */

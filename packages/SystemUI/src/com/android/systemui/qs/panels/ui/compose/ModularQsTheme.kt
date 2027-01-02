@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.compose.theme.LocalAndroidColorScheme
+import com.android.systemui.cos.inFamily
+import com.android.systemui.cos.rememberCosFont
 import com.android.systemui.qs.panels.shared.model.AxQsControl
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
@@ -527,7 +529,14 @@ fun ModularQsTheme(
         style == ModularQsStyle.HYPER_OS ||
             (style == ModularQsStyle.NOTHING_OS && nothingPalette != NothingQsPalette.FLAT)
     val onPanel = if (isOverShade) MaterialTheme.colorScheme.onSurface else palette.content
+    val cosFont = rememberCosFont().takeIf { style == ModularQsStyle.COLOR_OS }
+    val systemTypography = MaterialTheme.typography
+    val typography =
+        remember(systemTypography, cosFont) {
+            cosFont?.let { systemTypography.inFamily(it) } ?: systemTypography
+        }
     MaterialTheme(
+        typography = typography,
         colorScheme =
             MaterialTheme.colorScheme.copy(
                 primary = palette.active,

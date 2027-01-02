@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.common.ui.compose.load
+import com.android.systemui.cos.rememberCosFont
 import com.android.systemui.statusbar.pipeline.shared.ui.cosNetworkTypeParts
 
 /**
@@ -61,6 +62,7 @@ internal fun CosNetworkTypeLabel(
 ) {
     if (networkTypeIcon == null && !activityVisible) return
     val density = LocalDensity.current
+    val font = rememberCosFont()
     val label =
         remember(networkTypeIcon?.resId, ratContext) {
             networkTypeIcon?.let { cosNetworkTypeText(ratContext, it.resId) }
@@ -83,6 +85,7 @@ internal fun CosNetworkTypeLabel(
                 style =
                     TextStyle(
                         fontSize = RatLabelFontSp,
+                        fontFamily = font,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.02).sp,
                         lineHeight = RatLabelHeightSp,

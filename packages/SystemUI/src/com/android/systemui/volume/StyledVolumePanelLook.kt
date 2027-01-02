@@ -37,6 +37,7 @@ import com.android.app.animation.Interpolators
 import com.android.app.tracing.coroutines.launchInTraced
 import com.android.app.tracing.coroutines.launchTraced
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+import com.android.systemui.cos.CosFont
 import com.android.systemui.cos.VolumePanelLook
 import com.android.systemui.cos.VolumePanelLooks
 import com.android.systemui.res.R
@@ -380,6 +381,7 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, COS_TITLE_SIZE_SP)
                 // There can be anything behind it.
                 setShadowLayer(resources.displayMetrics.density * 4f, 0f, 0f, 0x66000000)
+                typeface = CosFont.typeface(context, 400)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER

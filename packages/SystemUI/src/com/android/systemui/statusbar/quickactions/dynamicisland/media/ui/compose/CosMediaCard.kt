@@ -75,6 +75,7 @@ import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieConstants
 import com.android.systemui.common.shared.model.Icon as UiIcon
 import com.android.systemui.common.ui.compose.Icon as UiIconView
+import com.android.systemui.cos.rememberCosFont
 import com.android.systemui.media.controls.shared.model.MediaAction
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.dynamicisland.media.shared.model.MediaControlChipModel
@@ -252,6 +253,7 @@ private fun CosCardArtwork(model: MediaControlChipModel) {
 
 @Composable
 private fun CosSwitchText(text: String, color: Color, size: Int, bold: Boolean, height: Dp) {
+    val font = rememberCosFont()
     Crossfade(
         targetState = text,
         animationSpec = tween(300, easing = CosMediaCard.Move),
@@ -261,6 +263,7 @@ private fun CosSwitchText(text: String, color: Color, size: Int, bold: Boolean, 
             text = words,
             color = color,
             fontSize = size.sp,
+            fontFamily = font,
             fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -406,6 +409,7 @@ private fun CosTime(ms: Long) {
         text = "%d:%02d".format(seconds / 60, seconds % 60),
         color = CosMediaCard.Secondary,
         fontSize = 10.sp,
+        fontFamily = rememberCosFont(),
         lineHeight = 14.sp,
         maxLines = 1,
     )
