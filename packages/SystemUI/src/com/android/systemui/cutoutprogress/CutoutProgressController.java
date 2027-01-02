@@ -31,6 +31,7 @@ import com.android.systemui.CoreStartable;
 import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dagger.qualifiers.Main;
 import com.android.systemui.cutoutprogress.ring.CutoutRingView;
+import com.android.systemui.settings.UserTracker;
 import com.android.systemui.statusbar.notification.collection.NotifPipeline;
 import com.android.systemui.statusbar.notification.collection.NotificationEntry;
 import com.android.systemui.statusbar.notification.collection.notifcollection.NotifCollectionListener;
@@ -44,6 +45,7 @@ public class CutoutProgressController implements CoreStartable {
 
     private final Context mContext;
     private final NotifPipeline mPipeline;
+    private final UserTracker mUserTracker;
     private final Handler mMainHandler;
     private final WindowManager mWindowManager;
     private final WindowManager.LayoutParams mOverlayParams = new WindowManager.LayoutParams(
@@ -106,13 +108,22 @@ public class CutoutProgressController implements CoreStartable {
         }
     };
 
+    private final UserTracker.Callback mUserCallback = new UserTracker.Callback() {
+        @Override
+        public void onUserChanged(int newUser, Context userContext) {
+            onSettingsChanged();
+        }
+    };
+
     @Inject
     public CutoutProgressController(
             Context context,
             NotifPipeline notifPipeline,
+            UserTracker userTracker,
             @Main Handler mainHandler) {
         mContext = context;
         mPipeline = notifPipeline;
+        mUserTracker = userTracker;
         mMainHandler = mainHandler;
         mWindowManager = context.getSystemService(WindowManager.class);
         mOverlayParams.gravity = Gravity.TOP | Gravity.LEFT;
@@ -135,6 +146,7 @@ public class CutoutProgressController implements CoreStartable {
         mMusicController.applySettings(mSettings);
 
         mSettings.observe(this::onSettingsChanged);
+        mUserTracker.addCallback(mUserCallback, mContext.getMainExecutor());
         onSettingsChanged();
     }
 
@@ -162,8 +174,12 @@ public class CutoutProgressController implements CoreStartable {
         registerPipelineListener();
         registerBatteryReceiver();
 
-        if (mSettings.isMusicRingEnabled() && mMusicController != null) {
-            mMusicController.start();
+        if (mMusicController != null) {
+            if (mSettings.isMusicRingEnabled()) {
+                mMusicController.start();
+            } else {
+                mMusicController.stop();
+            }
         }
     }
 

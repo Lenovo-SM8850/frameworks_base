@@ -21,9 +21,13 @@ import android.database.ContentObserver;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Handler;
+import android.os.UserHandle;
 import android.provider.Settings;
 
 public final class CutoutProgressSettings {
+
+    /** What all keys of this feature start with. */
+    private static final String KEY_PREFIX = "cutout_progress_";
 
     public static final String KEY_ENABLED = "cutout_progress_enabled";
 
@@ -219,11 +223,13 @@ public final class CutoutProgressSettings {
         mObserver = new ContentObserver(mHandler) {
             @Override
             public void onChange(boolean selfChange, Uri uri) {
+                final String key = uri != null ? uri.getLastPathSegment() : null;
+                if (key != null && !key.startsWith(KEY_PREFIX)) return;
                 if (mCallback != null) mCallback.run();
             }
         };
         mCr.registerContentObserver(
-                Settings.Secure.CONTENT_URI, true, mObserver);
+                Settings.Secure.CONTENT_URI, true, mObserver, UserHandle.USER_ALL);
     }
 
     public void stopObserving() {
@@ -515,11 +521,11 @@ public final class CutoutProgressSettings {
     }
 
     private int getInt(String key, int def) {
-        return Settings.Secure.getInt(mCr, key, def);
+        return Settings.Secure.getIntForUser(mCr, key, def, UserHandle.USER_CURRENT);
     }
 
     private void putInt(String key, int value) {
-        Settings.Secure.putInt(mCr, key, value);
+        Settings.Secure.putIntForUser(mCr, key, value, UserHandle.USER_CURRENT);
     }
 
     private static int clamp(int v, int lo, int hi) {
