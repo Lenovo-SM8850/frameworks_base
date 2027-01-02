@@ -23,6 +23,7 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PointF;
@@ -147,6 +148,9 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private boolean mGlassBlurAvailable = true;
     private int mHeadsUpMaterial = BackgroundBlurDrawable.MATERIAL_NONE;
     private final RectF mGlassBounds = new RectF();
+    private int mMaskAlpha;
+    @Nullable private Paint mMaskPaint;
+    @Nullable private Path mMaskPath;
     /** The fill of the card where there is no glass behind it. */
     private int mFill;
 
@@ -262,6 +266,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
                     mBackground.setBounds(bounds);
                     mBackground.draw(canvas);
+                    drawMask(canvas, bounds);
                     drawGlassRim(canvas, bounds);
                     drawPressLight(canvas, bounds);
                 }
@@ -283,6 +288,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
             if (mBackground != null) {
                 mBackground.setBounds(backgroundBounds);
                 mBackground.draw(canvas);
+                drawMask(canvas, backgroundBounds);
                 drawGlassRim(canvas, backgroundBounds);
                 drawPressLight(canvas, backgroundBounds);
             }
@@ -335,6 +341,30 @@ public class NotificationBackgroundView extends View implements Dumpable,
         if (mGlassBlurAvailable == available) return;
         mGlassBlurAvailable = available;
         if (mBackground != null) setTint(mTintColor);
+    }
+
+    /** Sets how strong the mask over the card is, which one has that is partly under another. */
+    void setMask(float amount) {
+        final int alpha = Math.round(255 * amount);
+        if (mMaskAlpha == alpha) return;
+        mMaskAlpha = alpha;
+        if (mMaskPaint == null) {
+            mMaskPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            mMaskPath = new Path();
+        }
+        final Context card = mCardContext != null ? mCardContext : getContext();
+        mMaskPaint.setColor(card.getResources().getConfiguration().isNightModeActive()
+                ? Color.BLACK : Color.WHITE);
+        mMaskPaint.setAlpha(alpha);
+        invalidate();
+    }
+
+    private void drawMask(Canvas canvas, Rect bounds) {
+        if (mMaskAlpha == 0 || mExpandAnimationRunning) return;
+        mGlassBounds.set(bounds);
+        mMaskPath.rewind();
+        mMaskPath.addRoundRect(mGlassBounds, mCornerRadii, Path.Direction.CW);
+        canvas.drawPath(mMaskPath, mMaskPaint);
     }
 
     private void drawGlassRim(Canvas canvas, Rect bounds) {
@@ -441,19 +471,27 @@ public class NotificationBackgroundView extends View implements Dumpable,
         mTempClip.set(0, 0, width, height);
         final ExpandableNotificationRow row =
                 getParent() instanceof ExpandableNotificationRow r ? r : null;
+        // The clip has the size of the window, a card in the pile of ColorOS has its own.
+        final float scale = row != null && row.getViewState().isPileScaled && row.getScaleY() > 0f
+                ? row.getScaleY() : 1f;
         if (clip != null) {
             getLocationInWindow(mTempLocation);
-            mTempClip.top = MathUtils.constrain(clip.top - mTempLocation[1], 0, height);
-            mTempClip.bottom = MathUtils.constrain(clip.bottom - mTempLocation[1], 0, height);
+            mTempClip.top = MathUtils.constrain(
+                    Math.round((clip.top - mTempLocation[1]) / scale), 0, height);
+            mTempClip.bottom = MathUtils.constrain(
+                    Math.round((clip.bottom - mTempLocation[1]) / scale), 0, height);
             if (row == null || !row.shouldSkipHorizontalStackClip()) {
-                mTempClip.left = MathUtils.constrain(clip.left - mTempLocation[0], 0, width);
-                mTempClip.right = MathUtils.constrain(clip.right - mTempLocation[0], 0, width);
+                mTempClip.left = MathUtils.constrain(
+                        Math.round((clip.left - mTempLocation[0]) / scale), 0, width);
+                mTempClip.right = MathUtils.constrain(
+                        Math.round((clip.right - mTempLocation[0]) / scale), 0, width);
             }
         }
         final float inset = clip == null ? 0f : Math.max(0f, Math.min(
-                mTempLocation[0] - clip.left, clip.right - mTempLocation[0] - width));
+                mTempLocation[0] - clip.left,
+                clip.right - mTempLocation[0] - width * scale));
         final boolean atTop = clip != null && mTempLocation[1] <= clip.top;
-        final boolean atBottom = clip != null && mTempLocation[1] + height >= clip.bottom;
+        final boolean atBottom = clip != null && mTempLocation[1] + height * scale >= clip.bottom;
         final boolean cornersChanged =
                 setClipCorner(mClipTopCorner, atTop ? clipTopRadius : 0f, inset)
                 | setClipCorner(mClipBottomCorner, atBottom ? clipBottomRadius : 0f, inset);

@@ -174,6 +174,10 @@ public class StackStateAnimator {
 
         int childCount = mHostLayout.getChildCount();
         mAnimationFilter.applyCombination(mNewEvents);
+        if (ColorOsPileStyle.isOn() && mAnimationFilter.animateY) {
+            // The cards of the pile change their size on the way.
+            mAnimationFilter.animateScale();
+        }
         mCurrentAdditionalDelay = additionalDelay;
         mCurrentLength = NotificationStackScrollLayout.AnimationEvent.combineLength(mNewEvents);
         // Used to stagger concurrent animations' delays and durations for visual effect

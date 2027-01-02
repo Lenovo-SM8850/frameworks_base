@@ -31,6 +31,7 @@ import android.view.ViewOutlineProvider;
 import com.android.systemui.dump.util.DumpUtilsKt;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.notification.RoundableState;
+import com.android.systemui.statusbar.notification.stack.ColorOsPileStyle;
 import com.android.systemui.statusbar.notification.stack.NotificationChildrenContainer;
 
 import java.io.PrintWriter;
@@ -241,7 +242,7 @@ public abstract class ExpandableOutlineView extends ExpandableView {
         if (mAlwaysRoundBothCorners) {
             return res.getDimension(R.dimen.notification_shadow_radius);
         } else {
-            return res.getDimensionPixelSize(R.dimen.notification_corner_radius);
+            return ColorOsPileStyle.cornerRadius(res);
         }
     }
 

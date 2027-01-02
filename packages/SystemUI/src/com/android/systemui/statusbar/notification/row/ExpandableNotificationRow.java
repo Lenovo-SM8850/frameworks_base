@@ -142,6 +142,7 @@ import com.android.systemui.statusbar.notification.shared.NotificationAddXOnHove
 import com.android.systemui.statusbar.notification.shared.NotificationXButtonClipFix;
 import com.android.systemui.statusbar.notification.stack.AmbientState;
 import com.android.systemui.statusbar.notification.stack.AnimationProperties;
+import com.android.systemui.statusbar.notification.stack.ColorOsPileStyle;
 import com.android.systemui.statusbar.notification.stack.ExpandableViewState;
 import com.android.systemui.statusbar.notification.stack.MagneticRowListener;
 import com.android.systemui.statusbar.notification.stack.NotificationChildrenContainer;
@@ -187,6 +188,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     private static final long RECENTLY_ALERTED_THRESHOLD_MS = TimeUnit.SECONDS.toMillis(30);
     private static final SourceType BASE_VALUE = SourceType.from("BaseValue");
     private static final SourceType FROM_PARENT = SourceType.from("FromParent(ENR)");
+    private static final SourceType PILE = SourceType.from("ColorOsPile");
     private static final long INITIALIZATION_DELAY = 400;
 
     // We don't correctly track dark mode until the content views are inflated, so always update
@@ -285,6 +287,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     private Animator mTranslateAnim;
     private boolean mSwipeNoHorizontalClip;
     private float mSwipeGlassAlpha = 1f;
+    private float mPileContentAlpha = 1f;
     private ArrayList<View> mTranslateableViews;
     private NotificationContentView mPublicLayout;
     private NotificationContentView mPrivateLayout;
@@ -564,7 +567,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     @Nullable
     private Runnable mOnPinnedSnoozeCallback;
 
-    private final float mSmallRoundness;
+    private float mSmallRoundness;
 
     private final ListenerSet<DismissButtonTargetVisibilityListener>
             mDismissButtonTargetVisibilityListeners = new ListenerSet<>();
@@ -2284,12 +2287,12 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
                 child.setSwipeBackgroundAlpha(clamped);
             }
         }
-        final float scale = MathUtils.lerp(SWIPE_GLASS_MIN_SCALE, 1f, clamped);
+        final ExpandableViewState viewState = getViewState();
+        final float scale = getGlassSwipeScale() * (viewState != null ? viewState.pileScale : 1f);
         setPivotX(getWidth() / 2f);
         setPivotY(getActualHeight() / 2f);
         setScaleX(scale);
         setScaleY(scale);
-        ExpandableViewState viewState = getViewState();
         if (viewState != null) {
             viewState.setScaleX(scale);
             viewState.setScaleY(scale);
@@ -2349,13 +2352,14 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         }
         if (mSwipeGlassAlpha != 1f) {
             mSwipeGlassAlpha = 1f;
-            setContentAlpha(1f);
-            setScaleX(1f);
-            setScaleY(1f);
-            ExpandableViewState viewState = getViewState();
+            setContentAlpha(mPileContentAlpha);
+            final ExpandableViewState viewState = getViewState();
+            final float scale = viewState != null ? viewState.pileScale : 1f;
+            setScaleX(scale);
+            setScaleY(scale);
             if (viewState != null) {
-                viewState.setScaleX(1f);
-                viewState.setScaleY(1f);
+                viewState.setScaleX(scale);
+                viewState.setScaleY(scale);
             }
         }
     }
@@ -2523,11 +2527,42 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         super(sysUiContext, attrs);
         mImageResolver = new NotificationInlineImageResolver(userContext,
                 new NotificationInlineImageCache());
-        float radius = getResources().getDimension(R.dimen.notification_corner_radius_small);
-        mSmallRoundness = radius / getMaxRadius();
+        updateSmallRoundness();
         mMagneticAnimator = new SpringAnimation(
                 this, FloatPropertyCompat.createFloatPropertyCompat(TRANSLATE_CONTENT));
         initDimens();
+    }
+
+    private void updateSmallRoundness() {
+        float radius = getResources().getDimension(R.dimen.notification_corner_radius_small);
+        mSmallRoundness = radius / getMaxRadius();
+    }
+
+    /** Takes over the corners that the cards have with or without the pile of ColorOS. */
+    public void updatePileStyle() {
+        updateMaxRadius();
+        updateSmallRoundness();
+        // The cards in a group are one surface.
+        final float roundness = ColorOsPileStyle.isOn() && !isChildInGroup() ? 1f : 0f;
+        requestRoundness(roundness, roundness, PILE, /* animate = */ false);
+        List<ExpandableNotificationRow> children = getAttachedChildren();
+        if (children != null) {
+            for (ExpandableNotificationRow child : children) child.updatePileStyle();
+        }
+        invalidateOutline();
+    }
+
+    @Override
+    public void setPileCover(float covered, float contentAlpha) {
+        super.setPileCover(covered, contentAlpha);
+        if (mPileContentAlpha == contentAlpha) return;
+        mPileContentAlpha = contentAlpha;
+        setContentAlpha(contentAlpha * mSwipeGlassAlpha);
+    }
+
+    /** The size that a glass card has while it is swiped. */
+    public float getGlassSwipeScale() {
+        return MathUtils.lerp(SWIPE_GLASS_MIN_SCALE, 1f, mSwipeGlassAlpha);
     }
 
     /** Initialize row. */

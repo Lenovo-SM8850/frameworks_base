@@ -51,6 +51,7 @@ import com.android.systemui.statusbar.NotificationShelf;
 import com.android.systemui.statusbar.notification.FakeShadowView;
 import com.android.systemui.statusbar.notification.NotificationUtils;
 import com.android.systemui.statusbar.notification.SourceType;
+import com.android.systemui.statusbar.notification.stack.ColorOsPileMath;
 import com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout;
 import com.android.systemui.statusbar.notification.stack.StackStateAnimator;
 
@@ -464,6 +465,16 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
     public void setTopOverlap(int topOverlap) {
         super.setTopOverlap(topOverlap);
         mBackgroundNormal.setTopOverlap(topOverlap);
+    }
+
+    /**
+     * Shows that a part of this card is under the one above it.
+     *
+     * @param covered how much of it
+     * @param contentAlpha what is left of its content
+     */
+    public void setPileCover(float covered, float contentAlpha) {
+        mBackgroundNormal.setMask(ColorOsPileMath.mask(covered));
     }
 
     @Override

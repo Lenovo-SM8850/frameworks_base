@@ -521,6 +521,7 @@ public class NotificationStackScrollLayout
     private boolean mForwardScrollable;
     private boolean mBackwardScrollable;
     private NotificationShelf mShelf;
+    private boolean mHasPileCover;
     /**
      * Limits the number of visible notifications. The remaining are collapsed in the notification
      * shelf. -1 when there is no limit.
@@ -1037,7 +1038,7 @@ public class NotificationStackScrollLayout
         mStateAnimator.initView(context);
         mAmbientState.reload(context);
         LiquidGlass.isEnabled(context);
-        mPaddingBetweenElements = Math.max(1, LiquidGlass.notificationGap(res,
+        mPaddingBetweenElements = Math.max(1, ColorOsPileStyle.gap(res,
                 res.getDimensionPixelSize(R.dimen.notification_divider_height)));
         mNotificationStackSizeCalculator.updateResources();
         mMinimumSpacingBetweenChildren = Math.max(1,
@@ -1154,6 +1155,80 @@ public class NotificationStackScrollLayout
     public void onShelfHeightChanged() {
         notifyHeightChangeListener(mShelf);
         requestChildrenUpdate();
+    }
+
+    /** Takes over the sizes and the order of the cards with or without the pile of ColorOS. */
+    public void onPileStyleChanged() {
+        setChildrenDrawingOrderEnabled(ColorOsPileStyle.isOn());
+        reinitView();
+        for (int i = 0; i < getChildCount(); i++) {
+            if (getChildAt(i) instanceof ExpandableNotificationRow row) row.updatePileStyle();
+        }
+        updateContentHeight();
+        requestChildrenUpdate();
+        requestLayout();
+        invalidate();
+    }
+
+    /**
+     * In the pile of ColorOS a card lies over those further down. Only the order of drawing is
+     * turned around, which is also the one in which touches look for a card. The order of the
+     * children, and with that the one for accessibility, stays.
+     */
+    @Override
+    protected int getChildDrawingOrder(int childCount, int drawingPosition) {
+        if (!ColorOsPileStyle.isOn()) {
+            return super.getChildDrawingOrder(childCount, drawingPosition);
+        }
+        final int shelf = mShelf != null ? indexOfChild(mShelf) : -1;
+        if (shelf < 0) return childCount - 1 - drawingPosition;
+        // The shelf has the number that is on the pile.
+        if (drawingPosition == childCount - 1) return shelf;
+        final int child = childCount - 1 - drawingPosition;
+        return child > shelf ? child : child - 1;
+    }
+
+    /** The size of a card in the pile, or of the group that it is in. */
+    private static float getPileScale(ExpandableView view) {
+        while (view instanceof ExpandableNotificationRow row && row.isChildInGroup()) {
+            view = row.getNotificationParent();
+        }
+        return view != null && view.getViewState().isPileScaled && view.getScaleY() > 0f
+                ? view.getScaleY() : 1f;
+    }
+
+    /**
+     * Shows how much of each card is under the one above it, from where the cards are right now,
+     * so also in the middle of an animation.
+     */
+    private void updatePileCover() {
+        final int mode = mAmbientState.getPileMode();
+        final boolean isPile = mode != ColorOsPileStyle.MODE_OFF;
+        if (!isPile && !mHasPileCover) return;
+        mHasPileCover = isPile;
+        boolean hasAbove = false;
+        float above = 0f;
+        for (int i = 0; i < getChildCount(); i++) {
+            if (!(getChildAt(i) instanceof ActivatableNotificationView card) || card == mShelf
+                    || card.getVisibility() == GONE) {
+                continue;
+            }
+            if (!isPile || ColorOsPile.isOutOfList(card, mAmbientState)) {
+                card.setPileCover(0f, 1f);
+                continue;
+            }
+            if (card.getVisibility() != VISIBLE) continue;
+            final float scale = card.getScaleY();
+            final float height = card.getActualHeight() * scale;
+            final float top = card.getTranslationY() + card.getPivotY() * (1f - scale);
+            final float covered = hasAbove && height > 0f
+                    ? MathUtils.constrain((above + mPaddingBetweenElements - top) / height, 0f, 1f)
+                    : 0f;
+            card.setPileCover(covered, mode == ColorOsPileStyle.MODE_LOCK_SCREEN
+                    ? ColorOsPileMath.contentAlpha(covered) : 1f);
+            hasAbove = true;
+            above = top + height;
+        }
     }
 
     private void notifyHeightChangeListener(ExpandableView view) {
@@ -1567,12 +1642,14 @@ public class NotificationStackScrollLayout
             startAnimationToState();
         }
         avoidNotificationOverlaps();
+        updatePileCover();
         Trace.endSection();
     }
 
     private void onPreDrawDuringAnimation() {
         mShelf.updateAppearance();
         avoidNotificationOverlaps();
+        updatePileCover();
     }
 
     /**
@@ -1616,7 +1693,9 @@ public class NotificationStackScrollLayout
                 // at least the end of that last group
                 minimumClipPosition = Math.max(minimumClipPosition, lastGroupEnd);
             }
-            float clipping = Math.max(minimumClipPosition - currentTop, 0);
+            // A card in the pile of ColorOS is smaller, and its clip is in its own size.
+            final float scale = getPileScale(expandableView);
+            float clipping = Math.max(minimumClipPosition - currentTop, 0) / scale;
             int clippingInt = Math.round(clipping);
             expandableView.setTopOverlap(clippingInt);
             if (lastTransientView != null) {
@@ -1635,7 +1714,7 @@ public class NotificationStackScrollLayout
                     transientClippingPosition = Math.max(minimumClipPosition, clipPosition);
                 } else {
                     int backgroundBottom = anv.getBackgroundBottom();
-                    float clipPosition = currentTop + backgroundBottom
+                    float clipPosition = currentTop + backgroundBottom * scale
                             + mMinimumSpacingBetweenChildren;
                     float positionAfterView = Math.max(minimumClipPosition, clipPosition);
                     lastTransientView = null;
@@ -2365,6 +2444,8 @@ public class NotificationStackScrollLayout
         for (int childIdx = 0; childIdx < count; childIdx++) {
             ExpandableView slidingChild = getChildAtIndex(childIdx);
             if (slidingChild.getVisibility() != VISIBLE
+                    // The edges of the pile on the lock screen are the shelf.
+                    || slidingChild.getViewState().inPile
                     || (ignoreDecors && slidingChild instanceof StackScrollerDecorView)) {
                 continue;
             }
@@ -3615,6 +3696,7 @@ public class NotificationStackScrollLayout
         if (child instanceof ExpandableNotificationRow row) {
             row.getEntryAdapter().addOnSensitivityChangedListener(
                     mOnChildSensitivityChangedListener);
+            if (ColorOsPileStyle.isOn()) row.updatePileStyle();
             if (SceneContainerFlag.isEnabled()) {
                 row.setOnKeyguard(mIsOnLockscreen);
             }
@@ -6349,6 +6431,7 @@ public class NotificationStackScrollLayout
                 mLogger.setMaxDisplayedNotifications(maxDisplayedNotifications);
             }
             mMaxDisplayedNotifications = maxDisplayedNotifications;
+            mAmbientState.setHasNotificationLimit(maxDisplayedNotifications != -1);
             if (SceneContainerFlag.isEnabled()) {
                 updateIntrinsicStackHeight();
                 updateStackEndHeightAndStackHeight(mAmbientState.getExpansionFraction());

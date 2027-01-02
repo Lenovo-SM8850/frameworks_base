@@ -62,6 +62,7 @@ public class StackScrollAlgorithm {
     private final ViewGroup mHostView;
     private final HeadsUpAnimator mHeadsUpAnimator;
 
+    private final ColorOsPile mPile = new ColorOsPile();
     private float mPaddingBetweenElements;
     private float mBundleGapHeight;
     private float mBundleExpandedGapHeight;
@@ -104,8 +105,9 @@ public class StackScrollAlgorithm {
     private void updateResources(Context context) {
         Resources res = context.getResources();
         LiquidGlass.isEnabled(context);
-        mPaddingBetweenElements = LiquidGlass.notificationGap(res,
+        mPaddingBetweenElements = ColorOsPileStyle.gap(res,
                 res.getDimensionPixelSize(R.dimen.notification_divider_height));
+        mPile.updateResources(res, mPaddingBetweenElements);
         mCollapsedSize = res.getDimensionPixelSize(R.dimen.notification_min_height);
         mEnableNotificationClipping = res.getBoolean(R.bool.notification_enable_clipping);
         mClipNotificationScrollToTop = res.getBoolean(R.bool.config_clipNotificationScrollToTop);
@@ -145,6 +147,8 @@ public class StackScrollAlgorithm {
         // into multiple phases.
         StackScrollAlgorithmState algorithmState = mTempAlgorithmState;
 
+        ambientState.setPileMode(mPile.modeFor(ambientState, isOnLockScreen(ambientState)));
+
         // First we reset the view states to their default values.
         resetChildViewStates();
         initAlgorithmState(algorithmState, ambientState);
@@ -157,7 +161,19 @@ public class StackScrollAlgorithm {
         updateClipping(algorithmState, ambientState);
         updateShelfState(algorithmState, ambientState);
         updateAlphaState(algorithmState, ambientState);
+        mPile.apply(algorithmState.visibleChildren, ambientState,
+                SceneContainerFlag.isEnabled()
+                        ? ambientState.getStackScrollTop() : ambientState.getStackY());
         getNotificationChildrenStates(algorithmState);
+    }
+
+    private static boolean isOnLockScreen(AmbientState ambientState) {
+        if (!SceneContainerFlag.isEnabled()) return ambientState.isOnKeyguard();
+        // It also stays the one of the lock screen while that goes away, which is not true for the
+        // shade that is open over it.
+        return ambientState.isShowingStackOnLockscreen()
+                || (ambientState.isCurrentSceneLockscreen()
+                        && ambientState.hasNotificationLimit());
     }
 
     private static boolean isEmptyShadeView(ExpandableView v) {
@@ -262,7 +278,8 @@ public class StackScrollAlgorithm {
                 // below shelf to skip rendering them in the hardware layer. We do not set them
                 // invisible because that runs invalidate & onDraw when these views return onscreen,
                 // which is more expensive.
-                if (shelfState.hidden) {
+                if (shelfState.hidden
+                        || ambientState.getPileMode() != ColorOsPileStyle.MODE_OFF) {
                     // When the shelf is hidden, it won't clip views, so we don't hide rows
                     continue;
                 }
@@ -505,7 +522,8 @@ public class StackScrollAlgorithm {
                     getPreviousView(i, state), ambientState.getFractionToShade(),
                     ambientState.isOnKeyguard());
 
-            if (ambientState.getShelf() != null) {
+            if (ambientState.getShelf() != null
+                    && ambientState.getPileMode() != ColorOsPileStyle.MODE_SHADE) {
                 // TODO(b/443808383): the shelfStart calculated here does not equal to the value
                 //  calculated in updateChildState() when a notification is pulsing
                 final float shelfStart = ambientState.getStackEndHeight()
@@ -775,7 +793,8 @@ public class StackScrollAlgorithm {
                     viewState.inShelf = algorithmState.firstViewInShelf != null
                             && i >= algorithmState.visibleChildren.indexOf(
                             algorithmState.firstViewInShelf);
-                } else if (ambientState.getShelf() != null) {
+                } else if (ambientState.getShelf() != null
+                        && ambientState.getPileMode() == ColorOsPileStyle.MODE_OFF) {
                     // When pulsing (incoming notification on AOD), innerHeight is 0; clamp all
                     // to shelf start, thereby hiding all notifications (except the first one, which
                     // we later unhide in updatePulsingState)

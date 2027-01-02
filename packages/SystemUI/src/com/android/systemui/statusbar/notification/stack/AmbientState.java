@@ -103,6 +103,27 @@ public class AmbientState implements Dumpable {
     private boolean mApplyHunTranslation;
     private float mPlaceholderAlpha = 1.0f;
     private boolean mCurrentSceneLockscreen;
+    private int mPileMode = ColorOsPileStyle.MODE_OFF;
+
+    private boolean mHasNotificationLimit;
+
+    /** Whether only some of the notifications have room, as on the lock screen. */
+    public boolean hasNotificationLimit() {
+        return mHasNotificationLimit;
+    }
+
+    public void setHasNotificationLimit(boolean hasNotificationLimit) {
+        mHasNotificationLimit = hasNotificationLimit;
+    }
+
+    /** What the pile of ColorOS did in the last pass, one of the modes in ColorOsPileStyle. */
+    public int getPileMode() {
+        return mPileMode;
+    }
+
+    public void setPileMode(int pileMode) {
+        mPileMode = pileMode;
+    }
 
     /**
      * Sets whether HUN translation should be applied to viewState.yTranslation

@@ -66,7 +66,10 @@
     <!-- Furthest the chip may drop below the shortcut row before it goes above the icon -->
     <dimen name="dynamic_bar_keyguard_chip_max_drop">12dp</dimen>
 
-    <!-- What shows of the two cards under the last notification in the pile of ColorOS -->
+    <!-- The space between the notifications and their corners while they lie in a pile, and what
+         shows of the two cards under the last one on the lock screen, all as in ColorOS -->
+    <dimen name="notification_pile_gap">8dp</dimen>
+    <dimen name="notification_pile_corner_radius">16dp</dimen>
     <dimen name="notification_pile_first_edge">33dp</dimen>
     <dimen name="notification_pile_second_edge">30dp</dimen>
     <dimen name="notification_pile_text_size">14sp</dimen>

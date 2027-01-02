@@ -60,6 +60,7 @@ import com.android.systemui.statusbar.notification.shelf.NotificationShelfBackgr
 import com.android.systemui.statusbar.notification.shelf.NotificationShelfIconContainer;
 import com.android.systemui.statusbar.notification.stack.AmbientState;
 import com.android.systemui.statusbar.notification.stack.AnimationProperties;
+import com.android.systemui.statusbar.notification.stack.ColorOsPileStyle;
 import com.android.systemui.statusbar.notification.stack.ExpandableViewState;
 import com.android.systemui.statusbar.notification.stack.NotificationRoundnessManager;
 import com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout;
@@ -173,18 +174,20 @@ public class NotificationShelf extends ActivatableNotificationView {
         Resources res = getResources();
         mStatusBarHeight = SystemBarUtils.getStatusBarHeight(mContext);
         LiquidGlass.isEnabled(mContext);
-        mPaddingBetweenElements = LiquidGlass.notificationGap(res,
-                res.getDimensionPixelSize(R.dimen.notification_divider_height));
         mMaxIconsOnLockscreen = res.getInteger(R.integer.max_notif_icons_on_lockscreen);
 
         ViewGroup.LayoutParams layoutParams = getLayoutParams();
-        final boolean wasPile = mPile.isOn();
-        mPile.update(mContext, mPileEnabled, mPaddingBetweenElements);
-        if (wasPile != mPile.isOn()) {
+        final boolean wasPile = isPile();
+        ColorOsPileStyle.INSTANCE.update(mContext, mPileEnabled);
+        mPaddingBetweenElements = ColorOsPileStyle.gap(res,
+                res.getDimensionPixelSize(R.dimen.notification_divider_height));
+        mPile.update(mContext, mPaddingBetweenElements);
+        if (wasPile != isPile()) {
             mPileHeightChanged = true;
             invalidate();
+            if (mHostLayout != null) mHostLayout.onPileStyleChanged();
         }
-        final int newShelfHeight = mPile.isOn() ? mPile.height()
+        final int newShelfHeight = isPile() ? mPile.height()
                 : res.getDimensionPixelOffset(R.dimen.notification_shelf_height);
         if (newShelfHeight != layoutParams.height) {
             layoutParams.height = newShelfHeight;
@@ -214,19 +217,38 @@ public class NotificationShelf extends ActivatableNotificationView {
         updateResources();
     }
 
-    /** The height that the shelf has with icons, over which a notification goes into it. */
-    private int getIconLineHeight() {
-        return mPile.isOn()
-                ? getResources().getDimensionPixelOffset(R.dimen.notification_shelf_height)
-                : getIntrinsicHeight();
+    /** Whether the notifications lie in a pile, so that the shelf has no icons. */
+    private static boolean isPile() {
+        return ColorOsPileStyle.isOn();
     }
 
-    /** Whether the notifications in the shelf are a pile instead of a line of icons. */
+    /** Sets whether the user wants the notifications in a pile instead of a line of icons. */
     public void setPileEnabled(boolean enabled) {
         if (mPileEnabled == enabled) return;
         mPileEnabled = enabled;
         updateResources();
-        setContentDescription(mPile.isOn() ? mPile.description() : null);
+        setContentDescription(isPile() ? mPile.description() : null);
+    }
+
+    /**
+     * Puts the shelf over the edges of the pile on the lock screen, for their number and the tap
+     * that opens the shade.
+     *
+     * @param top where the shelf is, a gap below the last whole notification
+     * @param count how many notifications are in the pile
+     */
+    public void setPile(float top, int count) {
+        final ExpandableViewState viewState = getViewState();
+        viewState.setYTranslation(top, "NotificationShelf.setPile");
+        viewState.setScaleX(1f);
+        viewState.setScaleY(1f);
+        viewState.hidden = count == 0 || !mShowNotificationShelf
+                || (mAmbientState.isOnKeyguard() && mDisableNotificationShelfOnKeyguard);
+        // An empty pile keeps its number until it is gone.
+        if (count > 0 && mPile.setCount(mContext, count)) {
+            setContentDescription(mPile.description());
+            invalidate();
+        }
     }
 
     @Override
@@ -243,7 +265,7 @@ public class NotificationShelf extends ActivatableNotificationView {
 
     @Override
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-        if (mPile.isOn() && (child == mShelfIcons || child == mBackgroundNormal)) {
+        if (isPile() && (child == mShelfIcons || child == mBackgroundNormal)) {
             return false;
         }
         return super.drawChild(canvas, child, drawingTime);
@@ -252,8 +274,8 @@ public class NotificationShelf extends ActivatableNotificationView {
     @Override
     protected void dispatchDraw(Canvas canvas) {
         super.dispatchDraw(canvas);
-        if (mPile.isOn()) {
-            mPile.draw(canvas, getBackgroundColorWithoutTint(), getWidth());
+        if (isPile()) {
+            mPile.draw(canvas, getWidth());
         }
     }
 
@@ -301,6 +323,10 @@ public class NotificationShelf extends ActivatableNotificationView {
         if (mShowNotificationShelf && lastView != null) {
             ExpandableViewState lastViewState = lastView.getViewState();
             viewState.copyFrom(lastViewState);
+            if (lastViewState.isPileScaled) {
+                viewState.setScaleX(1f);
+                viewState.setScaleY(1f);
+            }
 
             viewState.height = getIntrinsicHeight();
             viewState.setZTranslation(ambientState.getBaseZHeight());
@@ -560,6 +586,10 @@ public class NotificationShelf extends ActivatableNotificationView {
         if (!mShowNotificationShelf) {
             return;
         }
+        if (mAmbientState.getPileMode() != ColorOsPileStyle.MODE_OFF) {
+            updatePileAppearance();
+            return;
+        }
         mShelfIcons.resetViewStates();
         float shelfStart = getTranslationY();
         float numViewsInShelf = 0.0f;
@@ -659,11 +689,7 @@ public class NotificationShelf extends ActivatableNotificationView {
         boolean isHidden = getViewState().hidden
                 || clipTopAmount >= getIntrinsicHeight()
                 || !mShowNotificationShelf
-                || (mPile.isOn() ? numViewsInShelf <= 0f : numViewsInShelf < 1f);
-        if (mPile.isOn() && mPile.setAmount(mContext, numViewsInShelf)) {
-            setContentDescription(mPile.description());
-            invalidate();
-        }
+                || numViewsInShelf < 1f;
 
         setActualWidth(calcActualWidth(numViewsInShelf));
 
@@ -679,7 +705,7 @@ public class NotificationShelf extends ActivatableNotificationView {
             }
             updateContinuousClipping(row);
         }
-        boolean hideBackground = isHidden || mPile.isOn();
+        boolean hideBackground = isHidden || isPile();
         setHideBackground(hideBackground);
         if (mNotGoneIndex == -1) {
             mNotGoneIndex = notGoneIndex;
@@ -687,10 +713,46 @@ public class NotificationShelf extends ActivatableNotificationView {
         updateIfNeeded();
     }
 
-    public int calcActualWidth(float numViewsInShelf) {
-        if (mPile.isOn()) {
-            return getWidth();
+    /**
+     * Updates what the shelf does for the notifications while they lie in a pile: it cuts them off
+     * at the end of the list, and has no icons, color or corners for them.
+     */
+    private void updatePileAppearance() {
+        // The cards on the lock screen end with the pile.
+        final float end = mAmbientState.getPileMode() == ColorOsPileStyle.MODE_SHADE
+                ? getTranslationY() - mPaddingBetweenElements : Float.MAX_VALUE;
+        final int baseZHeight = mAmbientState.getBaseZHeight();
+        int notGoneIndex = 0;
+        for (int i = 0; i < getHostLayoutChildCount(); i++) {
+            final ExpandableView child = getHostLayoutChildAt(i);
+            if (!child.needsClippingToShelf() || child.getVisibility() == GONE) continue;
+            final boolean isAboveShelf =
+                    ViewState.getFinalTranslationZ(child) > baseZHeight || child.isPinned();
+            if (!child.isPinned() && !child.isHeadsUpAnimatingAway()) {
+                final float scale = child.getScaleY() > 0f ? child.getScaleY() : 1f;
+                final float height = child.getActualHeight();
+                final float bottom = child.getTranslationY() + child.getPivotY()
+                        + (height - child.getPivotY()) * scale;
+                child.setClipBottomAmount(
+                        isAboveShelf || !mEnableNotificationClipping || bottom <= end
+                                ? 0 : (int) Math.min(height, (bottom - end) / scale));
+            }
+            if (child instanceof ExpandableNotificationRow row) {
+                row.setOverrideTintColor(NO_COLOR, 0 /* overrideAmount */);
+                if (notGoneIndex != 0 || !isAboveShelf) row.setAboveShelf(false);
+                notGoneIndex++;
+            }
         }
+        mNotGoneIndex = notGoneIndex;
+        clipTransientViews();
+        setClipTopAmount(0);
+        setActualWidth(getWidth());
+        setHideBackground(true);
+        setVisibility(getViewState().hidden ? View.INVISIBLE : View.VISIBLE);
+        updateIfNeeded();
+    }
+
+    public int calcActualWidth(float numViewsInShelf) {
         final float widthFraction =
                 SceneContainerFlag.isEnabled()
                         ? mAmbientState.getShelfWidthFraction()
@@ -936,13 +998,13 @@ public class NotificationShelf extends ActivatableNotificationView {
         // at most to the icon (relevant for conversations)
         float transformDistance = Math.min(
                 viewStart + fullHeight - iconTransformStart,
-                getIconLineHeight());
+                getIntrinsicHeight());
 
         if (isLastChild) {
-            fullHeight = Math.min(fullHeight, view.getMinHeight() - getIconLineHeight());
+            fullHeight = Math.min(fullHeight, view.getMinHeight() - getIntrinsicHeight());
             transformDistance = Math.min(
                     transformDistance,
-                    view.getMinHeight() - getIconLineHeight());
+                    view.getMinHeight() - getIntrinsicHeight());
         }
 
         float viewEnd = viewStart + fullHeight;

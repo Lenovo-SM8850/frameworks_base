@@ -103,6 +103,15 @@ public class ExpandableViewState extends ViewState {
     public boolean hideSensitive;
     public boolean inShelf;
 
+    /** The size that the card has in the pile of ColorOS. */
+    public float pileScale = 1f;
+
+    /** Whether the pile set the scale, until the view has its own size again. */
+    public boolean isPileScaled;
+
+    /** Whether only an edge of the card shows in the pile on the lock screen, or nothing. */
+    public boolean inPile;
+
     /**
      * A state indicating whether a headsup is currently fully visible, even when not scrolled.
      * Only valid if the view is heads upped.

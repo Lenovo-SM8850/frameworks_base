@@ -29,7 +29,6 @@ import com.android.systemui.notifications.stack.shared.BUCKET_MEDIA_CONTROLS
 import com.android.systemui.notifications.stack.shared.BUCKET_TOP_ONGOING
 import com.android.systemui.notifications.stack.shared.BUCKET_TOP_UNSEEN
 import com.android.systemui.notifications.stack.shared.PriorityBucket
-import com.android.systemui.qs.shared.style.LiquidGlass
 import com.android.systemui.res.R
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.shade.ShadeDisplayAware
@@ -468,7 +467,7 @@ constructor(
         dividerHeight =
             max(
                 1f,
-                LiquidGlass.notificationGap(
+                ColorOsPileStyle.gap(
                         resources,
                         resources.getDimensionPixelSize(R.dimen.notification_divider_height),
                     )

@@ -52,6 +52,7 @@ import com.android.systemui.statusbar.notification.ViewTransformationHelper;
 import com.android.systemui.statusbar.notification.row.ExpandableNotificationRow;
 import com.android.systemui.statusbar.notification.shared.NotificationAddXOnHoverToDismiss;
 import com.android.systemui.statusbar.notification.shared.NotificationXButtonClipFix;
+import com.android.systemui.statusbar.notification.stack.ColorOsPileStyle;
 
 import java.util.Stack;
 
@@ -84,7 +85,7 @@ public class NotificationHeaderViewWrapper extends NotificationViewWrapper imple
         mRoundableState = new RoundableState(
                 mView,
                 this,
-                ctx.getResources().getDimension(R.dimen.notification_corner_radius)
+                ColorOsPileStyle.cornerRadius(ctx.getResources())
         );
         mTransformationHelper = new ViewTransformationHelper();
 
