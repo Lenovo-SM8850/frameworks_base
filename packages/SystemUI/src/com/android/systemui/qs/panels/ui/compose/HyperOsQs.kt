@@ -5,6 +5,7 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import android.graphics.Typeface
 import android.service.quicksettings.Tile.STATE_ACTIVE
 import android.service.quicksettings.Tile.STATE_INACTIVE
 import androidx.compose.animation.core.Animatable
@@ -29,6 +30,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.DeviceFontFamilyName
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -40,6 +46,25 @@ import com.android.systemui.qs.shared.style.isLightGlass
 import com.android.systemui.qs.shared.style.shadeGlassOn
 import kotlinx.coroutines.launch
 
+/**
+ * Google Sans Flex, as wide as the font of HyperOS. Only for when it [isTextTuned], as a font that
+ * the user has picked comes first.
+ */
+private val HyperOsFont =
+    FontFamily(
+        listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.Bold).map {
+            Font(
+                DeviceFontFamilyName(TEXT_FONT),
+                weight = it,
+                variationSettings =
+                    FontVariation.Settings(
+                        FontVariation.weight(it.weight),
+                        FontVariation.width(TEXT_WIDTH),
+                    ),
+            )
+        }
+    )
+
 /** The text of a wide tile, the colors of a style that lights the whole tile while it is on. */
 @Immutable data class ModularQsLitTileText(val label: Color, val secondaryLabel: Color)
 
@@ -47,7 +72,7 @@ import kotlinx.coroutines.launch
  * The control center of HyperOS 4. Its sizes are for a screen that is 393dp wide, those that grow
  * with the cells are larger here by what the panel scales them down there.
  */
-internal val HyperOsLook =
+private val HyperOsLook =
     ModularQsLook(
         spacing = 15.dp,
         sidePaddingFraction = 0.082f,
@@ -65,7 +90,8 @@ internal val HyperOsLook =
         buttonIcon = 34.dp,
         darkModeIcon = 30.dp,
         tileLabelHeight = 32.dp,
-        tileLabelStyle = TextStyle(fontSize = 12.sp, lineHeight = 14.sp),
+        tileLabelStyle =
+            TextStyle(fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Normal),
         labelRowGap = 14.dp,
         toolbar = ModularQsToolbarLook.END,
         sliderIcons = ModularSliderIcons.HYPER_OS,
@@ -73,7 +99,21 @@ internal val HyperOsLook =
         sliderIconLitLevel = 0.12f,
         mediaThumbnail = true,
         hyperOsTouch = true,
+        mediaTitleStyle =
+            TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
+        mediaSubtitleStyle =
+            TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal),
     )
+
+/** The same with text that looks like the one of HyperOS. */
+private val HyperOsTunedLook =
+    HyperOsLook.copy(
+        tileLabelStyle = HyperOsLook.tileLabelStyle.tuned(),
+        mediaTitleStyle = HyperOsLook.mediaTitleStyle?.tuned(),
+        mediaSubtitleStyle = HyperOsLook.mediaSubtitleStyle?.tuned(),
+    )
+
+internal fun hyperOsLook(): ModularQsLook = if (isTextTuned()) HyperOsTunedLook else HyperOsLook
 
 /**
  * Dark tiles that turn white, with an icon in a color of its own. HyperOS has them in both themes,
@@ -157,11 +197,48 @@ internal fun litTileColors(state: Int, text: ModularQsLitTileText): TileColors =
             }
     }
 
-/** The title of a wide tile is larger than in the other styles. */
-@Composable
-@ReadOnlyComposable
-internal fun hyperOsTypography(base: Typography): Typography =
-    base.copy(titleSmall = base.titleSmall.copy(fontSize = 15.sp, lineHeight = 20.sp))
+/**
+ * The text of the panel, as wide, high and heavy as in HyperOS, or only in its sizes in a font that
+ * the user has picked. The title of a wide tile is larger than in the other styles.
+ */
+internal fun hyperOsTypography(base: Typography): Typography {
+    val sized =
+        base.copy(
+            titleSmall =
+                base.titleSmall.copy(
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+            bodySmall =
+                base.bodySmall.copy(
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Normal,
+                ),
+        )
+    if (!isTextTuned()) return sized
+    return sized.copy(
+        headlineSmall = sized.headlineSmall.tuned(),
+        titleMedium = sized.titleMedium.tuned(),
+        titleSmall = sized.titleSmall.tuned(),
+        bodyMedium = sized.bodyMedium.tuned(),
+        bodySmall = sized.bodySmall.tuned(),
+        labelLarge = sized.labelLarge.tuned(),
+        labelMedium = sized.labelMedium.tuned(),
+        labelSmall = sized.labelSmall.tuned(),
+    )
+}
+
+/** Whether Google Sans Flex is there, and not replaced by a font that the user has picked. */
+private fun isTextTuned(): Boolean {
+    val font = Typeface.getSystemTypeface(TEXT_FONT) ?: return false
+    return Typeface.create(TEXT_FONT, Typeface.NORMAL) === font
+}
+
+/** Makes up for the letters of [HyperOsFont], which are lower than those of HyperOS. */
+private fun TextStyle.tuned(): TextStyle =
+    copy(fontFamily = HyperOsFont, fontSize = fontSize * TEXT_SCALE)
 
 /** A circle for what is about as wide as high, and corners of [corner] for what is longer. */
 internal fun roundCellShape(corner: Dp): RoundedCornerShape =
@@ -231,6 +308,10 @@ internal fun hyperOsPull(level: Float): Float {
     val resisted = (part * part * part / 3f - part * part + part) * PULL_LIMIT
     return if (over < 0f) -resisted else resisted
 }
+
+private const val TEXT_FONT = "google-sans-flex"
+private const val TEXT_WIDTH = 105f
+private const val TEXT_SCALE = 1.03f
 
 private const val PRESSED_SCALE = .9f
 private const val PULL_LIMIT = 5f

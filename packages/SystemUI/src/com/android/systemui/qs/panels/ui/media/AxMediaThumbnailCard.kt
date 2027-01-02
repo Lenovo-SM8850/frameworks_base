@@ -142,12 +142,13 @@ private fun MediaNames(session: MediaSessionModel?, colors: AxMediaColors) {
     val title = session?.title?.takeIf { it.isNotBlank() }
     val subtitle = session?.subtitle.orEmpty()
     val secondary = colors.foreground.copy(alpha = SecondaryAlpha)
+    val look = LocalModularQsLook.current
     // Large text can be higher than the art, but there is room above and below it.
     Column(Modifier.fillMaxWidth().wrapContentHeight(unbounded = true)) {
         AnimatedMediaText(
             text = title ?: stringResource(R.string.qs_media_tile_idle),
             color = if (session != null) colors.foreground else secondary,
-            style = TitleStyle,
+            style = look.mediaTitleStyle ?: TitleStyle,
             textAlign = TextAlign.Start,
             marquee = false,
             modifier = Modifier.fillMaxWidth(),
@@ -156,7 +157,7 @@ private fun MediaNames(session: MediaSessionModel?, colors: AxMediaColors) {
             AnimatedMediaText(
                 text = subtitle,
                 color = secondary,
-                style = SubtitleStyle,
+                style = look.mediaSubtitleStyle ?: SubtitleStyle,
                 textAlign = TextAlign.Start,
                 marquee = false,
                 modifier = Modifier.fillMaxWidth(),

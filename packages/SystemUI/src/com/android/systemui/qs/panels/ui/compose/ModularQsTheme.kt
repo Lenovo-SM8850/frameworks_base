@@ -196,6 +196,9 @@ data class ModularQsLook(
     val sliderIconLitLevel: Float? = null,
     /** Whether tiles and sliders press and follow the finger as on HyperOS. */
     val hyperOsTouch: Boolean = false,
+    /** The names in the media card with the art in its corner, null for the usual ones. */
+    val mediaTitleStyle: TextStyle? = null,
+    val mediaSubtitleStyle: TextStyle? = null,
 ) {
     val pillShape: RoundedCornerShape =
         when {
@@ -501,7 +504,7 @@ fun ModularQsTheme(
             ModularQsStyle.MY_UI -> MyUiLook
             ModularQsStyle.HARMONY -> HarmonyLook
             ModularQsStyle.ONE_UI -> if (isPhoneInPortrait()) OneUiLook else OneUiWideLook
-            ModularQsStyle.HYPER_OS -> HyperOsLook
+            ModularQsStyle.HYPER_OS -> hyperOsLook()
         }
     // The other palettes are over the shade of the system, which can be dark in the light theme.
     val isOverShade =
