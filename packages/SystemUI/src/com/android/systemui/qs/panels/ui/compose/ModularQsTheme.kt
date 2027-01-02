@@ -143,6 +143,8 @@ data class ModularQsLook(
     val tileIconFraction: Float = 1f / 3,
     /** The part of its cell that a tile or button of one cell takes. */
     val singleCellFraction: Float = 1f,
+    /** Whether a tile or button of one cell is round in a cell that is not square. */
+    val roundSingleCells: Boolean = false,
     /** The part of the height of a row that a horizontal slider takes. */
     val sliderHeightFraction: Float = 1f,
     val pillStartPadding: Dp,
@@ -300,19 +302,22 @@ private val HarmonyLook =
 
 private val OneUiLook =
     ModularQsLook(
-        spacing = 12.dp,
-        sidePaddingFraction = 0.04f,
-        cardCorner = 36.dp,
+        spacing = 8.dp,
+        sidePaddingFraction = 0.039f,
+        // Half the height of a row, as the card of tiles has the corners of the other tiles.
+        cardCorner = 40.dp,
+        cellAspect = 1.1f,
         pillIconContainer = 55.dp,
         pillIcon = 33.dp,
         cardIconContainer = 55.dp,
         tileIconFraction = 0.5f,
-        singleCellFraction = 0.9f,
-        sliderHeightFraction = 0.83f,
-        cardTileSize = 49.dp,
+        singleCellFraction = 0.876f,
+        roundSingleCells = true,
+        sliderHeightFraction = 0.9f,
+        cardTileSize = 48.dp,
         cardTileIconFraction = 0.6f,
         cardTileGap = 22.dp,
-        pillStartPadding = 14.dp,
+        pillStartPadding = 13.dp,
         pillLabelSpacing = 6.dp,
         buttonIcon = 36.dp,
         darkModeIcon = 35.dp,
@@ -367,7 +372,13 @@ internal fun Modifier.inQsCell(span: AxQsSpan, control: AxQsControl? = null): Mo
     if (single == 1f && height == 1f) return this
     return layout { measurable, constraints ->
         val cell = IntSize(constraints.maxWidth, constraints.maxHeight)
-        val size = IntSize((cell.width * single).roundToInt(), (cell.height * height).roundToInt())
+        val size =
+            if (look.roundSingleCells && span == AxQsSpan.TileDefault) {
+                val side = (minOf(cell.width, cell.height) * single).roundToInt()
+                IntSize(side, side)
+            } else {
+                IntSize((cell.width * single).roundToInt(), (cell.height * height).roundToInt())
+            }
         val placeable = measurable.measure(Constraints.fixed(size.width, size.height))
         layout(cell.width, cell.height) {
             placeable.place((cell.width - size.width) / 2, (cell.height - size.height) / 2)
@@ -654,24 +665,28 @@ private fun colorOsPalette(isDualShade: Boolean): ModularQsPalette {
     )
 }
 
-/** White on translucent cards, with dark circles behind what is off. */
+/**
+ * White on translucent cards. The circles behind what is off are darker than the card in the light
+ * theme and lighter in the dark one, where the white of what is on is toned down.
+ */
 @Composable
 private fun oneUiPalette(): ModularQsPalette {
     val surface = LocalAndroidColorScheme.current.surfaceEffect1
     val dark = isDarkPanel()
     val content = MaterialTheme.colorScheme.onSurface
-    val chip = Color.Black.copy(alpha = if (dark) .25f else .12f)
+    val chip = (if (dark) Color.White else Color.Black).copy(alpha = .25f)
+    val active = if (dark) OneUiActiveDark else OneUiActive
     return ModularQsPalette(
         surface = surface,
         unavailableSurface = surface.copy(alpha = surface.alpha * .6f),
         smallSurface = chip,
         chip = chip,
-        active = OneUiActive,
+        active = active,
         content = content,
         contentOnActive = OneUiInk,
-        offIcon = content.copy(alpha = .6f),
+        offIcon = if (dark) OneUiActive.copy(alpha = .5f) else content.copy(alpha = .6f),
         // The colors of a tile that is on, faded out.
-        unavailableChip = OneUiActive.copy(alpha = .4f),
+        unavailableChip = active.copy(alpha = .4f),
         unavailableIcon = OneUiInk.copy(alpha = OneUiInk.alpha * .5f),
         sliderTrack = surface,
         sliderFill = if (dark) OneUiSliderFillDark else Color.White,
@@ -727,6 +742,7 @@ private fun harmonyPalette(): ModularQsPalette {
 }
 
 private val OneUiActive = Color(0xFFFCFCFF)
+private val OneUiActiveDark = Color(0xFFD5D5D5)
 private val OneUiInk = Color(0xD9252528)
 private val HarmonyBlue = Color(0xFF0A59F7)
 private val OneUiSliderFillDark = Color(0xFFE5E5E5)
