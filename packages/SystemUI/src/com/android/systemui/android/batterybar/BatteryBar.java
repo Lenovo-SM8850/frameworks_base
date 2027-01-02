@@ -66,6 +66,10 @@ public class BatteryBar extends RelativeLayout implements Animatable, TunerServi
     private boolean mUseChargingColor;
     private boolean mBlendColor;
     private boolean mBlendColorReversed;
+    private int mAnimateColor;
+    private boolean mUseGradientColor;
+    private int mLowColor;
+    private int mHighColor;
 
     LinearLayout mBatteryBarLayout;
     View mBatteryBar;
@@ -94,6 +98,14 @@ public class BatteryBar extends RelativeLayout implements Animatable, TunerServi
             "system:" + Settings.System.STATUSBAR_BATTERY_BAR_BLEND_COLOR;
     private static final String STATUSBAR_BATTERY_BAR_BLEND_COLOR_REVERSE =
             "system:" + Settings.System.STATUSBAR_BATTERY_BAR_BLEND_COLOR_REVERSE;
+    private static final String STATUSBAR_BATTERY_BAR_ANIMATE_COLOR =
+            "system:statusbar_battery_bar_animate_color";
+    private static final String STATUSBAR_BATTERY_BAR_USE_GRADIENT_COLOR =
+            "system:statusbar_battery_bar_use_gradient_color";
+    private static final String STATUSBAR_BATTERY_BAR_LOW_COLOR =
+            "system:statusbar_battery_bar_low_color";
+    private static final String STATUSBAR_BATTERY_BAR_HIGH_COLOR =
+            "system:statusbar_battery_bar_high_color";
 
     public BatteryBar(Context context) {
         this(context, null);
@@ -172,7 +184,11 @@ public class BatteryBar extends RelativeLayout implements Animatable, TunerServi
                 STATUSBAR_BATTERY_BAR_ANIMATE,
                 STATUSBAR_BATTERY_BAR_ENABLE_CHARGING_COLOR,
                 STATUSBAR_BATTERY_BAR_BLEND_COLOR,
-                STATUSBAR_BATTERY_BAR_BLEND_COLOR_REVERSE);
+                STATUSBAR_BATTERY_BAR_BLEND_COLOR_REVERSE,
+                STATUSBAR_BATTERY_BAR_ANIMATE_COLOR,
+                STATUSBAR_BATTERY_BAR_USE_GRADIENT_COLOR,
+                STATUSBAR_BATTERY_BAR_LOW_COLOR,
+                STATUSBAR_BATTERY_BAR_HIGH_COLOR);
     }
 
     @Override
@@ -248,6 +264,22 @@ public class BatteryBar extends RelativeLayout implements Animatable, TunerServi
                 mBlendColorReversed =
                         TunerService.parseIntegerSwitch(newValue, false);
                 break;
+            case STATUSBAR_BATTERY_BAR_ANIMATE_COLOR:
+                mAnimateColor =
+                        TunerService.parseInteger(newValue, 0xffff2200);
+                break;
+            case STATUSBAR_BATTERY_BAR_USE_GRADIENT_COLOR:
+                mUseGradientColor =
+                        TunerService.parseIntegerSwitch(newValue, false);
+                break;
+            case STATUSBAR_BATTERY_BAR_LOW_COLOR:
+                mLowColor =
+                        TunerService.parseInteger(newValue, 0xffff4400);
+                break;
+            case STATUSBAR_BATTERY_BAR_HIGH_COLOR:
+                mHighColor =
+                        TunerService.parseInteger(newValue, 0xff99cc00);
+                break;
             default:
                 break;
         }
@@ -277,7 +309,7 @@ public class BatteryBar extends RelativeLayout implements Animatable, TunerServi
         // Update color
         int color = getColorForPercent(n);
         mBatteryBar.setBackgroundColor(color);
-        mCharger.setBackgroundColor(color);
+        mCharger.setBackgroundColor(mAnimateColor);
     }
 
     @Override
@@ -365,6 +397,8 @@ public class BatteryBar extends RelativeLayout implements Animatable, TunerServi
     private int getColorForPercent(int percentage) {
         if (mBatteryCharging && mUseChargingColor) {
             return mChargingColor;
+        } else if (mUseGradientColor) {
+            return getBlendColorForPercent(mHighColor, mLowColor, false, percentage);
         } else if (mBlendColor) {
             return getBlendColorForPercent(mColor, mBatteryLowColor,
                     mBlendColorReversed, percentage);

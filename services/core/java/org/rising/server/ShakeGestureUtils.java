@@ -80,8 +80,9 @@ public class ShakeGestureUtils implements SensorEventListener {
     }
 
     private int getShakeIntensity() {
-        return Settings.System.getInt(mContext.getContentResolver(),
-                SHAKE_GESTURES_SHAKE_INTENSITY, 3);
+        // With 0 every movement would count as a shake
+        return Math.max(1, Settings.System.getInt(mContext.getContentResolver(),
+                SHAKE_GESTURES_SHAKE_INTENSITY, 3));
     }
 
     @Override

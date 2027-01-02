@@ -126,9 +126,12 @@ enum class GlobalActionsView {
 fun isAdvancedRestartPossible(context: Context): Boolean {
     val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
     return try {
+        val resolver = context.contentResolver
+        // Falls back to the key that it had in common with the setting of the other dialog.
         val advRestart = android.provider.Settings.Secure.getInt(
-            context.contentResolver,
-            "advanced_reboot", 0
+            resolver,
+            "global_actions_compose_advanced_reboot",
+            android.provider.Settings.Secure.getInt(resolver, "advanced_reboot", 0)
         ) == 1
         
         advRestart && keyguardManager?.isKeyguardLocked != true
