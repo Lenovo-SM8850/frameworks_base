@@ -84,6 +84,7 @@ import com.android.systemui.qs.tiles.ringer.LocalRingerSliderViewModel
 import com.android.systemui.qs.tiles.ringer.RingerSliderViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
 import com.android.systemui.res.R
+import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
 import javax.inject.Inject
 import javax.inject.Provider
@@ -105,6 +106,7 @@ internal constructor(
     val sliderDetails: StyledPanelDetails,
     val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
     val bluetoothDevicesInteractor: ConnectedBluetoothDevicesInteractor,
+    private val shadeModeInteractor: ShadeModeInteractor,
     private val activityStarter: ActivityStarter,
 ) {
     /** The stream the volume keys change: the call one during a call, the media one otherwise. */
@@ -119,6 +121,10 @@ internal constructor(
                 else -> mediaVolumeSliderViewModel
             }
     }
+
+    /** Whether Quick Settings has a panel of its own, apart from the notifications. */
+    val isDualShade: Boolean
+        get() = shadeModeInteractor.isDualShade
 
     /** Whether the panel shows the time and date itself, so that the header above it doesn't. */
     @Composable
@@ -149,6 +155,7 @@ constructor(
     private val bluetoothDevicesInteractor: Provider<ConnectedBluetoothDevicesInteractor>,
     /** The Remix style, which the AOSP panel draws. */
     val remixQsInteractor: RemixQsInteractor,
+    private val shadeModeInteractor: ShadeModeInteractor,
     private val activityStarter: ActivityStarter,
 ) {
     val style: StateFlow<ModularQsStyle?> = settingsRepository.style
@@ -177,6 +184,7 @@ constructor(
                 },
             tileHapticsViewModelFactory = tileHapticsViewModelFactory,
             bluetoothDevicesInteractor = bluetoothDevicesInteractor.get(),
+            shadeModeInteractor = shadeModeInteractor,
             activityStarter = activityStarter,
         )
     }
@@ -396,6 +404,7 @@ private fun ModularQsLocals(
             style = panel.axQsViewModel.style,
             nothingPalette = nothingPalette,
             colorOsArtFill = panel.axQsViewModel.colorOsArtFill,
+            isDualShade = panel.isDualShade,
             isEditor = isEditor,
         ) {
             val tileStatus = remember { ColorOSTileStatus() }
