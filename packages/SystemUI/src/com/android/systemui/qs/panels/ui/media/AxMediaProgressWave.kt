@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -23,6 +24,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -46,7 +48,13 @@ internal fun AxMediaProgressWave(
 ) {
     val height = animateFloatAsState(if (waving) 1f else 0f, label = "AxMediaWaveHeight")
     var phase by remember { mutableFloatStateOf(0f) }
-    val moving = waving && LocalAxMediaPageCurrent.current
+    // The shade stays composed while it is closed.
+    var started by remember { mutableStateOf(false) }
+    LifecycleStartEffect(Unit) {
+        started = true
+        onStopOrDispose { started = false }
+    }
+    val moving = waving && started && LocalAxMediaPageCurrent.current
     LaunchedEffect(moving) {
         if (moving && ValueAnimator.areAnimatorsEnabled()) {
             val start = phase % WAVE_PERIOD
