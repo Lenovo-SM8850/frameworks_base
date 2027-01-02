@@ -204,14 +204,15 @@ private val NothingLook =
 
 private val ColorOsLook =
     ModularQsLook(
-        spacing = 17.dp,
-        sidePaddingFraction = 0.06f,
+        spacing = 16.dp,
+        sidePaddingFraction = 0.10f,
         cardCorner = 32.dp,
-        pillIconContainer = 53.dp,
-        pillIcon = 30.dp,
-        cardIconContainer = 53.dp,
+        pillIconContainer = 48.dp,
+        pillIcon = 27.dp,
+        cardIconContainer = 48.dp,
         tileIconFraction = 0.45f,
-        pillStartPadding = 12.dp,
+        pillStartPadding = 11.dp,
+        pillLabelSpacing = 7.dp,
         tileLabelStyle = TextStyle(fontSize = 12.sp, lineHeight = 14.sp),
         labelRowGap = 0.dp,
         ringerIcons = true,
@@ -671,7 +672,7 @@ private val OneUiInk = Color(0xD9252528)
 private val HarmonyBlue = Color(0xFF0A59F7)
 private val OneUiSliderFillDark = Color(0xFFE5E5E5)
 private val OneUiSliderIcon = Color(0xFF252525)
-private val ColorOsBlue = Color(0xFF0068FF)
+private val ColorOsBlue = Color(0xFF0066FF)
 private val ColorOsAmber = Color(0xFFF2A900)
 private val ColorOsGreen = Color(0xFF00990F)
 private val ColorOsOrange = Color(0xFFEB6E00)

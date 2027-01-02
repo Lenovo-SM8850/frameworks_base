@@ -338,6 +338,7 @@ private fun AxQsSlider(
     verticalStyle: AxQsVerticalSliderStyle,
     trackBackgroundColor: Color = Color.Transparent,
     iconOnFill: Color = ModularQsColors.palette.sliderIconOnFill,
+    iconOnTrack: Color = ModularQsColors.palette.sliderIconOnTrack,
     /** The part of its height that the icon of a flat slider takes, null for a set size. */
     flatIconFraction: Float? = null,
     icon: @Composable (Modifier) -> Unit,
@@ -364,7 +365,7 @@ private fun AxQsSlider(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 iconOnFill = iconOnFill,
-                iconOnTrack = ModularQsColors.palette.sliderIconOnTrack,
+                iconOnTrack = iconOnTrack,
                 // The glass behind the track is gone while only the slider is shown.
                 trackColor =
                     if (
@@ -1056,6 +1057,11 @@ private fun AxVolumeSliderContent(
             isMuted = isReady && volumeGlyphMuted(state.value, state.valueRange, iconRes),
             isReady = isReady,
         )
+    // ColorOS only makes the icon faint for a muted volume, not for a low one.
+    val isLowColored =
+        sliderIcons == ModularSliderIcons.COLOROS &&
+            isReady &&
+            !volumeGlyphMuted(state.value, state.valueRange, iconRes)
     // Not kept with a glyph, as it is a new one for every step.
     val otherIcon = if (glyph == null) state.icon else null
 
@@ -1076,6 +1082,9 @@ private fun AxVolumeSliderContent(
         vertical = vertical,
         verticalStyle = verticalStyle,
         iconOnFill = ModularQsColors.palette.volumeIconOnFill,
+        iconOnTrack =
+            if (isLowColored) ModularQsColors.palette.volumeIconOnFill
+            else ModularQsColors.palette.sliderIconOnTrack,
         flatIconFraction = look.volumeIconFraction,
         icon = { iconModifier ->
             if (glyph != null) {

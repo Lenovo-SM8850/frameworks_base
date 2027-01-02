@@ -66,7 +66,7 @@ fun cosNetworkTypeParts(context: Context, resId: Int): Pair<String, String>? {
 /** Height of the ColorOS icon band the label and bars share, centred in their views. */
 const val COS_ICON_BAND_SP = 12f
 const val COS_LABEL_FONT_SP = 6.5f
-const val COS_SUPERSCRIPT_SCALE = 0.8f
+const val COS_SUPERSCRIPT_SCALE = 0.69f
 const val COS_SUPERSCRIPT_SHIFT = 0.06f
 
 private fun Context.sp(value: Float): Float =
@@ -194,12 +194,14 @@ class CosSignalDrawable(private val context: Context, private val heightSp: Floa
         val barWidth = (width - gap * (n - 1)) / n
         val band = context.sp(COS_ICON_BAND_SP)
         val bottom = (intrinsicHeight + band) / 2f
-        val step = if (n > 1) (band - barWidth) / (n - 1) else 0f
+        // Four bars start higher than they are wide, five start as a dot.
+        val first = if (n == 4) band * 0.375f else barWidth
+        val step = if (n > 1) (band - first) / (n - 1) else 0f
         val level = level and 0xff
         val radius = barWidth * 0.42f
         var x = 0f
         for (bar in 1..n) {
-            val h = barWidth + step * (bar - 1)
+            val h = first + step * (bar - 1)
             paint.color = color
             paint.alpha = if (level >= bar) Color.alpha(color) else (Color.alpha(color) * 0.3f).toInt()
             rect.set(x, bottom - h, x + barWidth, bottom)
