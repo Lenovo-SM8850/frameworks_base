@@ -194,10 +194,7 @@ constructor(
                             }
                     }
                     .wrapContentHeight(Alignment.Bottom, unbounded = true)
-                    .size(
-                        height = dimensionResource(R.dimen.keyguard_affordance_fixed_height),
-                        width = dimensionResource(R.dimen.keyguard_affordance_fixed_width),
-                    ),
+                    .size(shortcutSize()),
             )
         }
     }

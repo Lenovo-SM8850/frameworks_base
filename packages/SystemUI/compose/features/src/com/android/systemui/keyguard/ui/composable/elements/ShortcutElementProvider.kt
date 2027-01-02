@@ -31,6 +31,7 @@ import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -73,6 +74,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.Expandable
 import com.android.compose.animation.rememberExpandableController
@@ -88,6 +91,7 @@ import com.android.systemui.animation.Expandable
 import com.android.systemui.common.shared.model.ContentDescription.Companion.loadContentDescription
 import com.android.systemui.common.shared.model.Icon as SysUiIcon
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.keyguard.ui.ShortcutStyle
 import com.android.systemui.keyguard.ui.binder.KeyguardBottomAreaVibrations
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardQuickAffordanceHapticViewModel
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardQuickAffordanceViewModel
@@ -202,10 +206,13 @@ constructor(
 
         // Tint of the foreground drawable
         val showsGlass = showsGlass(quickAffordanceViewModel)
+        val style = rememberShortcutStyle()
         // ColorOS glass is dark in the light theme too.
         val isGlassDark = rememberDarkGlass() || LocalConfiguration.current.isNightModeActive
         val foregroundTint =
-            if (showsGlass && isGlassDark) {
+            if (style != ShortcutStyle.DEFAULT) {
+                if (quickAffordanceViewModel.isActivated) Color.Black else Color.White
+            } else if (showsGlass && isGlassDark) {
                 Color.White
             } else if (quickAffordanceViewModel.isActivated) {
                 MaterialTheme.colorScheme.onPrimaryFixed
@@ -273,10 +280,7 @@ constructor(
                                 true
                             }
                         }
-                        .size(
-                            height = dimensionResource(R.dimen.keyguard_affordance_fixed_height),
-                            width = dimensionResource(R.dimen.keyguard_affordance_fixed_width),
-                        )
+                        .size(shortcutSize())
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
@@ -352,8 +356,12 @@ constructor(
             }
             DisposableEffect(Unit) { onDispose { drawable.setBlurRadius(0) } }
             val cornerRadius = dimensionResource(R.dimen.keyguard_affordance_fixed_height)
-            val blurRadius = dimensionResource(R.dimen.keyguard_shortcuts_blur_radius)
-            val glass = liquidGlassEnabled()
+            val style = rememberShortcutStyle()
+            val isDefaultStyle = style == ShortcutStyle.DEFAULT
+            val blurRadius =
+                if (isDefaultStyle) dimensionResource(R.dimen.keyguard_shortcuts_blur_radius)
+                else style.blurDp.dp
+            val glass = liquidGlassEnabled() && isDefaultStyle
             val material =
                 if (showsGlass(viewModel)) {
                     LockscreenGlass.faceMaterial(
@@ -365,7 +373,7 @@ constructor(
             val isBlurSupported by
                 windowRootViewBlurInteractor.isBlurCurrentlySupported.collectAsStateWithLifecycle()
 
-            if (isBlurSupported) {
+            if (isBlurSupported && blurRadius > 0.dp) {
                 val latestAlpha by rememberUpdatedState(currentAlpha)
                 // A hidden shortcut may not be drawn again, so drop its region from here.
                 LaunchedEffect(drawable) {
@@ -404,7 +412,7 @@ constructor(
     /** Whether the shortcut is drawn on glass instead of a fill of its own. */
     @Composable
     private fun showsGlass(viewModel: KeyguardQuickAffordanceViewModel): Boolean {
-        val glass = liquidGlassEnabled()
+        val glass = liquidGlassEnabled() && rememberShortcutStyle() == ShortcutStyle.DEFAULT
         val isBlurSupported by
             windowRootViewBlurInteractor.isBlurCurrentlySupported.collectAsStateWithLifecycle()
         return glass &&
@@ -419,6 +427,24 @@ constructor(
         if (!viewModel.isSelected) {
             val isBlurSupported by
                 windowRootViewBlurInteractor.isBlurCurrentlySupported.collectAsStateWithLifecycle()
+            val style = rememberShortcutStyle()
+            if (style != ShortcutStyle.DEFAULT) {
+                val fill =
+                    if (viewModel.isActivated) Color.White.copy(alpha = ACTIVE_FILL_ALPHA)
+                    else Color(style.fill)
+                return this.background(color = fill, shape = CircleShape)
+                    .then(
+                        if (style.hasOutline) {
+                            Modifier.border(
+                                width = OUTLINE_WIDTH,
+                                color = Color.White.copy(alpha = OUTLINE_ALPHA),
+                                shape = CircleShape,
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+            }
             if (showsGlass(viewModel)) {
                 val glassContext = LiquidGlassShade.glassContext(LocalContext.current)
                 return this.background(
@@ -589,6 +615,11 @@ constructor(
         private const val SCALE_SELECTED_BUTTON = 1.23f
         private const val PRESSED_SCALE = 1.5f
 
+        // For the styles other than the default one
+        private const val ACTIVE_FILL_ALPHA = .9f
+        private const val OUTLINE_ALPHA = .1f
+        private val OUTLINE_WIDTH = .42.dp
+
         private fun isAnimatedVectorDrawable(@DrawableRes res: Int, resources: Resources): Boolean {
             /**
              * Helper method to seek to the first tag within the VectorDrawable XML asset.
@@ -617,3 +648,16 @@ constructor(
         }
     }
 }
+
+@Composable
+private fun rememberShortcutStyle(): ShortcutStyle =
+    ShortcutStyle.state(LocalContext.current).value
+
+/** The size of a shortcut in the style that is set. */
+@Composable
+internal fun shortcutSize(): DpSize =
+    rememberShortcutStyle().sizeDp?.let { DpSize(it.dp, it.dp) }
+        ?: DpSize(
+            width = dimensionResource(R.dimen.keyguard_affordance_fixed_width),
+            height = dimensionResource(R.dimen.keyguard_affordance_fixed_height),
+        )
