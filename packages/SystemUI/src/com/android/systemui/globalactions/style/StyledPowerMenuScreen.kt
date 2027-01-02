@@ -581,6 +581,7 @@ private fun PowerMenuScope.textStyle(size: TextUnit, weight: FontWeight) =
         fontSize = size,
         fontWeight = weight,
         fontFamily = look.fontFamily,
+        shadow = look.textShadow,
         textAlign = TextAlign.Center,
     )
 
