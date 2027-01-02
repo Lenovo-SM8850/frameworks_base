@@ -500,13 +500,7 @@ class ClockStyle @JvmOverloads constructor(
         if (!changed) return
         // The space that the clock keeps is for the lines it had before
         naturalClockHeight = 0
-        clockContainer?.let { container ->
-            container.minimumHeight = 0
-            container.layoutParams?.let { params ->
-                params.height = ViewGroup.LayoutParams.WRAP_CONTENT
-                container.layoutParams = params
-            }
-        }
+        clockContainer?.minimumHeight = 0
         if (animate && isShown) {
             variantAnimator.cancel()
             variantAnimator.start()
@@ -970,26 +964,22 @@ class ClockStyle @JvmOverloads constructor(
             naturalClockHeight = view.height
         }
 
-        if (naturalClockHeight > 0) {
-            val scaledHeight = (naturalClockHeight * scale).toInt()
-            val container = clockContainer ?: return
-            if (scale >= 1.0f) {
-                container.minimumHeight = scaledHeight
-                val lp = container.layoutParams
-                if (lp != null) {
-                    lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
-                    container.layoutParams = lp
-                }
-            } else {
-                container.minimumHeight = 0
-                val lp = container.layoutParams
-                if (lp != null) {
-                    lp.height = scaledHeight
-                    container.layoutParams = lp
-                }
-            }
-            container.requestLayout()
-        }
+        if (naturalClockHeight > 0) reserveScaledHeight(view, scale)
+    }
+
+    /**
+     * Takes the room that the clock has at [scale]. A smaller clock gives it back with its margin
+     * and keeps its own height: squeezed into a lower frame, it would lose what is past its end as
+     * soon as it is dimmed.
+     */
+    private fun reserveScaledHeight(view: View, scale: Float) {
+        val scaledHeight = (naturalClockHeight * scale).toInt()
+        clockContainer?.minimumHeight = if (scale >= 1f) scaledHeight else 0
+        val params = view.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        val margin = if (scale >= 1f) 0 else scaledHeight - naturalClockHeight
+        if (params.bottomMargin == margin) return
+        params.bottomMargin = margin
+        view.layoutParams = params
     }
 
     private fun updateClockPivot(view: View) {
