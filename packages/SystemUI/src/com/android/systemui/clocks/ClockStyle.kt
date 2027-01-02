@@ -9,15 +9,18 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.Keyframe
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
+import android.animation.ValueAnimator
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.content.IntentFilter
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Color.colorToHSV
 import android.graphics.Color.HSVToColor
 import android.graphics.LinearGradient
+import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -70,6 +73,7 @@ class ClockStyle @JvmOverloads constructor(
 
     private val textClocks = ArrayList<TextClock>()
     private val styledTextViews = ArrayList<TextView>()
+    private val viewTags = LinkedHashMap<View, ClockTag>()
 
     private var clockStyle = DEFAULT_STYLE
     private var colorMode = COLOR_MODE_DEFAULT
@@ -107,6 +111,19 @@ class ClockStyle @JvmOverloads constructor(
     private var isLargeClock = false
     private var largeClockScale = 1f // 1f means the current style is too big to grow
     private var sizeAnimTarget: Float? = null
+
+    private val variantAnimator =
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = VARIANT_ANIM_MS
+            addUpdateListener { clockFrame?.alpha = it.animatedValue as Float }
+            addListener(
+                object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        clockFrame?.alpha = 1f
+                    }
+                }
+            )
+        }
 
     private val sizeAnimListener =
         object : AnimatorListenerAdapter() {
@@ -262,6 +279,7 @@ class ClockStyle @JvmOverloads constructor(
         handler.removeCallbacks(aodTickRunnable)
         currentClockView?.animate()?.cancel()
         clockFrame?.animate()?.cancel()
+        variantAnimator.cancel()
         cancelWobbleAnimation()
         removeClockLayoutListener()
         runCatching { context.unregisterReceiver(screenReceiver) }
@@ -446,14 +464,53 @@ class ClockStyle @JvmOverloads constructor(
 
     private fun forceTimeUpdate() {
         if (currentClockView == null) return
-        for (i in styledTextViews.indices) {
-            val tv = styledTextViews[i]
-            (tv.getTag(R.id.original_typeface) as? Typeface)?.let { tv.typeface = it }
-        }
+        updateTypefaces()
         for (i in textClocks.indices) {
             textClocks[i].refreshTime()
         }
         lastUpdateTimeMillis = System.currentTimeMillis()
+    }
+
+    private fun updateTypefaces() {
+        for (i in styledTextViews.indices) {
+            val tv = styledTextViews[i]
+            val aodTypeface = if (isDozing) tv.getTag(R.id.aod_typeface) as? Typeface else null
+            (aodTypeface ?: tv.getTag(R.id.original_typeface) as? Typeface)?.let {
+                tv.typeface = it
+            }
+            if (viewTags[tv]?.hasAodOutline != true) continue
+            val style = if (isDozing) Paint.Style.STROKE else Paint.Style.FILL
+            if (tv.paint.style != style) {
+                tv.paint.style = style
+                tv.paint.strokeWidth = AOD_OUTLINE_DP * resources.displayMetrics.density
+                tv.invalidate()
+            }
+        }
+    }
+
+    /** Some styles have other lines while the clock is large. */
+    private fun updateSizeVariant(animate: Boolean) {
+        var changed = false
+        for ((view, tag) in viewTags) {
+            val visibility = if (tag.isShown(isLargeClock)) View.VISIBLE else View.GONE
+            if (view.visibility == visibility) continue
+            view.visibility = visibility
+            changed = true
+        }
+        if (!changed) return
+        // The space that the clock keeps is for the lines it had before
+        naturalClockHeight = 0
+        clockContainer?.let { container ->
+            container.minimumHeight = 0
+            container.layoutParams?.let { params ->
+                params.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                container.layoutParams = params
+            }
+        }
+        if (animate && isShown) {
+            variantAnimator.cancel()
+            variantAnimator.start()
+        }
     }
 
     private fun updateClockView() {
@@ -462,6 +519,7 @@ class ClockStyle @JvmOverloads constructor(
         currentClockView = null
         textClocks.clear()
         styledTextViews.clear()
+        viewTags.clear()
         naturalClockHeight = 0
         clockContainer?.minimumHeight = 0
 
@@ -496,6 +554,7 @@ class ClockStyle @JvmOverloads constructor(
 
             currentClockView?.let { view ->
                 cacheClockViews(view)
+                updateSizeVariant(animate = false)
                 disableClippingOnParents(view)
 
                 view.findViewById<ImageView?>(R.id.user_profile_icon)?.setImageDrawable(
@@ -528,6 +587,7 @@ class ClockStyle @JvmOverloads constructor(
     fun setLargeClock(large: Boolean, animate: Boolean) {
         if (isLargeClock == large) return
         isLargeClock = large
+        updateSizeVariant(animate)
         applySizeScale(animate)
     }
 
@@ -541,7 +601,7 @@ class ClockStyle @JvmOverloads constructor(
             return
         }
         if (frame.width > 0 && width > 0) updateLargeClockScale(frame)
-        val target = if (isLargeClock) largeClockScale else 1f
+        val target = if (isLargeClock && !isFixedSizeClock(clockStyle)) largeClockScale else 1f
         // Let a running size animation finish instead of jumping to the same target
         if (sizeAnimTarget == target) return
         if (frame.scaleX == target && frame.scaleY == target) return
@@ -694,6 +754,10 @@ class ClockStyle @JvmOverloads constructor(
     }
 
     private fun cacheClockViews(root: View) {
+        ClockTag.of(root)?.let { tag ->
+            viewTags[root] = tag
+            if (root is TextView) root.setTag(R.id.aod_typeface, tag.applyFont(root))
+        }
         when (root) {
             is TextClock -> {
                 root.setTag(R.id.original_typeface, root.typeface)
@@ -834,9 +898,14 @@ class ClockStyle @JvmOverloads constructor(
         if (isNoColorClock(clockStyle) || textClocks.isEmpty()) return
         val whiteColor = context.getColor(android.R.color.white)
         val useGradient = gradientEnabled && !isDozing
+        updateTypefaces()
+        for ((view, tag) in viewTags) {
+            if (!tag.isTinted) continue
+            val color = if (isDozing || useGradient) whiteColor else resolveClockColor()
+            view.backgroundTintList = ColorStateList.valueOf(color)
+        }
         for (i in textClocks.indices) {
             val tc = textClocks[i]
-            (tc.getTag(R.id.original_typeface) as? Typeface)?.let { tc.typeface = it }
             val originalColor = tc.getTag(R.id.original_text_color) as? Int ?: tc.currentTextColor
             val isWhiteOriginal = (originalColor and 0x00FFFFFF) == (whiteColor and 0x00FFFFFF)
             when {
@@ -978,6 +1047,7 @@ class ClockStyle @JvmOverloads constructor(
     }
 
     private fun isNoColorClock(style: Int): Boolean = CLOCKS[style]?.noColor == true
+    private fun isFixedSizeClock(style: Int): Boolean = CLOCKS[style]?.fixedSize == true
     private fun isNoHorizontalMarginClock(style: Int): Boolean =
         CLOCKS[style]?.noHorizontalMargin == true
 
@@ -1134,6 +1204,8 @@ class ClockStyle @JvmOverloads constructor(
             val layout: Int,
             val noColor: Boolean = false,
             val noHorizontalMargin: Boolean = false,
+            /** It has the size of the system it is from, also while there is room for more. */
+            val fixedSize: Boolean = false,
         )
 
         private val CLOCKS: Map<Int, ClockDef> = listOf(
@@ -1228,6 +1300,11 @@ class ClockStyle @JvmOverloads constructor(
             ClockDef(90, R.layout.keyguard_clock_space_age),
             ClockDef(91, R.layout.keyguard_clock_polyline),
             ClockDef(92, R.layout.keyguard_clock_oppo),
+            ClockDef(93, R.layout.keyguard_clock_hyperos_stack, fixedSize = true),
+            ClockDef(94, R.layout.keyguard_clock_hyperos_magazine, fixedSize = true),
+            ClockDef(95, R.layout.keyguard_clock_hyperos_magazine2, fixedSize = true),
+            ClockDef(96, R.layout.keyguard_clock_hyperos_frame, fixedSize = true),
+            ClockDef(97, R.layout.keyguard_clock_hyperos_poster, fixedSize = true),
         ).associateBy { it.id }
 
         @JvmField val CLOCK_STYLE_KEY: String = Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_STYLE
@@ -1286,6 +1363,9 @@ class ClockStyle @JvmOverloads constructor(
         private const val LARGE_CLOCK_EDGE_MARGIN_DP = 16
         private const val CENTER_TOLERANCE_DP = 24
         private const val SIZE_ANIM_MS = 500L
+        private const val VARIANT_ANIM_MS = 250L
+
+        private const val AOD_OUTLINE_DP = 1f
 
         private const val WOBBLE_RISE_DP = 26f
         private const val WOBBLE_DURATION_MS = 1150L

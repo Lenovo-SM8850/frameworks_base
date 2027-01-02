@@ -9,7 +9,8 @@
     android:orientation="vertical">
 
     <!-- The date is above the figures. The lock screen draws all of this at 0.9 of its size, so the
-         text comes out at 19dp and the figures start 14dp below it. -->
+         text comes out at the 19dp of HyperOS, times 1.03 as this font is a bit smaller, and the
+         figures start 14dp below it. -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -21,12 +22,11 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFamily="google-sans-flex"
-            android:fontVariationSettings="'wght' 500, 'wdth' 105"
-            android:textFontWeight="500"
             android:format12Hour="MMM dd, EEE"
             android:format24Hour="MMM dd, EEE"
             android:includeFontPadding="false"
             android:singleLine="true"
+            android:tag="axes='wght' 500, 'wdth' 105;aod='wght' 400, 'wdth' 105"
             android:textColor="#fefefe"
             android:textSize="21.6dp" />
 
@@ -43,10 +43,9 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
             android:fontFamily="google-sans-flex"
-            android:fontVariationSettings="'wght' 500, 'wdth' 105"
-            android:textFontWeight="500"
             android:includeFontPadding="false"
             android:singleLine="true"
+            android:tag="axes='wght' 500, 'wdth' 105;aod='wght' 400, 'wdth' 105"
             android:textColor="#fefefe"
             android:textSize="21.6dp"
             android:visibility="gone" />

@@ -329,6 +329,7 @@
     <!-- Clock face -->
     <item type="id" name="original_text_color" />
     <item type="id" name="original_typeface" />
+    <item type="id" name="aod_typeface" />
     <item type="id" name="original_alpha" />
 
     <!-- Google smartspace view IDs (view doesn't exist on non-GMS builds) -->

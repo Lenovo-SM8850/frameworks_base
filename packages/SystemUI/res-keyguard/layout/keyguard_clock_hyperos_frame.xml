@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The sizes are 1/0.9 of what is to be seen, as the lock screen draws its clocks at 0.9 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <TextClock
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:firstBaselineToTopHeight="98dp"
+        android:fontFamily="google-sans-flex"
+        android:format12Hour="hh"
+        android:format24Hour="HH"
+        android:includeFontPadding="false"
+        android:layout_marginStart="3dp"
+        android:layout_marginTop="-34dp"
+        android:letterSpacing="0.03"
+        android:singleLine="true"
+        android:tag="axes='wght' 600, 'wdth' 151, 'slnt' -10;aod='wght' 300, 'wdth' 151, 'slnt' -10"
+        android:textColor="@android:color/white"
+        android:textSize="82dp" />
+
+    <TextClock
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:firstBaselineToTopHeight="98dp"
+        android:fontFamily="google-sans-flex"
+        android:format12Hour="mm"
+        android:format24Hour="mm"
+        android:includeFontPadding="false"
+        android:layout_marginBottom="-10dp"
+        android:layout_marginStart="3dp"
+        android:layout_marginTop="51dp"
+        android:letterSpacing="0.03"
+        android:singleLine="true"
+        android:tag="axes='wght' 600, 'wdth' 151, 'slnt' -10;aod='wght' 300, 'wdth' 151, 'slnt' -10"
+        android:textColor="@android:color/white"
+        android:textSize="82dp" />
+
+    <TextClock
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:firstBaselineToTopHeight="28dp"
+        android:fontFamily="google-sans-flex"
+        android:format12Hour="M/d EEE"
+        android:format24Hour="M/d EEE"
+        android:includeFontPadding="false"
+        android:layout_gravity="end"
+        android:layout_marginEnd="2dp"
+        android:layout_marginTop="122dp"
+        android:singleLine="true"
+        android:tag="axes='wght' 400, 'wdth' 105"
+        android:textColor="@android:color/white"
+        android:textSize="23dp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="167dp"
+        android:background="@android:color/white"
+        android:tag="tint=1" />
+
+</FrameLayout>
