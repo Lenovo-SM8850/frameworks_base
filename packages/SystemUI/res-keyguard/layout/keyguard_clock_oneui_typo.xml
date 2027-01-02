@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The sizes are 1/0.9 of what is to be seen, as the lock screen draws its clocks at 0.9 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:forceHasOverlappingRendering="false">
+
+    <TextClock
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:firstBaselineToTopHeight="64dp"
+        android:fontFamily="oneuisans"
+        android:format12Hour="h:mm"
+        android:format24Hour="HH:mm"
+        android:includeFontPadding="false"
+        android:layout_marginStart="-10dp"
+        android:layout_marginTop="-22dp"
+        android:singleLine="true"
+        android:tag="axes='wght' 500;aod='wght' 300"
+        android:textColor="@android:color/white"
+        android:textSize="53dp" />
+
+    <TextClock
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:firstBaselineToTopHeight="48dp"
+        android:fontFamily="oneuisans"
+        android:format12Hour="EEE, MMMM d"
+        android:format24Hour="EEE, MMMM d"
+        android:includeFontPadding="false"
+        android:layout_marginStart="-9.5dp"
+        android:layout_marginTop="37dp"
+        android:singleLine="true"
+        android:tag="axes='wght' 300;aod='wght' 200"
+        android:textColor="@android:color/white"
+        android:textSize="40dp" />
+
+</FrameLayout>

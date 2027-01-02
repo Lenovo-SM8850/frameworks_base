@@ -1308,6 +1308,11 @@ class ClockStyle @JvmOverloads constructor(
             ClockDef(98, R.layout.keyguard_clock_coloros, fixedSize = true),
             ClockDef(99, R.layout.keyguard_clock_coloros_stack, fixedSize = true),
             ClockDef(100, R.layout.keyguard_clock_coloros_start, fixedSize = true),
+            ClockDef(101, R.layout.keyguard_clock_oneui, fixedSize = true),
+            ClockDef(102, R.layout.keyguard_clock_oneui_stack, fixedSize = true),
+            ClockDef(103, R.layout.keyguard_clock_oneui_stretch, fixedSize = true),
+            ClockDef(104, R.layout.keyguard_clock_oneui_typo, fixedSize = true),
+            ClockDef(105, R.layout.keyguard_clock_oneui_small, fixedSize = true),
         ).associateBy { it.id }
 
         @JvmField val CLOCK_STYLE_KEY: String = Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_STYLE
