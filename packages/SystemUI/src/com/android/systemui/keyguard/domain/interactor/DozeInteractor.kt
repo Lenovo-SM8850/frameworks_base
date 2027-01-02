@@ -78,7 +78,7 @@ constructor(
     val aodEnabled =
         combine(
                 aodSettingEnabled,
-                batteryControllerInteractor.powerSaveEnabled,
+                batteryControllerInteractor.isAodDisabledByPowerSave,
                 dozeMinModeInteractor.minModeActive,
             ) { settingEnabled, disabledByPowerSave, minMode ->
                 (settingEnabled && !disabledByPowerSave) || minMode

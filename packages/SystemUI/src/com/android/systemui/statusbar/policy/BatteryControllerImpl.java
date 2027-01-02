@@ -30,12 +30,15 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.database.ContentObserver;
 import android.hardware.usb.UsbManager;
 import android.os.BatteryManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.PowerManager;
 import android.os.PowerSaveState;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.util.IndentingPrintWriter;
 
 import androidx.annotation.NonNull;
@@ -80,6 +83,8 @@ public class BatteryControllerImpl extends BroadcastReceiver implements BatteryC
     private static final String TAG = "BatteryController";
 
     private static final String ACTION_LEVEL_TEST = "com.android.systemui.BATTERY_LEVEL_TEST";
+    /** The setting that keeps the always-on display while power save mode is on. */
+    private static final String KEEP_AOD_IN_POWER_SAVE = "doze_always_on_battery_saver";
 
     private final Lazy<BatteryEstimateProvider> mEstimateProvider;
     private final EnhancedEstimates mEstimates;
@@ -159,6 +164,7 @@ public class BatteryControllerImpl extends BroadcastReceiver implements BatteryC
         filter.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
         filter.addAction(ACTION_LEVEL_TEST);
         filter.addAction(UsbManager.ACTION_USB_PORT_COMPLIANCE_CHANGED);
+        filter.addAction(Intent.ACTION_USER_SWITCHED);
         mBroadcastDispatcher.registerReceiver(this, filter);
     }
 
@@ -178,6 +184,14 @@ public class BatteryControllerImpl extends BroadcastReceiver implements BatteryC
         }
         mDemoModeController.addCallback(this);
         mDumpManager.registerDumpable(TAG, this);
+        mContext.getContentResolver().registerContentObserver(
+                Settings.Secure.getUriFor(KEEP_AOD_IN_POWER_SAVE), false,
+                new ContentObserver(mMainHandler) {
+                    @Override
+                    public void onChange(boolean selfChange) {
+                        updatePowerSave();
+                    }
+                }, UserHandle.USER_ALL);
         updatePowerSave();
         updateEstimateInBackground();
     }
@@ -315,7 +329,8 @@ public class BatteryControllerImpl extends BroadcastReceiver implements BatteryC
                 updatePowerSave();
             }
             fireBatteryLevelChanged();
-        } else if (action.equals(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)) {
+        } else if (action.equals(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+                || action.equals(Intent.ACTION_USER_SWITCHED)) {
             updatePowerSave();
         } else if (action.equals(UsbManager.ACTION_USB_PORT_COMPLIANCE_CHANGED)) {
             boolean isIncompatibleCharging = Utils.containsIncompatibleChargers(mContext, TAG);
@@ -381,6 +396,12 @@ public class BatteryControllerImpl extends BroadcastReceiver implements BatteryC
     @Override
     public boolean isAodPowerSave() {
         return mAodPowerSave;
+    }
+
+    @Override
+    public boolean keepsAodInPowerSave() {
+        return Settings.Secure.getIntForUser(mContext.getContentResolver(),
+                KEEP_AOD_IN_POWER_SAVE, 0, UserHandle.USER_CURRENT) == 1;
     }
 
     @Override
@@ -517,7 +538,7 @@ public class BatteryControllerImpl extends BroadcastReceiver implements BatteryC
         // Power saving setting for policies (i.e. AOD and force night mode) might be different
         // from PowerManager power saving mode.
         PowerSaveState aodState = mPowerManager.getPowerSaveState(PowerManager.ServiceType.AOD);
-        boolean aodPowerSave = aodState.batterySaverEnabled;
+        boolean aodPowerSave = aodState.batterySaverEnabled && !keepsAodInPowerSave();
 
         PowerSaveState nightModeState =
                 mPowerManager.getPowerSaveState(PowerManager.ServiceType.NIGHT_MODE);

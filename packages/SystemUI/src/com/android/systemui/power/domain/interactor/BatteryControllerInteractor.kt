@@ -34,18 +34,18 @@ class BatteryControllerInteractor
 constructor(private val batteryController: BatteryController) {
 
     /**
-     * Whether power saving mode (also called "Battery Saver" in settings) is enabled. This disables
-     * certain features such as always-on display and high refresh rate to save power.
+     * Whether power saving mode (also called "Battery Saver" in settings) is enabled and turns the
+     * always-on display off, which the user can prevent.
      */
-    val powerSaveEnabled = conflatedCallbackFlow {
+    val isAodDisabledByPowerSave = conflatedCallbackFlow {
         val callback =
             object : BatteryController.BatteryStateChangeCallback {
                 override fun onPowerSaveChanged(isPowerSave: Boolean) {
-                    trySend(isPowerSave)
+                    trySend(isPowerSave && !batteryController.keepsAodInPowerSave())
                 }
             }
 
-        trySend(batteryController.isPowerSave)
+        trySend(batteryController.isPowerSave && !batteryController.keepsAodInPowerSave())
 
         batteryController.addCallback(callback)
         awaitClose { batteryController.removeCallback(callback) }

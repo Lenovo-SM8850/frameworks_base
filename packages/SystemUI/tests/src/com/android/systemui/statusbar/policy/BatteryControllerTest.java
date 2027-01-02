@@ -42,9 +42,11 @@ import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.PowerManager;
 import android.os.PowerSaveState;
+import android.os.UserHandle;
 import android.platform.test.annotations.DisableFlags;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
+import android.provider.Settings;
 import android.testing.AndroidTestingRunner;
 import android.testing.TestableLooper;
 
@@ -160,6 +162,30 @@ public class BatteryControllerTest extends SysuiTestCase {
                 new Intent(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED));
 
         Assert.assertTrue(mBatteryController.isPowerSave());
+        Assert.assertTrue(mBatteryController.isAodPowerSave());
+    }
+
+    @Test
+    public void testPowerSaverWithAODPolicy_userKeepsAod() {
+        setPowerSave(true);
+        setAodPowerSave(true);
+        setNightModePowerSave(true);
+        Settings.Secure.putIntForUser(getContext().getContentResolver(),
+                "doze_always_on_battery_saver", 1, UserHandle.USER_CURRENT);
+
+        mBatteryController.onReceive(getContext(),
+                new Intent(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED));
+
+        Assert.assertTrue(mBatteryController.isPowerSave());
+        Assert.assertFalse(mBatteryController.isAodPowerSave());
+        // Only the always-on display is kept
+        Assert.assertTrue(mBatteryController.isForceNightModePowerSave());
+
+        Settings.Secure.putIntForUser(getContext().getContentResolver(),
+                "doze_always_on_battery_saver", 0, UserHandle.USER_CURRENT);
+        mBatteryController.onReceive(getContext(),
+                new Intent(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED));
+
         Assert.assertTrue(mBatteryController.isAodPowerSave());
     }
 

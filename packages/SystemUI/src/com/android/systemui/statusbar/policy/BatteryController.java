@@ -91,6 +91,11 @@ public interface BatteryController extends DemoMode,
      */
     boolean isAodPowerSave();
 
+    /** Whether the user wants the always-on display also while power save mode is on. */
+    default boolean keepsAodInPowerSave() {
+        return false;
+    }
+
     /**
      * Returns {@code true} if power saver is on and the active policy forces night mode.
      * Returns {@code false} if power saver is off, or if power saver is on but the active
