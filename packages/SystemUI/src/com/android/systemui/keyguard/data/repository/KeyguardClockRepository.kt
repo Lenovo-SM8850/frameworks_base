@@ -153,10 +153,17 @@ constructor(
     }
 
     override val selectedClockSize: StateFlow<ClockSizeSetting> =
-        secureSettings
-            .observerFlow(
-                names = arrayOf(Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK),
-                userId = UserHandle.USER_ALL,
+        merge(
+                secureSettings.observerFlow(
+                    names = arrayOf(Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK),
+                    userId = UserHandle.USER_ALL,
+                ),
+                // The widgets need the room of the large clock, see getClockSize()
+                systemSettings.observerFlow(
+                    names = arrayOf("lockscreen_widgets_enabled"),
+                    userId = UserHandle.USER_ALL,
+                ),
+                LiquidGlassUser.switches,
             )
             .onStart { emit(Unit) } // Forces an initial update.
             .map { withContext(backgroundDispatcher) { getClockSize() } }

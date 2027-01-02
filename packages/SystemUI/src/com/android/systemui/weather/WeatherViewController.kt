@@ -23,6 +23,7 @@ import org.omnirom.omnijaws.client.OmniJawsClient
 
 import com.android.systemui.Dependency
 import com.android.systemui.plugins.statusbar.StatusBarStateController
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import com.android.systemui.res.R
 
 import kotlinx.coroutines.CoroutineScope
@@ -69,6 +70,9 @@ class WeatherViewController(
         statusBarStateListener.onDozingChanged(statusBarStateController.isDozing())
         scope.launch {
             weatherSettingsFlow.collectLatest { applyWeatherSettings(it) }
+        }
+        scope.launch {
+            LiquidGlassUser.switches.collect { weatherSettingsFlow.value = getWeatherSettings() }
         }
     }
 

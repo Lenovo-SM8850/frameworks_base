@@ -28,6 +28,7 @@ import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
+import android.os.UserHandle
 import android.provider.Settings
 import android.util.AttributeSet
 import android.graphics.Color
@@ -38,6 +39,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.android.systemui.Dependency
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.plugins.statusbar.StatusBarStateController
+import com.android.systemui.settings.UserTracker
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -100,15 +102,7 @@ class ProgressImageView @JvmOverloads constructor(
 
     private val colorSettingsObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
-            colorMode = Settings.System.getString(
-                context.contentResolver,
-                "lockscreen_widgets_color_mode"
-            ) ?: COLOR_MODE_DEFAULT
-            customColor = Settings.System.getInt(
-                context.contentResolver,
-                "lockscreen_widgets_custom_color",
-                Color.WHITE
-            )
+            readColors()
             updateProgress()
         }
     }
@@ -116,6 +110,14 @@ class ProgressImageView @JvmOverloads constructor(
     private val settingsObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
             updateVisibility()
+        }
+    }
+
+    private val userCallback = object : UserTracker.Callback {
+        override fun onUserChanged(newUser: Int, userContext: Context) {
+            readColors()
+            updateVisibility()
+            updateProgress()
         }
     }
 
@@ -162,32 +164,29 @@ class ProgressImageView @JvmOverloads constructor(
         context.contentResolver.registerContentObserver(
             Settings.System.getUriFor("lockscreen_widgets_enabled"),
             false,
-            settingsObserver
+            settingsObserver,
+            UserHandle.USER_ALL
         )
         context.contentResolver.registerContentObserver(
             Settings.System.getUriFor("lockscreen_info_widgets_enabled"),
             false,
-            settingsObserver
+            settingsObserver,
+            UserHandle.USER_ALL
         )
         context.contentResolver.registerContentObserver(
             Settings.System.getUriFor("lockscreen_widgets_color_mode"),
             false,
-            colorSettingsObserver
+            colorSettingsObserver,
+            UserHandle.USER_ALL
         )
         context.contentResolver.registerContentObserver(
             Settings.System.getUriFor("lockscreen_widgets_custom_color"),
             false,
-            colorSettingsObserver
+            colorSettingsObserver,
+            UserHandle.USER_ALL
         )
-        colorMode = Settings.System.getString(
-            context.contentResolver,
-            "lockscreen_widgets_color_mode"
-        ) ?: COLOR_MODE_DEFAULT
-        customColor = Settings.System.getInt(
-            context.contentResolver,
-            "lockscreen_widgets_custom_color",
-            Color.WHITE
-        )
+        Dependency.get(UserTracker::class.java).addCallback(userCallback, context.mainExecutor)
+        readColors()
         val dataFilter = when (progressType) {
             ProgressType.BATTERY, ProgressType.TEMPERATURE ->
                 IntentFilter(Intent.ACTION_BATTERY_CHANGED)
@@ -211,12 +210,27 @@ class ProgressImageView @JvmOverloads constructor(
         runCatching {
             context.unregisterReceiver(screenOnReceiver)
         }
+        Dependency.get(UserTracker::class.java).removeCallback(userCallback)
         context.contentResolver.unregisterContentObserver(settingsObserver)
         context.contentResolver.unregisterContentObserver(colorSettingsObserver)
         if (receiverRegistered) {
             context.unregisterReceiver(dataReceiver)
             receiverRegistered = false
         }
+    }
+
+    private fun readColors() {
+        colorMode = Settings.System.getStringForUser(
+            context.contentResolver,
+            "lockscreen_widgets_color_mode",
+            UserHandle.USER_CURRENT
+        ) ?: COLOR_MODE_DEFAULT
+        customColor = Settings.System.getIntForUser(
+            context.contentResolver,
+            "lockscreen_widgets_custom_color",
+            Color.WHITE,
+            UserHandle.USER_CURRENT
+        )
     }
 
     private fun updateProgress() {
@@ -292,13 +306,13 @@ class ProgressImageView @JvmOverloads constructor(
     }
     
     private fun updateVisibility() {
-        val masterEnabled = Settings.System.getInt(
+        val masterEnabled = Settings.System.getIntForUser(
             context.contentResolver,
-            "lockscreen_widgets_enabled", 0
+            "lockscreen_widgets_enabled", 0, UserHandle.USER_CURRENT
         ) == 1
-        val infoEnabled = Settings.System.getInt(
+        val infoEnabled = Settings.System.getIntForUser(
             context.contentResolver,
-            "lockscreen_info_widgets_enabled", 0
+            "lockscreen_info_widgets_enabled", 0, UserHandle.USER_CURRENT
         ) == 1
         visibility = if (masterEnabled && infoEnabled) VISIBLE else GONE
         updateMemoryPolling()

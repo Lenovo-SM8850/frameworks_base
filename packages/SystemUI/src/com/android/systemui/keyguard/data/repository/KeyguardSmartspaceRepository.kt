@@ -21,6 +21,7 @@ import android.provider.Settings
 import android.view.View
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.qs.shared.style.LiquidGlassUser
 import com.android.systemui.settings.UserTracker
 import com.android.systemui.util.settings.SecureSettings
 import com.android.systemui.util.settings.SystemSettings
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 
@@ -57,14 +59,16 @@ constructor(
     private val _bcSmartspaceVisibility: MutableStateFlow<Int> = MutableStateFlow(View.GONE)
     override val bcSmartspaceVisibility: StateFlow<Int> = _bcSmartspaceVisibility.asStateFlow()
     override val isWeatherEnabled: StateFlow<Boolean> =
-        secureSettings
-            .observerFlow(
-                names =
-                    arrayOf(
-                        Settings.Secure.LOCK_SCREEN_WEATHER_ENABLED,
-                        Settings.Secure.LOCKSCREEN_SMARTSPACE_ENABLED,
-                    ),
-                userId = UserHandle.USER_ALL,
+        merge(
+                secureSettings.observerFlow(
+                    names =
+                        arrayOf(
+                            Settings.Secure.LOCK_SCREEN_WEATHER_ENABLED,
+                            Settings.Secure.LOCKSCREEN_SMARTSPACE_ENABLED,
+                        ),
+                    userId = UserHandle.USER_ALL,
+                ),
+                LiquidGlassUser.switches,
             )
             .onStart { emit(Unit) }
             .map { getLockscreenWeatherEnabled() }
@@ -75,10 +79,12 @@ constructor(
             )
 
     override val isOmniWeatherEnabled: StateFlow<Boolean> =
-        systemSettings
-            .observerFlow(
-                names = arrayOf(Settings.System.LOCKSCREEN_WEATHER_ENABLED),
-                userId = UserHandle.USER_ALL,
+        merge(
+                systemSettings.observerFlow(
+                    names = arrayOf(Settings.System.LOCKSCREEN_WEATHER_ENABLED),
+                    userId = UserHandle.USER_ALL,
+                ),
+                LiquidGlassUser.switches,
             )
             .onStart { emit(Unit) }
             .map { getOmniWeatherEnabled() }
