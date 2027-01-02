@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: Synkaeon
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- The sizes are those of Settings in ColorOS 17, One UI 9 and HyperOS 4. The colors stay those
+         of the wallpaper, unless the overlay with the grays of that system is added. -->
+    <style name="ThemeOverlay.SettingsLook.ColorOs" parent="">
+        <item name="settingsLook">2</item>
+        <item name="settingsLookCorner">12dp</item>
+        <item name="settingsLookSideMargin">16dp</item>
+        <item name="settingsLookGroupGap">12dp</item>
+        <item name="settingsLookRowPadding">32dp</item>
+        <item name="settingsLookRowPaddingVertical">14dp</item>
+        <item name="settingsLookRowMinHeight">60dp</item>
+        <item name="settingsLookDividerHeight">0.33dp</item>
+        <item name="settingsLookDividerStartWithIcon">76dp</item>
+        <item name="settingsLookSwitchWidth">44dp</item>
+        <item name="settingsLookSwitchHeight">24dp</item>
+        <item name="settingsLookSwitchThumb">18dp</item>
+        <item name="settingsLookSwitchInset">3dp</item>
+    </style>
+
+    <style name="ThemeOverlay.SettingsLook.OneUi" parent="">
+        <item name="settingsLook">7</item>
+        <item name="settingsLookCorner">26dp</item>
+        <item name="settingsLookSideMargin">10dp</item>
+        <item name="settingsLookGroupGap">14dp</item>
+        <item name="settingsLookRowPadding">26dp</item>
+        <item name="settingsLookRowPaddingVertical">12dp</item>
+        <item name="settingsLookRowMinHeight">52dp</item>
+        <item name="settingsLookDividerHeight">1dp</item>
+        <item name="settingsLookDividerStartWithIcon">70dp</item>
+        <item name="settingsLookSwitchWidth">32dp</item>
+        <item name="settingsLookSwitchHeight">20dp</item>
+        <item name="settingsLookSwitchThumb">16dp</item>
+        <item name="settingsLookSwitchInset">2dp</item>
+    </style>
+
+    <style name="ThemeOverlay.SettingsLook.HyperOs" parent="">
+        <item name="settingsLook">8</item>
+        <item name="settingsLookCorner">20dp</item>
+        <item name="settingsLookSideMargin">12dp</item>
+        <item name="settingsLookGroupGap">12dp</item>
+        <item name="settingsLookRowPadding">28dp</item>
+        <item name="settingsLookRowPaddingVertical">14dp</item>
+        <item name="settingsLookRowMinHeight">56dp</item>
+        <item name="settingsLookDividerHeight">1px</item>
+        <item name="settingsLookDividerStartWithIcon">72dp</item>
+        <item name="settingsLookDividerColor">@android:color/transparent</item>
+        <item name="settingsLookSwitchWidth">49dp</item>
+        <item name="settingsLookSwitchHeight">28dp</item>
+        <item name="settingsLookSwitchThumb">20dp</item>
+        <item name="settingsLookSwitchInset">4dp</item>
+    </style>
+
+    <style name="ThemeOverlay.SettingsLook.ColorOs.Gray" parent="">
+        <item name="android:colorBackground">@color/settings_look_coloros_page</item>
+        <item name="settingsLookPageColor">@color/settings_look_coloros_page</item>
+        <item name="settingsLookCardColor">@color/settings_look_coloros_card</item>
+        <item name="settingsLookDividerColor">@color/settings_look_coloros_divider</item>
+    </style>
+
+    <style name="ThemeOverlay.SettingsLook.OneUi.Gray" parent="">
+        <item name="android:colorBackground">@color/settings_look_oneui_page</item>
+        <item name="settingsLookPageColor">@color/settings_look_oneui_page</item>
+        <item name="settingsLookCardColor">@color/settings_look_oneui_card</item>
+        <item name="settingsLookDividerColor">@color/settings_look_oneui_divider</item>
+    </style>
+
+    <style name="ThemeOverlay.SettingsLook.HyperOs.Gray" parent="">
+        <item name="android:colorBackground">@color/settings_look_hyperos_page</item>
+        <item name="settingsLookPageColor">@color/settings_look_hyperos_page</item>
+        <item name="settingsLookCardColor">@color/settings_look_hyperos_card</item>
+    </style>
+</resources>

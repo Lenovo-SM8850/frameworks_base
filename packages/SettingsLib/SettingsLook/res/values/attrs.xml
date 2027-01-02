@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: Synkaeon
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- All of these are missing in a theme with the stock look. -->
+
+    <!-- The value of SettingsLook -->
+    <attr name="settingsLook" format="integer" />
+
+    <!-- The corner of a card, and how far it is from the edge of the page -->
+    <attr name="settingsLookCorner" format="dimension" />
+    <attr name="settingsLookSideMargin" format="dimension" />
+    <!-- From one card to the next one -->
+    <attr name="settingsLookGroupGap" format="dimension" />
+    <attr name="settingsLookCardColor" format="color" />
+    <attr name="settingsLookPageColor" format="color" />
+
+    <!-- A row in a card. The padding counts from the edge of the page. -->
+    <attr name="settingsLookRowPadding" format="dimension" />
+    <attr name="settingsLookRowPaddingVertical" format="dimension" />
+    <attr name="settingsLookRowMinHeight" format="dimension" />
+
+    <!-- The line between two rows. It starts at the text, so a row with an icon has its own start,
+         which is settingsLookRowPadding, the icon of 32dp and the space of 12dp after it. -->
+    <attr name="settingsLookDividerHeight" format="dimension" />
+    <attr name="settingsLookDividerStartWithIcon" format="dimension" />
+    <attr name="settingsLookDividerColor" format="color" />
+
+    <attr name="settingsLookSwitchWidth" format="dimension" />
+    <attr name="settingsLookSwitchHeight" format="dimension" />
+    <attr name="settingsLookSwitchThumb" format="dimension" />
+    <!-- From the thumb to the edge of the track -->
+    <attr name="settingsLookSwitchInset" format="dimension" />
+</resources>
