@@ -184,6 +184,8 @@ import com.android.systemui.statusbar.systemstatusicons.ui.compose.SystemStatusI
 import com.android.systemui.statusbar.systemstatusicons.ui.viewmodel.SystemStatusIconsViewModel
 import com.android.systemui.statusbar.ui.viewmodel.StatusBarRegionSamplingViewModel
 import com.android.systemui.statusbar.window.StatusBarWindowStateController
+import com.android.systemui.style.SystemStyle
+import com.android.systemui.style.rememberSystemStyle
 import com.android.systemui.util.boundsOnScreen
 import com.android.wm.shell.shared.bubbles.ContextUtils.isRtl
 import java.util.concurrent.atomic.AtomicReference
@@ -999,13 +1001,19 @@ private fun StatusBarClock(
     val clockViewModel =
         rememberViewModel(traceName, key = amPmStyle) { clockViewModelFactory.create(amPmStyle) }
     val options = rememberStatusBarClockOptions()
+    val look = ClockLook.of(rememberSystemStyle(SystemStyle.Part.STATUS_BAR_CLOCK))
     WithAdaptiveTint(
         isDarkProvider = { bounds -> statusBarViewModel.areaDark.isDarkTheme(bounds) }
     ) { tint ->
         if (options.isCustom) {
-            CustomStatusBarClock(chip = options.chip, tint = tint, modifier = modifier)
+            CustomStatusBarClock(options.chip, look, tint, modifier)
         } else {
-            Clock(clockViewModel = clockViewModel, textColor = tint, modifier = modifier)
+            Clock(
+                clockViewModel = clockViewModel,
+                textColor = tint,
+                modifier = modifier,
+                textStyle = statusBarClockTextStyle(look),
+            )
         }
     }
 }

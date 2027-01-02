@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,15 +61,24 @@ fun rememberStatusBarClockOptions(): StatusBarClockOptions {
     return options
 }
 
-/** The clock view with its date, bold text, separator and chip, tinted like the compose clock. */
+/** The clock view with its date, bold text, separator and chip, in the color and look of the others. */
 @Composable
-fun CustomStatusBarClock(chip: StatusBarClockChip.Config, tint: Color, modifier: Modifier = Modifier) {
+fun CustomStatusBarClock(
+    chip: StatusBarClockChip.Config,
+    look: ClockLook?,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
     val applied = remember { AppliedChip() }
+    val context = LocalContext.current
+    // A new font comes with a new configuration.
+    val configuration = LocalConfiguration.current
+    val typeface = remember(look, context, configuration) { look?.typeface(context) }
     AndroidView(
-        factory = { context ->
+        factory = { viewContext ->
             val clock =
-                LayoutInflater.from(context)
-                    .inflate(R.layout.status_bar_custom_clock, FrameLayout(context), false)
+                LayoutInflater.from(viewContext)
+                    .inflate(R.layout.status_bar_custom_clock, FrameLayout(viewContext), false)
                     as Clock
             // The status bar pads it.
             clock.setShouldApplyPadding(false)
@@ -82,6 +92,7 @@ fun CustomStatusBarClock(chip: StatusBarClockChip.Config, tint: Color, modifier:
                 StatusBarClockChip.clear(clock)
                 StatusBarClockChip.apply(clock, chip)
             }
+            clock.setLook(typeface, look?.scale ?: 1f)
             clock.setDynamicColor(tint.toArgb())
         },
         modifier = modifier,

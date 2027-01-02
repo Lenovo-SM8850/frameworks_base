@@ -17,6 +17,7 @@
 package com.android.systemui.statusbar.policy;
 
 import android.annotation.NonNull;
+import android.annotation.Nullable;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -45,6 +46,7 @@ import android.text.format.DateFormat;
 import android.text.style.CharacterStyle;
 import android.text.style.RelativeSizeSpan;
 import android.util.AttributeSet;
+import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 import android.view.Display;
 import android.widget.TextView;
@@ -69,6 +71,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.TimeZone;
 
 /**
@@ -126,6 +129,8 @@ public class Clock extends TextView implements
     private static final int STYLE_DATE_LEFT = 0;
     private static final int STYLE_DATE_RIGHT = 1;
 
+    private static final int LOOK_BOLD_WEIGHT = 700;
+
     private int mAmPmStyle = AM_PM_STYLE_GONE;
     private boolean mShowSeconds;
     private Handler mSecondsHandler;
@@ -135,6 +140,12 @@ public class Clock extends TextView implements
     private String mClockDateFormat = null;
     private boolean mPeriodHourMinuteSeparator;
     private boolean mBoldStatusBarClock;
+
+    /** The font of another system, null for the one of the layout. */
+    @Nullable private Typeface mLookTypeface;
+    /** The font before {@link #mLookTypeface}. */
+    private Typeface mOwnTypeface;
+    private float mLookScale = 1f;
 
     private boolean mIsStatusBar;
     private boolean useStaticColor = false;
@@ -381,8 +392,43 @@ public class Clock extends TextView implements
         updateClock(true);
     }
 
+    /**
+     * Gives the clock the font and the size of another system.
+     *
+     * @param typeface the font with its weight, null for the one of the layout
+     * @param scale the size as a part of the stock one
+     */
+    public void setLook(@Nullable Typeface typeface, float scale) {
+        if (Objects.equals(typeface, mLookTypeface) && scale == mLookScale) return;
+        if (mLookTypeface == null) {
+            mOwnTypeface = getTypeface();
+        }
+        mLookTypeface = typeface;
+        mLookScale = scale;
+        if (typeface == null) {
+            setTypeface(mOwnTypeface);
+        }
+        updateTextSize();
+        applyBoldClockStyle();
+    }
+
+    private void updateTextSize() {
+        if (mLookScale == 1f) {
+            FontSizeUtils.updateFontSize(this, R.dimen.status_bar_clock_size);
+            return;
+        }
+        final float size = getResources().getDimension(R.dimen.status_bar_clock_size);
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, size * mLookScale);
+    }
+
     private void applyBoldClockStyle() {
         if (!mIsStatusBar) {
+            return;
+        }
+        if (mLookTypeface != null) {
+            // It has a weight of its own, which a bold or normal style would replace.
+            setTypeface(mBoldStatusBarClock
+                    ? Typeface.create(mLookTypeface, LOOK_BOLD_WEIGHT, false) : mLookTypeface);
             return;
         }
         Typeface tf = getTypeface();
@@ -487,7 +533,7 @@ public class Clock extends TextView implements
     }
 
     private void reloadDimens() {
-        FontSizeUtils.updateFontSize(this, R.dimen.status_bar_clock_size);
+        updateTextSize();
 
         if (mShouldApplyPadding) {
             int startPadding;
