@@ -98,24 +98,28 @@ internal fun MediaControls(
     maxActions: Int = 3,
     spreadCoreActions: Boolean = false,
     arrangement: Arrangement.Horizontal? = null,
+    /** The size of every icon, null for what goes with [actionSize]. */
+    actionIconSize: Dp? = null,
     modifier: Modifier = Modifier,
 ) {
     val spacing = dimensionResource(R.dimen.qs_media_action_spacing)
     val iconSize =
         when {
+            actionIconSize != null -> actionIconSize
             actionSize < 32.dp -> 18.dp
             actionSize < 40.dp -> 22.dp
             else -> 26.dp
         }
     val navigationIconSize =
-        minOf(
-            when {
-                actionSize < 32.dp -> 18.dp
-                actionSize < 40.dp -> 22.dp
-                else -> 24.dp
-            },
-            MediaNavigationIconSize,
-        )
+        actionIconSize
+            ?: minOf(
+                when {
+                    actionSize < 32.dp -> 18.dp
+                    actionSize < 40.dp -> 22.dp
+                    else -> 24.dp
+                },
+                MediaNavigationIconSize,
+            )
     val showSideActions = maxActions >= 3
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         with(Icons.Filled) {

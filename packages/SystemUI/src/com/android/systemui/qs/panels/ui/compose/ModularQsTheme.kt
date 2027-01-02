@@ -183,6 +183,11 @@ data class ModularQsLook(
     val soundModeOffWhenSilent: Boolean = false,
     /** Whether the media card is a plain surface with the album art in its corner. */
     val mediaThumbnail: Boolean = false,
+    /**
+     * How much larger what is in that card is than it is made, on a phone that is 412dp wide. Null
+     * to keep its size on every screen.
+     */
+    val mediaThumbnailScale: Float? = null,
     /** Whether the art fills that card instead, with the icon of the app in the corner. */
     val mediaArtFill: Boolean = false,
     /** Whether the media card names its output at the start and has a button in words for it. */
@@ -242,6 +247,8 @@ private val ColorOsLook =
         tileClips = true,
         tileIcons = ModularTileIcons.COLOROS,
         mediaThumbnail = true,
+        // The sizes are those of ColorOS, whose panel is 360dp wide.
+        mediaThumbnailScale = 412f / 360f,
         tileTitleLines = 2,
         roundPageDots = true,
     )

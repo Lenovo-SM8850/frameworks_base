@@ -193,6 +193,7 @@ internal fun MediaOutputChip(
     label: String? = null,
     showIcon: Boolean = true,
     plain: Boolean = false,
+    plainIconSize: Dp = 24.dp,
     modifier: Modifier = Modifier,
 ) {
     val outputDescription =
@@ -200,7 +201,7 @@ internal fun MediaOutputChip(
             ?: stringResource(R.string.ax_dynamic_bar_media_output)
     val interactionSource = remember { MutableInteractionSource() }
     val chipHeight = if (plain) 48.dp else if (compact) 20.dp else 24.dp
-    val iconSize = if (plain) 24.dp else if (compact) 12.dp else 13.dp
+    val iconSize = if (plain) plainIconSize else if (compact) 12.dp else 13.dp
 
     ExpandableContainer(
         controller =

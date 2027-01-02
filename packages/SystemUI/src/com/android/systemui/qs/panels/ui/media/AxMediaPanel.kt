@@ -336,7 +336,7 @@ private fun AxMediaCard(
             }
         val light =
             if (thumbnail) {
-                val center = with(LocalDensity.current) { ThumbnailCenter.toPx() }
+                val center = with(LocalDensity.current) { thumbnailCenter().toPx() }
                 Modifier.cosMediaLight(
                     artwork = (session?.background as? IconModel.Loaded)?.drawable,
                     corner = look.cardCorner,
