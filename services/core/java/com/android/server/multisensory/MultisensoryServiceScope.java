@@ -369,12 +369,10 @@ public class MultisensoryServiceScope {
             boolean withAudio) {
         VibrationEffect vibrationEffect =
                 mRepository.getHapticEffect(tokenConstant).createSingleVibrationEffect();
-        if (vibrationEffect != null) {
-            if (withAudio) {
-                mDefaultPlayer.play(tokenConstant, vibrationEffect, vibrationAttributes);
-            } else {
-                mDefaultPlayer.playHapticsOnly(tokenConstant, vibrationEffect, vibrationAttributes);
-            }
+        if (withAudio) {
+            mDefaultPlayer.play(tokenConstant, vibrationEffect, vibrationAttributes);
+        } else if (vibrationEffect != null) {
+            mDefaultPlayer.playHapticsOnly(tokenConstant, vibrationEffect, vibrationAttributes);
         }
     }
 

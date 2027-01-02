@@ -17,6 +17,7 @@ package com.android.server.multisensory.playback;
 
 import android.annotation.Hide;
 import android.annotation.NonNull;
+import android.annotation.Nullable;
 import android.media.AudioAttributes;
 import android.media.SoundPool;
 import android.os.Binder;
@@ -124,19 +125,22 @@ public final class MultisensoryPlayerDefault {
 
     /**
      * Vibrates the device and plays audio for a given multisensory token without performing
-     * permission checks. This method is not thread safe and should be synchronized by the caller.
+     * permission checks. Only the audio is played if the effect is null. This method is not thread
+     * safe and should be synchronized by the caller.
      */
     public void play(
             @MultisensoryManager.Token int tokenConstant,
-            @NonNull VibrationEffect effect,
+            @Nullable VibrationEffect effect,
             @NonNull VibrationAttributes attributes) {
         if (mLocalService != null) {
             final long identity = Binder.clearCallingIdentity();
             try {
                 // Haptics
-                String reason = "haptic effect for multisensory token " + tokenConstant;
-                mLocalService.vibrateWithoutPermissionCheck(
-                        mVibratorId, effect, attributes, reason, mBinderToken);
+                if (effect != null) {
+                    String reason = "haptic effect for multisensory token " + tokenConstant;
+                    mLocalService.vibrateWithoutPermissionCheck(
+                            mVibratorId, effect, attributes, reason, mBinderToken);
+                }
 
                 // Audio
                 int soundId = mTokenSoundIds.get(tokenConstant, -1);
