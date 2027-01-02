@@ -29,7 +29,7 @@ public final class NetworkTrafficRenderer {
     public static final int STYLE_HYPEROS = 1;
     /** Both directions together, large bold figures close to a small "KB/S", as in ColorOS 15. */
     public static final int STYLE_COLOROS = 2;
-    /** Both directions together in light figures over an equally large "K/s", as in One UI 9. */
+    /** Both directions together in bold figures over an equally large "K/s", as in One UI 9. */
     public static final int STYLE_ONE_UI = 3;
     /** One row for each direction, with an arrow in front. */
     public static final int STYLE_DUAL_ROW = 4;
@@ -286,8 +286,8 @@ public final class NetworkTrafficRenderer {
                 return Math.max(textWidth(mFirst.mNumber, 9.3f, mBold),
                         textWidth(mFirst.mUnit, 6.3f, mBold));
             case STYLE_ONE_UI:
-                return Math.max(textWidth(mFirst.mNumber, 9.2f, mRegular),
-                        textWidth(mFirst.mShortUnit, 9f, mRegular));
+                return Math.max(textWidth(mFirst.mNumber, 9f, mBold),
+                        textWidth(mFirst.mShortUnit, 9f, mBold));
             case STYLE_DUAL_ROW:
                 return hasTwoRows() ? Math.max(rowWidth(mFirst), rowWidth(mSecond))
                         : rowWidth(mFirst);
@@ -321,7 +321,7 @@ public final class NetworkTrafficRenderer {
                 drawStack(canvas, mFirst.mUnit, center, middle, 9.3f, 6.3f, 0.8f, mBold, color);
                 break;
             case STYLE_ONE_UI:
-                drawStack(canvas, mFirst.mShortUnit, center, middle, 9.2f, 9f, 1.1f, mRegular,
+                drawStack(canvas, mFirst.mShortUnit, center, middle, 9f, 9f, 1.1f, mBold,
                         color);
                 break;
             case STYLE_DUAL_ROW:
