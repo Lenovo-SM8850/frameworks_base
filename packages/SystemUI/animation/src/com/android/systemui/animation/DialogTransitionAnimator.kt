@@ -55,6 +55,9 @@ private const val TAG = "DialogTransitionAnimator"
 /** Exit animation progress from which the dialog looks like its source. */
 private const val EXIT_SETTLING_PROGRESS = 0.9f
 
+/** How long the blur behind a dialog takes to appear once the dialog is open, in milliseconds. */
+private const val BLUR_FADE_DURATION = 150L
+
 /**
  * A class that allows dialogs to be started in a seamless way from a view that is transforming
  * nicely into the starting dialog.
@@ -687,6 +690,7 @@ class AnimatedDialog(
 
     private var hasInstrumentedJank = false
     private val blurUtils = BlurUtils(dialog.context.resources, dialog.context.contentResolver)
+    private var blurAnimator: ValueAnimator? = null
 
     private var startController: DialogTransitionAnimator.Controller? = null
 
@@ -918,6 +922,8 @@ class AnimatedDialog(
                 // dismiss was called during the animation, dismiss again now to actually dismiss.
                 if (dismissRequested) {
                     dialog.dismiss()
+                } else if (!controller.hasOwnBlur) {
+                    fadeInBlur()
                 }
 
                 // If necessary, we animate the dialog background when its bounds change. We do it
@@ -935,6 +941,35 @@ class AnimatedDialog(
 
                 dialogTouchInterceptorView?.visibility = View.GONE
             },
+        )
+    }
+
+    /**
+     * Blurs what is behind the dialog. This waits for the end of the launch animation, as the
+     * background of the dialog may have a blur too and a second one is too much for each frame.
+     */
+    private fun fadeInBlur() {
+        blurAnimator =
+            ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = BLUR_FADE_DURATION
+                addUpdateListener { applyBlur(it.animatedValue as Float) }
+                start()
+            }
+    }
+
+    /** Removes the blur of [fadeInBlur] at once, like the dim. */
+    private fun clearBlur() {
+        val animator = blurAnimator ?: return
+        blurAnimator = null
+        animator.cancel()
+        applyBlur(0f)
+    }
+
+    private fun applyBlur(ratio: Float) {
+        blurUtils.applyBlur(
+            viewRootImpl = decorView.viewRootImpl,
+            radius = blurUtils.blurRadiusOfRatio(ratio).toInt(),
+            opaque = false,
         )
     }
 
@@ -983,6 +1018,8 @@ class AnimatedDialog(
      * dismiss the dialog.
      */
     private fun hideDialogIntoView(onAnimationFinished: (Boolean) -> Unit) {
+        clearBlur()
+
         // Remove the layout change listener we have added to the DecorView earlier.
         if (decorViewLayoutListener != null) {
             decorView.removeOnLayoutChangeListener(decorViewLayoutListener)
@@ -1071,7 +1108,6 @@ class AnimatedDialog(
         endController.transitionContainer = decorView
 
         val endState = endController.createAnimatorState()
-        val hasOwnBlur = controller.hasOwnBlur
         val controller =
             object : TransitionAnimator.Controller {
                 override var transitionContainer: ViewGroup
@@ -1150,17 +1186,6 @@ class AnimatedDialog(
                     // end state shouldn't really be noticeable.
                     if (endController is GhostedViewTransitionAnimatorController) {
                         endController.fillGhostedViewState(endState)
-                    }
-
-                    // Blur the background
-                    if (!hasOwnBlur) {
-                        blurUtils.applyBlur(
-                            viewRootImpl = decorView.viewRootImpl,
-                            radius = blurUtils.blurRadiusOfRatio(
-                                if (isLaunching) progress else 1f - progress
-                            ).toInt(),
-                            opaque = false
-                        )
                     }
                 }
             }
