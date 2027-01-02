@@ -125,11 +125,14 @@ private fun rememberSpotLight(
             var radius = params.startRadius + (params.endRadius - params.startRadius) * p
             if (fading) radius += (1f - p) * 2f * params.endRadius
             val shader = shader.value
-            shader.setFloatUniform("resolution", size.width, size.height)
             val center = toTrack(Offset(x.value, y.value))
-            shader.setFloatUniform("u_lightPosAndHeight", center.x, center.y, radius, params.intensity * p)
-            shader.setFloatUniform("u_lightColorAndAmbient", 1f, 1f, 1f, params.ambient)
-            shader.setFloatUniform("u_lightingParams", params.diffuse, params.height, params.noise, 0f)
+            shader.setFloatUniform("uLamp", center.x, center.y)
+            shader.setFloatUniform("uHeight", params.height)
+            shader.setFloatUniform("uRadius", radius)
+            shader.setFloatUniform("uAmbient", params.ambient)
+            shader.setFloatUniform("uDirect", params.diffuse)
+            shader.setFloatUniform("uStrength", LAMP_STRENGTH * params.intensity * p)
+            shader.setFloatUniform("uGrain", params.noise)
             if (shape == null) {
                 // Slider glass already clips the overlay to the moving track.
                 drawRect(brush.value, blendMode = params.blend)
@@ -141,75 +144,31 @@ private fun rememberSpotLight(
     return CosSpotLightModifiers(input, overlay)
 }
 
+private const val LAMP_STRENGTH = 1.5f
+
+/** A lamp that hangs over the finger and lights up the surface below it, in white. */
 private const val SPOT_LIGHT_SHADER =
     """
-    uniform vec4 u_lightPosAndHeight;
-    uniform vec4 u_lightColorAndAmbient;
-    uniform vec4 u_lightingParams;
-    uniform vec2 resolution;
+    uniform float2 uLamp;
+    uniform float uHeight;
+    uniform float uRadius;
+    uniform float uAmbient;
+    uniform float uDirect;
+    uniform float uStrength;
+    uniform float uGrain;
 
-    float luminance(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
-
-    float max3(vec3 v) { return max(max(v.r, v.g), v.b); }
-
-    float noise(vec2 p) {
-        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-    }
-
-    float softLight(float A, float B) {
-        float l = B - (1.0 - 2.0 * A) * B * (1.0 - B);
-        float h = B + (2.0 * A - 1.0) * (sqrt(B) - B);
-        return mix(l, h, step(0.5, A));
-    }
-
-    float dither(vec2 coord, float ditherN) {
-        float n1 = fract(sin(dot(coord, vec2(12.9898, 78.233))) * 43758.5453);
-        float n2 = fract(sin(dot(coord + vec2(1.0), vec2(12.9898, 78.233))) * 43758.5453);
-        return (n1 + n2 - 1.0) * ditherN / 255.0;
-    }
-
-    half4 main(float2 fragCoord) {
-        float2 lightP = u_lightPosAndHeight.xy;
-        float radius = u_lightPosAndHeight.z;
-        float intensity = u_lightPosAndHeight.w;
-        vec3 lightCol = u_lightColorAndAmbient.rgb;
-        float ambientStr = u_lightColorAndAmbient.w;
-        float diffuseStr = u_lightingParams.x;
-        float lightH = u_lightingParams.y;
-        float noise_exp = u_lightingParams.z;
-        float ditherN = u_lightingParams.w;
-        const float lightIntensity = 1.5;
-
-        vec2 delta = fragCoord - lightP;
-        vec3 L = vec3(delta, lightH);
-        float dist = length(L);
-        L = normalize(L);
-        vec3 N = vec3(0.0, 0.0, 1.0);
-        float diff = max(dot(N, L), 0.0);
-        vec3 lighting = (ambientStr + diffuseStr * diff) * lightCol;
-        if (dist >= radius) {
-            return half4(0.0, 0.0, 0.0, 0.0);
+    half4 main(float2 xy) {
+        float2 away = xy - uLamp;
+        float squared = dot(away, away) + uHeight * uHeight;
+        float left = 1.0 - squared / (uRadius * uRadius);
+        if (left <= 0.0) {
+            return half4(0.0);
         }
-        float att = smoothstep(1.0, 0.0, dist / radius) * step(dist, radius);
-        lighting *= att * lightIntensity * intensity;
-        float alpha = clamp(luminance(lighting), 0.0, 1.0);
-
-        float postOn = max(step(0.001, noise_exp), step(0.001, ditherN));
-        vec3 postLighting = lighting;
-        float postAlpha = alpha;
-        float noiseOn = step(0.001, noise_exp);
-        vec2 uv_pos = fragCoord * 9.259e-4;
-        float n = clamp((noise(uv_pos) - 0.5) * noise_exp + 0.5, 0.0, 1.0);
-        float mask = max3(postLighting);
-        float fadeAlpha = clamp(softLight(n, mask), 0.0, 1.0);
-        float noiseDelta = clamp(abs(fadeAlpha - mask), 0.0, 1.0);
-        postLighting += vec3(noiseDelta) * noiseOn;
-        float ditherOn = step(0.001, ditherN);
-        float d = dither(fragCoord, ditherN);
-        postLighting += vec3(d) * ditherOn;
-        postAlpha = mix(postAlpha, clamp(postAlpha + d, 0.0, 1.0), ditherOn);
-        lighting = mix(lighting, postLighting, postOn);
-        alpha = mix(alpha, postAlpha, postOn);
-        return half4(lighting, alpha);
+        // The steeper the light falls on the surface, the brighter it is.
+        float light = uAmbient + uDirect * uHeight / sqrt(squared);
+        light *= left * left * uStrength;
+        float grain = fract(52.9829189 * fract(dot(xy, float2(0.06711056, 0.00583715)))) - 0.5;
+        light *= 1.0 + grain * uGrain;
+        return half4(half(clamp(light, 0.0, 1.0)));
     }
     """

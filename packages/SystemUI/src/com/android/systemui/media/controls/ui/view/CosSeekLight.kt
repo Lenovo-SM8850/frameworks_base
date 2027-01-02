@@ -32,7 +32,6 @@ internal class CosSeekLight {
     private var heightFalloff = 0f
 
     init {
-        shader.setFloatUniform("uFalloff", AXIAL_FALLOFF, RADIAL_FALLOFF)
         setColor(Color.WHITE)
         setShape(Shape(0.1f, 0f, 0f, 0f, 0.008f, 0f, 0f))
     }
@@ -79,9 +78,10 @@ internal class CosSeekLight {
         const val LIGHT_HEIGHT = 450f
         const val PADDING = 300f
         const val GROW_UNTIL = 0.2f
-        const val SPOT_RADIUS = 500f
-        const val AXIAL_FALLOFF = 2f
-        const val RADIAL_FALLOFF = 1f
+        /** The length that the sizes of a [Shape] are parts of. */
+        const val UNIT = 500f
+        const val HEAD_FADE = 15f
+        const val GAIN = 1.7f
 
         val SOURCE =
             """
@@ -91,52 +91,39 @@ internal class CosSeekLight {
             uniform float2 uCones;
             uniform float2 uAlphas;
             uniform float uHeadWidth;
-            uniform float2 uFalloff;
             uniform float uRtl;
             uniform float3 uColor;
 
-            const float SPOT = $SPOT_RADIUS;
+            const float UNIT = $UNIT;
 
-            float4 cone(float2 q, float opening, float strength) {
-                float behind = max(-q.x, 0.0);
-                float halfWidth = opening * behind + uHeadWidth * SPOT;
-                float across = abs(q.y);
-                float edge = 1.0 - smoothstep(0.0, SPOT * 2.0, across - halfWidth);
-                float radial = exp(-uFalloff.y * pow(across / (halfWidth + 1e-4), 2.0));
-                float axial = exp(-uFalloff.x * behind / SPOT);
-
-                float reach = SPOT * uReach.x;
-                float reached = clamp(behind / (reach + 1e-4), 0.0, 1.0);
-                float height = 1.0 - pow(reached, uReach.y);
-                height *= exp(-(behind >= reach ? (behind - reach) / SPOT : 0.0) * 3.0);
-
-                float light = edge * radial * height * axial * smoothstep(0.0, 0.03 * SPOT, behind);
-                return float4(uColor * light, light * strength);
+            // A beam that is as wide as the head and opens towards the start of the track.
+            float beam(float behind, float across, float opening) {
+                float a = across / (uHeadWidth * UNIT + opening * behind + 0.01);
+                float side = max(1.0 - a * a * 0.25, 0.0);
+                side *= side;
+                return side * side;
             }
 
             half4 main(float2 xy) {
-                float2 pos = xy - uSize * 0.5;
-                float2 q = pos - float2((uTrack.x - 0.5) * uTrack.y, 0.0);
-                q.x *= 1.0 - 2.0 * uRtl;
-                if (q.x >= 0.0) {
+                float head = uSize.x * 0.5 + (uTrack.x - 0.5) * uTrack.y;
+                float behind = (head - xy.x) * (1.0 - 2.0 * uRtl);
+                float weight = uAlphas.x + uAlphas.y;
+                float end = uReach.x * UNIT;
+                if (behind <= 0.0 || behind >= end || weight <= 0.0) {
                     return half4(0.0);
                 }
 
-                float4 first = cone(q, uCones.x, uAlphas.x);
-                float4 second = cone(q, uCones.y, uAlphas.y);
-                float4 both = float4(0.0);
-                both.rgb = min(float3(1.0), first.rgb + second.rgb);
-                both.a = first.a * (1.0 - second.a) + second.a;
-                if (both.a <= 0.0) {
-                    return half4(0.0);
-                }
-                float lean = abs(second.a - first.a) / both.a;
-                both.rgb = mix(both.rgb, first.rgb, (second.a <= first.a ? 1.0 : 0.0) * lean);
-                both.rgb = mix(both.rgb, second.rgb, (first.a <= second.a ? 1.0 : 0.0) * lean);
+                // Fades out towards the end of the tail, and a bit with the distance from the head.
+                float fade = pow(1.0 - behind / end, max(1.0 / max(uReach.y, 0.01), 0.8));
+                float far = 1.0 + behind / UNIT;
+                fade *= min(behind / $HEAD_FADE, 1.0) / (far * far);
 
-                both.rgb = clamp(both.rgb, 0.0, 1.0);
-                both.a = clamp(max(both.a, max(max(both.r, both.g), both.b)), 0.0, 1.0);
-                return half4(both);
+                float across = abs(xy.y - uSize.y * 0.5);
+                float light = dot(
+                    float2(beam(behind, across, uCones.x), beam(behind, across, uCones.y)),
+                    uAlphas / weight);
+                light = min(light * fade * $GAIN * min(weight * 2.0, 1.0), 1.0);
+                return half4(half3(uColor * light), half(light));
             }
             """
                 .trimIndent()

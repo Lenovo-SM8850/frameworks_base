@@ -36,14 +36,15 @@ internal class ColorOSCardLight : Drawable() {
 
     init {
         shader.setFloatUniform("uRadius", 0f)
-        shader.setFloatUniform("uRippleWave", RIPPLE_SPEED, RIPPLE_WAVELENGTH)
-        shader.setFloatUniform("uRippleAlpha", RIPPLE_ALPHA)
-        shader.setFloatUniform("uRippleColor", 1f, 1f, 1f)
-        shader.setFloatUniform("uRippleWidth", RIPPLE_WIDTH_NEAR, RIPPLE_WIDTH_FAR)
-        shader.setFloatUniform("uEdgeBands", EDGE_NEAR, EDGE_NEAR + EDGE_NEAR_WIDTH, EDGE_FAR, EDGE_FAR + EDGE_FAR_WIDTH)
-        shader.setFloatUniform("uEdgeTurn", EDGE_TURN)
-        shader.setFloatUniform("uEdgeCurve", EDGE_CURVE_MIX)
-        shader.setFloatUniform("uGlowScale", GLOW_SCALE_X, GLOW_SCALE_Y)
+        shader.setFloatUniform("uRippleOn", 0f)
+        shader.setFloatUniform("uRippleCenter", 0f, 0f)
+        shader.setFloatUniform("uRipple", 0f, 1f, 0f)
+        shader.setFloatUniform("uEdgeDepth", EDGE_NEAR, EDGE_NEAR_END, EDGE_FAR, EDGE_FAR_END)
+        shader.setFloatUniform("uEdgeReach", EDGE_NEAR_FULL, 1f, EDGE_FAR_FULL, 1f)
+        shader.setFloatUniform("uEdgeAlpha", 0f, 0f)
+        shader.setFloatUniform("uColor", 0f, 0f, 0f)
+        shader.setFloatUniform("uGlowAlpha", 0f)
+        shader.setFloatUniform("uGlowReach", 1f, 1f)
         setLit(false)
     }
 
@@ -54,11 +55,12 @@ internal class ColorOSCardLight : Drawable() {
 
     fun setColor(color: Int, night: Boolean) {
         this.night = night
-        val red = Color.red(color) / 255f
-        val green = Color.green(color) / 255f
-        val blue = Color.blue(color) / 255f
-        shader.setFloatUniform("uGlowColor", red, green, blue)
-        shader.setFloatUniform("uEdgeColor", red, green, blue)
+        shader.setFloatUniform(
+            "uColor",
+            Color.red(color) / 255f,
+            Color.green(color) / 255f,
+            Color.blue(color) / 255f,
+        )
         shader.setFloatUniform("uGlowAlpha", if (night) GLOW_ALPHA_NIGHT else GLOW_ALPHA)
         shader.setFloatUniform(
             "uEdgeAlpha",
@@ -89,15 +91,14 @@ internal class ColorOSCardLight : Drawable() {
         if (!lit && !rippling) return
         if (!canvas.isHardwareAccelerated) return
         if (rippling) {
-            val elapsed = (SystemClock.uptimeMillis() - rippleStart) / 1000f
-            shader.setFloatUniform("uTime", RIPPLE_TIME_OFFSET + elapsed)
-            val narrowing = (elapsed * 1000f / RIPPLE_MS).coerceIn(0f, 1f)
+            val elapsed = SystemClock.uptimeMillis() - rippleStart
+            val t = (elapsed.toFloat() / RIPPLE_MS).coerceIn(0f, 1f)
+            val unit = designUnit()
             shader.setFloatUniform(
-                "uRippleMask",
-                RIPPLE_MASK_RADIUS,
-                0f,
-                RIPPLE_MASK_IN_FROM + (RIPPLE_MASK_IN_TO - RIPPLE_MASK_IN_FROM) * narrowing,
-                RIPPLE_MASK_OUT,
+                "uRipple",
+                RIPPLE_TRAVEL * t * unit,
+                (RIPPLE_HALF_WIDTH + (RIPPLE_HALF_WIDTH_END - RIPPLE_HALF_WIDTH) * t) * unit,
+                RIPPLE_ALPHA * (1f - t * t * t),
             )
         }
         shader.setFloatUniform("uRippleOn", if (rippling) 1f else 0f)
@@ -128,166 +129,126 @@ internal class ColorOSCardLight : Drawable() {
         shader.setFloatUniform("uLit", if (lit) 1f else 0f)
     }
 
+    /** The pixels for one of the card the sizes are made for. */
+    private fun designUnit(): Float = (bounds.width() + bounds.height()) / (DESIGN_SIZE * 2f)
+
     private fun fitToBounds() {
         val width = bounds.width().toFloat()
         val height = bounds.height().toFloat()
         if (width <= 0f || height <= 0f) return
-        shader.setFloatUniform("uGlowLength", GLOW_LENGTH * (width + height) / (DESIGN_SIZE * 2f))
-        shader.setFloatUniform("uGlowOffset", GLOW_OFFSET_X, -GLOW_OFFSET_Y * height / DESIGN_SIZE)
-        val scale = 2f * width / (width + height)
+        val unit = designUnit()
+        shader.setFloatUniform("uGlowReach", GLOW_REACH_SIDE * unit, GLOW_REACH_BOTTOM * unit)
+        // The light covers the same part of the width whatever the height is.
+        val scale = width / (width + height)
         shader.setFloatUniform(
-            "uEdgeSpread",
-            EDGE_NEAR_SPREAD * scale,
-            (EDGE_NEAR_SPREAD + EDGE_NEAR_SPREAD_FADE) * scale,
-            EDGE_FAR_SPREAD * scale,
-            (EDGE_FAR_SPREAD + EDGE_FAR_SPREAD_FADE) * scale,
+            "uEdgeReach",
+            EDGE_NEAR_FULL * scale,
+            EDGE_NEAR_GONE * scale,
+            EDGE_FAR_FULL * scale,
+            EDGE_FAR_GONE * scale,
         )
     }
 
     private companion object {
+        /** The width and height of the card on a screen of 1080 pixels. */
         const val DESIGN_SIZE = 483f
 
         const val GLOW_ALPHA = 0.4f
         const val GLOW_ALPHA_NIGHT = 0.5f
-        const val GLOW_LENGTH = 140f
-        const val GLOW_OFFSET_X = 2f
-        const val GLOW_OFFSET_Y = 70f
-        const val GLOW_SCALE_X = 1.43f
-        const val GLOW_SCALE_Y = 1.5f
+        /** How far the glow reaches into the card from the bottom and from a side. */
+        const val GLOW_REACH_BOTTOM = 90f
+        const val GLOW_REACH_SIDE = 36f
+        /** How much of the glow there is at those edges. */
+        const val GLOW_BOTTOM = 0.7f
+        const val GLOW_SIDE = 0.2f
 
         const val EDGE_NEAR = 3f
-        const val EDGE_NEAR_WIDTH = 20f
+        const val EDGE_NEAR_END = 23f
         const val EDGE_FAR = 2f
-        const val EDGE_FAR_WIDTH = 2f
+        const val EDGE_FAR_END = 4f
         const val EDGE_NEAR_ALPHA = 0.5f
         const val EDGE_NEAR_ALPHA_NIGHT = 0.3f
         const val EDGE_FAR_ALPHA = 0.2f
-        const val EDGE_NEAR_SPREAD = 0.08f
-        const val EDGE_NEAR_SPREAD_FADE = 0.33f
-        const val EDGE_FAR_SPREAD = 0.08f
-        const val EDGE_FAR_SPREAD_FADE = 0.25f
-        const val EDGE_TURN = 0.5f
-        const val EDGE_CURVE_MIX = 0.6f
+        const val EDGE_NEAR_FULL = 0.08f
+        const val EDGE_NEAR_GONE = 0.41f
+        const val EDGE_FAR_FULL = 0.08f
+        const val EDGE_FAR_GONE = 0.33f
+        /** The brighter light of the rim is in the middle of the bottom edge. */
+        const val EDGE_AT = 0.5f
+        const val EDGE_SHARPNESS = 2.2f
 
-        const val RIPPLE_SPEED = 0.6f
-        const val RIPPLE_WAVELENGTH = 1000f
-        const val RIPPLE_ALPHA = 0.8f
-        const val RIPPLE_WIDTH_NEAR = 0.1f
-        const val RIPPLE_WIDTH_FAR = -0.3f
-        const val RIPPLE_MASK_RADIUS = 1200f
-        const val RIPPLE_MASK_IN_FROM = 2000f
-        const val RIPPLE_MASK_IN_TO = 200f
-        const val RIPPLE_MASK_OUT = 50f
-
-        const val RIPPLE_MS = (RIPPLE_WAVELENGTH / (RIPPLE_SPEED * 1000f) * 1000f).toLong()
-
-        const val RIPPLE_TIME_OFFSET = RIPPLE_WAVELENGTH * 3f / (RIPPLE_SPEED * 4000f)
+        const val RIPPLE_MS = 1667L
+        const val RIPPLE_TRAVEL = 1000f
+        const val RIPPLE_HALF_WIDTH = 260f
+        const val RIPPLE_HALF_WIDTH_END = 200f
+        const val RIPPLE_ALPHA = 0.3f
 
         val SOURCE =
             """
             uniform float2 uSize;
             uniform float uRadius;
             uniform float uLit;
+            uniform float3 uColor;
 
-            uniform float3 uGlowColor;
             uniform float uGlowAlpha;
-            uniform float uGlowLength;
-            uniform float2 uGlowOffset;
-            uniform float2 uGlowScale;
+            uniform float2 uGlowReach;
 
-            uniform float3 uEdgeColor;
-            uniform float4 uEdgeBands;
+            uniform float4 uEdgeDepth;
+            uniform float4 uEdgeReach;
             uniform float2 uEdgeAlpha;
-            uniform float4 uEdgeSpread;
-            uniform float uEdgeTurn;
-            uniform float uEdgeCurve;
 
             uniform float uRippleOn;
             uniform float2 uRippleCenter;
-            uniform float2 uRippleWave;
-            uniform float uRippleAlpha;
-            uniform float3 uRippleColor;
-            uniform float2 uRippleWidth;
-            uniform float4 uRippleMask;
-            uniform float uTime;
+            uniform float3 uRipple;
 
-            ${ColorOSLightShaders.ROUNDED_BOX}
-            ${ColorOSLightShaders.PERIMETER_LIGHT}
-            ${ColorOSLightShaders.SOFT_LIGHT}
+            ${ColorOSLightShaders.EDGE_DISTANCE}
+            ${ColorOSLightShaders.EDGE_LIGHT}
 
-            float grain(float2 p) {
-                return fract(sin(dot(p.yx, float2(79.1214, 78.233))) * 43760.5453);
+            // Light that shines in from below the card, and a little from its sides.
+            float glowAt(float2 p, float2 extent) {
+                float2 near = clamp(
+                    1.0 - float2(extent.x - abs(p.x), extent.y - p.y) / uGlowReach, 0.0, 1.0);
+                near *= near;
+                return 1.0 - (1.0 - $GLOW_SIDE * near.x) * (1.0 - $GLOW_BOTTOM * near.y);
             }
 
-            float4 over(float4 top, float4 under) {
-                return top + under * (1.0 - top.a);
-            }
-
-            float4 glow(float2 xy, float2 pos, float2 extent, float radius) {
-                float2 p = pos - uGlowOffset;
-                float2 glowExtent = extent * uGlowScale;
-                float corner = max(min(min(extent.x, extent.y), uGlowLength * 1.2), radius);
-                float alpha = 0.0;
-                if (abs(p.x) > glowExtent.x - corner || abs(p.y) > glowExtent.y - corner) {
-                    float r = min(corner, min(glowExtent.x, glowExtent.y));
-                    alpha = smoothstep(-uGlowLength, 0.0, roundedBox(p, glowExtent, r)) * uGlowAlpha;
-                }
-                float n = clamp((grain(xy / 1080.0) - 0.5) * 0.01 + 0.5, 0.0, 1.0);
-                alpha = clamp(softLight(n, alpha), 0.0, 1.0);
-                return float4(uGlowColor * alpha, alpha);
-            }
-
-            float4 ripple(float2 pos, float4 color) {
-                float dist = length(pos - uRippleCenter);
-                float4 mask = uRippleMask * (uSize.x * 0.000926);
-                float ring = smoothstep(mask.x - mask.z, mask.x, dist)
-                    - smoothstep(mask.x + mask.y, mask.x + mask.y + mask.w, dist);
-                if (ring < 0.001) {
-                    return color;
-                }
-                float width = mix(uRippleWidth.x, uRippleWidth.y, clamp(dist / uRippleMask.x, 0.0, 1.0));
-                float travelled = dist - uTime * uRippleWave.x * 1000.0;
-                float wave = clamp(sin(travelled * 6.2831285 / uRippleWave.y) + width, 0.0, 1.0);
-                wave = wave * wave * uRippleAlpha * ring;
-                if (wave < 0.001) {
-                    return color;
-                }
-                return over(float4(uRippleColor, 1.0) * wave, color);
-            }
-
-            float4 edge(float2 pos, float2 extent, float d, float4 color) {
-                if (d < -max(uEdgeBands.y, uEdgeBands.w)) {
-                    return color;
-                }
-                float2 light = perimeterLight(pos, extent, d, uEdgeTurn, uEdgeBands, uEdgeSpread,
-                    6.0, uEdgeCurve);
-                float nearAlpha = light.x * uEdgeAlpha.x;
-                float farAlpha = light.y * uEdgeAlpha.y;
-                float4 near = float4(uEdgeColor * nearAlpha, nearAlpha);
-                float4 far = float4(uEdgeColor * farAlpha, farAlpha);
-                return over(over(near, far), color);
+            // Hides the steps of a faint gradient.
+            float grain(float2 xy) {
+                return (fract(52.9829189 * fract(dot(xy, float2(0.06711056, 0.00583715)))) - 0.5)
+                    / 128.0;
             }
 
             half4 main(float2 xy) {
                 float2 extent = uSize * 0.5;
-                float2 pos = xy - extent;
-                float radius = min(uRadius, min(extent.x, extent.y));
-                float d = roundedBox(pos, extent, radius);
-                float shape = smoothstep(1.0, -1.0, d);
-                if (shape < 0.001) {
+                float2 p = xy - extent;
+                float inside =
+                    -edgeDistance(p, extent, min(uRadius, min(extent.x, extent.y)));
+                float cover = clamp(inside + 0.5, 0.0, 1.0);
+                if (cover <= 0.0) {
                     return half4(0.0);
                 }
-                float4 color = float4(0.0);
+
+                // How much of the color and of the white of the ripple there is.
+                float colored = 0.0;
+                float white = 0.0;
                 if (uLit > 0.5) {
-                    color = glow(xy, pos, extent, radius);
+                    float glow = glowAt(p, extent) * uGlowAlpha;
+                    colored = glow > 0.0 ? clamp(glow + grain(xy), 0.0, 1.0) : 0.0;
                 }
                 if (uRippleOn > 0.5) {
-                    color = ripple(pos, color);
+                    float off = (distance(p, uRippleCenter) - uRipple.x) / uRipple.y;
+                    float crest = max(1.0 - off * off, 0.0);
+                    white = crest * crest * uRipple.z;
+                    colored *= 1.0 - white;
                 }
-                if (uLit > 0.5) {
-                    color = edge(pos, extent, d, color);
+                if (uLit > 0.5 && inside < max(uEdgeDepth.y, uEdgeDepth.w)) {
+                    float2 light = uEdgeAlpha *
+                        edgeLight(p, extent, inside, $EDGE_AT, uEdgeDepth, uEdgeReach, $EDGE_SHARPNESS);
+                    float left = (1.0 - light.x) * (1.0 - light.y);
+                    colored = colored * left + 1.0 - left;
+                    white *= left;
                 }
-                return half4(color * shape);
+                return half4(half3(uColor * colored + white), half(colored + white)) * half(cover);
             }
             """
                 .trimIndent()

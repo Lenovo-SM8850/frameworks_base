@@ -16,8 +16,8 @@ import android.view.animation.PathInterpolator
  * white.
  */
 internal class ColorOSEdgeSweep {
-    private val glow = Layer(GLOW_CURVE, GLOW_CURVE_MIX, GLOW_SPREAD)
-    private val line = Layer(LINE_CURVE, LINE_CURVE_MIX, LINE_SPREAD)
+    private val glow = Layer(GLOW_SHARPNESS, GLOW_REACH)
+    private val line = Layer(LINE_SHARPNESS, LINE_REACH)
     private var startTurn = 0.25f
 
     fun setStartAngle(turn: Float) {
@@ -57,8 +57,7 @@ internal class ColorOSEdgeSweep {
     }
 
     /**
-     * With [capsule] the edge follows the soft ends of a capsule, as the island has, and
-     * [cornerRadius] is not used.
+     * With [capsule] the ends are half circles, as the island has, and [cornerRadius] is not used.
      */
     fun draw(
         canvas: Canvas,
@@ -72,25 +71,25 @@ internal class ColorOSEdgeSweep {
         line.draw(canvas, width.toFloat(), height.toFloat(), cornerRadius, capsule)
     }
 
-    private class Layer(curve: Float, curveMix: Float, spread: FloatArray) {
+    private class Layer(sharpness: Float, reach: FloatArray) {
         private val shader = RuntimeShader(SOURCE)
         private val paint = Paint().apply { shader = this@Layer.shader }
 
         init {
-            shader.setFloatUniform("uCurve", curve, curveMix)
-            shader.setFloatUniform("uSpread", spread)
+            shader.setFloatUniform("uSharpness", sharpness)
+            shader.setFloatUniform("uReach", reach)
         }
 
         fun set(turn: Float, inset: Float, width: Float, nearAlpha: Float, farAlpha: Float) {
-            shader.setFloatUniform("uTurn", turn)
-            shader.setFloatUniform("uBands", inset, inset + width, inset, inset + width)
+            shader.setFloatUniform("uAt", turn)
+            shader.setFloatUniform("uDepth", inset, inset + width, inset, inset + width)
             shader.setFloatUniform("uAlpha", nearAlpha.coerceIn(0f, 1f), farAlpha.coerceIn(0f, 1f))
         }
 
         fun draw(canvas: Canvas, width: Float, height: Float, radius: Float, capsule: Boolean) {
             shader.setFloatUniform("uSize", width, height)
-            shader.setFloatUniform("uRadius", radius)
-            shader.setFloatUniform("uCapsule", if (capsule) 1f else 0f)
+            val half = minOf(width, height) / 2f
+            shader.setFloatUniform("uCorner", if (capsule) half else radius.coerceIn(0f, half))
             canvas.drawRect(0f, 0f, width, height, paint)
         }
     }
@@ -110,48 +109,40 @@ internal class ColorOSEdgeSweep {
         private const val GLOW_BAND = 60f
         private const val GLOW_NEAR_ALPHA = 0.4f
         private const val GLOW_FAR_ALPHA = 0.5f
-        private val GLOW_SPREAD = floatArrayOf(0f, 0.8f, 0f, 0.6f)
-        private const val GLOW_CURVE = 4.33f
-        private const val GLOW_CURVE_MIX = 0.704f
+        private val GLOW_REACH = floatArrayOf(0f, 0.4f, 0f, 0.3f)
+        private const val GLOW_SHARPNESS = 2.4f
 
         private const val LINE_INSET = 1f
         private const val LINE_THIN = 2f
         private const val LINE_GROWTH = 10f
-        private val LINE_SPREAD = floatArrayOf(0f, 0.4f, 0f, 0.2f)
-        private const val LINE_CURVE = 9.23f
-        private const val LINE_CURVE_MIX = 0.678f
+        private val LINE_REACH = floatArrayOf(0f, 0.2f, 0f, 0.1f)
+        private const val LINE_SHARPNESS = 2.6f
 
         private const val ANTI_ALIAS = 2f
 
         private val SOURCE =
             """
             uniform float2 uSize;
-            uniform float uRadius;
-            uniform float uCapsule;
-            uniform float uTurn;
-            uniform float4 uBands;
-            uniform float4 uSpread;
+            uniform float uCorner;
+            uniform float uAt;
+            uniform float4 uDepth;
+            uniform float4 uReach;
             uniform float2 uAlpha;
-            uniform float2 uCurve;
+            uniform float uSharpness;
 
-            ${ColorOSLightShaders.ROUNDED_BOX}
-            ${ColorOSLightShaders.CAPSULE}
-            ${ColorOSLightShaders.PERIMETER_LIGHT}
+            ${ColorOSLightShaders.EDGE_DISTANCE}
+            ${ColorOSLightShaders.EDGE_LIGHT}
 
             half4 main(float2 xy) {
                 float2 extent = uSize * 0.5;
-                float2 pos = xy - extent;
-                float d = uCapsule > 0.5
-                    ? capsule(pos, extent)
-                    : roundedBox(pos, extent, clamp(uRadius, 0.0, min(extent.x, extent.y)));
-                float shape = smoothstep(0.0, -$ANTI_ALIAS, d);
-                if (shape <= 0.001 || d < -max(uBands.y, uBands.w)) {
+                float2 p = xy - extent;
+                float inside = -edgeDistance(p, extent, uCorner);
+                if (inside <= 0.0 || inside >= max(uDepth.y, uDepth.w)) {
                     return half4(0.0);
                 }
-                float2 light =
-                    perimeterLight(pos, extent, d, uTurn, uBands, uSpread, uCurve.x, uCurve.y);
-                float a = clamp(uAlpha.x * light.x + uAlpha.y * light.y, 0.0, 1.0);
-                return half4(a, a, a, a) * shape;
+                float2 light = edgeLight(p, extent, inside, uAt, uDepth, uReach, uSharpness);
+                float cover = min(inside / $ANTI_ALIAS, 1.0);
+                return half4(half(min(dot(light, uAlpha), 1.0) * cover));
             }
             """
                 .trimIndent()
