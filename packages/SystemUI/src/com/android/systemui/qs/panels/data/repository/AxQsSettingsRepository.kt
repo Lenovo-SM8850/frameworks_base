@@ -14,6 +14,7 @@ import com.android.systemui.qs.panels.shared.model.AxQsControl
 import com.android.systemui.qs.panels.shared.model.AxQsGridPosition
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.shared.model.AxQsVerticalSliderStyle
+import com.android.systemui.qs.panels.shared.model.ColorOsTileColors
 import com.android.systemui.qs.panels.shared.model.ModularQsConfig
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
@@ -70,6 +71,12 @@ constructor(
             .map { it != 0 }
             .distinctUntilChanged()
             .stateIn(applicationScope, SharingStarted.Eagerly, false)
+
+    val colorOsTileColors: StateFlow<ColorOsTileColors> =
+        systemSetting(COLOROS_TILE_COLORS, ColorOsTileColors.FOLLOW_SHADE.ordinal)
+            .map { ColorOsTileColors.fromSetting(it) }
+            .distinctUntilChanged()
+            .stateIn(applicationScope, SharingStarted.Eagerly, ColorOsTileColors.FOLLOW_SHADE)
 
     /**
      * One write at a time. The layout is read here as well, so that a save that takes more than
@@ -182,6 +189,7 @@ constructor(
 
     private companion object {
         const val COLOROS_ART_FILL = "qs_coloros_media_art_fill"
+        const val COLOROS_TILE_COLORS = "qs_coloros_tile_colors"
         const val NONE = "none"
         const val CONTROLS = "controls"
         const val TILES = "tiles"

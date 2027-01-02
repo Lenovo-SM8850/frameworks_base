@@ -404,7 +404,8 @@ private fun ModularQsLocals(
             style = panel.axQsViewModel.style,
             nothingPalette = nothingPalette,
             colorOsArtFill = panel.axQsViewModel.colorOsArtFill,
-            isDualShade = panel.isDualShade,
+            colorOsColorfulTiles =
+                panel.axQsViewModel.colorOsTileColors.useColorfulTiles(panel.isDualShade),
             isEditor = isEditor,
         ) {
             val tileStatus = remember { ColorOSTileStatus() }

@@ -521,14 +521,14 @@ fun ModularQsTheme(
     style: ModularQsStyle,
     nothingPalette: NothingQsPalette,
     colorOsArtFill: Boolean,
-    isDualShade: Boolean,
+    colorOsColorfulTiles: Boolean,
     isEditor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val palette =
         when (style) {
             ModularQsStyle.NOTHING_OS -> nothingQsPalette(nothingPalette)
-            ModularQsStyle.COLOR_OS -> colorOsPalette(isDualShade)
+            ModularQsStyle.COLOR_OS -> colorOsPalette(colorOsColorfulTiles)
             ModularQsStyle.MY_UI -> myUiPalette()
             ModularQsStyle.HARMONY -> harmonyPalette()
             ModularQsStyle.ONE_UI -> oneUiPalette()
@@ -608,16 +608,16 @@ private fun ModularQsPalette.onGlass(): ModularQsPalette =
 private fun isDarkPanel(): Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
 /**
- * Glass tiles. What is on has a blue circle with a white icon, and in Dual Shade the tiles have a
- * color each: of the icon on a white circle, or of the circle on a light panel.
+ * Active tiles share a blue circle and a white icon unless [colorfulTiles] is set. Then each tile
+ * has its own icon color on a white circle, or its own circle color on a light panel.
  *
  * The panel is only light without the ColorOS shade, whose glass is dark and has white content in
  * both themes. That comes from [com.android.systemui.qs.shared.style.GlassTheme].
  */
 @Composable
-private fun colorOsPalette(isDualShade: Boolean): ModularQsPalette {
+private fun colorOsPalette(colorfulTiles: Boolean): ModularQsPalette {
     val dark = isDarkPanel()
-    val whiteCircles = dark && isDualShade
+    val whiteCircles = dark && colorfulTiles
     // White, as the platform has a color of the wallpaper in it.
     val content =
         if (dark) Color.White.copy(alpha = .9f) else MaterialTheme.colorScheme.onSurface
@@ -650,7 +650,7 @@ private fun colorOsPalette(isDualShade: Boolean): ModularQsPalette {
         glass = true,
         rim = if (dark) ColorOsRimDark else ColorOsRimLight,
         tileAccents =
-            if (isDualShade) {
+            if (colorfulTiles) {
                 mapOf(
                     "cell" to accent(ColorOsGreen),
                     "hotspot" to accent(ColorOsGreen),
@@ -668,7 +668,9 @@ private fun colorOsPalette(isDualShade: Boolean): ModularQsPalette {
                 emptyMap()
             },
         soundAccents =
-            if (dark) {
+            if (!colorfulTiles) {
+                default to default
+            } else if (dark) {
                 accent(ColorOsRed).let { it to it }
             } else {
                 accent(ColorOsRingBlue) to accent(ColorOsRed)

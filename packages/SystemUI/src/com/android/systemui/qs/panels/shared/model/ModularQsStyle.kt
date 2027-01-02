@@ -218,6 +218,27 @@ enum class NothingQsPalette {
     }
 }
 
+/** Colors of the active tiles of [ModularQsStyle.COLOR_OS], in the order of their setting. */
+enum class ColorOsTileColors {
+    /** Colorful in Dual Shade, blue in the combined shade. */
+    FOLLOW_SHADE,
+    /** The same blue for every tile. */
+    BLUE,
+    /** A color for each tile. */
+    COLORFUL;
+
+    fun useColorfulTiles(isDualShade: Boolean): Boolean =
+        when (this) {
+            FOLLOW_SHADE -> isDualShade
+            BLUE -> false
+            COLORFUL -> true
+        }
+
+    companion object {
+        fun fromSetting(value: Int): ColorOsTileColors = entries.getOrElse(value) { FOLLOW_SHADE }
+    }
+}
+
 /** What the user changed in the layout of a style. Everything that is null is at its default. */
 data class ModularQsConfig(
     val controls: List<String>? = null,

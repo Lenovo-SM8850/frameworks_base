@@ -23,6 +23,7 @@ import com.android.systemui.qs.panels.shared.model.AxQsLayout
 import com.android.systemui.qs.panels.shared.model.AxQsSpan
 import com.android.systemui.qs.panels.shared.model.AxQsVerticalSliderStyle
 import com.android.systemui.qs.panels.shared.model.CONNECTIVITY_TILE_SPECS
+import com.android.systemui.qs.panels.shared.model.ColorOsTileColors
 import com.android.systemui.qs.panels.shared.model.ModularQsConfig
 import com.android.systemui.qs.panels.shared.model.ModularQsStyle
 import com.android.systemui.qs.panels.shared.model.NothingQsPalette
@@ -86,6 +87,13 @@ constructor(
             traceName = "colorOsArtFill",
             initialValue = repository.colorOsArtFill.value,
             source = repository.colorOsArtFill,
+        )
+
+    val colorOsTileColors: ColorOsTileColors by
+        hydrator.hydratedStateOf(
+            traceName = "colorOsTileColors",
+            initialValue = repository.colorOsTileColors.value,
+            source = repository.colorOsTileColors,
         )
 
     fun columns(layout: AxQsGridLayout, config: ModularQsConfig = this.config): Int {
