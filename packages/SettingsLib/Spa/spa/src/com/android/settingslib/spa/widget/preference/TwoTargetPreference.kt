@@ -28,14 +28,17 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.android.settingslib.spa.framework.theme.LocalRowDivider
 import com.android.settingslib.spa.framework.theme.SettingsDimension
 import com.android.settingslib.spa.framework.theme.SettingsOpacity.alphaForEnabled
 import com.android.settingslib.spa.framework.theme.SettingsSpace
 import com.android.settingslib.spa.framework.theme.divider
 import com.android.settingslib.spa.framework.theme.isSpaExpressiveEnabled
+import com.android.settingslib.spa.framework.theme.rowDivider
 import com.android.settingslib.spa.framework.util.wrapOnClickWithLog
 
 @Composable
@@ -55,6 +58,12 @@ internal fun TwoTargetPreference(
                         Modifier.background(MaterialTheme.colorScheme.surfaceBright)
                     else Modifier
                 )
+                .rowDivider(
+                    start =
+                        if (icon == null) SettingsDimension.itemPaddingStart
+                        else SettingsDimension.itemPaddingStart + IconSpace,
+                    end = SettingsDimension.itemPaddingEnd,
+                )
                 .padding(end = SettingsDimension.itemPaddingEnd),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -66,20 +75,23 @@ internal fun TwoTargetPreference(
                     Modifier.clickable(enabled = enabled, onClick = onClickWithLog)
                 } else Modifier
             Box(modifier = Modifier.weight(1f)) {
-                BasePreference(
-                    title = title,
-                    summary = summary,
-                    icon = icon,
-                    enabled = primaryEnabled,
-                    modifier = modifier,
-                    paddingEnd = 0.dp,
-                ) {
-                    val alphaModifier = Modifier.alphaForEnabled(primaryEnabled())
-                    Icon(
-                        imageVector = Icons.Filled.ChevronRight,
-                        contentDescription = null,
-                        modifier = alphaModifier.size(18.dp),
-                    )
+                // The line is below both targets.
+                CompositionLocalProvider(LocalRowDivider provides false) {
+                    BasePreference(
+                        title = title,
+                        summary = summary,
+                        icon = icon,
+                        enabled = primaryEnabled,
+                        modifier = modifier,
+                        paddingEnd = 0.dp,
+                    ) {
+                        val alphaModifier = Modifier.alphaForEnabled(primaryEnabled())
+                        Icon(
+                            imageVector = Icons.Filled.ChevronRight,
+                            contentDescription = null,
+                            modifier = alphaModifier.size(18.dp),
+                        )
+                    }
                 }
             }
         } else {

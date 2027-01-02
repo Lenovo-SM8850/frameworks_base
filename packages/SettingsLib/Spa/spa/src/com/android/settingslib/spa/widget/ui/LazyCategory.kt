@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import com.android.settingslib.flags.Flags
+import com.android.settingslib.spa.framework.theme.LocalRowDivider
+import com.android.settingslib.spa.framework.theme.LocalSettingsLook
 import com.android.settingslib.spa.framework.theme.SettingsRadius
 import com.android.settingslib.spa.framework.theme.SettingsSpace
 import com.android.settingslib.spa.framework.theme.SettingsTheme
@@ -72,16 +74,19 @@ fun LazyCategory(
     groupTitle: ((index: Int) -> String?)? = null,
     content: @Composable (index: Int) -> Unit,
 ) {
+    val look = LocalSettingsLook.current
+    val sideMargin = look?.sideMargin ?: SettingsSpace.small1
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding =
             PaddingValues(
-                start = SettingsSpace.small1,
+                start = sideMargin,
                 top = SettingsSpace.extraSmall4,
-                end = SettingsSpace.small1,
+                end = sideMargin,
                 bottom = bottomPadding,
             ),
-        verticalArrangement = Arrangement.spacedBy(SettingsSpace.extraSmall1),
+        verticalArrangement =
+            if (look == null) Arrangement.spacedBy(SettingsSpace.extraSmall1) else Arrangement.Top,
         state = state,
     ) {
         item(contentType = "header") { header() }
@@ -108,8 +113,9 @@ fun LazyCategory(
                 groupTitles.current?.let { CategoryTitle(it) }
             }
 
-            val topRadius = if (isFirstInGroup) SettingsRadius.large2 else SettingsRadius.none
-            val bottomRadius = if (isLastInGroup) SettingsRadius.large2 else SettingsRadius.none
+            val radius = look?.corner ?: SettingsRadius.large2
+            val topRadius = if (isFirstInGroup) radius else SettingsRadius.none
+            val bottomRadius = if (isLastInGroup) radius else SettingsRadius.none
             val shape = RoundedCornerShape(topRadius, topRadius, bottomRadius, bottomRadius)
             val boxModifier = if (Flags.enableFocusRings()) {
                 Modifier
@@ -119,6 +125,7 @@ fun LazyCategory(
             Box(modifier = boxModifier) {
                 val providers = buildList {
                     add(LocalIsInCategory provides true)
+                    add(LocalRowDivider provides !isLastInGroup)
                     if (Flags.enableFocusRings()) {
                         add(LocalCategoryItemShape provides shape)
                     }

@@ -47,6 +47,7 @@ import com.android.settingslib.spa.framework.compose.LifecycleEffect
 import com.android.settingslib.spa.framework.compose.LogCompositions
 import com.android.settingslib.spa.framework.compose.TimeMeasurer.Companion.rememberTimeMeasurer
 import com.android.settingslib.spa.framework.compose.rememberLazyListStateAndHideKeyboardWhenStartScroll
+import com.android.settingslib.spa.framework.theme.LocalSettingsLook
 import com.android.settingslib.spa.framework.theme.isSpaExpressiveEnabled
 import com.android.settingslib.spa.widget.preference.ZeroStatePreference
 import com.android.settingslib.spa.widget.ui.CategoryTitle
@@ -159,11 +160,12 @@ private fun <T : AppRecord> AppListModel<T>.AppListWidget(
                     .verticalScroll(rememberScrollState())
             ) {
                 if (header != null) {
+                    val sideMargin = LocalSettingsLook.current?.sideMargin ?: SettingsSpace.small1
                     val headerModifier = if (isSpaExpressiveEnabled) {
                         Modifier.padding(
-                            start = SettingsSpace.small1,
+                            start = sideMargin,
                             top = SettingsSpace.extraSmall4,
-                            end = SettingsSpace.small1,
+                            end = sideMargin,
                         )
                     } else {
                         Modifier

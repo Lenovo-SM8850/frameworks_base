@@ -28,6 +28,7 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.RippleDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import com.android.settingslib.flags.Flags
 import com.android.settingslib.spa.framework.common.SpaEnvironmentFactory
 
@@ -37,14 +38,17 @@ import com.android.settingslib.spa.framework.common.SpaEnvironmentFactory
 @Composable
 fun SettingsTheme(content: @Composable () -> Unit) {
     val isDarkTheme = isSystemInDarkTheme()
+    val look = rememberSettingsLook()
+    val colorScheme = materialColorScheme(isDarkTheme)
 
     MaterialExpressiveTheme(
-        colorScheme = materialColorScheme(isDarkTheme),
+        colorScheme = remember(look, colorScheme) { look?.applyTo(colorScheme) ?: colorScheme },
         motionScheme = MotionScheme.expressive(),
         typography = rememberSettingsTypography(),
     ) {
         val providers = buildList {
             add(LocalContentColor provides MaterialTheme.colorScheme.onSurface)
+            add(LocalSettingsLook provides look)
             if (Flags.enableFocusRingsReadOnly()) {
                 add(LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingRippleThemeConfiguration)
             }

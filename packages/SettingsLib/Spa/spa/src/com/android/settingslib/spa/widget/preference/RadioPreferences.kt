@@ -39,10 +39,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import com.android.settingslib.spa.framework.compose.thenIf
+import com.android.settingslib.spa.framework.theme.LocalSettingsLook
 import com.android.settingslib.spa.framework.theme.SettingsDimension
 import com.android.settingslib.spa.framework.theme.SettingsSpace
 import com.android.settingslib.spa.framework.theme.isSpaExpressiveEnabled
+import com.android.settingslib.spa.framework.theme.rowDivider
 import com.android.settingslib.spa.widget.ui.Category
 import com.android.settingslib.spa.widget.ui.SettingsBody
 import com.android.settingslib.spa.widget.ui.SettingsListItem
@@ -66,14 +67,23 @@ fun Radio2(
     onIdSelected: (id: Int) -> Unit,
 ) {
     val selected = option.id == selectedId
+    val look = LocalSettingsLook.current
     val surfaceBright = MaterialTheme.colorScheme.surfaceBright
     Row(
         modifier =
             Modifier.fillMaxWidth()
-                .thenIf(isSpaExpressiveEnabled) {
-                    Modifier.heightIn(min = SettingsDimension.preferenceMinHeight)
-                        .background(surfaceBright)
-                }
+                .then(
+                    if (isSpaExpressiveEnabled)
+                        Modifier.heightIn(
+                                min = look?.rowMinHeight ?: SettingsDimension.preferenceMinHeight
+                            )
+                            .background(surfaceBright)
+                            .rowDivider(
+                                start = SettingsDimension.itemPaddingStart,
+                                end = SettingsDimension.itemPaddingEnd,
+                            )
+                    else Modifier
+                )
                 .semantics(mergeDescendants = true) {}
                 .selectable(
                     selected = selected,

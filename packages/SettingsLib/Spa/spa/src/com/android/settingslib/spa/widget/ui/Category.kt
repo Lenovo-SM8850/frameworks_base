@@ -35,11 +35,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.settingslib.spa.framework.compose.thenIf
+import com.android.settingslib.spa.framework.theme.LocalRowDivider
+import com.android.settingslib.spa.framework.theme.LocalSettingsLook
 import com.android.settingslib.spa.framework.theme.SettingsDimension
 import com.android.settingslib.spa.framework.theme.SettingsShape
 import com.android.settingslib.spa.framework.theme.SettingsSpace
@@ -47,6 +50,7 @@ import com.android.settingslib.spa.framework.theme.SettingsTheme
 import com.android.settingslib.spa.framework.theme.isSpaExpressiveEnabled
 import com.android.settingslib.spa.widget.preference.Preference
 import com.android.settingslib.spa.widget.preference.PreferenceModel
+import kotlin.math.ceil
 
 /** A category title that is placed before a group of similar items. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -84,13 +88,14 @@ fun Category(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val look = LocalSettingsLook.current
     var displayTitle by remember { mutableStateOf(false) }
     Column(
         modifier =
             Modifier.thenIf(isSpaExpressiveEnabled && displayTitle) {
                 Modifier.padding(
-                    horizontal = SettingsSpace.small1,
-                    vertical = SettingsSpace.extraSmall4,
+                    horizontal = look?.sideMargin ?: SettingsSpace.small1,
+                    vertical = look?.run { groupGap / 2 } ?: SettingsSpace.extraSmall4,
                 )
             }
     ) {
@@ -102,13 +107,38 @@ fun Category(
                         displayTitle = coordinates.size.height > 0
                     }
                     .thenIf(isSpaExpressiveEnabled) {
-                        Modifier.fillMaxWidth().clip(SettingsShape.CornerLarge2)
-                    },
+                        Modifier.fillMaxWidth().clip(look?.cardShape ?: SettingsShape.CornerLarge2)
+                    }
+                    .withoutLastDivider(),
             verticalArrangement =
-                if (isSpaExpressiveEnabled) Arrangement.spacedBy(SettingsSpace.extraSmall1)
+                if (isSpaExpressiveEnabled && look == null)
+                    Arrangement.spacedBy(SettingsSpace.extraSmall1)
                 else Arrangement.Top,
-            content = { CompositionLocalProvider(LocalIsInCategory provides true) { content() } },
+            content = {
+                CompositionLocalProvider(
+                    LocalIsInCategory provides true,
+                    LocalRowDivider provides true,
+                ) {
+                    content()
+                }
+            },
         )
+    }
+}
+
+/**
+ * Cuts off the line below the last row. A category does not know which of its rows are shown, so
+ * each of them draws its line.
+ */
+@Composable
+private fun Modifier.withoutLastDivider(): Modifier {
+    val look = LocalSettingsLook.current ?: return this
+    return layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val line = ceil(look.dividerHeight.toPx()).toInt()
+        layout(placeable.width, (placeable.height - line).coerceAtLeast(0)) {
+            placeable.placeRelative(0, 0)
+        }
     }
 }
 

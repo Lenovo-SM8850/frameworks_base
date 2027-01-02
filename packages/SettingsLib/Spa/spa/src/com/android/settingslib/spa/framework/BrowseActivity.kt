@@ -38,6 +38,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.dialog
 import androidx.navigation.compose.rememberNavController
+import com.android.settingslib.look.SettingsLookController
 import com.android.settingslib.spa.R
 import com.android.settingslib.spa.framework.common.LogCategory
 import com.android.settingslib.spa.framework.common.NullPageProvider
@@ -78,9 +79,11 @@ private const val TAG = "BrowseActivity"
  */
 open class BrowseActivity : ComponentActivity() {
     private val spaEnvironment get() = SpaEnvironmentFactory.instance
+    private val lookController = SettingsLookController(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.Theme_SpaLib)
+        lookController.applyTo(theme)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         spaEnvironment.logger.message(TAG, "onCreate", category = LogCategory.FRAMEWORK)

@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.android.settingslib.flags.Flags.enableFocusRingsReadOnly
 import com.android.settingslib.spa.framework.compose.highlightBackground
 import com.android.settingslib.spa.framework.compose.thenIf
+import com.android.settingslib.spa.framework.theme.LocalSettingsLook
 import com.android.settingslib.spa.framework.theme.SettingsDimension
 import com.android.settingslib.spa.framework.theme.SettingsOpacity.alphaForEnabled
 import com.android.settingslib.spa.framework.theme.SettingsShape
@@ -47,6 +49,7 @@ import com.android.settingslib.spa.framework.theme.SettingsSize
 import com.android.settingslib.spa.framework.theme.SettingsSpace
 import com.android.settingslib.spa.framework.theme.SettingsTheme
 import com.android.settingslib.spa.framework.theme.isSpaExpressiveEnabled
+import com.android.settingslib.spa.framework.theme.rowDivider
 import com.android.settingslib.spa.widget.ui.LocalCategoryItemShape
 import com.android.settingslib.spa.widget.ui.LocalIsInCategory
 import com.android.settingslib.spa.widget.ui.SettingsTitle
@@ -65,7 +68,10 @@ internal fun BaseLayout(
     widget: @Composable () -> Unit = {},
 ) {
     val surfaceBright = MaterialTheme.colorScheme.surfaceBright
-    val currentShape = LocalCategoryItemShape.current ?: SettingsShape.CornerExtraSmall2
+    val look = LocalSettingsLook.current
+    val currentShape =
+        LocalCategoryItemShape.current
+            ?: if (look == null) SettingsShape.CornerExtraSmall2 else RectangleShape
     val activeIndication = if (enableFocusRingsReadOnly()) {
         ripple(
             focusRingShape = currentShape,
@@ -82,7 +88,8 @@ internal fun BaseLayout(
                     .fillMaxWidth()
                     .semantics(mergeDescendants = true) {}
                     .thenIf(isSpaExpressiveEnabled) {
-                        Modifier.heightIn(min = SettingsDimension.preferenceMinHeight)
+                        Modifier.heightIn(
+                            min = look?.rowMinHeight ?: SettingsDimension.preferenceMinHeight)
                     }
                     .thenIf(isSpaExpressiveEnabled && LocalIsInCategory.current) {
                         Modifier.highlightBackground(
@@ -90,6 +97,10 @@ internal fun BaseLayout(
                             shape = currentShape,
                         )
                     }
+                    .rowDivider(
+                        start = if (icon == null) paddingStart else paddingStart + IconSpace,
+                        end = paddingEnd,
+                    )
                     .padding(end = paddingEnd),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -105,6 +116,9 @@ internal fun BaseLayout(
         }
     }
 }
+
+/** The icon and the space after it. */
+internal val IconSpace = SettingsSize.medium3 + SettingsSpace.extraSmall6
 
 @Composable
 internal fun BaseIcon(icon: @Composable (() -> Unit)?, modifier: Modifier, paddingStart: Dp) {
