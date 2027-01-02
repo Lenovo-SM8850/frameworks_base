@@ -120,8 +120,9 @@ constructor(
 
                 viewModel
                     .getLockscreenDisplayConfig(view::calculateMaxNotifications)
-                    .collectLatestTraced { (isOnLockscreen, maxNotifications) ->
+                    .collectLatestTraced { (isOnLockscreen, maxNotifications, isCollapsed) ->
                         view.setOnLockscreen(isOnLockscreen)
+                        view.setCollapsedCards(if (isCollapsed) maxNotifications else -1)
                         view.setMaxDisplayedNotifications(maxNotifications)
                         if (maxNotifications == -1 && shouldAnimate.value) {
                             view.animateGoToFullShade()

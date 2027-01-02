@@ -28,6 +28,7 @@ import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shared.notifications.domain.interactor.NotificationSettingsInteractor
 import com.android.systemui.statusbar.SysuiStatusBarStateController
 import javax.inject.Inject
+import kotlin.math.min
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -42,8 +43,14 @@ import kotlinx.coroutines.flow.map
  * @param isOnLockscreen is the user on the lockscreen
  * @param maxNotifications Limit for the max number of top-level Notifications to be displayed. A
  *   value of -1 indicates no limit.
+ * @param isCollapsed whether icons or a number stand for the notifications over that limit, so that
+ *   neither their cards nor the shelf are there
  */
-data class LockscreenDisplayConfig(val isOnLockscreen: Boolean, val maxNotifications: Int)
+data class LockscreenDisplayConfig(
+    val isOnLockscreen: Boolean,
+    val maxNotifications: Int,
+    val isCollapsed: Boolean = false,
+)
 
 @SysUISingleton
 class LockscreenNotificationsInteractor
@@ -56,6 +63,7 @@ constructor(
     private val notificationStackAppearanceInteractor: NotificationStackAppearanceInteractor,
     private val statusBarStateController: SysuiStatusBarStateController,
     private val activityStarter: ActivityStarter,
+    private val notificationLayoutInteractor: LockscreenNotificationLayoutInteractor,
 ) {
     @OptIn(ExperimentalCoroutinesApi::class)
     val isStackConstrained: Flow<Boolean> =
@@ -111,6 +119,25 @@ constructor(
         }
 
     /**
+     * How many cards stay while the others are icons or a number, null if they are not. A shade that
+     * opens from the lock screen has its cards from the start, as they come in with it.
+     */
+    private val keptCards: Flow<Int?> =
+        combine(
+                notificationLayoutInteractor.isCollapsed,
+                notificationLayoutInteractor.keptCards,
+                sceneInteractor.transitionStateFlow
+                    .map {
+                        it.isTransitioning(to = Overlays.NotificationsShade) ||
+                            it.isTransitioning(to = Scenes.Shade)
+                    }
+                    .distinctUntilChanged(),
+            ) { isCollapsed, keptCards, isShadeOpening ->
+                if (isCollapsed && !isShadeOpening) keptCards.size else null
+            }
+            .distinctUntilChanged()
+
+    /**
      * When on keyguard, there is limited space to display notifications so calculate how many could
      * be shown. Otherwise, there is no limit since the vertical space will be scrollable.
      *
@@ -126,12 +153,14 @@ constructor(
                 notificationStackAppearanceInteractor.constrainedAvailableSpace,
                 sharedNotificationContainerInteractor.useExtraShelfSpace,
                 sharedNotificationContainerInteractor.notificationStackChanged,
-            ) { showLimited, availableHeight, useExtraShelfSpace, _ ->
+                keptCards,
+            ) { showLimited, availableHeight, useExtraShelfSpace, _, keptCards ->
                 if (showLimited) {
+                    val max = calculateMaxNotifications(availableHeight, useExtraShelfSpace)
                     LockscreenDisplayConfig(
                         isOnLockscreen = true,
-                        maxNotifications =
-                            calculateMaxNotifications(availableHeight, useExtraShelfSpace),
+                        maxNotifications = if (keptCards != null) min(max, keptCards) else max,
+                        isCollapsed = keptCards != null,
                     )
                 } else {
                     LockscreenDisplayConfig(isOnLockscreen = false, maxNotifications = -1)

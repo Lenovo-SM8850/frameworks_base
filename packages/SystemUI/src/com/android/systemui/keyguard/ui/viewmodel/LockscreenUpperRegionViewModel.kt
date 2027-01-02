@@ -30,8 +30,9 @@ import com.android.systemui.keyguard.ui.composable.elements.UnfoldTranslations
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.shade.shared.model.ShadeMode
-import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor
 import com.android.systemui.statusbar.notification.domain.interactor.HeadsUpNotificationInteractor
+import com.android.systemui.statusbar.notification.stack.domain.interactor.LockscreenNotificationLayoutInteractor
+import com.android.systemui.statusbar.notification.stack.shared.model.LockscreenNotificationLayout
 import com.android.systemui.unfold.domain.interactor.UnfoldTransitionInteractor
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -47,16 +48,23 @@ constructor(
     private val unfoldTransitionInteractor: UnfoldTransitionInteractor,
     headsUpNotificationInteractor: HeadsUpNotificationInteractor,
     private val keyguardMediaViewModelFactory: KeyguardMediaViewModel.Factory,
-    activeNotificationsInteractor: ActiveNotificationsInteractor,
+    notificationLayoutInteractor: LockscreenNotificationLayoutInteractor,
     transitionInteractor: KeyguardTransitionInteractor,
     desktopInteractor: DesktopInteractor,
 ) : HydratedActivatable() {
     data class Decision<T>(val choice: T, val reason: String)
 
     val isNotificationStackActive: Boolean by
-        activeNotificationsInteractor.areAnyNotificationsPresent.hydratedStateOf(
-            initialValue = activeNotificationsInteractor.areAnyNotificationsPresentValue
+        notificationLayoutInteractor.areCardsPresent.hydratedStateOf(
+            initialValue = notificationLayoutInteractor.areCardsPresentValue
         )
+
+    private val notificationLayout: LockscreenNotificationLayout by
+        notificationLayoutInteractor.layout.hydratedStateOf()
+
+    /** Whether the icons or the number have a place of their own, also on the always-on display. */
+    val isNotificationSummaryOn: Boolean
+        get() = notificationLayout.isSummary
 
     val unfoldTranslations: UnfoldTranslations =
         object : UnfoldTranslations {

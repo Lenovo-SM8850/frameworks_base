@@ -17,6 +17,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import com.android.systemui.qs.shared.style.LiquidGlassUser
+import com.android.systemui.statusbar.notification.stack.shared.model.LockscreenNotificationLayout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -53,6 +54,11 @@ object CosFeatures {
     private fun read(context: Context, feature: CosFeature): Boolean {
         if (feature == CosFeature.Shade) migrateShadeDefault(context)
         val resolver = context.contentResolver
+        if (
+            feature == CosFeature.NotificationPile && LockscreenNotificationLayout.isPile(resolver)
+        ) {
+            return true
+        }
         val user = UserHandle.USER_CURRENT
         val default = if (feature.defaultOn) 1 else 0
         val all =
@@ -130,6 +136,15 @@ object CosFeatures {
                         observer,
                         UserHandle.USER_ALL,
                     )
+                    if (feature == CosFeature.NotificationPile) {
+                        // It is also one of the layouts of the lock screen.
+                        resolver.registerContentObserver(
+                            Settings.Secure.getUriFor(LockscreenNotificationLayout.SETTING),
+                            false,
+                            observer,
+                            UserHandle.USER_ALL,
+                        )
+                    }
                     LiquidGlassUser.onSwitch { flow.value = read(app, feature) }
                     // It may have changed before the observers were there.
                     flow.value = read(app, feature)

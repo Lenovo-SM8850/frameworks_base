@@ -6461,6 +6461,13 @@ public class NotificationStackScrollLayout
     }
 
     @Override
+    public void setCollapsedCards(int cards) {
+        if (mAmbientState.getCollapsedCards() == cards) return;
+        mAmbientState.setCollapsedCards(cards);
+        requestChildrenUpdate();
+    }
+
+    @Override
     public void setMaxDisplayedNotifications(int maxDisplayedNotifications) {
         if (mMaxDisplayedNotifications != maxDisplayedNotifications) {
             if (mLogger != null) {

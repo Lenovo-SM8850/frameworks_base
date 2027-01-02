@@ -116,6 +116,20 @@ public class AmbientState implements Dumpable {
         mHasNotificationLimit = hasNotificationLimit;
     }
 
+    private int mCollapsedCards = -1;
+
+    /**
+     * How many cards the lock screen has while icons or a number stand for the other notifications,
+     * or -1 if nothing does.
+     */
+    public int getCollapsedCards() {
+        return mCollapsedCards;
+    }
+
+    public void setCollapsedCards(int collapsedCards) {
+        mCollapsedCards = collapsedCards;
+    }
+
     /** What the pile of ColorOS did in the last pass, one of the modes in ColorOsPileStyle. */
     public int getPileMode() {
         return mPileMode;

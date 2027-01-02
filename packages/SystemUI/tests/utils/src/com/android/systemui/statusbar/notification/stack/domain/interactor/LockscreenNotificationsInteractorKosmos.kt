@@ -33,5 +33,6 @@ val Kosmos.lockscreenNotificationsInteractor by Fixture {
         notificationStackAppearanceInteractor = notificationStackAppearanceInteractor,
         statusBarStateController = statusBarStateController,
         activityStarter = activityStarter,
+        notificationLayoutInteractor = lockscreenNotificationLayoutInteractor,
     )
 }

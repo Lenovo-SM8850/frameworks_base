@@ -171,7 +171,28 @@ public class StackScrollAlgorithm {
         mPile.apply(algorithmState.visibleChildren, ambientState,
                 SceneContainerFlag.isEnabled()
                         ? ambientState.getStackScrollTop() : ambientState.getStackY());
+        hideCollapsedCards(algorithmState, ambientState);
         getNotificationChildrenStates(algorithmState);
+    }
+
+    /** Hides what icons or a number stand for on the lock screen, and the shelf with it. */
+    private void hideCollapsedCards(StackScrollAlgorithmState algorithmState,
+            AmbientState ambientState) {
+        final int cards = ambientState.getCollapsedCards();
+        if (cards < 0) return;
+        int card = 0;
+        for (ExpandableView view : algorithmState.visibleChildren) {
+            if (view instanceof ExpandableNotificationRow) {
+                card++;
+                if (card <= cards || view.isPinned() || view.isHeadsUpAnimatingAway()
+                        || ambientState.isPulsingRow(view) || view.isExpandAnimationRunning()) {
+                    continue;
+                }
+            }
+            view.getViewState().hidden = true;
+            view.getViewState().headsUpIsVisible = false;
+        }
+        if (ambientState.getShelf() != null) ambientState.getShelf().getViewState().hidden = true;
     }
 
     private static boolean isOnLockScreen(AmbientState ambientState) {

@@ -146,6 +146,12 @@ interface NotificationScrollView {
     /** Set the max number of notifications that can be displayed. */
     fun setMaxDisplayedNotifications(maxDisplayedNotifications: Int)
 
+    /**
+     * Sets how many cards are there while icons or a number stand for the other notifications of the
+     * lock screen, or -1 if nothing does.
+     */
+    fun setCollapsedCards(cards: Int)
+
     /** TBD what is the diff here exactly? */
     fun setOnLockscreen(onLockScreen: Boolean)
 

@@ -106,6 +106,9 @@ object NotificationIconContainerViewBinder {
         systemBarUtilsState: SystemBarUtilsState,
         failureTracker: StatusBarIconViewBindingFailureTracker,
         viewStore: IconViewStore,
+        icons: Flow<NotificationIconsViewData> = viewModel.icons,
+        iconColor: Flow<Int> =
+            configuration.getColorAttr(R.attr.wallpaperTextColor, DEFAULT_AOD_ICON_COLOR),
     ): Unit = coroutineScope {
         val logTag = "aod"
         view.setLogTag(logTag)
@@ -113,13 +116,10 @@ object NotificationIconContainerViewBinder {
         launch {
             // Collect state shared across all icon views, so that we are not duplicating collects
             // for each individual icon.
-            val color: StateFlow<Int> =
-                configuration
-                    .getColorAttr(R.attr.wallpaperTextColor, DEFAULT_AOD_ICON_COLOR)
-                    .stateIn(this)
+            val color: StateFlow<Int> = iconColor.stateIn(this)
             val tintAlpha = viewModel.tintAlpha.stateIn(this)
             val animsEnabled = viewModel.areIconAnimationsEnabled.stateIn(this)
-            viewModel.icons.bindIcons(
+            icons.bindIcons(
                 logTag = logTag,
                 view = view,
                 configuration = configuration,

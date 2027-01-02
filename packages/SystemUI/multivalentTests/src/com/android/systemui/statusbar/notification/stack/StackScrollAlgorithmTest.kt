@@ -1152,6 +1152,30 @@ class StackScrollAlgorithmTest(flags: FlagsParameterization) : SysuiTestCase() {
     }
 
     @Test
+    fun resetViewStates_collapsed_hidesAllButTheKeptCardsAndTheHeadsUp() {
+        hostView.removeAllViews()
+        val rows = List(3) { mockExpandableNotificationRow() }
+        rows.forEachIndexed { i, row ->
+            whenever(row.getKey()).thenReturn("row$i")
+            hostView.addView(row)
+        }
+        whenever(rows[2].isPinned).thenReturn(true)
+        ambientState.fakeShowingStackOnLockscreen()
+        ambientState.shelf = notificationShelf
+        ambientState.collapsedCards = 1
+        // The shelf hides nothing by itself meanwhile
+        ambientState.isExpansionChanging = true
+        stackScrollAlgorithm.initView(context)
+
+        stackScrollAlgorithm.resetViewStates(ambientState)
+
+        assertThat(rows[0].viewState.hidden).isFalse()
+        assertThat(rows[1].viewState.hidden).isTrue()
+        assertThat(rows[2].viewState.hidden).isFalse()
+        assertThat(notificationShelf.viewState.hidden).isTrue()
+    }
+
+    @Test
     fun resetViewStates_hiddenShelf_shelfAlphaDoesNotChange() {
         val expected = notificationShelf.viewState.alpha
         notificationShelf.viewState.hidden = true

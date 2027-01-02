@@ -233,6 +233,7 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
             LockscreenElement(Region.Lower)
             LockscreenElement(SettingsMenu)
             Box { LockscreenElement(SynkaeonLockscreenKeys.DynamicBar) }
+            Box { LockscreenElement(SynkaeonLockscreenKeys.NotificationSummary) }
             LockscreenElement(BatteryChargingButton)
         },
         // LINT.ThenChange(/frameworks/base/packages/SystemUI/compose/features/src/com/android/systemui/scene/ui/composable/transitions/FromLockscreenToCommunalTransition.kt)
@@ -245,7 +246,7 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
                 Modifier.graphicsLayer { alpha = 0f }
             },
     ) { measurables, constraints ->
-        check(measurables.size == 7 || measurables.size == 8)
+        check(measurables.size == 8 || measurables.size == 9)
         val statusBarMeasurable = measurables[0]
         val upperRegionMeasurable = measurables[1]
         val lockIconMeasurable = measurables[2]
@@ -253,7 +254,8 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
         val lowerRegionMeasurable = measurables[4]
         val settingsMenuMeasurable = measurables[5]
         val dynamicBarMeasurable = measurables[6]
-        val batteryChargingButtonMeasurable = measurables.getOrNull(7)
+        val notificationSummaryMeasurable = measurables[7]
+        val batteryChargingButtonMeasurable = measurables.getOrNull(8)
 
         val statusBarPlaceable =
             statusBarMeasurable.measure(constraints = Constraints.fixedWidth(constraints.maxWidth))
@@ -322,7 +324,12 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
             upperContentBottom = min(upperContentBottom, ambientIndicationTop)
         }
 
-        val upperRegionMaxHeight = upperContentBottom - statusBarPlaceable.measuredHeight
+        // Empty unless icons or a number stand for the notifications.
+        val notificationSummaryPlaceable =
+            notificationSummaryMeasurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val notificationSummaryTop = upperContentBottom - notificationSummaryPlaceable.measuredHeight
+
+        val upperRegionMaxHeight = notificationSummaryTop - statusBarPlaceable.measuredHeight
 
         val upperRegionPlaceable =
             upperRegionMeasurable.measure(
@@ -351,6 +358,11 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
             lowerRegionPlaceable.place(
                 0,
                 constraints.maxHeight - lowerRegionPlaceable.measuredHeight,
+            )
+
+            notificationSummaryPlaceable.placeRelative(
+                (constraints.maxWidth - notificationSummaryPlaceable.measuredWidth) / 2,
+                notificationSummaryTop,
             )
 
             settingsMenuPlaceable.placeRelative(

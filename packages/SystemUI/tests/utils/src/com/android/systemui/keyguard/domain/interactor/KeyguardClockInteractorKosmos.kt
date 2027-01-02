@@ -23,15 +23,15 @@ import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.applicationCoroutineScope
 import com.android.systemui.media.controls.domain.pipeline.interactor.mediaCarouselInteractor
 import com.android.systemui.shade.domain.interactor.shadeModeInteractor
-import com.android.systemui.statusbar.notification.domain.interactor.activeNotificationsInteractor
 import com.android.systemui.statusbar.notification.promoted.domain.interactor.aodPromotedNotificationInteractor
 import com.android.systemui.statusbar.notification.stack.domain.interactor.headsUpNotificationInteractor
+import com.android.systemui.statusbar.notification.stack.domain.interactor.lockscreenNotificationLayoutInteractor
 import com.android.systemui.wallpapers.domain.interactor.wallpaperFocalAreaInteractor
 
 val Kosmos.keyguardClockInteractor by Kosmos.Fixture {
     KeyguardClockInteractor(
         mediaCarouselInteractor = mediaCarouselInteractor,
-        activeNotificationsInteractor = activeNotificationsInteractor,
+        notificationLayoutInteractor = lockscreenNotificationLayoutInteractor,
         aodPromotedNotificationInteractor = aodPromotedNotificationInteractor,
         shadeModeInteractor = shadeModeInteractor,
         keyguardInteractor = keyguardInteractor,
@@ -47,7 +47,7 @@ val Kosmos.keyguardClockInteractor by Kosmos.Fixture {
 val Kosmos.keyguardClockInteractorWithImpl by Kosmos.Fixture {
     KeyguardClockInteractor(
         mediaCarouselInteractor = mediaCarouselInteractor,
-        activeNotificationsInteractor = activeNotificationsInteractor,
+        notificationLayoutInteractor = lockscreenNotificationLayoutInteractor,
         aodPromotedNotificationInteractor = aodPromotedNotificationInteractor,
         shadeModeInteractor = shadeModeInteractor,
         keyguardInteractor = keyguardInteractor,

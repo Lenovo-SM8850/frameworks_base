@@ -71,6 +71,9 @@ object SynkaeonLockscreenKeys {
     /** The Dynamic Bar chip and its open card. */
     val DynamicBar = ElementKey("SynkaeonDynamicBar")
 
+    /** The icons or the number that stand for the notifications, above the shortcuts. */
+    val NotificationSummary = ElementKey("SynkaeonNotificationSummary")
+
     /** Face unlock icon at the top of the lock screen. */
     val FaceUnlockIcon = ElementKey("SynkaeonFaceUnlockIcon")
 }

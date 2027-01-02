@@ -20,6 +20,7 @@ import com.android.systemui.synkaeon.scene.lockscreen.ClockStyleElementProvider
 import com.android.systemui.synkaeon.scene.lockscreen.DynamicBarElementProvider
 import com.android.systemui.synkaeon.scene.lockscreen.FaceUnlockIconElementProvider
 import com.android.systemui.synkaeon.scene.lockscreen.LockscreenViewsElementProvider
+import com.android.systemui.synkaeon.scene.lockscreen.NotificationSummaryElementProvider
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementProvider
 import dagger.Binds
 import dagger.Module
@@ -46,5 +47,11 @@ interface SynkaeonLockscreenElementsModule {
     @IntoSet
     fun lockscreenViewsElementProvider(
         impl: LockscreenViewsElementProvider
+    ): LockscreenElementProvider
+
+    @Binds
+    @IntoSet
+    fun notificationSummaryElementProvider(
+        impl: NotificationSummaryElementProvider
     ): LockscreenElementProvider
 }

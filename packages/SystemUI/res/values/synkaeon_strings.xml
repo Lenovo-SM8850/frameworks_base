@@ -417,6 +417,14 @@
         <item quantity="other">%d more notifications</item>
     </plurals>
 
+    <!-- Stands for the notifications of the lock screen, a tap shows them [CHAR LIMIT=30] -->
+    <plurals name="lockscreen_notification_summary">
+        <item quantity="one">%d notification</item>
+        <item quantity="other">%d notifications</item>
+    </plurals>
+    <!-- What a tap on the icons or the number of the notifications does, for TalkBack [CHAR LIMIT=NONE] -->
+    <string name="lockscreen_notification_summary_expand">Expand</string>
+
     <!-- How to use the slider of the power menu, for TalkBack. %s is the name of the action, like "Restart". [CHAR LIMIT=NONE] -->
     <string name="power_menu_slide_up">Slide up: %s</string>
     <string name="power_menu_slide_down">Slide down: %s</string>

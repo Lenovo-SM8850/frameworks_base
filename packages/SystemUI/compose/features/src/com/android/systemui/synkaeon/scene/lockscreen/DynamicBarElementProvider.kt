@@ -63,6 +63,15 @@ class DynamicBarAnchors @Inject constructor() {
     var customClockBottom by mutableFloatStateOf(0f)
         private set
 
+    /** The top of the icons or the number of the notifications, 0 while there are none. */
+    private var notificationSummaryTop by mutableFloatStateOf(0f)
+
+    /** What the chip has to stay above, if it cannot be between the shortcuts. */
+    val chipBottom: Float
+        get() =
+            if (notificationSummaryTop > 0f) minOf(lockIconTop, notificationSummaryTop)
+            else lockIconTop
+
     private var clockBottom by mutableFloatStateOf(0f)
     private var dateBottom by mutableFloatStateOf(0f)
 
@@ -75,6 +84,8 @@ class DynamicBarAnchors @Inject constructor() {
             Clock.Small -> clockBottom = rect.bottom
             Smartspace.DWA.SmallClock.Row -> dateBottom = rect.bottom
             SynkaeonLockscreenKeys.ClockStyle -> customClockBottom = rect.bottom
+            SynkaeonLockscreenKeys.NotificationSummary ->
+                notificationSummaryTop = if (rect.bottom > rect.top) rect.top else 0f
             else -> {}
         }
     }
@@ -191,8 +202,10 @@ constructor(
                                     maxHeight = height,
                                 )
                             )
+                        val chipBottom =
+                            anchors.chipBottom.roundToInt().takeIf { it in 1..height } ?: lockTop
                         val bottom =
-                            if (drop == null) lockTop - 12.dp.roundToPx()
+                            if (drop == null) chipBottom - 12.dp.roundToPx()
                             else height - bottomSpace.roundToPx() + drop
                         layout(width, height) {
                             placeable.place(

@@ -34,9 +34,9 @@ import com.android.systemui.plugins.keyguard.ui.clocks.ClockController
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockId
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
-import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor
 import com.android.systemui.statusbar.notification.domain.interactor.HeadsUpNotificationInteractor
 import com.android.systemui.statusbar.notification.promoted.domain.interactor.AODPromotedNotificationInteractor
+import com.android.systemui.statusbar.notification.stack.domain.interactor.LockscreenNotificationLayoutInteractor
 import com.android.systemui.util.kotlin.combine
 import com.android.systemui.utils.coroutines.flow.flatMapLatestConflated
 import com.android.systemui.wallpapers.domain.interactor.WallpaperFocalAreaInteractor
@@ -59,7 +59,7 @@ class KeyguardClockInteractor
 @Inject
 constructor(
     mediaCarouselInteractor: MediaCarouselInteractor,
-    activeNotificationsInteractor: ActiveNotificationsInteractor,
+    notificationLayoutInteractor: LockscreenNotificationLayoutInteractor,
     aodPromotedNotificationInteractor: AODPromotedNotificationInteractor,
     shadeModeInteractor: ShadeModeInteractor,
     keyguardInteractor: KeyguardInteractor,
@@ -116,9 +116,10 @@ constructor(
     val isAodPromotedNotificationPresent: Flow<Boolean> =
         aodPromotedNotificationInteractor.isPresent
 
+    /** Icons or a number for the notifications leave the room to the large clock. */
     private val areAnyNotificationsPresent: Flow<Boolean> =
         combine(
-            activeNotificationsInteractor.areAnyNotificationsPresent,
+            notificationLayoutInteractor.areCardsPresent,
             isAodPromotedNotificationPresent,
         ) { areAnyNotificationsPresent, isAodPromotedNotificationPresent ->
             areAnyNotificationsPresent || isAodPromotedNotificationPresent

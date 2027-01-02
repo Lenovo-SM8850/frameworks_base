@@ -181,7 +181,10 @@ constructor(
         ) {
             Column(modifier) {
                 LockscreenElement(Notifications.AOD.Promoted, Modifier.padding(bottom = 4.dp))
-                LockscreenElement(Notifications.AOD.IconShelf)
+                // The icons or the number of the lock screen stay in their place.
+                if (!viewModel.isNotificationSummaryOn) {
+                    LockscreenElement(Notifications.AOD.IconShelf)
+                }
             }
         }
 
