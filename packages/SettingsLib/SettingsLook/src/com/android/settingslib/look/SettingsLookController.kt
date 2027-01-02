@@ -18,7 +18,7 @@ import androidx.lifecycle.LifecycleOwner
 open class SettingsLookController
 @JvmOverloads
 constructor(
-    protected val activity: ComponentActivity,
+    private val activity: ComponentActivity,
     @StyleRes private val widgets: Int = 0,
 ) : DefaultLifecycleObserver {
 

@@ -7,9 +7,12 @@
     <color name="settings_look_coloros_page">#F0F1F2</color>
     <color name="settings_look_coloros_card">#FFFFFF</color>
     <color name="settings_look_coloros_divider">#E0E0E0</color>
+    <color name="settings_look_coloros_dialog">#FFFFFF</color>
     <color name="settings_look_oneui_page">#F3F3F5</color>
     <color name="settings_look_oneui_card">#FCFCFF</color>
     <color name="settings_look_oneui_divider">#E4E4E7</color>
+    <color name="settings_look_oneui_dialog">#FCFCFF</color>
     <color name="settings_look_hyperos_page">#F3F3F3</color>
     <color name="settings_look_hyperos_card">#FFFFFF</color>
+    <color name="settings_look_hyperos_dialog">#FFFFFF</color>
 </resources>

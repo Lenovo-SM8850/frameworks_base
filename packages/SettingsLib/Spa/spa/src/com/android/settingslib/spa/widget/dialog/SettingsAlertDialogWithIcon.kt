@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -50,7 +51,11 @@ fun SettingsAlertDialogWithIcon(
             )
         },
         modifier = Modifier.width(getDialogWidth()),
-        confirmButton = { confirmButton?.let { Button(it) } },
+        shape = lookDialogShape(AlertDialogDefaults.shape),
+        confirmButton = {
+            PlaceLookDialog()
+            confirmButton?.let { Button(it) }
+        },
         dismissButton = dismissButton?.let { { OutlinedButton(it) } },
         title = title?.let { { CenterRow { SettingsAlertDialogTitle(it) } } },
         text = text?.let { { SettingsAlertDialogText(text) } },

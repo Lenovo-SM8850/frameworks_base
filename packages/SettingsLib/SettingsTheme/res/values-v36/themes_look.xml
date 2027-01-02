@@ -10,6 +10,7 @@
         <item name="settingsLookCardColor">@color/settingslib_materialColorSurfaceBright</item>
         <item name="settingsLookPageColor">@color/settingslib_materialColorSurfaceContainer</item>
         <item name="settingsLookDividerColor">@color/settingslib_materialColorOutlineVariant</item>
+        <item name="settingsLookDialogColor">@color/settingslib_materialColorSurfaceContainerHigh</item>
 
         <item name="android:listPreferredItemPaddingStart">?attr/settingsLookSideMargin</item>
         <item name="android:listPreferredItemPaddingLeft">?attr/settingsLookSideMargin</item>
@@ -18,6 +19,8 @@
         <item name="android:listPreferredItemHeightSmall">?attr/settingsLookRowMinHeight</item>
 
         <item name="expressiveSwitchStyle">@style/SettingslibSwitchStyle.Expressive.Look</item>
+        <item name="alertDialogTheme">@style/Theme.AlertDialog.SettingsLib.Expressive.Look</item>
+        <item name="android:alertDialogTheme">@style/Theme.DeviceDefault.AlertDialog.SettingsLib.Expressive.Look</item>
     </style>
 
     <style name="SettingslibSwitchStyle.Expressive.Look">
@@ -28,5 +31,17 @@
         <item name="trackDecoration">@null</item>
         <item name="trackTint">@color/settingslib_look_switch_track</item>
         <item name="switchMinWidth">?attr/settingsLookSwitchWidth</item>
+    </style>
+
+    <style name="Theme.AlertDialog.SettingsLib.Expressive.Look">
+        <item name="android:colorBackground">?attr/settingsLookDialogColor</item>
+        <item name="android:windowBackground">@drawable/settingslib_look_dialog_background</item>
+        <item name="dialogCornerRadius">?attr/settingsLookDialogCorner</item>
+    </style>
+
+    <style name="Theme.DeviceDefault.AlertDialog.SettingsLib.Expressive.Look">
+        <item name="android:colorBackground">?attr/settingsLookDialogColor</item>
+        <item name="android:windowBackground">@drawable/settingslib_look_dialog_background</item>
+        <item name="android:dialogCornerRadius">?attr/settingsLookDialogCorner</item>
     </style>
 </resources>

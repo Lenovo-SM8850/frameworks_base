@@ -20,6 +20,9 @@
         <item name="settingsLookSwitchHeight">24dp</item>
         <item name="settingsLookSwitchThumb">18dp</item>
         <item name="settingsLookSwitchInset">3dp</item>
+        <item name="settingsLookDialogCorner">22dp</item>
+        <item name="settingsLookDialogMargin">16dp</item>
+        <item name="settingsLookDialogAtBottom">false</item>
     </style>
 
     <style name="ThemeOverlay.SettingsLook.OneUi" parent="">
@@ -36,6 +39,9 @@
         <item name="settingsLookSwitchHeight">20dp</item>
         <item name="settingsLookSwitchThumb">16dp</item>
         <item name="settingsLookSwitchInset">2dp</item>
+        <item name="settingsLookDialogCorner">26dp</item>
+        <item name="settingsLookDialogMargin">10dp</item>
+        <item name="settingsLookDialogAtBottom">true</item>
     </style>
 
     <style name="ThemeOverlay.SettingsLook.HyperOs" parent="">
@@ -53,6 +59,9 @@
         <item name="settingsLookSwitchHeight">28dp</item>
         <item name="settingsLookSwitchThumb">20dp</item>
         <item name="settingsLookSwitchInset">4dp</item>
+        <item name="settingsLookDialogCorner">36dp</item>
+        <item name="settingsLookDialogMargin">12dp</item>
+        <item name="settingsLookDialogAtBottom">true</item>
     </style>
 
     <style name="ThemeOverlay.SettingsLook.ColorOs.Gray" parent="">
@@ -60,6 +69,7 @@
         <item name="settingsLookPageColor">@color/settings_look_coloros_page</item>
         <item name="settingsLookCardColor">@color/settings_look_coloros_card</item>
         <item name="settingsLookDividerColor">@color/settings_look_coloros_divider</item>
+        <item name="settingsLookDialogColor">@color/settings_look_coloros_dialog</item>
     </style>
 
     <style name="ThemeOverlay.SettingsLook.OneUi.Gray" parent="">
@@ -67,11 +77,13 @@
         <item name="settingsLookPageColor">@color/settings_look_oneui_page</item>
         <item name="settingsLookCardColor">@color/settings_look_oneui_card</item>
         <item name="settingsLookDividerColor">@color/settings_look_oneui_divider</item>
+        <item name="settingsLookDialogColor">@color/settings_look_oneui_dialog</item>
     </style>
 
     <style name="ThemeOverlay.SettingsLook.HyperOs.Gray" parent="">
         <item name="android:colorBackground">@color/settings_look_hyperos_page</item>
         <item name="settingsLookPageColor">@color/settings_look_hyperos_page</item>
         <item name="settingsLookCardColor">@color/settings_look_hyperos_card</item>
+        <item name="settingsLookDialogColor">@color/settings_look_hyperos_dialog</item>
     </style>
 </resources>

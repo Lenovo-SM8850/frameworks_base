@@ -37,6 +37,7 @@ fun SettingsDialog(
     content: @Composable () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
+        PlaceLookDialog()
         SettingsDialogCard(title, content)
     }
 }
@@ -50,7 +51,7 @@ fun SettingsDialogCard(
     content: @Composable () -> Unit,
 ) {
     Card(
-        shape = SettingsShape.CornerExtraLarge1,
+        shape = lookDialogShape(SettingsShape.CornerExtraLarge1),
         colors = CardDefaults.cardColors(containerColor = AlertDialogDefaults.containerColor),
     ) {
         Column(modifier = Modifier.padding(vertical = SettingsDimension.itemPaddingAround)) {

@@ -97,7 +97,7 @@ internal fun SettingsAlertDialogContent(
 ) {
     Surface(
         modifier = modifier,
-        shape = SettingsShape.CornerExtraLarge1,
+        shape = lookDialogShape(SettingsShape.CornerExtraLarge1),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(modifier = Modifier.padding(DialogPadding)) {

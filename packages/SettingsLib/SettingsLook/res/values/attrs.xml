@@ -33,4 +33,9 @@
     <attr name="settingsLookSwitchThumb" format="dimension" />
     <!-- From the thumb to the edge of the track -->
     <attr name="settingsLookSwitchInset" format="dimension" />
+
+    <attr name="settingsLookDialogCorner" format="dimension" />
+    <attr name="settingsLookDialogMargin" format="dimension" />
+    <attr name="settingsLookDialogAtBottom" format="boolean" />
+    <attr name="settingsLookDialogColor" format="color" />
 </resources>

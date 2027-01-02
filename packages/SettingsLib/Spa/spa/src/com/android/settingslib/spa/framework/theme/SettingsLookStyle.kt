@@ -42,19 +42,28 @@ class SettingsLookStyle private constructor(context: Context) {
     val switchThumb = dimension(context, LookR.attr.settingsLookSwitchThumb)
     val switchInset = dimension(context, LookR.attr.settingsLookSwitchInset)
     val cardShape = RoundedCornerShape(corner)
+    val dialogShape = RoundedCornerShape(dimension(context, LookR.attr.settingsLookDialogCorner))
+    val dialogMargin = dimension(context, LookR.attr.settingsLookDialogMargin)
+
+    /** Large screens have their dialogs in the middle in every look. */
+    val isDialogAtBottom =
+        (resolve(context, LookR.attr.settingsLookDialogAtBottom)?.data ?: 0) != 0 &&
+            context.resources.configuration.smallestScreenWidthDp < TABLET_WIDTH_DP
 
     // Without the widgets of SettingsLibSettingsTheme only the grays have colors.
     private val page = color(context, LookR.attr.settingsLookPageColor)
     private val card = color(context, LookR.attr.settingsLookCardColor)
+    private val dialog = color(context, LookR.attr.settingsLookDialogColor)
     private val divider = color(context, LookR.attr.settingsLookDividerColor)
 
     /** The color of the line between two rows, [default] without a color of its own. */
     fun dividerColor(default: Color): Color = divider ?: default
 
-    /** [scheme] with the page and the cards in the colors of the look. */
+    /** [scheme] with the page, the cards and the dialogs in the colors of the look. */
     internal fun applyTo(scheme: ColorScheme): ColorScheme =
         scheme.copy(
             surfaceContainer = page ?: scheme.surfaceContainer,
+            surfaceContainerHigh = dialog ?: scheme.surfaceContainerHigh,
             surfaceBright = card ?: scheme.surfaceBright,
         )
 
@@ -74,6 +83,8 @@ class SettingsLookStyle private constructor(context: Context) {
         TypedValue().takeIf { context.theme.resolveAttribute(attr, it, true) }
 
     internal companion object {
+        private const val TABLET_WIDTH_DP = 600
+
         /** The style of [context], or null with the stock look. */
         fun of(context: Context): SettingsLookStyle? =
             if (SettingsLook.of(context) == SettingsLook.STOCK) null else SettingsLookStyle(context)
