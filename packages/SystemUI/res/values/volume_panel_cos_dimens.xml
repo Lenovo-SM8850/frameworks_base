@@ -27,4 +27,6 @@
     <dimen name="volume_panel_cos_title_margin">8dp</dimen>
     <dimen name="volume_panel_cos_button_size">52dp</dimen>
     <dimen name="volume_panel_cos_button_gap">20dp</dimen>
+    <!-- Between the button for the ringer mode and the slider below it. -->
+    <dimen name="volume_panel_cos_ringer_margin">20dp</dimen>
 </resources>

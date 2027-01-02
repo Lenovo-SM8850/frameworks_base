@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 The PenguinOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<!-- From off to on, like volume_dialog_captions_button_transition_bg. -->
+<transition xmlns:android="http://schemas.android.com/apk/res/android"
+    android:paddingMode="stack">
+    <item android:drawable="@drawable/volume_panel_cos_button_background" />
+    <item android:drawable="@drawable/volume_drawer_selection_bg" />
+</transition>

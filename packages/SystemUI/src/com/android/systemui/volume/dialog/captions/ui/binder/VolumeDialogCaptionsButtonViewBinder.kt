@@ -69,7 +69,10 @@ constructor(
             dialogViewModel.addTouchableBounds(captionsButton)
         }
 
-        val transition = captionsButton.prepareTransitionBackground()
+        val transition =
+            captionsButton.prepareTransitionBackground(
+                keepOffFill = look?.hasCaptionsOffFill == true
+            )
         val selectionShape = transition?.selectionShape()
         val originalSelectionFill = selectionShape?.let { SelectionFill.capture(it) }
 
@@ -181,10 +184,14 @@ constructor(
     }
 }
 
-private fun CaptionsToggleImageButton.prepareTransitionBackground(): TransitionDrawable? {
+private fun CaptionsToggleImageButton.prepareTransitionBackground(
+    keepOffFill: Boolean
+): TransitionDrawable? {
     val transition = background?.mutate() as? TransitionDrawable ?: return null
     background = transition
     transition.isCrossFadeEnabled = true
+
+    if (keepOffFill) return transition
 
     val offShape = unwrapShape(transition.getDrawable(0))
     if (offShape != null) {

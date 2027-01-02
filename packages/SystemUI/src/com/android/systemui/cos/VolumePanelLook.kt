@@ -45,6 +45,10 @@ interface VolumePanelLook {
 
     fun bindCaptionsButton(button: ImageView) {}
 
+    /** Whether the captions button keeps the fill of its background while captions are off. */
+    val hasCaptionsOffFill: Boolean
+        get() = false
+
     @ColorRes fun captionsIconColor(isEnabled: Boolean): Int?
 
     fun bindSettingsButton(button: ImageButton): Boolean = false
